@@ -1,0 +1,127 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = '4'
+env.EMAIL_ONLY_ON_FAILURE = 'true'
+env.EMAIL_DL = "_19ad99@trellix.com"
+properties([
+    buildDiscarder(
+        logRotator(
+            artifactDaysToKeepStr: '5',
+            artifactNumToKeepStr: '5',
+            daysToKeepStr: '20',
+            numToKeepStr: '20'
+        )
+    ),
+    [$class         : 'RebuildSettings',
+     autoRebuild    : false,
+     rebuildDisabled: false
+    ],
+    [$class: 'JobRestrictionProperty'],
+    parameters([
+        string(
+            defaultValue: 'move-al',
+            description: 'Project name (optional), defaults to product name',
+            name: 'project'
+        ),
+        booleanParam(
+            defaultValue: false, 
+            description: 'Skip tagging and pushing tag name as latest (for use on master branch)', 
+            name: 'SkipLatestTag'
+        ),
+        string(
+            defaultValue: '',
+            description: """tag name for image (optional), Defaults are as follows: 
+                <h5>master branch</h5>
+                <ul>
+                <li>Use image_tag param if not empty</li>
+                <li>Use version.txt if image_tag param is empty</li>
+                <li>Use branch_name.build_number if version.txt doesn't exist and image_tag param is empty</li>
+                </ul>
+                <h5>dev branches</h5>
+                <ul>
+                <li>Use image_tag param if not empty</li>
+                <li>Use branch_name.build_number if image_tag param is empty</li>
+                </ul>
+                """,
+            name: 'image_tag'
+        ),
+        string(
+            defaultValue: 'ubuntu18',
+            description: 'distribution type e.g. centos7, mlos3, mlos2, debian, defaults to mlos3',
+            name: 'distribution'
+        ),
+        string(
+            defaultValue: 'linux-centos7x64-orbit-image-builder',
+            description: 'Project Build Node Label',
+            name: 'projNodeLabel'
+        )
+    ]),
+    pipelineTriggers([])
+])
+env.BUILDVERSION = params.distribution
+
+buildnode(params.projNodeLabel) {
+    global()
+    env.ORBIT_JOB_TYPE = 'BuildAndPackage'
+    env.packageType = params.distribution ?: ""
+    def imageTag = params.image_tag
+
+    prebuild() {
+        buildProfile.addGIT([
+            project: "trellix-products/MOVE_AL_Docker",
+            branch : "main",
+            instance : "trellix"
+        ])
+
+        sh "mkdir -p ${params.distribution}/config"
+        sh "cp -R __common__/. ${params.distribution}/config"
+        sh "cp __common__/version.txt ${params.distribution}/"
+
+        if (env.BRANCH_NAME.equals('master')) {
+            if (utils.isNullOrEmptyString(imageTag)) {
+                String versionFileLocation = params.distribution + '/version.txt'
+                if (utils.checkFilesExists(versionFileLocation)) {
+                    imageTag = readFile(file: versionFileLocation)
+                }
+            }
+        }
+    }
+
+    String registry = 'artifactory.trellix.com'
+
+    withCredentials([
+        usernamePassword(
+            credentialsId: 'artifactory_trellix_cred',
+            usernameVariable: 'ARTIFACTORY_USERNAME',
+            passwordVariable: 'ARTIFACTORY_PASSWORD',
+        )
+    ]) {
+        try {
+            if (isUnix()) {
+                sh '''
+                    set +x
+                    echo "$ARTIFACTORY_PASSWORD" | docker login ''' + registry + ''' -u "$ARTIFACTORY_USERNAME" --password-stdin
+                '''
+            } else {
+                bat '''
+                    @echo off
+                    echo %ARTIFACTORY_PASSWORD%| docker login ''' + registry + ''' -u %ARTIFACTORY_USERNAME% --password-stdin
+                '''
+            }
+
+            withEnv(['DOCKER_BUILDKIT=1']) {
+                orbitDocker([
+                    project: params.project,
+                    distribution: params.distribution,
+                    image_tag: imageTag,
+                ])
+            }
+        } finally {
+            if (isUnix()) {
+                sh "docker logout ${registry} || true"
+            } else {
+                bat "docker logout ${registry} || ver > nul"
+            }
+        }
+    }
+}

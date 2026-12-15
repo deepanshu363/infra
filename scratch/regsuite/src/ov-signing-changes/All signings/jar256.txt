@@ -1,0 +1,82 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("rhel81_latest") {
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def baseFiles = ["testfile1.zip"]
+
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+    prebuild() {
+        println "Testing from inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing from inside of prepackage()"
+    }
+
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        baseFiles.each { baseFile ->
+            def fileExtensions = baseFile.split('\\.')
+            def generateFileNames = { suffix ->
+                (1..copiesPerFile).collect { "${fileExtensions[0]}_jarsigner_${suffix}_${it}.${fileExtensions[1]}" }
+            }
+
+            def currentFiles = generateFileNames("current")
+            def nextFiles = generateFileNames("next")
+            def previousFiles = generateFileNames("previous")
+
+            [currentFiles, nextFiles, previousFiles].flatten().each { fileName ->
+                sh "cp ${baseFile} ${fileName}"
+            }
+
+            // Sign files with different configurations
+            signing(type: 'jar_sign_256', configuration: 'CURRENT', files: currentFiles)
+            signing(type: 'jar_sign_256', configuration: 'NEXT', files: nextFiles)
+            signing(type: 'jar_sign_256', configuration: 'PREVIOUS', files: previousFiles)
+
+            // Archive signed files
+            [currentFiles, nextFiles, previousFiles].flatten().each { fileName ->
+                archive fileName
+            }
+        }
+
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        println "Artifactory upload"
+    }
+}

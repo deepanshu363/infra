@@ -1,0 +1,96 @@
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+// Helper function to trigger signing jobs and check their status
+def runSigningJob(String jobPath) {
+    println "Running signing job: ${jobPath}"
+    def status = [success: false, message: ""]
+
+    try {
+        // Trigger the job and don't propagate failures immediately
+        def buildDetails = build job: jobPath, wait: true, propagate: false,parameters: 
+        [[$class: 'StringParameterValue', name: 'buildNodeLabel', value: jobPath],
+        [$class: 'BooleanParameterValue', name: 'EnableQwietAI', value: true]]
+        // Check build result directly from buildDetails
+        if (buildDetails.result == "SUCCESS") {
+            status.success = true
+            status.message = "Job completed successfully"
+        } else {
+            status.message = "Job failed with result: ${buildDetails.result}"
+        }
+
+        // Log job details
+        println "Completed signing job: ${jobPath}"
+        println "Build number: ${buildDetails.number}"
+        println "Build result: ${buildDetails.result}"
+        println "Status: ${status.success ? 'Success' : 'Failure'}"
+        println "Message: ${status.message}"
+        
+    } catch (Exception e) {
+        status.success = false
+        status.message = "Exception occurred: ${e.message}"
+        println "Failed to run job ${jobPath}: ${e.message}"
+    }
+
+    return status
+}
+
+// Define build job paths
+def buildJobs = [
+    'w2k16-latest-orbit', 'w2k16-orbit', 
+    'osx12p5-x13-orbit',
+    'osx11p65-x12-skyhigh-orbit', 'mlos3_latest',
+     'linux-mlos3-orbit'
+]
+
+// Initialize a map to store job results
+def buildJobStatus = [:]
+
+// Trigger and monitor jobs in parallel
+try {
+    // Trigger all jobs in parallel and collect their statuses
+    parallel buildJobs.collectEntries { jobName ->
+        ["$jobName": {
+            def result = runSigningJob(jobName)
+            buildJobStatus[jobName] = result
+        }]
+    }
+
+    // Check all jobs to see if any failed
+    def failedJobs = buildJobStatus.findAll { k, v -> !v.success }
+
+    if (failedJobs.size() > 0) {
+        println "Some jobs failed. Here are the details:"
+        failedJobs.each { jobName, status ->
+            println "Job ${jobName} failed with message: ${status.message}"
+        }
+        error("One or more child jobs failed.")
+    } else {
+        println "All jobs completed successfully."
+    }
+} catch (Exception e) {
+    error("Load Testing Failed: ${e.message}")
+}
+
+// Delivery function (for post-build actions like artifact upload)
+def delivery() {
+    // Archive and upload artifacts into Artifactory
+    println "INFO: Executing delivery step."
+
+}
+
+// Main build node execution
+node('mlos3_latest') {
+    stage('Prebuild') {
+        println "INFO: Executing prebuild step."
+        // Prebuild logic
+    }
+
+    stage('Compile') {
+        println "INFO: Executing compile step."
+        // Compile logic and delivery
+        delivery()
+    }
+}

@@ -1,0 +1,117 @@
+// Jenkins pipeline properties block
+env.BUILDVERSION = "0.0.1"
+env.COMPONENT_VERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+// Instantiate the build profile
+def buildProfile = new org.mcafee.orbitbuild()
+
+properties([
+    parameters([
+        string(defaultValue: 'osx11p52-x11-orbit', description: 'Build Node Label (Mac)', name: 'buildNodeLabel'),
+        choice(choices: ['4', '3', '2', '1', '0'].join("\n"), description: 'Debug Level', name: 'debuglevel'),
+        string(defaultValue: '2', description: 'Number of copies per file', name: 'COPIES_PER_FILE')
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+/**
+ * Helper to log the current state of the workspace with full paths
+ */
+def listWorkspace(String stageName) {
+    def workspacePath = pwd()
+    println "--- TRANSITION LOG: ${stageName} ---"
+    println "Current Directory: ${workspacePath}"
+    // -R for recursive listing to see if files are in root or subdirs
+    sh "ls -RlhG ${workspacePath}"
+    println "------------------------------------------------"
+}
+
+buildnode("osx11p52-x11-orbit") {
+
+    prebuild() {
+        listWorkspace("ENTRY - Build Node Initialized")
+        
+        sh "sw_vers" 
+        buildProfile.addArtifactory([
+            files: ["ma_msgbus_auth.xml"],
+            root: "isecg-test-appbuild-local/sign_testfiles/masign/"
+        ])
+        
+        listWorkspace("POST-DOWNLOAD - Files entered from Artifactory")
+    }
+
+    packaging() {
+        def workspacePath = pwd()
+        
+        // REPLICATION STEP: Create a subdirectory.
+        // The new signing client will write .sig files to root, 
+        // while this script expects them here.
+        def subDir = "signing_targets"
+        sh "mkdir -p ${subDir}"
+        
+        def baseFile = "ma_msgbus_auth.xml"
+
+        if (!fileExists(baseFile)) {
+            error "TRANSITION ERROR: Base file ${workspacePath}/${baseFile} missing!"
+        }
+
+        def fileExtensions = baseFile.split('\\.')
+        def generateFileNames = { suffix ->
+            // Path includes the subdirectory prefix
+            (1..copiesPerFile).collect { "${subDir}/${fileExtensions[0]}_masign_${suffix}_${it}.${fileExtensions[1]}" }
+        }
+
+        def currentFiles = generateFileNames("current")
+        def previousFiles = generateFileNames("previous")
+        def nextFiles = generateFileNames("next")
+        def prereleaseFiles = generateFileNames("prerelease")
+        def allGeneratedFiles = [currentFiles, previousFiles, nextFiles, prereleaseFiles].flatten()
+
+        // --- Tracking Renaming/Copying into Subdirectory ---
+        println "INFO: Copying files into subdirectory: ${subDir}"
+        allGeneratedFiles.each { filePath ->
+            sh "cp ${baseFile} ${filePath}"
+            println "TRANSITION: [COPY] ${workspacePath}/${baseFile} -> ${workspacePath}/${filePath}"
+        }
+        
+        listWorkspace("POST-COPY - All unsigned variants created in ${subDir}")
+
+        // --- Triggering Signing ---
+        // We pass the relative paths (e.g., 'signing_targets/file.xml')
+        println "INFO: Triggering Signing Service for files in ${subDir}..."
+        signing(type: 'masign', configuration: 'CURRENT', files: currentFiles)
+        signing(type: 'masign', configuration: 'PREVIOUS', files: previousFiles)
+        signing(type: 'masign', configuration: 'NEXT', files: nextFiles)
+        signing(type: 'masign', configuration: 'PRERELEASE', files: prereleaseFiles)
+
+        listWorkspace("POST-SIGNING - Detecting generated .sig files")
+
+        // --- Verification & Archiving ---
+        allGeneratedFiles.each { filePath ->
+            def expectedSigPath = filePath.replace('.xml', '.sig')
+            def fileNameOnly = filePath.split('/')[-1]
+            def leakedSigInRoot = fileNameOnly.replace('.xml', '.sig')
+
+            if (fileExists(expectedSigPath)) {
+                println "SUCCESS: Found signature at expected path: ${expectedSigPath}"
+                archiveArtifacts artifacts: expectedSigPath
+            } else if (fileExists(leakedSigInRoot)) {
+                // This branch proves the issue: The client wrote to the CWD (root) instead of the file's dir
+                println "ISSUE REPLICATED: Found ${leakedSigInRoot} in ROOT, but it should be in ${subDir}!"
+                error "FAILURE: Signing client failed to respect directory path for ${filePath}"
+            } else {
+                error "TRANSITION ERROR: [MISSING] ${expectedSigPath} was not found anywhere."
+            }
+        }
+    }
+
+    delivery() {
+        listWorkspace("FINAL STATE - Before node release")
+        println "Artifactory upload complete."
+    }
+}

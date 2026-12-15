@@ -1,0 +1,81 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = '4'
+env.EMAIL_ONLY_ON_FAILURE = 'true'
+
+properties([
+    buildDiscarder(
+        logRotator(
+            artifactDaysToKeepStr: '5',
+            artifactNumToKeepStr: '5',
+            daysToKeepStr: '20',
+            numToKeepStr: '20'
+        )
+    ),
+    [$class         : 'RebuildSettings',
+     autoRebuild    : false,
+     rebuildDisabled: false
+    ],
+    [$class: 'JobRestrictionProperty'],
+    parameters([
+        string(
+            defaultValue: 'move-al',
+            description: 'Project name (optional), defaults to product name',
+            name: 'project'
+        ),
+        booleanParam(
+            defaultValue: false, 
+            description: 'Skip tagging and pushing tag name as latest (for use on master branch)', 
+            name: 'SkipLatestTag'
+        ),
+        string(
+            defaultValue: '',
+            description: """tag name for image (optional)""",
+            name: 'image_tag'
+        ),
+        string(
+            defaultValue: 'ubuntu18',
+            description: 'distribution type e.g. centos7, mlos3, debian',
+            name: 'distribution'
+        ),
+        string(
+            defaultValue: 'linux-centos7x64-orbit-image-builder',
+            description: 'Project Build Node Label',
+            name: 'projNodeLabel'
+        )
+    ]),
+    pipelineTriggers([])
+])
+
+env.BUILDVERSION = params.distribution
+
+buildnode(params.projNodeLabel) {
+    global()
+    env.ORBIT_JOB_TYPE = 'BuildAndPackage'
+    env.packageType = params.distribution ?: ""
+    def imageTag = params.image_tag
+
+    prebuild() {
+        buildProfile.addGIT([
+            project : "trellix-products/MOVE_AL_Docker",
+            branch  : "main",
+            instance: "trellix"
+        ])
+
+    withCredentials([usernamePassword(
+        credentialsId: 'artifactory_trellix_cred',
+        usernameVariable: 'ARTIFACTORY_USERNAME',
+        passwordVariable: 'ARTIFACTORY_PASSWORD'
+    )]) {
+        withEnv(['DOCKER_BUILDKIT=1']) {
+            sh "docker login -u ${ARTIFACTORY_USERNAME} -p ${ARTIFACTORY_PASSWORD} artifactory.trellix.com"
+
+            orbitDocker([
+                project     : params.project,
+                distribution: params.distribution,
+                image_tag   : imageTag,
+            ])
+        }
+    }
+}
+}

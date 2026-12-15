@@ -1,0 +1,79 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+        buildProfile.addECM(
+    project: 'VSCORE',
+    buildNumber: '140',
+    packageNumber: '4',
+    version: '20.6.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'BCNeX',
+    buildNumber: '136',
+    version: '5.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'VSCORE',
+    buildNumber: '3960',
+    packageNumber: '12',
+    version: '15.5.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '370',
+    version: '5.1.1',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'SDAT_MAN',
+    buildNumber: '150',
+    packageNumber: '1',
+    version: '2.5.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'AVEngine',
+    buildNumber: '10107',
+    packageNumber: '5',
+    version: '6700',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'SDAT_MAN',
+    buildNumber: '150',
+    packageNumber: '1',
+    version: '2.5.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '4480',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

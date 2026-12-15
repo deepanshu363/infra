@@ -1,0 +1,251 @@
+<title>Orbit infrastructure atlas</title>
+<meta name="claude:search" content="A long-form reference manual for the Orbit CI/CD platform: Radar, per-product Jenkins controllers, pipeline-common, orbit-provisioner, Terraform, build nodes (NPS, CDA, orbit-pypeline), credentials, operations and release validation. Readers move through numbered chapters from a sticky index, with hand-drawn architecture diagrams, reference tables and a glossary. It reads like an engineering field manual or architecture handbook.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: engineering field manual. Sticky chapter index on the left, one reading column, wide figures. */
+:root {
+  --paper: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #17202a;
+  --muted: #586473;
+  --rule: #d7dde5;
+  --rule-strong: #9aa6b4;
+  --accent: #0b6b72;
+  --accent-soft: #d9eeee;
+  --warn: #8c5300;
+  --warn-soft: #f8ecd8;
+  --code-bg: #eaeef3;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.1875rem;
+  --step-2: 1.5rem;
+  --step-3: 2.125rem;
+  --step-4: clamp(2.25rem, 5vw, 3.5rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f141a; --panel: #161d25; --ink: #e4e9ef; --muted: #98a4b3; --rule: #27313d;
+    --rule-strong: #4a5868; --accent: #4cbcc3; --accent-soft: #12353a; --warn: #f0b35b;
+    --warn-soft: #34260f; --code-bg: #1b232e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f141a; --panel: #161d25; --ink: #e4e9ef; --muted: #98a4b3; --rule: #27313d;
+  --rule-strong: #4a5868; --accent: #4cbcc3; --accent-soft: #12353a; --warn: #f0b35b;
+  --warn-soft: #34260f; --code-bg: #1b232e; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.62;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.layout {
+  max-width: 1280px; margin: 0 auto;
+  display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 3rem;
+}
+
+/* ---------- index ---------- */
+.index { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; max-height: 100vh; overflow-y: auto; padding-block: 2rem; }
+.index summary { list-style: none; cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-block: 0.25rem; }
+.index summary::-webkit-details-marker { display: none; }
+.index ol { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+.index ul { list-style: none; margin: 0.15rem 0 0.5rem 2.1rem; padding: 0; display: none; }
+.index li.active ul, .index li:focus-within ul { display: grid; gap: 0.1rem; }
+.index a { text-decoration: none; color: var(--ink); }
+.toc-ch { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.5rem; align-items: baseline; padding: 0.3rem 0.5rem; border-radius: 6px; font-weight: 500; font-size: 0.9375rem; line-height: 1.35; }
+.toc-ch:hover { background: var(--accent-soft); }
+.toc-n { font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); font-variant-numeric: tabular-nums; }
+li.active > .toc-ch { background: var(--accent-soft); color: var(--accent); }
+li.active > .toc-ch .toc-n { color: var(--accent); }
+.index ul a { font-size: var(--step--1); color: var(--muted); display: block; padding: 0.12rem 0; line-height: 1.4; }
+.index ul a:hover { color: var(--accent); }
+
+/* ---------- hero ---------- */
+.hero { padding-block: 3.5rem 2rem; border-bottom: 1px solid var(--rule); }
+.hero .kicker { font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); letter-spacing: 0.04em; margin: 0 0 1rem; }
+.hero h1 { font-family: var(--font-display); font-weight: 800; font-size: var(--step-4); line-height: 1.02; letter-spacing: -0.02em; margin: 0; text-wrap: balance; max-width: 16ch; }
+.hero p.sub { font-size: var(--step-1); color: var(--muted); max-width: 60ch; margin: 1.25rem 0 0; }
+.hero dl { display: flex; flex-wrap: wrap; gap: 0.5rem 2.5rem; margin: 2rem 0 0; }
+.hero dl div { display: grid; gap: 0.1rem; }
+.hero dt { font-size: var(--step--1); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.hero dd { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: var(--step-2); font-variant-numeric: tabular-nums; }
+.layers { margin: 2rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; list-style: none; }
+.layers a { display: inline-block; font-family: var(--font-mono); font-size: var(--step--1); padding: 0.25rem 0.6rem; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); text-decoration: none; }
+.layers a:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- chapters ---------- */
+main { min-width: 0; padding-bottom: 6rem; }
+.chapter { padding-block: 3.5rem 1rem; border-bottom: 1px solid var(--rule); max-width: 980px; }
+.chapter-head { margin-bottom: 1.5rem; }
+.eyebrow { font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); text-transform: uppercase; letter-spacing: 0.1em; margin: 0 0 0.5rem; }
+.chapter h2 { font-family: var(--font-display); font-weight: 800; font-size: var(--step-3); line-height: 1.1; letter-spacing: -0.015em; margin: 0; text-wrap: balance; }
+.lede { font-size: var(--step-1); color: var(--muted); margin: 0.9rem 0 0; max-width: 64ch; }
+.chapter h3 { font-family: var(--font-display); font-weight: 700; font-size: var(--step-2); line-height: 1.2; margin: 2.75rem 0 0.75rem; text-wrap: balance; }
+.chapter h4 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-1); margin: 1.75rem 0 0.5rem; }
+.chapter p, .chapter li { max-width: 68ch; }
+.chapter p { margin: 0 0 1rem; }
+.chapter ul, .chapter ol { padding-left: 1.3rem; margin: 0 0 1.1rem; display: grid; gap: 0.35rem; }
+code { font-family: var(--font-mono); font-size: 0.875em; background: var(--code-bg); padding: 0.08em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.path { font-family: var(--font-mono); font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
+pre.code { background: var(--code-bg); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; margin: 0 0 1.25rem; line-height: 1.5; }
+pre.code code { background: none; padding: 0; font-size: 0.8125rem; overflow-wrap: normal; white-space: pre; }
+
+.table-wrap { overflow-x: auto; margin: 0 0 1.5rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+table.spec { border-collapse: collapse; width: 100%; font-size: 0.875rem; line-height: 1.45; }
+table.spec th { text-align: left; font-weight: 600; font-size: var(--step--1); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--code-bg); padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.spec td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.spec tr:last-child td { border-bottom: 0; }
+table.spec td code { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+table.spec td { overflow-wrap: anywhere; }
+table.spec th:first-child, table.spec td:first-child { min-width: 7rem; }
+table.spec td:first-child { font-variant-numeric: tabular-nums; }
+
+aside.note { border: 1px solid var(--rule); border-left: 3px solid var(--accent); background: var(--panel); border-radius: 6px; padding: 0.8rem 1rem; margin: 0 0 1.25rem; max-width: 68ch; font-size: 0.9375rem; }
+aside.note.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+aside.note.warn strong:first-child { color: var(--warn); }
+aside.note strong:first-child { color: var(--accent); }
+
+dl.terms { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: 0.6rem 1.5rem; margin: 0 0 1.5rem; max-width: 76ch; }
+dl.terms dt { font-weight: 600; }
+dl.terms dd { margin: 0; color: var(--ink); }
+dl.glossary dt { font-family: var(--font-mono); font-size: 0.875rem; font-weight: 500; }
+dl.glossary dt strong { font-weight: 600; }
+.kind { display: block; font-family: var(--font-body); font-size: 0.75rem; color: var(--muted); font-weight: 400; text-transform: uppercase; letter-spacing: 0.05em; }
+
+ol.steps { list-style: none; counter-reset: step; padding-left: 0; gap: 0.6rem; }
+/* Block layout with an absolutely placed counter: a grid here would turn every inline child
+   (strong, text, code) into its own grid cell and squeeze code into the number column. */
+ol.steps > li { counter-increment: step; display: block; position: relative; padding-left: 2.6rem; max-width: 72ch; min-height: 1.8rem; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.1rem; font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; }
+
+
+.code-cap { font-size: var(--step--1); color: var(--muted); margin: 0.25rem 0 0.4rem; }
+.chapter h4 + .code-cap { margin-top: -0.25rem; }
+.qa { border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); padding: 0.9rem 1.1rem; margin: 0 0 1rem; max-width: 76ch; }
+.qa .q { font-family: var(--font-display); font-weight: 700; font-size: 1.0625rem; margin: 0 0 0.5rem; }
+.qa .q::before { content: "Q"; font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 0.35rem; margin-right: 0.55rem; vertical-align: 0.1em; }
+.qa .a p:last-child, .qa .a ul:last-child, .qa .a pre:last-child { margin-bottom: 0; }
+.qa .a { border-left: 2px solid var(--rule); padding-left: 0.9rem; }
+
+/* ---------- diagrams ---------- */
+figure.diagram { margin: 1.5rem 0 2rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem; overflow-x: auto; max-width: 100%; }
+figure.diagram svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--ink); }
+figure.diagram figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.75rem; max-width: 70ch; position: sticky; left: 0; }
+figure.diagram .box { fill: var(--panel); stroke: var(--rule-strong); stroke-width: 1.2; }
+figure.diagram .box.hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+figure.diagram .zone { fill: none; stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 5 4; }
+figure.diagram .t { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
+figure.diagram .t.s { fill: var(--muted); font-size: 11px; }
+figure.diagram .t.b { font-weight: 600; }
+figure.diagram .t.z { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+figure.diagram .edge { fill: none; stroke: var(--ink); stroke-width: 1.3; opacity: 0.72; }
+figure.diagram .edge.dash { stroke-dasharray: 5 4; }
+figure.diagram .edge.hot { stroke: var(--accent); stroke-width: 1.8; opacity: 1; }
+figure.diagram .ah { fill: var(--ink); }
+
+.colophon { color: var(--muted); font-size: var(--step--1); padding-block: 2rem; max-width: 70ch; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .index { position: static; max-height: none; padding-block: 1rem 0; border-bottom: 1px solid var(--rule); }
+  .index summary { font-size: var(--step-0); }
+  .index summary::after { content: " +"; }
+  .index details[open] summary::after { content: " –"; }
+  .hero { padding-block: 2rem 1.5rem; }
+  dl.terms { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  dl.terms dd { margin-bottom: 0.6rem; }
+}
+</style>
+
+<div class="layout">
+  <nav class="index" aria-label="Chapters">
+    <details id="toc" open>
+      <summary>Chapters</summary>
+      <ol>
+{{TOC}}
+      </ol>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <p class="kicker">Orbit platform · reference manual</p>
+      <h1>Orbit infrastructure atlas</h1>
+      <p class="sub">How the Orbit CI/CD platform is built and how its parts talk to each other: Radar, the per-product Jenkins controllers, pipeline-common, orbit-provisioner and Terraform, the build-node fleet, credentials, operations and release validation.</p>
+      <dl>
+        <div><dt>Chapters</dt><dd>{{N_CHAPTERS}}</dd></div>
+        <div><dt>Diagrams</dt><dd>{{N_FIGURES}}</dd></div>
+        <div><dt>Words</dt><dd>{{N_WORDS}}</dd></div>
+      </dl>
+      <ul class="layers" aria-label="Jump to a layer">
+        <li><a href="#radar">Radar</a></li>
+        <li><a href="#jenkins">Jenkins</a></li>
+        <li><a href="#pipeline">pipeline-common</a></li>
+        <li><a href="#provisioning">Provisioner + Terraform</a></li>
+        <li><a href="#nodes">NPS · CDA · pypeline</a></li>
+        <li><a href="#kubernetes">Kubernetes + Terraform</a></li>
+        <li><a href="#scaling">Scaling + dynamic VMs</a></li>
+        <li><a href="#ansible">Ansible</a></li>
+        <li><a href="#lifecycle">Build lifecycle</a></li>
+        <li><a href="#flows">Information flows</a></li>
+        <li><a href="#credentials">Credentials</a></li>
+        <li><a href="#operations">Operations</a></li>
+        <li><a href="#interview">Interview playbook</a></li>
+        <li><a href="#glossary">Glossary</a></li>
+      </ul>
+    </header>
+
+{{BODY}}
+
+    <p class="colophon">Compiled from the Orbit source repositories and the QA team's verified notes. Code was treated as the source of truth where documents disagreed; anything not yet documented is marked as such in the text.</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  var toc = document.getElementById('toc');
+  function syncOpen() { if (window.innerWidth > 1000) { toc.open = true; } }
+  syncOpen();
+  if (window.innerWidth <= 1000) { toc.open = false; }
+  window.addEventListener('resize', syncOpen);
+
+  var items = {};
+  document.querySelectorAll('.index li[data-chapter]').forEach(function (li) { items[li.dataset.chapter] = li; });
+  var current = null;
+  function setActive(id) {
+    if (id === current || !items[id]) { return; }
+    if (current && items[current]) { items[current].classList.remove('active'); }
+    items[id].classList.add('active');
+    current = id;
+  }
+  var chapters = Array.prototype.slice.call(document.querySelectorAll('section.chapter'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { setActive(e.target.id); } });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    chapters.forEach(function (c) { obs.observe(c); });
+  }
+  if (chapters.length) { setActive(chapters[0].id); }
+  document.querySelectorAll('.index a').forEach(function (a) {
+    a.addEventListener('click', function () { if (window.innerWidth <= 1000) { toc.open = false; } });
+  });
+})();
+</script>

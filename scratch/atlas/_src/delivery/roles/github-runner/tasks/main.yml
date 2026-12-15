@@ -1,0 +1,65 @@
+- name: Create github runner user
+  user:
+    name: "{{ github_runner_user }}"
+    system: yes
+    home: "{{ github_runner_home }}"
+    shell: /usr/sbin/nologin
+
+# TODO: remove from here to END once PDSBUIL-3994 is deployed to every environment.
+# Single runner from before PDSBUIL-3994. GitHub drops its registration after 14 days offline
+- name: Check for the single organisation github runner
+  stat:
+    path: /etc/systemd/system/github-runner.service
+  register: github_runner_legacy
+
+- name: Remove the single organisation github runner
+  when: github_runner_legacy.stat.exists
+  block:
+    - name: Stop the single organisation github runner
+      systemd:
+        name: github-runner
+        state: stopped
+        enabled: no
+
+    - name: Remove the single organisation github runner service definition
+      file:
+        path: /etc/systemd/system/github-runner.service
+        state: absent
+
+    - name: Remove the single organisation github runner install
+      file:
+        path: "{{ github_runner_home }}/runner"
+        state: absent
+# END of the code to remove once PDSBUIL-3994 is deployed
+
+- name: Download the github runner
+  get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ github_runner_version }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    dest: "{{ github_runner_tarball }}"
+    checksum: "sha256:{{ github_runner_sha256 }}"
+    mode: 0644
+
+- name: Copy github runner service definition
+  template:
+    src: files/github-runner@.service.j2
+    dest: /etc/systemd/system/github-runner@.service
+    owner: root
+    group: root
+    mode: 0644
+  register: github_runner_service
+
+- name: Reload systemd
+  systemd:
+    daemon_reload: yes
+  when: github_runner_service is changed or github_runner_legacy.stat.exists
+
+- name: Install and start the github runners
+  include_tasks: runner.yml
+  loop: "{{ github_runner_instances }}"
+  loop_control:
+    loop_var: github_runner_instance
+    label: "{{ github_runner_instance.0.name }}-{{ github_runner_instance.1 }}"
+  vars:
+    github_runner_org: "{{ github_runner_instance.0 }}"
+    github_runner_id: "{{ github_runner_instance.0.name }}-{{ github_runner_instance.1 }}"
+    github_runner_dir: "{{ github_runner_home }}/{{ github_runner_id }}"

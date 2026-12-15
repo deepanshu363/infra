@@ -1,0 +1,92 @@
+{
+  "version": "4.19.0",
+  "is_hotfix": false,
+  "discovered_at_iso_day": "2026-06-09",
+  "dev_page": {
+    "page_id": "1066829574",
+    "page_title": "Orbit 4.19.0 Release Notes",
+    "url": "https://enterprisetools.atlassian.net/wiki/spaces/PDS/pages/1066829574/Orbit+4.19.0+Release+Notes",
+    "release_to_qa_date": "TBD",
+    "release_date": "TBD",
+    "components": [
+      { "name": "Orbit provisioner", "version": "2.0.0", "jira_jql": "project = 'PDS_Build' AND fixVersion = '2.0.0 (Orbit provisioner)'" },
+      { "name": "Orbit Jenkins", "version": "4.19.0", "jira_jql": "project = 'PDS_Build' AND fixVersion = '4.19.0 (Orbit jenkins)'" },
+      { "name": "Radar", "version": "4.39.0", "jira_jql": "project = 'PDS_Build' AND fixVersion = '4.39.0 (Radar)'" },
+      { "name": "Pipeline common", "version": "2.37.0", "jira_jql": null }
+    ],
+    "umbrella_jql": "project = 'PDS_Build' AND fixVersion = '4.19.0 (Orbit)'",
+    "highlights": [
+      "Jenkins servers are provisioned in GCP",
+      "Implemented graceful Jenkins server deletion",
+      "Removed Jira integration",
+      "Added the ability for product admins to disable their product"
+    ]
+  },
+  "qa_page": {
+    "page_id": "1116405765",
+    "page_title": "Orbit Release 4.19.0 - Testing Document",
+    "url": "https://enterprisetools.atlassian.net/wiki/spaces/PDSI/pages/1116405765/Orbit+Release+4.19.0+-+Testing+Document",
+    "tests_release_specific": [
+      { "row_index": 0, "name": "Track the node provisioning timings onprem, cloud and ashburn" },
+      { "row_index": 1, "name": "Track the time taken for all types of signings from cloud (aws signing services and fastsigning services)" },
+      { "row_index": 2, "name": "Test the functionality of ova and ovf file creation" },
+      { "row_index": 3, "name": "Track the timing of artifactory upload and download (gcp vs onprem)" },
+      { "row_index": 4, "name": "Check the connectivity with all the third party services" },
+      { "row_index": 5, "name": "Verify if the licenses (Installshield and Advance installer) are working fine" },
+      { "row_index": 6, "name": "Kubernetes connectivity check" }
+    ],
+    "tests_generic": [
+      { "row_index": 0, "name": "Jenkins Validation", "job_url": null },
+      { "row_index": 1, "name": "Radar Validation", "job_url": null },
+      { "row_index": 2, "name": "AllSigningJob", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/AllSigningJob/" },
+      { "row_index": 3, "name": "Notarization", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Notarization/" },
+      { "row_index": 4, "name": "NPS_Tests", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/" },
+      { "row_index": 5, "name": "PreReleaseSpotChek", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/PreReleaseSpotChek/" },
+      { "row_index": 6, "name": "Orb_Func_Tests", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Orb_Func_Tests/" },
+      { "row_index": 7, "name": "Orbit_Soak_Tests", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Orbit_Soak_Tests/" },
+      { "row_index": 8, "name": "addEcmTestWindows", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/addEcmTestWindows/" },
+      { "row_index": 9, "name": "AddGit", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/AddGit/" },
+      { "row_index": 10, "name": "ArtifactoryUploadDownload", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/ArtifactoryUploadDownload/" },
+      { "row_index": 11, "name": "BasicAnyNodeTest", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTest/" },
+      { "row_index": 12, "name": "DockerImageUpload", "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/" },
+      { "row_index": 13, "name": "Bulls eye test", "job_url": null },
+      { "row_index": 14, "name": "QwietAI", "job_url": null },
+      { "row_index": 15, "name": "gpg signing", "job_url": null },
+      { "row_index": 16, "name": "Symbol server Test", "job_url": null },
+      { "row_index": 17, "name": "Visual studio", "job_url": null }
+    ]
+  },
+  "tickets": [
+    { "key": "PDSBUIL-3663", "summary": "Provisioning error for Proteto with the latest template", "issuetype": "Bug", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": false },
+    { "key": "PDSBUIL-3632", "summary": "Upload jenkins application logs into gcp", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": ["Jenkins templates"], "has_prs": true },
+    { "key": "PDSBUIL-3627", "summary": "Orbit provisioner update for artifactory authentication", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": true },
+    { "key": "PDSBUIL-3612", "summary": "Orbit-provisioner rework", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": true },
+    { "key": "PDSBUIL-3605", "summary": "Remove IP allocation / management from radar for jenkins instances", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": true },
+    { "key": "PDSBUIL-3573", "summary": "Remove Jira integration from Orbit", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": ["Pipeline common", "Radar APIs", "Radar DB", "Radar UI"], "has_prs": true },
+    { "key": "PDSBUIL-3561", "summary": "Update dockerized services to send their logs to gcp cloud logging", "issuetype": "Story", "status": "Done", "assignee": "Rouslan Placella", "components": [], "has_prs": true },
+    { "key": "PDSBUIL-3531", "summary": "Executors on Multi Master servers not getting cleaned up properly", "issuetype": "Bug", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": true },
+    { "key": "PDSBUIL-3515", "summary": "[gcp-provisioner] Update the ansible CI/CD pipeline", "issuetype": "Story", "status": "Done", "assignee": "Rouslan Placella", "components": ["Jenkins provisioner"], "has_prs": true },
+    { "key": "PDSBUIL-3504", "summary": "Add a danger zone to the product pages", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": ["Radar APIs", "Radar UI"], "has_prs": true },
+    { "key": "PDSBUIL-3462", "summary": "Migrate Orbit reverse proxy to GCP", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": false },
+    { "key": "PDSBUIL-3416", "summary": "Provision radar server using terraform", "issuetype": "Story", "status": "Done", "assignee": null, "components": [], "has_prs": false },
+    { "key": "PDSBUIL-3357", "summary": "Consistent code coverage results vs/ci", "issuetype": "Story", "status": "Done", "assignee": "Gabriela Entcheva", "components": ["Radar APIs"], "has_prs": true },
+    { "key": "PDSBUIL-3293", "summary": "Sync both Prod and QA Permission management", "issuetype": "Story", "status": "Ready for Testing", "assignee": null, "components": [], "has_prs": true }
+  ],
+  "tickets_with_no_prs": ["PDSBUIL-3663", "PDSBUIL-3462", "PDSBUIL-3416"],
+  "prs_summary": {
+    "total_prs": 41,
+    "total_changed_files": 769,
+    "per_repo_count": {
+      "radar-backend": 12,
+      "orbit-provisioner": 10,
+      "orbit-delivery": 6,
+      "orbit-jenkins-master-legacy": 4,
+      "radar-client": 3,
+      "orbit-reverse-proxy": 2,
+      "pipeline-common": 2,
+      "radar-uploader": 1,
+      "orbit-terraform": 1
+    },
+    "details_file": "prs.json"
+  }
+}

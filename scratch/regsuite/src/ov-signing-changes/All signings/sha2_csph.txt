@@ -1,0 +1,104 @@
+// Jenkins pipeline properties block
+properties([
+    parameters([
+        // Define a build parameter for the number of copies per file
+        string(
+            defaultValue: '2', // Default value if not specified
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE' // Parameter name
+        )
+    ])
+])
+
+// Instantiate a build profile object (assuming org.mcafee.orbitbuild is available)
+buildProfile = new org.mcafee.orbitbuild()
+
+// Set environment variables for the build
+env.DEBUGLEVEL = '4' // Set debug level
+env.EMAIL_ON_STARTED = true // Enable email notification on start
+env.BUILDVERSION = "1.0.0" // Set build version
+env.ORBIT_TEST_JOB = 'true' // Flag this as an Orbit test job
+
+// Determine the number of copies per file, defaulting to 2 if the parameter is not set or invalid
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+// Define the build node where the pipeline stages will execute
+buildnode("rhel81_latest") {
+
+    // Configure Artifactory integration (assuming buildProfile handles this)
+    buildProfile.addArtifactory([
+        // MODIFIED: Corrected list of files based on user input
+        files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1"], // List of base files in Artifactory
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/", // Artifactory repository path
+    ])
+
+    // Define the 'packaging' stage
+    packaging() {
+        println "Testing from inside of packaging()" // Log entry message
+        def startTime = System.currentTimeMillis() // Record start time
+
+        // List of base file names to be signed
+        // MODIFIED: Corrected list of files based on user input
+        def filesToSign = ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1"]
+
+        // Closure to generate derived file names based on base file, suffix, and copy number
+        // Note the inclusion of '_csph_' in the generated name
+        def generateFileNames = { baseFile, suffix ->
+            // Example: generateFileNames("test.exe", "current") -> ["test_csph_current_1.exe", "test_csph_current_2.exe"]
+            (1..copiesPerFile).collect { "${baseFile.split('\\.')[0]}_csph_${suffix}_${it}.${baseFile.split('\\.')[1]}" }
+        }
+
+        // --- Generate file lists for each configuration ---
+        def currentFiles = filesToSign.collect { generateFileNames(it, "current") }.flatten()
+        def previousFiles = filesToSign.collect { generateFileNames(it, "previous") }.flatten()
+        def nextFiles = filesToSign.collect { generateFileNames(it, "next") }.flatten()
+        // ADDED: Generate file list for PRERELEASE configuration
+        def prereleaseFiles = filesToSign.collect { generateFileNames(it, "prerelease") }.flatten()
+
+        // Combine all generated file lists into one master list
+        // ADDED: Included prereleaseFiles in the list
+        def allGeneratedFiles = [
+            currentFiles, previousFiles, nextFiles, prereleaseFiles
+        ].flatten()
+
+        // --- Copy base files to the generated names ---
+        allGeneratedFiles.each { fileName ->
+            // Determine the original base file name (e.g., "test_csph_current_1.exe" -> "test.exe")
+            // This assumes the base name is always the part before the first underscore
+            def baseFileName = "${fileName.split('_')[0]}.${fileName.split('\\.')[1]}"
+            // Check if the base file exists before attempting to copy
+            if (fileExists(baseFileName)) {
+                // Execute shell command to copy the base file to the new generated name
+                sh "cp ${baseFileName} ${fileName}"
+            } else {
+                // Error out if the base file is missing
+                error "Base file ${baseFileName} does not exist for copying to ${fileName}"
+            }
+        }
+
+        // --- Sign files with different configurations (using sha2_csph type) ---
+        signing(type: 'sha2_csph', configuration: 'CURRENT', files: currentFiles)
+        signing(type: 'sha2_csph', configuration: 'PREVIOUS', files: previousFiles)
+        signing(type: 'sha2_csph', configuration: 'NEXT', files: nextFiles)
+        // ADDED: Signing step for PRERELEASE configuration
+        signing(type: 'sha2_csph', configuration: 'PRERELEASE', files: prereleaseFiles)
+
+        // --- Archive all generated and signed files ---
+        allGeneratedFiles.each { fileName ->
+            // Archive the file using Jenkins' archive step
+            archive fileName
+        }
+
+        // Calculate and print the elapsed time for the packaging stage
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    // Define the 'delivery' stage (currently just logs a message)
+    delivery() {
+        println "Artifactory upload"
+        // TODO: Add logic here to upload the signed files (including PRERELEASE variant) to Artifactory if needed
+    }
+}

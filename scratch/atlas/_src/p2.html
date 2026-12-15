@@ -1,0 +1,379 @@
+
+  <h3 id="kubernetes-create">Creating a generation 1 cluster, step by step</h3>
+  <p>Everything is driven by <code>create-cluster.sh</code>, run by hand on an operator box (paths point at <code>/home/orbit/aws_pem_keys/...</code>, so it is a Linux host with an <code>orbit</code> user). Nothing in CI runs it, and <code>orbit-delivery</code> does not touch these clusters.</p>
+  <h4>Code: create-cluster.sh</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/create-cluster.sh</span> · origin/master</p>
+  <pre class="code"><code>set -e
+read -p "Please provide the environment: "  ENVIRONMENT
+rm -rf /home/orbit/.ssh/known_hosts
+if [ "$ENVIRONMENT" == "PROD" ]
+then
+        pem_value="/home/orbit/aws_pem_keys/prod/OrbitEc2ProdPEM.pem"
+else
+        pem_value="/home/orbit/aws_pem_keys/dev_qa/OrbitEc2DevPEM.pem"
+fi
+git submodule update --init
+cd ${ENVIRONMENT}
+rm -rf join_token.gpg
+rm -rf ansible
+cp -r ../ansible ansible
+terraform init
+terraform apply -auto-approve
+cd ansible/cluster
+sed -i.bak 's/%REDHAT_ACTIVATION_KEY%/'$REDHAT_ACTIVATION_KEY'/' env_variables
+# …
+ansible-playbook -i ../../config/hosts -b -u root -e "ansible_ssh_pass=$ROOT_PASSWORD ansible_become_pass=$ROOT_PASSWORD" -v prerequisites.yml
+# … update_hosts.yml, extend-disk.yml, setup-master-node.yml, setup-worker-node.yml
+ansible-playbook -i ../../config/hosts_aws -b -u ec2-user --key-file=${pem_value} -v setup-worker-node-aws.yml
+cd ../jenkins
+DOCKER_LOGIN_USERNAME_ENV="DOCKER_LOGIN_USERNAME_${ENVIRONMENT}"
+sed -i.bak 's/%DOCKER_LOGIN_USERNAME%/'${!DOCKER_LOGIN_USERNAME_ENV}'/' env_variables
+# … install-worker-tools.yml, install-worker-tools-aws.yml
+ansible-playbook -i ../../config/hosts ... -v create-jenkins-service.yml
+ansible-playbook -i ../../config/hosts ... -v label-nodes.yml
+cd ../..
+rm -rf join_token</code></pre>
+  <p>Read it as four phases. Phase 1 prepares a scratch copy: it wipes <code>known_hosts</code> (new VMs reuse DHCP addresses, so stale host keys would block SSH), checks out the <code>orbit-pypeline</code> submodule and copies <code>ansible/</code> into the environment folder, because the <code>local_file</code> resources write paths relative to it. Phase 2 is <code>terraform apply -auto-approve</code>, with no plan review. Phase 3 substitutes secrets into the env files with <code>sed</code> and runs six cluster playbooks. Vsphere hosts are reached as <code>root</code> with a password from <code>ROOT_PASSWORD</code>; EC2 hosts as <code>ec2-user</code> with the PEM key. Phase 4 runs the Jenkins playbooks and deletes the plaintext join command.</p>
+  <p>The <code>${!VAR}</code> form is bash indirect expansion: with <code>ENVIRONMENT=QA</code> it reads the variable named <code>DOCKER_LOGIN_USERNAME_QA</code>. The script uses <code>set -e</code>, so the first failing playbook stops the run. Re-running after a partial failure is not safe (see <a href="#kubernetes-gotchas">gotchas</a>).</p>
+  <aside class="note warn"><strong>README and code disagree.</strong> The README says to commit <code>join_token.gpg</code>. The script deletes any <code>join_token.gpg</code> at the start, never encrypts anything, and deletes the plaintext <code>join_token</code> at the end. No <code>.gpg</code> file exists on <code>master</code>. The code is right: the join command is not kept, and <code>add-node.sh</code> mints a new one each time.</aside>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 360" role="img" aria-label="create-cluster.sh runs terraform apply, which writes inventories and env files, then runs Ansible playbooks for prerequisites, disk, kubeadm init, join, tools, the Jenkins service account and node labels">
+      <defs><marker id="ah-kubernetes-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box hot" x="20" y="30" width="170" height="54" rx="6"/>
+      <text class="t b" x="105" y="54" text-anchor="middle">terraform apply</text>
+      <text class="t s" x="105" y="72" text-anchor="middle">vSphere VMs + EC2</text>
+      <rect class="box" x="250" y="30" width="200" height="54" rx="6"/>
+      <text class="t" x="350" y="52" text-anchor="middle">config/hosts, hosts_aws</text>
+      <text class="t s" x="350" y="72" text-anchor="middle">ansible/*/env_variables</text>
+      <line class="edge" x1="190" y1="57" x2="248" y2="57" marker-end="url(#ah-kubernetes-2)"/>
+      <text class="t s" x="219" y="48" text-anchor="middle">local_file</text>
+      <rect class="zone" x="20" y="120" width="920" height="110" rx="8"/>
+      <text class="t z" x="34" y="140">ansible/cluster (root over SSH; ec2-user + PEM for AWS)</text>
+      <rect class="box" x="34" y="154" width="130" height="56" rx="6"/>
+      <text class="t" x="99" y="178" text-anchor="middle">prerequisites</text>
+      <text class="t s" x="99" y="196" text-anchor="middle">firewalld, br_netfilter</text>
+      <rect class="box" x="184" y="154" width="130" height="56" rx="6"/>
+      <text class="t" x="249" y="178" text-anchor="middle">update_hosts</text>
+      <text class="t s" x="249" y="196" text-anchor="middle">/etc/hosts</text>
+      <rect class="box" x="334" y="154" width="130" height="56" rx="6"/>
+      <text class="t" x="399" y="178" text-anchor="middle">extend-disk</text>
+      <text class="t s" x="399" y="196" text-anchor="middle">LVM to 500 GB</text>
+      <rect class="box" x="484" y="154" width="150" height="56" rx="6"/>
+      <text class="t" x="559" y="178" text-anchor="middle">setup-master</text>
+      <text class="t s" x="559" y="196" text-anchor="middle">kubeadm init, Calico</text>
+      <rect class="box" x="654" y="154" width="130" height="56" rx="6"/>
+      <text class="t" x="719" y="178" text-anchor="middle">setup-worker</text>
+      <text class="t s" x="719" y="196" text-anchor="middle">kubeadm join</text>
+      <rect class="box" x="804" y="154" width="122" height="56" rx="6"/>
+      <text class="t" x="865" y="178" text-anchor="middle">worker-aws</text>
+      <text class="t s" x="865" y="196" text-anchor="middle">join over WAN</text>
+      <line class="edge" x1="164" y1="182" x2="182" y2="182" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="314" y1="182" x2="332" y2="182" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="464" y1="182" x2="482" y2="182" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="634" y1="182" x2="652" y2="182" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="784" y1="182" x2="802" y2="182" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="350" y1="84" x2="99" y2="152" marker-end="url(#ah-kubernetes-2)"/>
+      <rect class="box" x="484" y="30" width="190" height="54" rx="6"/>
+      <text class="t" x="579" y="52" text-anchor="middle">join_token (local)</text>
+      <text class="t s" x="579" y="72" text-anchor="middle">kubeadm init stdout</text>
+      <line class="edge dash" x1="559" y1="152" x2="579" y2="86" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge dash" x1="640" y1="86" x2="719" y2="152" marker-end="url(#ah-kubernetes-2)"/>
+      <text class="t s" x="700" y="110" text-anchor="middle">tail -2</text>
+      <rect class="zone" x="20" y="250" width="920" height="96" rx="8"/>
+      <text class="t z" x="34" y="270">ansible/jenkins</text>
+      <rect class="box" x="60" y="282" width="240" height="50" rx="6"/>
+      <text class="t" x="180" y="304" text-anchor="middle">install-worker-tools</text>
+      <text class="t s" x="180" y="321" text-anchor="middle">Gradle 4.5.1, uvscan, orbit wrapper</text>
+      <rect class="box" x="360" y="282" width="240" height="50" rx="6"/>
+      <text class="t" x="480" y="304" text-anchor="middle">create-jenkins-service</text>
+      <text class="t s" x="480" y="321" text-anchor="middle">SA, token, Role, pull secret</text>
+      <rect class="box" x="660" y="282" width="240" height="50" rx="6"/>
+      <text class="t" x="780" y="304" text-anchor="middle">label-nodes</text>
+      <text class="t s" x="780" y="321" text-anchor="middle">nodeType=centos|rhel|arm-*</text>
+      <line class="edge" x1="300" y1="307" x2="358" y2="307" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="600" y1="307" x2="658" y2="307" marker-end="url(#ah-kubernetes-2)"/>
+      <line class="edge" x1="865" y1="210" x2="180" y2="280" marker-end="url(#ah-kubernetes-2)"/>
+    </svg>
+    <figcaption>create-cluster.sh hands Terraform's addresses to Ansible through generated files, and the kubeadm join command travels from master to workers through a local file.</figcaption>
+  </figure>
+
+  <h3 id="kubernetes-kubeadm">kubeadm init, join and the CNI</h3>
+  <p><strong>kubeadm</strong> is the upstream tool that turns a Linux host with <code>kubelet</code> and a container runtime into a control-plane node (<code>kubeadm init</code>) or a worker (<code>kubeadm join</code>). It generates the cluster CA, certificates, static pod manifests for etcd, kube-apiserver, kube-controller-manager and kube-scheduler, and a bootstrap token that new nodes use to authenticate their first request. The repo does not install <code>kubeadm</code>, <code>kubelet</code> or containerd; they must already be on the vSphere templates and the AWS AMIs (the latest AMIs came in with PDSBUIL-5187). <code>prerequisites.yml</code> only points <code>crictl</code> at <code>unix:///run/containerd/containerd.sock</code>.</p>
+  <h4>Code: setup-master-node.yml</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/cluster/setup-master-node.yml</span> · origin/master</p>
+  <pre class="code"><code>- hosts: kubernetes_master_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+    - name: Pulling images required for setting up a Kubernetes cluster
+      shell: kubeadm config images pull
+      environment:
+        http_proxy: http://proxy.ess.gslb.entsec.com:9090
+        https_proxy: http://proxy.ess.gslb.entsec.com:9090
+    - name: Resetting kubeadm
+      shell: kubeadm reset -f
+    - name: Initializing Kubernetes cluster
+      shell: kubeadm init --apiserver-advertise-address={{ad_addr}} --pod-network-cidr={{cidr_v}}
+      register: output
+      environment: "{{ proxy_env }}"
+    - name: Storing Logs and Generated token for future purpose.
+      local_action: copy content={{ output.stdout }} dest={{ token_file }}
+      become: False
+    # … copy /etc/kubernetes/admin.conf to $HOME/.kube/config
+    - name: Install Network Add-on
+      command: kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.25.0/manifests/calico.yaml
+      environment: "{{ proxy_env }}"
+    # … copy daemonset-arm.yaml, sed %MASTER_IP%, kubectl create -f
+    - name: Set NO_PROXY
+      shell: |
+        cat &lt;&lt; End &gt;&gt; /etc/profile
+        export NO_PROXY=$(hostname -i),localhost,127.0.0.1,.beaeng.mfeeng.org,.corp.nai.org,.internalzone.com,.corp.entsec.com
+        End</code></pre>
+  <p>Line by line: control-plane images are pre-pulled through the corporate proxy. <code>kubeadm reset -f</code> wipes any previous control plane on that host, so this play is destructive on a live master. <code>kubeadm init</code> advertises the API server on the master's address (rendered into <code>ad_addr</code> by Terraform) and records <code>10.244.0.0/16</code> as the pod network. The whole stdout of <code>init</code> is copied back to the operator box as <code>join_token</code>; the last two lines of that output are the <code>kubeadm join &lt;api&gt;:6443 --token ... --discovery-token-ca-cert-hash sha256:...</code> command. <code>proxy_env</code> sets <code>no_proxy</code> to the master address so that kubeadm's own calls to the API server do not go to the proxy.</p>
+  <p>The CNI (Container Network Interface plugin) is Calico 3.25.0, applied straight from GitHub as the manifest install (no Tigera operator). Calico's manifest install reads the kubeadm pod CIDR, so <code>10.244.0.0/16</code> becomes its IP pool. That CIDR is the Flannel default, and the firewall ports opened by <code>prerequisites.yml</code> (8285/udp and 8472/udp) are Flannel's UDP and VXLAN ports. Calico's default manifest uses BGP on 179/tcp and IP-in-IP (IP protocol 4), neither of which is opened. Whether firewalld is actually running on the templates is not documented; if it were, cross-node pod traffic would fail, so in practice either firewalld is off or the pools were changed by hand. Check with <code>calicoctl get ippool -o wide</code> and <code>systemctl is-active firewalld</code>.</p>
+
+  <h4>Code: joining workers</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/cluster/setup-worker-node.yml</span> · origin/master</p>
+  <pre class="code"><code>- hosts: kubernetes_worker_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+    - name: Register with activationkey and consume subscriptions ...
+      community.general.redhat_subscription:
+        state: present
+        activationkey: "{{ redhat_activation_key }}"
+        org_id: "{{ redhat_org_id }}"
+      when: ansible_distribution == "RedHat"
+    - name: Copying token to worker nodes
+      copy: src={{ token_file }} dest=join_token
+    - name: Joining worker nodes with kubernetes master
+      shell: |
+        kubeadm reset -f
+        cat join_token | tail -2 &gt; out.sh
+        sh out.sh
+      environment: "{{ proxy_env }}"</code></pre>
+  <p>RHEL workers are registered with Red Hat first (only when the fact <code>ansible_distribution</code> is <code>RedHat</code>). Then the whole <code>init</code> output is copied to the worker, the last two lines are turned into a script and executed. The copied file stays in root's home directory on the worker with a valid bootstrap token inside until the token expires (kubeadm's default token lifetime is 24 hours). <code>setup-worker-node-aws.yml</code> is the same play without the subscription step, aimed at the <code>kubernetes_worker_aws_nodes</code> group.</p>
+
+  <h4>Code: the extra kube-proxy DaemonSet for ARM</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/cluster/daemonset-arm.yaml</span> · origin/master</p>
+  <pre class="code"><code>kind: DaemonSet
+metadata:
+  name: kube-proxy-arm
+  namespace: kube-system
+spec:
+  template:
+    spec:
+      containers:
+      - command:
+        - /usr/local/bin/kube-proxy
+        - --config=/var/lib/kube-proxy/config.conf
+        - --hostname-override=$(NODE_NAME)
+        env:
+        - name: no_proxy
+          value: %MASTER_IP%
+        - name: https_proxy
+          value: http://proxy.ess.gslb.entsec.com:9090
+        # …
+        image: registry.k8s.io/kube-proxy:v1.28.7
+      hostNetwork: true
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: arm
+      tolerations:
+      - operator: Exists</code></pre>
+  <p>This is a copy of the kubeadm-generated <code>kube-proxy</code> DaemonSet (the header comment shows it was saved from <code>kubectl edit</code>) with proxy variables added and an architecture selector. The image tag is the best evidence of the cluster version: Kubernetes 1.28.7. Note the selector value <code>arm</code>. Graviton nodes report <code>kubernetes.io/arch=arm64</code>, so as written this DaemonSet matches no node, and the stock <code>kube-proxy</code> DaemonSet (multi-arch image, selector <code>kubernetes.io/os: linux</code> only) is what really runs on the ARM workers. Confirm with <code>kubectl -n kube-system get ds kube-proxy-arm</code>: a <code>DESIRED</code> of 0 settles it.</p>
+
+  <h3 id="kubernetes-ansible">The rest of the Ansible: ports, disk, hosts and tools</h3>
+  <h4>Code: env_variables template</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/templates/pds_ansible_env.tpl</span> · origin/master</p>
+  <pre class="code"><code>ad_addr: ${master_ip}
+cidr_v: 10.244.0.0/16
+master_ports:
+- "6443/tcp"
+- "2379-2380/tcp"
+- "10250-10252/tcp"
+- "8285/udp"
+- "8472/udp"
+worker_ports:
+- "10250/tcp"
+- "8285/udp"
+- "8472/udp"
+- "30000-32767/tcp"
+remove_nodes:
+proxy_env:
+  http_proxy: http://proxy.ess.gslb.entsec.com:9090
+  https_proxy: http://proxy.ess.gslb.entsec.com:9090
+  no_proxy: "${master_ip}"
+  NO_PROXY: "${master_ip}"
+token_file: ../../join_token
+redhat_activation_key: %REDHAT_ACTIVATION_KEY%
+redhat_org_id: %REDHAT_ORG_ID%
+dev: /dev/sda
+centos_vg_name: cs
+rhel_vg_name: rhel
+lv_name: root</code></pre>
+  <p>This one file is the contract between Terraform and Ansible. Terraform fills <code>${master_ip}</code>; the shell scripts fill the <code>%...%</code> placeholders with <code>sed</code>. The port lists are the standard kubeadm set: 6443 API server, 2379-2380 etcd, 10250 kubelet, 10251-10252 the legacy scheduler and controller-manager ports (current versions use 10257 and 10259), 30000-32767 NodePorts. <code>prerequisites.yml</code> opens the master list on hosts in <code>kubernetes_master_nodes</code> and the worker list elsewhere, sets the hostname to the inventory name, enables <code>ip_forward</code> and loads <code>br_netfilter</code> with <code>bridge-nf-call-iptables=1</code>. Those two kernel settings are written with <code>echo</code> into <code>/proc</code>, so they do not survive a reboot unless the template also sets them in <code>/etc/sysctl.d</code> and <code>/etc/modules-load.d</code> (not documented).</p>
+  <h4>Code: growing the root volume</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/cluster/extend-disk.yml</span> · origin/master</p>
+  <pre class="code"><code>- hosts: kubernetes_worker_nodes
+  tasks:
+    - name: Get partition information
+      parted:
+        device: "{{dev}}"
+      register: partinfo
+    - name: "Create a new partition after {{partinfo.partitions[-1].end}}KiB"
+      parted:
+        part_start: "{{partinfo.partitions[-1].end + 1}}KiB"
+        device: "{{dev}}"
+        number: "{{partinfo.partitions[-1].num + 1}}"
+        flags: [ lvm ]
+        state: present
+    - name: Probe kernel about partition table changes
+      command: partprobe
+    - name: Add the partition to the volume group
+      lvg:
+        vg: "{{ rhel_vg_name if ansible_distribution == 'RedHat' else centos_vg_name }}"
+        pvs: "{{dev}}{{partinfo.partitions[-1].num}},{{dev}}{{partinfo.partitions[-1].num + 1}}"
+    - name: Extend LVM to the whole volume group
+      lvol:
+        lv: "{{lv_name}}"
+        size: +100%FREE
+    - name: Extend the filesystem
+      filesystem:
+        fstype: xfs
+        dev: "/dev/mapper/{{ ... }}-{{lv_name}}"
+        resizefs: yes</code></pre>
+  <p>Terraform clones the template with a 500 GB disk, but the template's partitions are small. This play adds a partition in the free space, adds it to the volume group (<code>cs</code> on CentOS, <code>rhel</code> on RHEL), grows the root logical volume to 100 percent and grows XFS online. It targets only <code>kubernetes_worker_nodes</code>, so the master keeps the template's disk size, and EC2 workers rely on the 50 GB EBS volume the AMI already fills. The play is not idempotent: run twice, it creates yet another empty partition. Container images and pod <code>emptyDir</code> volumes live under <code>/var/lib/containerd</code> and <code>/var/lib/kubelet</code> on that root volume, so this disk is the pool's ephemeral storage.</p>
+  <p><code>update_hosts.yml</code> writes every inventory host into every node's <code>/etc/hosts</code>, because the VMs have no DNS records of their own. <code>install-worker-tools.yml</code> puts Gradle 4.5.1 into <code>/opt/apps/gradle</code>, the 32- and 64-bit CLS/uvscan 7.0.2 anti-virus scanner into <code>/opt/apps/uvscan/{32,64}</code> (both downloaded from <code>files.orbit.corp.entsec.com</code>) and the <code>orbit</code> wrapper script into <code>/opt/apps/orbit-pypeline</code>. Those host paths were mounted into pods by the old pod template; the current template no longer mounts them (see <a href="#kubernetes-pod-spec">the pod spec</a>), so on generation 1 the tool install is now dead weight unless an image expects it.</p>
+
+  <h3 id="kubernetes-add-remove">Adding, removing and destroying nodes</h3>
+  <h4>Code: add-node.sh</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/add-node.sh</span> · origin/master</p>
+  <pre class="code"><code>read -p "Please provide the environment: "  ENVIRONMENT
+# … known_hosts, pem_value, submodule, cp -r ../ansible ansible
+terraform init
+terraform apply -var 'action=add_worker' -auto-approve
+sh ../read_ip.sh
+cd ansible/cluster
+# … sed REDHAT_* into env_variables
+ansible-playbook -i ../../config/hosts ... -v update_hosts.yml
+ansible-playbook -i ../../hosts-nodes-added ... -v prerequisites.yml
+ansible-playbook -i ../../config/hosts ... -v refresh-join-token.yml
+ansible-playbook -i ../../hosts-nodes-added ... -v extend-disk.yml
+ansible-playbook -i ../../hosts-nodes-added ... -v setup-worker-node.yml
+ansible-playbook -i ../../hosts-nodes-added-aws -b -u ec2-user --key-file=${pem_value} -v setup-worker-node-aws.yml
+cd ../jenkins
+# … sed DOCKER_LOGIN_* into env_variables
+ansible-playbook -i ../../hosts-nodes-added ... -v install-worker-tools.yml
+ansible-playbook -i ../../hosts-nodes-added-aws ... -v install-worker-tools-aws.yml
+ansible-playbook -i ../../config/hosts ... -v label-nodes.yml
+cd ../..
+rm -rf join_token</code></pre>
+  <p>The operator first raises a count in <code>terraform.tfvars</code>; the script itself takes no size argument. Terraform creates only the missing indexes, and their create-time provisioners fill <code>hosts-nodes-added</code> / <code>-aws</code>. <code>/etc/hosts</code> is refreshed on every node (so existing nodes can resolve the new name). Prerequisites, disk and join run only against the new hosts. <code>refresh-join-token.yml</code> runs on the master and writes a fresh join command, because the original bootstrap token expired long ago. Labels are reapplied to all nodes with <code>--overwrite</code>.</p>
+  <p>Two defects to know. The script calls <code>sh ../read_ip.sh</code>, and no <code>read_ip.sh</code> exists in the repo. Because <code>add-node.sh</code> has no <code>set -e</code>, the error is printed and ignored. The same missing <code>set -e</code> means a failed join does not stop the label step.</p>
+  <h4>Code: refresh-join-token.yml and remove-node.yml</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/cluster/</span> · origin/master</p>
+  <pre class="code"><code># refresh-join-token.yml
+- hosts: kubernetes_master_nodes
+  tasks:
+    - name: Generate a new join token
+      shell: kubeadm token create $(kubeadm token generate) --print-join-command
+      register: output
+    - name: Storing Logs and Generated token for future purpose.
+      local_action: copy content={{ output.stdout }} dest={{ token_file }}
+
+# remove-node.yml
+- hosts: kubernetes_master_nodes
+  tasks:
+    - name: Drain the node
+      shell: "kubectl drain {{ item }} --ignore-daemonsets --delete-emptydir-data"
+      with_items: "{{ remove_nodes }}"
+    - name: Delete the node
+      shell: "kubectl delete node {{ item }}"
+      with_items: "{{ remove_nodes }}"</code></pre>
+  <p><code>--print-join-command</code> prints just the one-line join command, so <code>tail -2</code> in the join play still works. For removal, <code>remove-node.sh</code> runs <code>terraform apply -var 'action=remove_worker'</code> after the operator lowers a count. With <code>count</code>, Terraform always removes the highest indexes, so you cannot pick which worker goes. The destroy-time <code>sed</code> adds each name to <code>remove_nodes</code>, the VM is deleted, and only then does <code>remove-node.yml</code> drain and delete the Kubernetes node.</p>
+  <aside class="note warn"><strong>Removal runs in the wrong order.</strong> The VM is destroyed before it is drained. Any build pod on it dies mid-build, and <code>kubectl drain</code> then works against a NotReady node whose pods can never confirm termination. Standard practice is cordon, drain, wait for build pods to finish, then destroy. Also, <code>ansible_env_remove</code> rewrites <code>env_variables</code> from the template (empty <code>remove_nodes:</code>) in the same apply, and Terraform does not order it against the destroy hooks, so the list can be wiped before the playbook reads it. Do removals by hand: <code>kubectl cordon</code>, <code>kubectl drain</code>, then the Terraform change.</aside>
+  <p><code>destroy-cluster.sh</code> runs an interactive <code>terraform destroy</code> (the only script that asks for confirmation), then deletes <code>*tfstate*</code> and the scratch <code>ansible/</code> copy. Because the destroy-time hooks run first, every RHEL worker is unsubscribed and every name is added to a <code>remove_nodes</code> list that nobody reads afterwards.</p>
+
+  <h3 id="kubernetes-managed">Generation 2: the GKE and EKS modules</h3>
+  <p>The <code>GCP</code> branch replaces scripts and playbooks with two reusable modules and one small root stack per environment and cloud. Each root stack pins its providers (<code>hashicorp/google ~&gt; 6.0</code>; <code>hashicorp/aws ~&gt; 5.0</code> and <code>hashicorp/tls ~&gt; 4.0</code>) and sets <code>required_version = "&gt;= 1.5.0"</code>.</p>
+  <h4>Code: modules/gke</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/modules/gke/main.tf</span> · origin/GCP</p>
+  <pre class="code"><code>resource "google_container_cluster" "primary" {
+  name     = var.cluster_name
+  location = var.region
+  network    = var.network
+  subnetwork = var.subnetwork
+  remove_default_node_pool = true
+  initial_node_count       = 1
+  networking_mode          = "VPC_NATIVE"
+  deletion_protection      = false
+  release_channel {
+    channel = var.release_channel
+  }
+  workload_identity_config {
+    workload_pool = "${var.project_id}.svc.id.goog"
+  }
+  private_cluster_config {
+    enable_private_endpoint = false
+    enable_private_nodes    = true
+    # …
+  }
+  ip_allocation_policy {}
+}
+
+resource "google_container_node_pool" "primary_nodes" {
+  name     = "primary-node-pool"
+  location = var.region
+  cluster  = google_container_cluster.primary.name
+  autoscaling {
+    min_node_count = var.min_nodes
+    max_node_count = var.max_nodes
+  }
+  node_config {
+    machine_type    = var.node_machine_type
+    service_account = data.google_service_account.gke_sa.email
+    labels          = var.node_labels
+    # … oauth_scopes cloud-platform, workload_metadata_config GKE_METADATA
+  }
+}</code></pre>
+  <p><code>location = var.region</code> makes the cluster regional: the control plane is replicated across zones and the node pool is created in each zone of <code>us-central1</code>. The default pool is removed so the separately managed <code>primary-node-pool</code> is the only pool. VPC-native networking gives pods real VPC addresses from secondary ranges that <code>ip_allocation_policy {}</code> lets GKE choose. Nodes are private (no external IPs), so image pulls from Artifactory need Cloud NAT or a private path, which the README calls out. The API endpoint stays public, and no master authorized networks are set. <code>deletion_protection = false</code> means a mistaken <code>terraform destroy</code> really deletes the cluster.</p>
+  <p>Module defaults apply because neither <code>DEV/GCP</code> nor <code>QA/GCP</code> overrides them: <code>e2-standard-2</code> (2 vCPU, 8 GB), autoscaling from 1 to 3, channel <code>REGULAR</code>. Node labels come from the root stack as <code>{ nodeType = "linux-amd64", env = "qa" }</code>, replacing <code>label-nodes.yml</code>. Both stacks use the service account <code>orbit-k8-dev@svc-orbit-dev-11.iam.gserviceaccount.com</code> and subnet <code>svc-orbit-dev-11-subnet-infra-us-central1-01</code>.</p>
+  <aside class="note"><strong>GKE behaviour, general fact.</strong> For a regional node pool, <code>min_node_count</code> and <code>max_node_count</code> are per zone. With three zones, "1 to 3" means 3 to 9 nodes in total. GKE also offers <code>total_min_node_count</code>/<code>total_max_node_count</code> when a whole-pool limit is wanted.</aside>
+  <h4>Code: modules/eks node group and QA values</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/modules/eks/main.tf</span> and <span class="path">QA/AWS/terraform.tfvars</span> · origin/GCP</p>
+  <pre class="code"><code>resource "aws_eks_node_group" "main" {
+  cluster_name    = aws_eks_cluster.main.name
+  node_group_name = "primary-node-group"
+  node_role_arn   = aws_iam_role.eks_nodes.arn
+  subnet_ids      = var.subnet_ids
+  scaling_config {
+    desired_size = var.node_desired_capacity
+    max_size     = var.node_max_size
+    min_size     = var.node_min_size
+  }
+  update_config {
+    max_unavailable = 1
+  }
+  instance_types = [var.node_instance_type]
+  ami_type       = var.ami_type          # default AL2023_ARM_64_STANDARD
+  labels         = var.node_labels
+  launch_template {
+    id      = aws_launch_template.nodes.id
+    version = aws_launch_template.nodes.latest_version
+  }
+}
+
+# QA/AWS/terraform.tfvars
+kubernetes_version = "1.36"
+aws_cluster_name = "orbit-qa-cluster-aws"
+aws_node_instance_type = "t4g.medium"
+aws_node_desired_capacity = 3
+aws_node_min_size = 1
+aws_node_max_size = 4
+aws_node_volume_size = 100</code></pre>
+  <p>The EKS module also creates the control-plane IAM role (<code>AmazonEKSClusterPolicy</code>), a node role with the worker, CNI, ECR read-only and SSM policies, a node security group, an IAM OIDC provider for IRSA (IAM Roles for Service Accounts, not yet used), and a launch template that sets a 100 GB gp3 root volume. Control-plane logs (<code>api</code>, <code>audit</code>, <code>authenticator</code>, <code>controllerManager</code>, <code>scheduler</code>) go to CloudWatch. The README says the repo pins EKS 1.32, but QA's tfvars say <code>1.36</code>; the tfvars value is what an apply uses.</p>
+  <p>Unlike GKE, an EKS managed node group does not autoscale on its own. <code>min_size</code> and <code>max_size</code> are only bounds for something else (Cluster Autoscaler or Karpenter) to act within, and neither is installed by this repo. QA ARM capacity is therefore fixed at <code>desired_size = 3</code>.</p>

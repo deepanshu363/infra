@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning MCP — from your first 15-line server to Radar MCP</title>
+<meta name="description" content="A step-by-step tutorial for senior devs who have never touched MCP. 28 lessons, ~90 minutes, code you can run.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0e14;
+  --bg2:#11161f;
+  --bg3:#161c27;
+  --fg:#e6e6e6;
+  --fg-dim:#a0a8b7;
+  --fg-muted:#6b7280;
+  --accent:#ff8c5a;
+  --accent2:#ffb088;
+  --violet:#b292ff;
+  --amber:#ffc857;
+  --coral:#ff7a8a;
+  --border:#1f2733;
+  --code-bg:#0e1320;
+  --kw:#b292ff;
+  --st:#7ee787;
+  --nu:#ff9d6c;
+  --cm:#5e6878;
+  --va:#79c0ff;
+  --link:#7fb4ff;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--fg);
+  font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+  line-height:1.65;
+  font-size:16px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--link);text-decoration:none}
+a:hover{text-decoration:underline}
+
+#progress{
+  position:fixed;top:0;left:0;height:3px;width:0;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  z-index:100;transition:width .1s linear;
+}
+
+.hero{
+  padding:6rem 2rem 4rem;
+  background:radial-gradient(ellipse at top left,#1a2138 0%,#0b0e14 60%);
+  border-bottom:1px solid var(--border);
+}
+.hero-inner{max-width:820px;margin:0 auto}
+.hero h1{
+  font-size:clamp(2rem,5vw,3.25rem);
+  font-weight:600;
+  letter-spacing:-.02em;
+  line-height:1.15;
+  margin:0 0 1.25rem;
+}
+.hero h1 .accent{color:var(--accent)}
+.hero .sub{
+  font-size:1.15rem;
+  color:var(--fg-dim);
+  margin:0 0 2rem;
+  max-width:680px;
+}
+.hero .meta{
+  display:flex;flex-wrap:wrap;gap:1rem;align-items:center;
+  color:var(--fg-muted);font-size:.9rem;
+}
+.badge{
+  display:inline-block;
+  padding:.3rem .75rem;
+  background:rgba(255,140,90,.12);
+  color:var(--accent);
+  border:1px solid rgba(255,140,90,.25);
+  border-radius:999px;
+  font-size:.85rem;
+  font-weight:500;
+}
+
+.shell{
+  display:grid;
+  grid-template-columns:280px minmax(0,1fr);
+  gap:2.5rem;
+  max-width:1240px;
+  margin:0 auto;
+  padding:2rem;
+}
+@media(max-width:900px){
+  .shell{grid-template-columns:1fr;padding:1rem;gap:1rem}
+  aside.nav{display:none}
+  aside.nav.open{display:block;position:fixed;inset:0;background:var(--bg);z-index:60;padding:5rem 1.5rem 2rem;overflow-y:auto}
+  #burger{display:flex !important}
+}
+
+#burger{
+  display:none;
+  position:fixed;top:1rem;right:1rem;z-index:70;
+  width:42px;height:42px;
+  background:var(--bg2);border:1px solid var(--border);border-radius:8px;
+  cursor:pointer;
+  align-items:center;justify-content:center;
+  color:var(--fg);font-size:1.2rem;
+}
+
+aside.nav{
+  position:sticky;
+  top:1rem;
+  align-self:start;
+  max-height:calc(100vh - 2rem);
+  overflow-y:auto;
+  padding-right:.5rem;
+}
+aside.nav ul{list-style:none;padding:0;margin:0;font-size:.9rem}
+aside.nav li{margin:.1rem 0}
+aside.nav a.top{
+  display:block;
+  padding:.45rem .6rem;
+  color:var(--fg-dim);
+  border-left:2px solid transparent;
+  border-radius:0 4px 4px 0;
+  font-weight:500;
+}
+aside.nav a.top:hover{color:var(--fg);background:var(--bg2);text-decoration:none}
+aside.nav a.top.active{
+  color:var(--accent);
+  border-left-color:var(--accent);
+  background:rgba(255,140,90,.06);
+}
+aside.nav .n{
+  display:inline-block;width:2em;color:var(--fg-muted);font-variant-numeric:tabular-nums;
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;font-size:.8em;
+}
+aside.nav .sub{
+  padding-left:1.8rem;font-size:.82rem;margin:.15rem 0 .4rem;
+  border-left:1px solid var(--border);
+}
+aside.nav .sub a{
+  display:block;padding:.18rem .5rem;color:var(--fg-muted);
+  border-radius:3px;
+}
+aside.nav .sub a:hover{color:var(--fg);background:var(--bg2);text-decoration:none}
+aside.nav .sub a.active{color:var(--accent);background:rgba(255,140,90,.05)}
+aside.nav .ln{
+  display:inline-block;min-width:2.2em;
+  color:var(--fg-muted);font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.78em;
+}
+aside.nav .sub a.active .ln{color:var(--accent)}
+
+main{min-width:0;max-width:820px}
+section.welcome,section.part,section.glossary,section.next{margin:0 0 4rem;scroll-margin-top:1rem}
+h2{
+  font-size:1.85rem;
+  font-weight:600;
+  letter-spacing:-.01em;
+  margin:0 0 1.25rem;
+  padding-top:.5rem;
+  scroll-margin-top:1rem;
+}
+h3{
+  font-size:1.2rem;
+  font-weight:600;
+  margin:0;
+  color:var(--fg);
+  scroll-margin-top:1rem;
+}
+h4{font-size:.92rem;font-weight:600;margin:0 0 .75rem;color:var(--accent);letter-spacing:.01em}
+p{margin:0 0 1rem}
+strong{color:#fff;font-weight:600}
+em{color:var(--fg)}
+ul,ol{padding-left:1.5rem;margin:0 0 1.25rem}
+li{margin:.35rem 0}
+code.ic{
+  background:var(--bg3);padding:.1em .35em;border-radius:3px;
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.88em;color:var(--accent2);
+}
+
+.table-wrap{
+  overflow-x:auto;margin:1.4rem 0;
+  border:1px solid var(--border);border-radius:8px;
+}
+.table-wrap table{
+  width:100%;border-collapse:collapse;font-size:.92rem;min-width:520px;
+}
+.table-wrap thead th{
+  background:var(--bg3);text-align:left;padding:.65rem .9rem;
+  font-weight:600;color:var(--fg);
+  border-bottom:1px solid var(--border);
+  font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;
+}
+.table-wrap tbody td{
+  padding:.6rem .9rem;border-bottom:1px solid var(--border);
+  vertical-align:top;color:var(--fg);
+}
+.table-wrap tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
+.table-wrap tbody tr:hover{background:rgba(255,140,90,.04)}
+.table-wrap tbody tr:last-child td{border-bottom:none}
+
+.welcome-body,.part-intro,.next-body{
+  font-size:1.02rem;color:var(--fg);
+}
+.welcome-body p:first-child,.part-intro p:first-child,.next-body p:first-child{
+  font-size:1.08rem;color:#f0f0f0;
+}
+
+.part{border-top:1px solid var(--border);padding-top:2rem}
+.part-head{display:flex;align-items:baseline;gap:1rem;margin-bottom:1rem;flex-wrap:wrap}
+.part-head .pnum{
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.85rem;color:var(--accent);letter-spacing:.05em;
+  padding:.2rem .55rem;background:rgba(255,140,90,.08);
+  border:1px solid rgba(255,140,90,.2);border-radius:4px;
+}
+.part-head h2{margin:0;padding-top:0}
+
+.lesson{
+  margin:2.5rem 0;
+  padding:1.5rem 1.6rem 1.4rem;
+  background:var(--bg2);
+  border:1px solid var(--border);
+  border-radius:10px;
+  scroll-margin-top:1rem;
+}
+.lesson-head{
+  display:flex;align-items:baseline;gap:.85rem;margin-bottom:.5rem;
+  flex-wrap:wrap;
+}
+.lesson-head .lnum{
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.82rem;
+  font-weight:500;
+  padding:.18rem .55rem;
+  background:rgba(255,140,90,.13);
+  color:var(--accent);
+  border:1px solid rgba(255,140,90,.3);
+  border-radius:999px;
+  letter-spacing:.03em;
+}
+.lesson .hook{
+  font-style:italic;
+  font-size:1.05rem;
+  color:var(--accent2);
+  margin:.4rem 0 1.3rem;
+  line-height:1.55;
+}
+.lesson .body{margin-bottom:0}
+
+figure.code{
+  margin:1.5rem 0;
+  background:var(--code-bg);
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow:hidden;
+  position:relative;
+}
+figure.code figcaption{
+  padding:.5rem 1rem;
+  background:var(--bg2);
+  border-bottom:1px solid var(--border);
+  font-size:.82rem;
+  color:var(--fg-dim);
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+}
+figure.code pre{
+  margin:0;
+  padding:1rem 1.2rem;
+  overflow-x:auto;
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.85rem;
+  line-height:1.55;
+  color:#dde4f0;
+}
+figure.code code{font-family:inherit;background:none;color:inherit;padding:0;font-size:inherit}
+figure.code .copy{
+  position:absolute;top:.4rem;right:.5rem;
+  padding:.25rem .55rem;
+  background:var(--bg3);
+  color:var(--fg-dim);
+  border:1px solid var(--border);
+  border-radius:4px;
+  font-size:.72rem;
+  cursor:pointer;
+  font-family:inherit;
+  transition:.15s;
+}
+figure.code .copy:hover{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
+figure.code .copy.copied{background:#22c55e;color:#0a0a0a;border-color:#22c55e}
+figure.code.diagram{background:#0a1018;border-color:#1a2538}
+figure.code.diagram pre{text-align:center;font-size:.78rem;color:#a8c0ea;padding:1.5rem 1rem}
+figure.code.diagram pre code{display:inline-block;text-align:left}
+
+.kw{color:var(--kw);font-weight:500}
+.st{color:var(--st)}
+.nu{color:var(--nu)}
+.cm{color:var(--cm);font-style:italic}
+.va{color:var(--va)}
+
+aside.walkthrough{
+  margin:.6rem 0 1.5rem;
+  padding:1rem 1.1rem .6rem;
+  background:rgba(127,180,255,.04);
+  border:1px solid rgba(127,180,255,.18);
+  border-radius:8px;
+}
+aside.walkthrough h4{color:var(--link)}
+aside.walkthrough p,aside.walkthrough li{font-size:.94rem}
+
+aside.trythis{
+  margin:1.4rem 0;
+  padding:1rem 1.2rem .8rem;
+  background:rgba(255,140,90,.06);
+  border:1px solid rgba(255,140,90,.22);
+  border-left:3px solid var(--accent);
+  border-radius:0 8px 8px 0;
+}
+aside.trythis h4{color:var(--accent)}
+aside.trythis .arrow{font-weight:400;margin-left:.2rem}
+
+aside.callout{
+  margin:1.4rem 0;
+  padding:.95rem 1.1rem .6rem;
+  border-radius:0 8px 8px 0;
+  border-left:3px solid var(--fg-muted);
+  background:rgba(255,255,255,.025);
+}
+aside.callout .cohead{
+  display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;
+  font-size:.85rem;font-weight:600;letter-spacing:.02em;color:var(--fg-dim);
+  text-transform:uppercase;
+}
+aside.callout .coicon{font-size:1.05rem}
+aside.callout .cobody p:last-child{margin-bottom:.4rem}
+aside.callout-analogy{border-left-color:var(--violet);background:rgba(178,146,255,.06)}
+aside.callout-analogy .colabel{color:var(--violet)}
+aside.callout-gotcha{border-left-color:var(--amber);background:rgba(255,200,87,.06)}
+aside.callout-gotcha .colabel{color:var(--amber)}
+aside.callout-remember{border-left-color:var(--coral);background:rgba(255,122,138,.06)}
+aside.callout-remember .colabel{color:var(--coral)}
+aside.callout-aside{border-left-color:var(--fg-muted);background:rgba(255,255,255,.025)}
+aside.callout-aside .colabel{color:var(--fg-dim)}
+
+aside.terms{
+  margin:1.4rem 0 0;
+  padding:.9rem 1.1rem .5rem;
+  background:var(--bg3);
+  border:1px solid var(--border);
+  border-radius:8px;
+}
+aside.terms h4{color:var(--accent2);font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+aside.terms dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.4rem 1rem}
+aside.terms dt{
+  font-weight:600;color:#fff;
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;font-size:.86rem;
+}
+aside.terms dd{margin:0;color:var(--fg-dim);font-size:.92rem}
+
+.glossary-list{
+  display:grid;grid-template-columns:200px 1fr;gap:.6rem 1.4rem;
+  margin:0;padding:1.5rem;
+  background:var(--bg2);border:1px solid var(--border);border-radius:10px;
+}
+.glossary-list dt{
+  font-weight:600;color:#fff;
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;font-size:.92rem;
+}
+.glossary-list dd{margin:0;color:var(--fg);font-size:.95rem}
+.glossary-list .glref{
+  font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  font-size:.78em;color:var(--fg-muted);margin-left:.3em;
+}
+@media(max-width:680px){
+  .glossary-list{grid-template-columns:1fr;gap:.2rem}
+  .glossary-list dt{margin-top:.7rem}
+  aside.terms dl{grid-template-columns:1fr}
+}
+
+section.next .next-body{
+  padding:1.5rem 1.7rem;
+  background:var(--bg2);border:1px solid var(--border);border-radius:10px;
+}
+
+#totop{
+  position:fixed;
+  bottom:1.5rem;right:1.5rem;
+  width:44px;height:44px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+  border-radius:50%;
+  color:var(--fg);
+  cursor:pointer;
+  display:none;
+  align-items:center;justify-content:center;
+  font-size:1.2rem;
+  z-index:50;
+  transition:.2s;
+}
+#totop:hover{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
+#totop.show{display:flex}
+
+footer{
+  border-top:1px solid var(--border);
+  padding:3rem 2rem;
+  text-align:center;
+  color:var(--fg-muted);
+  font-size:.85rem;
+}
+footer a{color:var(--fg-dim)}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <h1>Learning <span class="accent">MCP</span> — from your first 15-line server to Radar MCP</h1>
+    <p class="sub">A step-by-step tutorial for senior devs who have never touched MCP. Each lesson takes 3 minutes; the whole thing takes about 90.</p>
+    <div class="meta">
+      <span class="badge">Tutorial &middot; ~90 min</span>
+      <span>For Deepanshu</span>
+      <span>&middot;</span>
+      <span>28 lessons</span>
+      <span>&middot;</span>
+      <span>Code you can run</span>
+      <span>&middot;</span>
+      <span>Built by Claude Opus 4.7</span>
+    </div>
+  </div>
+</header>
+
+<button id="burger" aria-label="Toggle navigation">&#9776;</button>
+
+<div class="shell">
+  <aside class="nav">
+    <ul>
+<li><a class="top" href="#welcome">Welcome</a></li>
+<li><a class="top" href="#part-1"><span class="n">P1</span>Why does MCP exist?</a><ul class="sub">
+<li><a href="#lesson-l1"><span class="ln">L1</span> The problem: Claude can't reach your stuff</a></li>
+<li><a href="#lesson-l2"><span class="ln">L2</span> Before MCP: every app reinvented the wheel</a></li>
+<li><a href="#lesson-l3"><span class="ln">L3</span> Picture the MCP setup</a></li>
+</ul></li>
+<li><a class="top" href="#part-2"><span class="n">P2</span>Your first MCP (hands-on)</a><ul class="sub">
+<li><a href="#lesson-l4"><span class="ln">L4</span> Hello, MCP — a 15-line echo server</a></li>
+<li><a href="#lesson-l5"><span class="ln">L5</span> Wiring your server into Claude Code</a></li>
+<li><a href="#lesson-l6"><span class="ln">L6</span> Adding a second tool: a calculator</a></li>
+<li><a href="#lesson-l7"><span class="ln">L7</span> Types ARE your documentation</a></li>
+<li><a href="#lesson-l8"><span class="ln">L8</span> Returning more than a string</a></li>
+<li><a href="#lesson-l9"><span class="ln">L9</span> When tools fail: error messages Claude can read</a></li>
+</ul></li>
+<li><a class="top" href="#part-3"><span class="n">P3</span>Going further: real-world patterns</a><ul class="sub">
+<li><a href="#lesson-l10"><span class="ln">L10</span> Async tools for real APIs</a></li>
+<li><a href="#lesson-l11"><span class="ln">L11</span> Reading config from environment variables</a></li>
+<li><a href="#lesson-l12"><span class="ln">L12</span> The single-client pattern: stop repeating your…</a></li>
+<li><a href="#lesson-l13"><span class="ln">L13</span> Caching to be polite (and fast)</a></li>
+<li><a href="#lesson-l14"><span class="ln">L14</span> Auditing every write</a></li>
+<li><a href="#lesson-l15"><span class="ln">L15</span> Safety rails: the write_guard pattern</a></li>
+</ul></li>
+<li><a class="top" href="#part-4"><span class="n">P4</span>What's actually on the wire</a><ul class="sub">
+<li><a href="#lesson-l16"><span class="ln">L16</span> JSON-RPC in one page</a></li>
+<li><a href="#lesson-l17"><span class="ln">L17</span> The handshake: initialize, then talk</a></li>
+<li><a href="#lesson-l18"><span class="ln">L18</span> The three primitives: tools vs resources vs pr…</a></li>
+<li><a href="#lesson-l19"><span class="ln">L19</span> Transports: stdio vs HTTP</a></li>
+</ul></li>
+<li><a class="top" href="#part-5"><span class="n">P5</span>Claude Code's other extension points</a><ul class="sub">
+<li><a href="#lesson-l20"><span class="ln">L20</span> What Claude Code ships with: the built-in tools</a></li>
+<li><a href="#lesson-l21"><span class="ln">L21</span> Skills: instructions, not code</a></li>
+<li><a href="#lesson-l22"><span class="ln">L22</span> Hooks: shell commands on Claude events</a></li>
+<li><a href="#lesson-l23"><span class="ln">L23</span> When to use each — the cheat sheet</a></li>
+</ul></li>
+<li><a class="top" href="#part-6"><span class="n">P6</span>Case study: the Radar MCP</a><ul class="sub">
+<li><a href="#lesson-l24"><span class="ln">L24</span> The problem Radar MCP solves</a></li>
+<li><a href="#lesson-l25"><span class="ln">L25</span> The architecture you've been building toward</a></li>
+<li><a href="#lesson-l26"><span class="ln">L26</span> Tour of a single tool: radar_resolve_jenkinsfile</a></li>
+<li><a href="#lesson-l27"><span class="ln">L27</span> How the 11 modules carve up Radar</a></li>
+<li><a href="#lesson-l28"><span class="ln">L28</span> What Radar MCP teaches that the docs can't</a></li>
+</ul></li>
+<li><a class="top" href="#glossary"><span class="n">G</span>Glossary</a></li>
+<li><a class="top" href="#next"><span class="n">+</span>Where to go next</a></li>
+</ul>
+  </aside>
+
+  <main>
+    <section class="welcome" id="welcome">
+      <h2>Welcome</h2>
+      <div class="welcome-body">
+        <p>This is a tutorial, not a reference. It assumes you've shipped real software and are comfortable in a shell, but have never touched the Model Context Protocol. We'll start from a 15-line Python server you can actually run and end at the Radar MCP — a production-grade server with 62 tools that lives in your own <code class="ic">.claude/mcp/</code> directory. Each step is small enough to chew in three minutes.</p>
+        <p>Read top to bottom the first time. The lessons build on each other: Part 2's calculator gets the type hints from L7, which become the JSON-RPC payload of Part 4. Skipping ahead works fine on a re-read once the vocabulary has settled.</p>
+        <p>If you want to actually <em>run</em> the code as you go, install one thing: <code class="ic">pip install "mcp[cli]"</code>. That's the SDK every Python lesson uses. Everything else — Jira, Radar, Jenkins — is illustrative; you do not need access to any of them to follow the lessons.</p>
+      </div>
+    </section>
+
+    <section class="part" id="part-1">
+<header class="part-head"><span class="pnum">Part 1</span><h2>Why does MCP exist?</h2></header>
+<div class="part-intro"><p>You've used Claude. You know it's good at reading text and writing text back. But the moment you ask it to <em>do</em> something in your world — open a ticket, query a database, read a file on your laptop — it can't. Not because it's not smart enough, but because it has no way to reach across the wire to your stuff.</p>
+<p>This Part has no code. It builds the mental model you need before the first line of MCP makes sense. By the end of three short lessons, you'll know what problem MCP solves, why people kept failing to solve it before, and what the moving pieces look like on a single page.</p></div>
+<article class="lesson" id="lesson-l1">
+<div class="lesson-head"><span class="lnum">L1</span><h3>The problem: Claude can't reach your stuff</h3></div>
+<p class="hook">You ask Claude, "Summarize the Jira tickets assigned to me today." It can't. It has never heard of your Jira, your account, or today.</p>
+<div class="body"><p>Claude is a function. Text goes in, text comes out. That's the entire surface. It has no network socket of its own, no filesystem handle, no database driver, no way to log into your company's Jira. If you paste the tickets into the chat as text, Claude can summarize them beautifully — but it cannot go fetch them.</p>
+<p>This matters because almost everything useful you'd want an assistant to do lives behind some boundary Claude can't cross on its own:</p>
+<ul><li>Your Jira lives behind a REST API (a URL-based way to ask a server for data) that needs login (OAuth, the standard "sign in" handshake).</li><li>Your code lives on your laptop's filesystem.</li><li>Your production metrics live in a database with a VPN in front of it.</li><li>Your build server (Jenkins, in your world) lives on a corporate hostname Claude has never resolved.</li></ul>
+<p>For Claude to act on any of these, <em>something else</em> has to be the hand. That something runs on a machine that <strong>can</strong> reach Jira, reads what Claude asks it to read, and hands the result back as text. Claude stays in its text-in/text-out box; the hand does the reaching.</p>
+<p>Picture the gap:</p>
+<figure class="code diagram"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-text">  you  ---&gt;  Claude  ---&gt;  ???  ---&gt;  Jira
+                            ^
+                            |
+                       this is missing</code></pre></figure>
+<p>Everything in this tutorial is about what goes in that <code class="ic">???</code> slot, and how to build it so Claude knows how to use it.</p></div>
+<figure class="code diagram"><figcaption>The gap</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-text">  you  ---&gt;  Claude  ---&gt;  ???  ---&gt;  Jira
+                            ^
+                            |
+                       this is missing</code></pre></figure>
+</article>
+<article class="lesson" id="lesson-l2">
+<div class="lesson-head"><span class="lnum">L2</span><h3>Before MCP: every app reinvented the wheel</h3></div>
+<p class="hook">You build a slick Jira hand for Claude Desktop. A week later your teammate wants the same thing in Cursor. Then in Zed. You're now writing the same integration three times.</p>
+<div class="body"><p>Call the app the user actually runs a <strong>host</strong> (Claude Code, Cursor, Zed, Claude Desktop — whatever holds the chat window). Call the glue code that lets a host reach a real-world system like Jira an <strong>integration</strong> — that <code class="ic">???</code> slot from L1, the <strong>hand</strong>, has a name now.</p>
+<p>Before any shared standard, every host invented its own way to load integrations. So if there are M hosts and N systems people want to reach (Jira, Postgres, GitHub, your filesystem, your Jenkins...), somebody has to write M times N integrations. That's the **M*N problem**: the work grows multiplicatively, not additively. Concretely: Claude Desktop wants a JSON config in <code class="ic">~/.claude</code>, Cursor wants a TOML plugin manifest, Zed wants a Rust extension — same Jira calls, three rewrites of the same integration. Three hosts and ten tools is thirty integrations, mostly doing the same thing slightly differently.</p>
+<p>Editors hit the exact same wall years ago. Before the Language Server Protocol, the Python plugin for VS Code and the Python plugin for Vim were two separate codebases doing the same parsing — every new editor meant another rewrite. Every editor (VS Code, Vim, Emacs, Sublime...) wanted features like "jump to definition" and "rename symbol" for every language (Python, Go, Rust, TypeScript...). M editors times N languages. The fix was the <strong>Language Server Protocol</strong>: agree on one wire format, and each language ships one server, each editor ships one client. M plus N, not M times N. One Python language server now works in every editor that speaks LSP.</p>
+<p>MCP is that same trick, applied to AI hosts and tools. Agree on one protocol, write your Jira integration <em>once</em>, and any MCP-aware host can use it.</p></div>
+<aside class="callout callout-analogy"><div class="cohead"><span class="coicon">&#x1F4A1;</span><span class="colabel">Analogy</span></div><div class="cobody"><p>MCP is to AI hosts what LSP is to editors: one protocol so each tool is written once, not once per host.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>host</dt><dd>The app the user runs and chats inside — Claude Code, Cursor, Zed, Claude Desktop.</dd><dt>integration</dt><dd>Custom glue code that lets a host reach a real-world system like Jira or a database.</dd><dt>M*N problem</dt><dd>When M hosts each need their own version of N integrations, the work grows multiplicatively.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l3">
+<div class="lesson-head"><span class="lnum">L3</span><h3>Picture the MCP setup</h3></div>
+<p class="hook">Here is the whole thing on one page. Three boxes and a wire between two of them.</p>
+<div class="body"><p>There are two programs running on your machine when MCP is in play.</p>
+<p>The first is the <strong>MCP host</strong> — the app you actually use, like Claude Code. It holds the chat window, talks to the Claude model, and decides when it needs outside help.</p>
+<p>The second is an <strong>MCP server</strong> — a small program you write (or someone else wrote) that knows how to do one specific thing in the real world. "Read files in this folder." "Query this Postgres." "Hit our Jira API." One server per area of capability is normal; you'll often have several running side by side.</p>
+<p>The host starts the server as a child process and they exchange lines of text over its standard input and output (the same standard-in / standard-out pipes any command-line program already uses).Popen` with stdin and stdout wired up. Messages go back and forth as lines of text. The host asks, "what can you do?" The server answers. The host later asks, "do this thing with these arguments." The server does it and replies with the result. The host takes the server's reply and includes it in the next message it sends to the Claude model, so the model can reason over it. Claude sees the reply as text and folds it into its next response to you.</p>
+<p>That's the entire shape. We'll name the wire format in Part 2 and write the smallest server that works in Part 3.</p></div>
+<figure class="code diagram"><figcaption>The setup</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-text">  +-------------------+        pipe         +-------------------+
+  |                   | &lt;-----------------&gt; |                   |
+  |   MCP HOST        |   text messages     |   MCP SERVER      |
+  |   (Claude Code)   |   back and forth    |   (your code)     |
+  |                   |                     |                   |
+  +---------+---------+                     +---------+---------+
+            |                                         |
+            | talks to                                | talks to
+            v                                         v
+        Claude model                              Jira / DB /
+        (text in, text out)                       filesystem / ...</code></pre></figure>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Two processes, one pipe, text messages. Everything else in this tutorial is detail on top of that picture.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>MCP server</dt><dd>A small program you write that exposes one area of capability (files, Jira, a database) to a host.</dd><dt>MCP host</dt><dd>The app the user runs that launches MCP servers and routes their results into the Claude conversation.</dd></dl></aside>
+</article>
+</section>
+<section class="part" id="part-2">
+<header class="part-head"><span class="pnum">Part 2</span><h2>Your first MCP (hands-on)</h2></header>
+<div class="part-intro"><p>In Part 1 you saw what MCP is and why it exists. Now you build one. By the end of these six lessons you'll have a running server that Claude Code talks to, with multiple tools, structured responses, and decent error handling.</p>
+<p>We're keeping the scope tiny on purpose. No databases, no APIs, no auth. The goal is muscle memory: write a function, watch Claude call it. Everything bigger is just more of the same.</p></div>
+<article class="lesson" id="lesson-l4">
+<div class="lesson-head"><span class="lnum">L4</span><h3>Hello, MCP — a 15-line echo server</h3></div>
+<p class="hook">Let's build the smallest thing that works. No theory, just type and run.</p>
+<div class="body"><p>You need one Python package. Install it with <code class="ic">pip install fastmcp</code>.</p>
+<p><strong>FastMCP</strong> is a Python library that wraps all the protocol plumbing — the JSON-RPC messages, the stdin/stdout dance, the handshake — so you only write the parts you care about. Think of it like Flask for MCP servers: Flask hides HTTP routing, FastMCP hides MCP routing.</p>
+<p>Here's the entire server. Save it as <code class="ic">echo.py</code>:</p></div>
+<figure class="code"><figcaption>echo.py — 15 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> fastmcp <span class="kw">import</span> FastMCP
+
+mcp = FastMCP(<span class="st">"echo-server"</span>)
+
+
+@mcp.tool()
+<span class="kw">def</span> echo(message: str) -&gt; str:
+    <span class="st">"""Return the message you were given, unchanged."""</span>
+    <span class="kw">return</span> message
+
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    mcp.run()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 1: import the library. Line 3: create a server and give it a name. The name shows up in logs and in the <code class="ic">/mcp</code> command later. Line 6: <code class="ic">@mcp.tool()</code> is the magic. It takes a normal Python function and registers it as a <strong>tool</strong> (a function that Claude can call by name with arguments). We're not explaining HOW the decorator works yet — that's L7. For now, just trust that this turns <code class="ic">echo</code> into something Claude can invoke. Line 7-9: a plain function. Takes a string, returns a string. The docstring matters more than you think (you'll see in L7). Line 13: <code class="ic">mcp.run()</code> starts the server. By default it speaks over stdin/stdout, which is exactly what Claude Code expects.</p></div></aside>
+<aside class="trythis"><h4>Try this <span class="arrow">&rarr;</span></h4><div><p>Run <code class="ic">python echo.py</code> from a terminal. It will sit there silently waiting for input — that's correct. Hit Ctrl+C. Servers don't print anything on startup because stdout is reserved for protocol messages — any <code class="ic">print()</code> you add would corrupt the JSON-RPC stream Claude reads. If you need to debug, use Python's <code class="ic">logging</code> module pointed at stderr.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>FastMCP</dt><dd>A Python library that hides the MCP protocol plumbing so you can write servers as plain Python functions.</dd><dt>tool</dt><dd>A function on an MCP server that Claude can call by name, with structured arguments.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l5">
+<div class="lesson-head"><span class="lnum">L5</span><h3>Wiring your server into Claude Code</h3></div>
+<p class="hook">The server works. Now Claude needs to find it.</p>
+<div class="body"><p>Claude Code looks for a file called <strong><code class="ic">.mcp.json</code></strong> (a project-level config that lists which MCP servers to launch when this directory is opened) in your project root. Drop one next to <code class="ic">echo.py</code>:</p></div>
+<figure class="code"><figcaption>.mcp.json — 8 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">{
+  <span class="st">"mcpServers"</span>: {
+    <span class="st">"echo"</span>: {
+      <span class="st">"command"</span>: <span class="st">"python"</span>,
+      <span class="st">"args"</span>: [<span class="st">"echo.py"</span>]
+    }
+  }
+}</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 2: <code class="ic">mcpServers</code> is a dict where each key is a server name you pick. Line 3: "echo" is how this server will appear in Claude Code's UI. Pick something short. Line 4-5: <code class="ic">command</code> and <code class="ic">args</code> are exactly what you'd type at a shell. Claude Code spawns this as a subprocess and talks to it over stdin/stdout.</p>
+<p>Now restart Claude Code (or run <code class="ic">/mcp</code> — the Claude Code slash command that lists and reloads connected MCP servers — to reload), then type <code class="ic">/mcp</code> again. You'll see <code class="ic">echo</code> listed as <code class="ic">echo  connected  2 tools</code> (or similar — one line per server, with a status showing it connected successfully and the tool count). Ask Claude: "use the echo tool to echo the word potato" and watch it call your function.</p></div></aside>
+<aside class="callout callout-aside"><div class="cohead"><span class="coicon">&#x25C7;</span><span class="colabel">Aside</span></div><div class="cobody"><p>There are two cousins of this file you'll meet later: <code class="ic">settings.json</code> (user-wide config, lives in <code class="ic">~/.claude/</code>) and <code class="ic">settings.local.json</code> (for secrets — gitignored). We'll cover both when we need them. For now, <code class="ic">.mcp.json</code> is the only one that matters.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>.mcp.json</dt><dd>The project-level file at a repo root that tells Claude Code which MCP servers to launch when working in that directory.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l6">
+<div class="lesson-head"><span class="lnum">L6</span><h3>Adding a second tool: a calculator</h3></div>
+<p class="hook">One tool was the warmup. Now do two things in one server.</p>
+<div class="body"><p>Servers usually expose several related tools — a Jira server might have <code class="ic">search_issues</code>, <code class="ic">get_issue</code>, <code class="ic">add_comment</code>. Adding tools is just adding more decorated functions. No registration step, no manifest to update.</p>
+<p>One server normally hosts a related group of tools — we're treating this server as our calculator workspace, with echo kept around for comparison. Rename <code class="ic">echo.py</code> to <code class="ic">calculator.py</code> (and update <code class="ic">.mcp.json</code> to match) and add an <code class="ic">add</code> tool:</p></div>
+<figure class="code"><figcaption>calculator.py — 18 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> fastmcp <span class="kw">import</span> FastMCP
+
+mcp = FastMCP(<span class="st">"calculator"</span>)
+
+
+@mcp.tool()
+<span class="kw">def</span> echo(message: str) -&gt; str:
+    <span class="st">"""Return the message you were given, unchanged."""</span>
+    <span class="kw">return</span> message
+
+
+@mcp.tool()
+<span class="kw">def</span> add(a: int, b: int) -&gt; int:
+    <span class="st">"""Add two integers and return their sum."""</span>
+    <span class="kw">return</span> a + b
+
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    mcp.run()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 13-16: a second tool. Two <code class="ic">int</code> parameters, returns an <code class="ic">int</code>. Notice what you DIDN'T do: you didn't write a JSON schema, you didn't list parameter types in a separate config, you didn't tell Claude that <code class="ic">a</code> and <code class="ic">b</code> are required. The type hints did all of that — you'll see how in L7.</p>
+<p>Claude now sees two tools. When you ask "add 47 and 31" it picks <code class="ic">add</code>. When you ask "echo hello" it picks <code class="ic">echo</code>. The picking is the model's job — yours is to make the choice obvious through good names and docstrings.</p></div></aside>
+<aside class="trythis"><h4>Try this <span class="arrow">&rarr;</span></h4><div><p>Reload <code class="ic">/mcp</code>, then ask Claude two questions in a row: 'add 47 and 31' and 'echo the word hello three times'. Watch which tool fires for each. The second one is interesting — Claude has to decide whether to call echo once with 'hello hello hello' or three times with 'hello'.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l7">
+<div class="lesson-head"><span class="lnum">L7</span><h3>Types ARE your documentation</h3></div>
+<p class="hook">Claude has never seen your code. How does it know what to pass to <code class="ic">add</code>?</p>
+<div class="body"><p>When Claude Code starts your server, it asks: "what tools do you have?" Your server answers with a <strong>schema</strong> — a JSON description of each tool's name, parameters, types, and description. The shape it uses is <strong>JSON Schema</strong>, a standard JSON format for describing the shape of other JSON, with a <code class="ic">required</code> array listing which fields are mandatory. FastMCP generates that schema automatically from your type hints and your docstring. The model never sees your Python code — it only sees the schema.</p>
+<p>Here's exactly what Claude sees for <code class="ic">add</code> from L6:</p></div>
+<figure class="code"><figcaption>What the model sees — auto-generated from your function</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">{
+  <span class="st">"name"</span>: <span class="st">"add"</span>,
+  <span class="st">"description"</span>: <span class="st">"Add two integers and return their sum."</span>,
+  <span class="st">"inputSchema"</span>: {
+    <span class="st">"type"</span>: <span class="st">"object"</span>,
+    <span class="st">"properties"</span>: {
+      <span class="st">"a"</span>: {<span class="st">"type"</span>: <span class="st">"integer"</span>},
+      <span class="st">"b"</span>: {<span class="st">"type"</span>: <span class="st">"integer"</span>}
+    },
+    <span class="st">"required"</span>: [<span class="st">"a"</span>, <span class="st">"b"</span>]
+  }
+}</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>The <code class="ic">description</code> is your docstring, verbatim. The <code class="ic">properties</code> come from your parameter names and type hints. <code class="ic">required</code> is everything without a default value.</p>
+<p>This is why type hints matter more here than in normal Python: without <code class="ic">a: int</code>, Claude might pass <code class="ic">"47"</code> (a string) and your function would concatenate instead of add. With the hint, the model is told to send an integer.</p>
+<p>And the docstring is even more important. If you wrote <code class="ic">"""adds stuff"""</code> instead of <code class="ic">"""Add two integers and return their sum."""</code>, the model might not pick this tool when the user asks for a sum. It reads docstrings the way humans read tool tips.</p></div></aside>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>The docstring is the SALES PITCH for your tool. Write it like you're convincing a stranger to use it. "Add two numbers" is fine. "adds stuff" is malpractice.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l8">
+<div class="lesson-head"><span class="lnum">L8</span><h3>Returning more than a string</h3></div>
+<p class="hook">Real tools return records, not sentences.</p>
+<div class="body"><p>Your <code class="ic">echo</code> and <code class="ic">add</code> tools returned scalars. Production tools usually return structured data — a Jira issue, a user record, a list of search results. FastMCP serializes whatever you return to JSON and hands it to Claude as the tool result. So you can return a dict and Claude will see the fields.</p>
+<p>Here's a tool that returns a user record from a fake in-memory database:</p></div>
+<figure class="code"><figcaption>users.py — 15 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> fastmcp <span class="kw">import</span> FastMCP
+
+mcp = FastMCP(<span class="st">"users"</span>)
+
+USERS = {
+    <span class="nu">1</span>: {<span class="st">"name"</span>: <span class="st">"Ada"</span>, <span class="st">"email"</span>: <span class="st">"ada@example.com"</span>, <span class="st">"role"</span>: <span class="st">"admin"</span>},
+    <span class="nu">2</span>: {<span class="st">"name"</span>: <span class="st">"Linus"</span>, <span class="st">"email"</span>: <span class="st">"linus@example.com"</span>, <span class="st">"role"</span>: <span class="st">"user"</span>},
+}
+
+
+@mcp.tool()
+<span class="kw">def</span> get_user(user_id: int) -&gt; dict:
+    <span class="st">"""Look up a user by id. Returns name, email, and role."""</span>
+    <span class="kw">return</span> USERS[user_id]
+
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    mcp.run()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 12: return type is <code class="ic">dict</code>. FastMCP serializes it to JSON. Line 14: just <code class="ic">return USERS[user_id]</code>. No conversion, no <code class="ic">json.dumps</code>. The library handles it.</p>
+<p>Lists work the same way — return <code class="ic">[{...}, {...}]</code> and Claude sees an array. Nested dicts work. Anything <code class="ic">json.dumps</code> can handle is fair game.</p>
+<p>For binary data (images, PDFs) you'd wrap your return in <code class="ic">mcp.Image(...)</code> or similar — there's a dedicated type for it because base64-in-JSON is awful and the protocol has a better path. We won't use it in this tutorial, but know it exists for when you need it.</p></div></aside>
+<aside class="callout callout-gotcha"><div class="cohead"><span class="coicon">&#x26A0;</span><span class="colabel">Gotcha</span></div><div class="cobody"><p>Don't return Python objects that JSON can't serialize — datetimes, Decimals, custom classes. Convert to strings or floats first — e.g. <code class="ic">return {..., "created": created.isoformat()}</code> instead of returning a raw <code class="ic">datetime</code> — or you'll get a confusing serialization error at runtime.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l9">
+<div class="lesson-head"><span class="lnum">L9</span><h3>When tools fail: error messages Claude can read</h3></div>
+<p class="hook">Your tool divides by zero. What does Claude see?</p>
+<div class="body"><p>When your Python function raises, FastMCP catches the exception and sends the message back to Claude as a <strong>tool error</strong> (an error returned to the model as the tool's result, instead of crashing the server). If FastMCP didn't catch it, the subprocess would exit and Claude would lose the whole server until you reloaded <code class="ic">/mcp</code> — tool errors keep the server alive while telling the model what went wrong. Claude reads that message verbatim and decides what to do next — retry with different arguments, ask the user for help, or give up.</p>
+<p>This makes your exception messages part of the user experience. Compare:</p></div>
+<figure class="code"><figcaption>divide.py — bad vs good error messages</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="cm"># BAD — Claude sees "division by zero" and shrugs</span>
+@mcp.tool()
+<span class="kw">def</span> divide_bad(a: float, b: float) -&gt; float:
+    <span class="st">"""Divide a by b."""</span>
+    <span class="kw">return</span> a / b  <span class="cm"># raises ZeroDivisionError naturally</span>
+
+
+<span class="cm"># GOOD — Claude sees what to do about it</span>
+@mcp.tool()
+<span class="kw">def</span> divide(a: float, b: float) -&gt; float:
+    <span class="st">"""Divide a by b. b must be non-zero."""</span>
+    <span class="kw">if</span> b == <span class="nu">0</span>:
+        <span class="kw">raise</span> ValueError(
+            f<span class="st">"Cannot divide by zero. Got a={a}, b={b}. "</span>
+            f<span class="st">"If the user wants a 'divide by zero' result, "</span>
+            f<span class="st">"return 'undefined' instead of calling this tool."</span>
+        )
+    <span class="kw">return</span> a / b</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>The bad version raises a generic <code class="ic">ZeroDivisionError</code> with the default message <code class="ic">"division by zero"</code>. Claude reads that, has no idea what your tool's contract is, and usually retries with the same arguments or just apologizes to the user. (User: "what's 5/0?" → Claude calls <code class="ic">divide(5, 0)</code> → tool result: "division by zero" → Claude: "Something went wrong; try again?")</p>
+<p>The good version does three things: states the constraint (<code class="ic">b must be non-zero</code>), echoes the actual values it received (<code class="ic">a={a}, b={b}</code> — helps Claude self-debug), and tells the model what to do instead (<code class="ic">return 'undefined'</code>). This kind of message turns a failure into a hint.</p>
+<p>This is why typed, specific errors matter so much more in MCP than in a normal Python library. In a library, a human reads the traceback. Here, a language model reads one sentence and acts on it. Write that sentence accordingly.</p></div></aside>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Every exception message is a prompt to Claude. Write them as instructions, not as stack-trace decoration.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>tool error</dt><dd>An error returned to Claude as a tool's result (with a human-readable message), instead of crashing the MCP server. Raised exceptions become tool errors automatically.</dd></dl></aside>
+</article>
+</section>
+<section class="part" id="part-3">
+<header class="part-head"><span class="pnum">Part 3</span><h2>Going further: real-world patterns</h2></header>
+<div class="part-intro"><p>Your calculator MCP works, but real tools don't just add numbers. They call APIs that take 500ms to respond, need API keys, get rate-limited, and occasionally touch production systems you really don't want to break.</p>
+<p>This Part builds the patterns that turn a toy MCP into one you'd trust at work: async I/O, config from environment, a shared HTTP client, caching, audit logging, and a safety rail that stops Claude from nuking production by mistake. Every pattern here is lifted from the Radar MCP that ships with this workspace.</p></div>
+<article class="lesson" id="lesson-l10">
+<div class="lesson-head"><span class="lnum">L10</span><h3>Async tools for real APIs</h3></div>
+<p class="hook">You ask Claude for today's weather. Your tool calls a public API that takes 400ms to answer. While it waits, can your server do anything else?</p>
+<div class="body"><p>If you wrote your tool with <code class="ic">requests.get()</code> (the popular blocking HTTP library), the answer is no. The entire server sits frozen until the response comes back. That's fine for <code class="ic">add(2, 3)</code>. It's not fine when Claude fans out three tool calls in parallel and each one calls Jira.</p>
+<p>MCP servers run on a single event loop (the scheduler async Python uses to juggle many in-flight calls on one thread; <code class="ic">await</code> hands control back to the loop until the response arrives) reading messages from stdin. <strong>Blocking</strong> (calling a function that holds the thread until it finishes) freezes the loop. Nothing in, nothing out. So every tool that does network or disk I/O should be <code class="ic">async</code>, and you should reach for an async HTTP client like <strong>httpx</strong> (a modern Python HTTP library that supports both sync and async).</p>
+<p>The FastMCP decorator you saw in L4 (recall from Part 1: MCP servers read JSON-RPC messages line-by-line from stdin) happily accepts <code class="ic">async def</code>. No other change needed.</p></div>
+<figure class="code"><figcaption>weather.py — async tool calling a real API</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> fastmcp <span class="kw">import</span> FastMCP
+<span class="kw">import</span> httpx
+
+mcp = FastMCP(<span class="st">"weather"</span>)
+
+@mcp.tool()
+<span class="kw">async</span> <span class="kw">def</span> fetch_weather(city: str) -&gt; dict:
+    <span class="st">"""Get current weather for a city. Uses Open-Meteo (no API key)."""</span>
+    <span class="kw">async</span> <span class="kw">with</span> httpx.AsyncClient(timeout=<span class="nu">10</span>) <span class="kw">as</span> http:
+        geo = <span class="kw">await</span> http.get(
+            <span class="st">"https://geocoding-api.open-meteo.com/v1/search"</span>,
+            params={<span class="st">"name"</span>: city, <span class="st">"count"</span>: <span class="nu">1</span>},
+        )
+        loc = geo.json()[<span class="st">"results"</span>][<span class="nu">0</span>]
+        wx = <span class="kw">await</span> http.get(
+            <span class="st">"https://api.open-meteo.com/v1/forecast"</span>,
+            params={<span class="st">"latitude"</span>: loc[<span class="st">"latitude"</span>], <span class="st">"longitude"</span>: loc[<span class="st">"longitude"</span>], <span class="st">"current"</span>: <span class="st">"temperature_2m"</span>},
+        )
+        <span class="kw">return</span> {<span class="st">"city"</span>: loc[<span class="st">"name"</span>], <span class="st">"temp_c"</span>: wx.json()[<span class="st">"current"</span>][<span class="st">"temperature_2m"</span>]}
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    mcp.run()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 6: <code class="ic">async def</code> instead of <code class="ic">def</code>. That's the whole switch. Lines 9-10: <code class="ic">httpx.AsyncClient</code> as an async context manager — it cleans up the connection pool on exit. Lines 11, 16: <code class="ic">await</code> each network call. While awaiting, the event loop is free to handle other tool calls or stdin messages. Line 21: nothing changes — FastMCP detects the coroutine and schedules it on its loop.</p></div></aside>
+<aside class="callout callout-gotcha"><div class="cohead"><span class="coicon">&#x26A0;</span><span class="colabel">Gotcha</span></div><div class="cobody"><p>Don't mix <code class="ic">requests</code> (sync) into an async tool. It WILL block the loop. Use <code class="ic">httpx.AsyncClient</code> for everything async, or <code class="ic">asyncio.to_thread(...)</code> for sync libraries you can't replace.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>blocking</dt><dd>A function call that holds the thread until it returns. Fatal in an async event loop because nothing else can run.</dd><dt>httpx</dt><dd>Modern Python HTTP client with both sync and async APIs. Drop-in replacement for <code class="ic">requests</code> when you need async.</dd><dt>event loop</dt><dd>The scheduler async Python uses to run many concurrent <code class="ic">await</code>-able tasks on a single thread.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l11">
+<div class="lesson-head"><span class="lnum">L11</span><h3>Reading config from environment variables</h3></div>
+<p class="hook">You hard-code <code class="ic">https://jira.acme.com</code> and a bearer token into weather.py. Six weeks later QA spins up a staging Jira and your tool can't talk to it without an edit.</p>
+<div class="body"><p>URLs change. API keys rotate. Different developers point at different instances. The fix is older than MCP: read everything that varies from <strong>environment variables</strong> (key=value pairs the shell hands to the process) and refuse to start if a required one is missing.</p>
+<p>Python's <code class="ic">os.getenv</code> works, but you'll end up writing the same type-coercion and validation 20 times: <code class="ic">url = os.getenv("JIRA_URL"); token = os.getenv("JIRA_TOKEN"); timeout = int(os.getenv("JIRA_TIMEOUT", "30"))</code> plus an <code class="ic">if not url: raise</code> for every variable, scattered across modules. <strong>pydantic-settings</strong> (a small library built on Pydantic) does it once: declare a class, get a typed singleton, missing required fields raise on import.</p>
+<p>Where do the values come from? Two places in this workspace:</p>
+<ul><li>Non-secret defaults (<code class="ic">RADAR_URL</code>, log level) go in <code class="ic">.mcp.json</code> under the <code class="ic">env</code> block. Checked into git.</li><li>Secrets (<code class="ic">RADAR_TOKEN</code>, <code class="ic">JIRA_PAT</code>) go in <strong>settings.local.json</strong> (gitignored, per-developer file at <code class="ic">.claude/settings.local.json</code>) under its own <code class="ic">env</code> block. The harness merges both and hands the result to the MCP subprocess at launch.</li></ul>
+<p>Never put a secret in <code class="ic">.mcp.json</code>. It will be committed and you will regret it.</p>
+<p>Here's what the two files actually look like side-by-side:</p>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">// .mcp.json (committed)
+{ <span class="st">"mcpServers"</span>: { <span class="st">"jira"</span>: { <span class="st">"command"</span>: <span class="st">"python"</span>, <span class="st">"args"</span>: [<span class="st">"-m"</span>, <span class="st">"jira_mcp"</span>],
+  <span class="st">"env"</span>: { <span class="st">"JIRA_URL"</span>: <span class="st">"${JIRA_URL}"</span>, <span class="st">"JIRA_TOKEN"</span>: <span class="st">"${JIRA_TOKEN}"</span> } } } }</code></pre></figure>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">// .claude/settings.local.json (gitignored)
+{ <span class="st">"env"</span>: { <span class="st">"JIRA_URL"</span>: <span class="st">"https://jira.example.com"</span>, <span class="st">"JIRA_TOKEN"</span>: <span class="st">"shh-secret"</span> } }</code></pre></figure></div>
+<figure class="code"><figcaption>config.py — typed settings from env vars</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> pydantic_settings <span class="kw">import</span> BaseSettings, SettingsConfigDict
+
+<span class="kw">class</span> Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix=<span class="st">"JIRA_"</span>)
+
+    url: str            <span class="cm"># JIRA_URL — required, no default</span>
+    user: str           <span class="cm"># JIRA_USER — required</span>
+    token: str          <span class="cm"># JIRA_TOKEN — required, treat as secret</span>
+    timeout_s: int = <span class="nu">30</span> <span class="cm"># JIRA_TIMEOUT_S — optional with default</span>
+
+settings = Settings()  <span class="cm"># raises ValidationError if any required var missing</span></code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 4: <code class="ic">env_prefix="JIRA_"</code> means the field <code class="ic">url</code> reads <code class="ic">JIRA_URL</code>. Lines 6-8: no default = required. Line 9: typed default; pydantic coerces the string <code class="ic">"30"</code> to int. Line 11: instantiate at import time so a missing var fails fast — your server refuses to start rather than crashing on the first tool call.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>environment variable</dt><dd>A key=value string the operating system passes to a process. Standard way to inject config without code changes.</dd><dt>settings.local.json</dt><dd>Gitignored per-developer Claude Code settings file at <code class="ic">.claude/settings.local.json</code>. Holds secrets and machine-specific overrides; its <code class="ic">env</code> block is inherited by spawned MCP subprocesses.</dd><dt>pydantic-settings</dt><dd>Library that loads typed config classes from env vars (or <code class="ic">.env</code> files) and validates them at startup.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l12">
+<div class="lesson-head"><span class="lnum">L12</span><h3>The single-client pattern: stop repeating yourself</h3></div>
+<p class="hook">Your second Jira tool needs the bearer token. So does the third. By tool ten you've pasted the same <code class="ic">Authorization</code> header into ten places, and when the token format changes you have to edit ten files.</p>
+<div class="body"><p>The fix is one of the oldest patterns in object-oriented code: build a class that owns the connection, the auth, and the retry policy, then have every tool call methods on a single shared instance. The Radar MCP in this workspace does exactly this — every one of its 62 tools goes through one <code class="ic">RadarClient</code>.</p>
+<p>The shared client owns three things:</p>
+<ul><li>A long-lived <code class="ic">httpx.AsyncClient</code> (this gives you <strong>connection pooling</strong>: an open TCP connection gets reused across calls instead of opening a fresh one for every request, and each new TLS handshake costs ~100ms you don't want to pay per tool call)</li><li>Auth state (the bearer token, refreshed when it expires)</li><li>Cross-cutting policy (timeouts, retries, error translation)</li></ul>
+<p>Tools shrink to one line of real logic: <code class="ic">return await client.get(f"/issue/{key}")</code>. When the auth scheme changes from basic to OAuth, you edit one file.</p></div>
+<figure class="code"><figcaption>client.py — one shared client, every tool goes through it</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">import</span> httpx
+<span class="kw">from</span> config <span class="kw">import</span> settings
+
+<span class="kw">class</span> JiraClient:
+    <span class="kw">def</span> __init__(self) -&gt; <span class="kw">None</span>:
+        self._http = httpx.AsyncClient(
+            base_url=settings.url,
+            timeout=settings.timeout_s,
+            auth=(settings.user, settings.token),  <span class="cm"># basic auth</span>
+            headers={<span class="st">"Accept"</span>: <span class="st">"application/json"</span>},
+        )
+
+    <span class="kw">async</span> <span class="kw">def</span> get(self, path: str, **params) -&gt; dict:
+        resp = <span class="kw">await</span> self._http.get(path, params=params)
+        resp.raise_for_status()  <span class="cm"># turn 4xx/5xx into exceptions</span>
+        <span class="kw">return</span> resp.json()
+
+    <span class="kw">async</span> <span class="kw">def</span> post(self, path: str, json: dict) -&gt; dict:
+        resp = <span class="kw">await</span> self._http.post(path, json=json)
+        resp.raise_for_status()
+        <span class="kw">return</span> resp.json()
+
+    <span class="kw">async</span> <span class="kw">def</span> close(self) -&gt; <span class="kw">None</span>:
+        <span class="kw">await</span> self._http.aclose()
+
+<span class="cm"># Single module-level instance — every tool imports THIS object.</span>
+client = JiraClient()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Lines 6-11: the <code class="ic">AsyncClient</code> lives for the lifetime of the process. Reusing one client across calls means connection pooling — much faster than opening a new TCP/TLS connection per tool call. Line 9: basic auth set once, not per request. Line 15: <code class="ic">raise_for_status()</code> is the cross-cutting policy — every tool gets HTTP error translation without writing the check. Line 27: <strong>module-level singleton</strong> — one object created once at import time and reused for the life of the process. A tool file does <code class="ic">from client import client</code> then <code class="ic">await client.get("/issue/PROJ-1")</code> — that's it.</p></div></aside>
+<aside class="callout callout-analogy"><div class="cohead"><span class="coicon">&#x1F4A1;</span><span class="colabel">Analogy</span></div><div class="cobody"><p>Think of the client as the only door into your external system. Tools knock; the door handles auth, retries, and error translation. Without the door, every tool has to know how to pick the lock.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l13">
+<div class="lesson-head"><span class="lnum">L13</span><h3>Caching to be polite (and fast)</h3></div>
+<p class="hook">Claude asks for the project list, summarizes it, then asks for the project list again to filter it differently. Your Jira admin emails you about rate-limit violations.</p>
+<div class="body"><p>Read tools that return slowly-changing data are the easy win. <code class="ic">list_projects</code> answers the same way for five minutes at a time — there's no reason to hit the API on every call. A <strong>TTL cache</strong> (Time-To-Live: entries expire after N seconds) collapses repeated calls into one.</p>
+<p>The <strong>cachetools</strong> library gives you a <code class="ic">TTLCache</code> dict and a <code class="ic">@cached</code> decorator. Wrap one function, set a max size, set a TTL. Done. For an async function, use <code class="ic">asyncache.cached</code> (same idea, awaits aware) or roll your own check.</p>
+<p>One subtlety: if two callers ask for the same thing before the first call finishes, both miss the cache and do the work twice. Real production caches add <strong>in-flight deduplication</strong> — the second caller is held until the first one's answer arrives, then handed the same result. <code class="ic">aiocache</code> and <code class="ic">cashews</code> do this for you; for our purposes the basic TTL is plenty and the rare double-fetch is harmless.</p></div>
+<figure class="code"><figcaption>5-minute cache around a read tool</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> cachetools <span class="kw">import</span> TTLCache
+<span class="kw">from</span> asyncache <span class="kw">import</span> cached
+<span class="kw">from</span> client <span class="kw">import</span> client
+<span class="kw">from</span> server <span class="kw">import</span> mcp
+
+_projects_cache: TTLCache = TTLCache(maxsize=<span class="nu">1</span>, ttl=<span class="nu">300</span>)  <span class="cm"># 5 minutes</span>
+
+@mcp.tool()
+@cached(_projects_cache)
+<span class="kw">async</span> <span class="kw">def</span> list_projects() -&gt; list[dict]:
+    <span class="st">"""List all Jira projects. Cached 5 min."""</span>
+    <span class="kw">return</span> <span class="kw">await</span> client.get(<span class="st">"/project"</span>)
+
+<span class="kw">def</span> invalidate_projects() -&gt; <span class="kw">None</span>:
+    <span class="st">"""Call this from any write tool that creates/deletes a project."""</span>
+    _projects_cache.clear()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 6: a TTLCache holding one entry for 300 seconds — <code class="ic">list_projects</code> takes no arguments, so every call shares the same single cache slot. Line 9: <code class="ic">@cached</code> from asyncache wraps the coroutine. Decorator order matters — <code class="ic">@mcp.tool()</code> goes on top so FastMCP registers the cached wrapper, not the raw function — second call inside 5 min returns the stored result, no HTTP. Line 14: an escape hatch. The minute a write tool changes the project list, it calls <code class="ic">invalidate_projects()</code> so the next read sees fresh data instead of stale cache.</p></div></aside>
+<aside class="trythis"><h4>Try this <span class="arrow">&rarr;</span></h4><div><p>Add a <code class="ic">create_project</code> write tool that calls <code class="ic">client.post("/project", json=...)</code> and then <code class="ic">invalidate_projects()</code>. Call <code class="ic">list_projects</code>, create one, call <code class="ic">list_projects</code> again — confirm the new project appears immediately instead of 5 minutes later.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l14">
+<div class="lesson-head"><span class="lnum">L14</span><h3>Auditing every write</h3></div>
+<p class="hook">A teammate Slacks you: "Did your bot just delete PROJ-1742? Customer is asking." You have no idea. There's no record of what Claude did, when, or with what arguments.</p>
+<div class="body"><p>Every write tool — every call that creates, updates, or deletes something — should leave a paper trail. Not in a database, not in some observability platform. Just a file. One JSON object per line, append-only. <strong>JSONL</strong> (JSON Lines: one valid JSON document per line, easy to grep: tomorrow you can run <code class="ic">grep PROJ-1742 logs/writes.jsonl | jq</code> and reconstruct exactly which tool wrote what, when, in one shell line, easy to tail) is the right format because each line is independently parseable even if the process crashes mid-write.</p>
+<p>Log four things per write: timestamp, tool name, the args Claude passed, and the outcome (<code class="ic">ok</code> or the exception type). That's enough to answer "who, what, when" for any incident, and it costs you ~50 microseconds per call.</p>
+<p>This log becomes the safety net for L15. When you trust the audit trail, you can let Claude run riskier tools — you know you can reconstruct what happened.</p></div>
+<figure class="code"><figcaption>audit.py — append-only write log</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">import</span> json
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timezone
+<span class="kw">from</span> pathlib <span class="kw">import</span> Path
+<span class="kw">from</span> typing <span class="kw">import</span> Any
+
+<span class="kw">class</span> AuditLogger:
+    <span class="kw">def</span> __init__(self, path: str | Path) -&gt; <span class="kw">None</span>:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=<span class="kw">True</span>, exist_ok=<span class="kw">True</span>)
+
+    <span class="kw">def</span> record(self, tool: str, args: dict[str, Any], status: str) -&gt; <span class="kw">None</span>:
+        entry = {
+            <span class="st">"ts"</span>: datetime.now(timezone.utc).isoformat(),
+            <span class="st">"tool"</span>: tool,
+            <span class="st">"args"</span>: args,
+            <span class="st">"status"</span>: status,
+        }
+        <span class="kw">with</span> self.path.open(<span class="st">"a"</span>, encoding=<span class="st">"utf-8"</span>) <span class="kw">as</span> f:
+            f.write(json.dumps(entry) + <span class="st">"\n"</span>)
+
+audit = AuditLogger(<span class="st">"./logs/writes.jsonl"</span>)</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 9: ensure the log directory exists — first call would otherwise crash. Lines 12-17: the four fields. UTC always; local time in logs is a debugging tax you don't want to pay later. Line 18: open-append-close per call. Slower than holding a handle, but immune to process crashes losing buffered lines. Line 21: a module-level singleton mirrors the client pattern from L12.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>JSONL</dt><dd>JSON Lines: a file format where each line is one independent JSON document. Streamable, greppable, append-friendly.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l15">
+<div class="lesson-head"><span class="lnum">L15</span><h3>Safety rails: the write_guard pattern</h3></div>
+<p class="hook">Your MCP can talk to QA Jira and PROD Jira with the exact same code — the only difference is the URL in an env var. Tomorrow you'll absent-mindedly start the PROD profile and ask Claude to "clean up stale issues."</p>
+<div class="body"><p>You could sprinkle <code class="ic">if env == "prod": confirm(...)</code> into every write tool. You'd get it wrong on tool number seven. The real fix is one chokepoint that every write tool MUST call before doing anything else. The Radar MCP calls this <code class="ic">write_guard</code>, and the rule is mechanical: first line of every write tool, no exceptions.</p>
+<p>The guard does three things:</p>
+<p>1. Classifies the environment from the URL: contains <code class="ic">-qa</code> or <code class="ic">-dev</code> then <code class="ic">qa</code>, otherwise <code class="ic">prod</code>. 2. On QA: audits the write and returns. No friction. 3. On PROD: requires an explicit <code class="ic">confirm_prod_write=True</code> argument. If Claude didn't pass it, raise — and the error message tells Claude exactly what to ask the user.</p>
+<p>The <code class="ic">confirm_prod_write</code> flag is the key. Claude can't fake it from training data; it has to come through the tool-call arguments, which means Claude has to pause and ask you. Concretely: the guard raises a <code class="ic">ProdWriteBlocked</code> error whose message reads "Refusing PROD write <code class="ic">delete_issue</code> without <code class="ic">confirm_prod_write=True</code>." Claude reads that text, asks you "Are you sure you want to delete PROJ-1742?", and then re-issues the same call with <code class="ic">confirm_prod_write=True</code>. You become the safety belt, but only on PROD, only on writes.</p>
+<p>A write tool that uses it looks like this:</p>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python">@mcp.tool()
+<span class="kw">async</span> <span class="kw">def</span> delete_issue(key: str, confirm_prod_write: bool = <span class="kw">False</span>):
+    write_guard(<span class="st">"delete_issue"</span>, {<span class="st">"key"</span>: key}, confirm_prod_write)
+    <span class="kw">await</span> client.delete(f<span class="st">"/rest/api/2/issue/{key}"</span>)
+    <span class="kw">return</span> {<span class="st">"deleted"</span>: key}</code></pre></figure></div>
+<figure class="code"><figcaption>write_guard.py — one chokepoint, every write tool calls it</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> config <span class="kw">import</span> settings
+<span class="kw">from</span> audit <span class="kw">import</span> audit
+
+<span class="kw">class</span> ProdWriteBlocked(Exception):
+    <span class="kw">pass</span>
+
+<span class="kw">def</span> _classify(url: str) -&gt; str:
+    <span class="kw">return</span> <span class="st">"qa"</span> <span class="kw">if</span> (<span class="st">"-qa."</span> <span class="kw">in</span> url <span class="kw">or</span> <span class="st">"-dev."</span> <span class="kw">in</span> url) <span class="kw">else</span> <span class="st">"prod"</span>
+
+<span class="kw">def</span> write_guard(tool: str, args: dict, confirm_prod_write: bool) -&gt; <span class="kw">None</span>:
+    env = _classify(settings.url)
+    <span class="kw">if</span> env == <span class="st">"prod"</span> <span class="kw">and</span> <span class="kw">not</span> confirm_prod_write:
+        audit.record(tool, args, <span class="st">"blocked_prod_unconfirmed"</span>)
+        <span class="kw">raise</span> ProdWriteBlocked(
+            f<span class="st">"{tool} targets PROD ({settings.url}). "</span>
+            <span class="st">"Ask the user to confirm, then re-call with confirm_prod_write=True."</span>
+        )
+    audit.record(tool, args, f<span class="st">"allowed_{env}"</span>)</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 8: classification is one line, done by URL substring — same rule the Radar MCP uses. In practice you run two MCP entries (<code class="ic">jira-qa</code> and <code class="ic">jira-prod</code>) with different URLs in their <code class="ic">env</code> blocks (L11); the guard then protects you when you've accidentally fired the prod one. Line 12: PROD writes without the flag never reach HTTP. Lines 13-17: the raised error is itself the instruction to Claude — it reads the message, asks the user, then re-calls. Line 18: every allowed write also gets audited (L14), so even sanctioned PROD changes are reconstructable.</p></div></aside>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Every write tool MUST call write_guard FIRST, before any HTTP. That single rule is the entire safety story. Code review for new write tools is a one-line check: is <code class="ic">write_guard</code> the first statement?</p></div></aside>
+</article>
+</section>
+<section class="part" id="part-4">
+<header class="part-head"><span class="pnum">Part 4</span><h2>What's actually on the wire</h2></header>
+<div class="part-intro"><p>You've built MCPs that work. Claude calls your tools, your tools return values, life is good. But the SDK has been doing a lot of quiet work on your behalf — framing messages, negotiating capabilities, picking a transport. Time to pop the hood.</p>
+<p>This part is short and reference-shaped. Once you've seen the actual bytes flowing between Claude and your server, debugging gets dramatically easier — and you'll know when to reach past the SDK's defaults.</p></div>
+<article class="lesson" id="lesson-l16">
+<div class="lesson-head"><span class="lnum">L16</span><h3>JSON-RPC in one page</h3></div>
+<p class="hook">Open the hood. It's just JSON over stdin/stdout.</p>
+<div class="body"><p>Every message your MCP server sends or receives is a single line of JSON. The shape comes from <strong>JSON-RPC 2.0</strong> (a tiny spec for remote procedure calls expressed as JSON — request goes one way, response comes back).</p>
+<p>There are only three message shapes you need to recognize:</p>
+<ul><li><strong>Request</strong>: <code class="ic">{jsonrpc, id, method, params}</code> — the sender wants an answer.</li><li><strong>Response</strong>: <code class="ic">{jsonrpc, id, result}</code> on success, or <code class="ic">{jsonrpc, id, error}</code> on failure. The <code class="ic">id</code> matches the request so you can pair them up even when many are in flight.</li><li><strong>Notification</strong>: same as a request but with no <code class="ic">id</code>, and no response is sent. Fire-and-forget.</li></ul>
+<p>That's the whole protocol. Headers, framing, status codes — none of it. Each message is one JSON object, one per line over stdin/stdout (or one HTTP POST body, see L19).</p>
+<p>Here's what happens when Claude calls the <code class="ic">echo</code> tool you built back in L3.</p></div>
+<figure class="code"><figcaption>Wire bytes for one tools/call — request then response</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">// --&gt; client to server (stdin)
+{
+  <span class="st">"jsonrpc"</span>: <span class="st">"2.0"</span>,
+  <span class="st">"id"</span>: <span class="nu">7</span>,
+  <span class="st">"method"</span>: <span class="st">"tools/call"</span>,
+  <span class="st">"params"</span>: {
+    <span class="st">"name"</span>: <span class="st">"echo"</span>,
+    <span class="st">"arguments"</span>: {<span class="st">"message"</span>: <span class="st">"hi"</span>}
+  }
+}
+
+// &lt;-- server to client (stdout)
+{
+  <span class="st">"jsonrpc"</span>: <span class="st">"2.0"</span>,
+  <span class="st">"id"</span>: <span class="nu">7</span>,
+  <span class="st">"result"</span>: {
+    <span class="st">"content"</span>: [
+      {<span class="st">"type"</span>: <span class="st">"text"</span>, <span class="st">"text"</span>: <span class="st">"hi"</span>}
+    ],
+    <span class="st">"isError"</span>: <span class="kw">false</span>
+  }
+}</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 4: <code class="ic">method</code> is the RPC method name — MCP defines a small set (<code class="ic">tools/call</code>, <code class="ic">tools/list</code>, <code class="ic">initialize</code>, ...). Line 6-9: <code class="ic">params</code> is whatever that method expects. Line 14: the response echoes back the same <code class="ic">id</code> so the client knows which request it answers. Line 16-19: tool results always come back wrapped in a <code class="ic">content</code> array of typed blocks — Claude can handle text or images here.</p></div></aside>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>If you ever need to see the real bytes, set the <code class="ic">MCP_LOG_LEVEL=debug</code> environment variable (most SDKs including FastMCP read it before launching the server) or pipe your server through <code class="ic">tee</code> — every message is one line of JSON, human-readable.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>JSON-RPC 2.0</dt><dd>A minimal spec for remote procedure calls expressed as JSON objects. Defines three message shapes: request, response, notification.</dd><dt>Notification</dt><dd>A JSON-RPC request with no id field. The receiver does not send a response.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l17">
+<div class="lesson-head"><span class="lnum">L17</span><h3>The handshake: initialize, then talk</h3></div>
+<p class="hook">Every MCP session starts the same three messages.</p>
+<div class="body"><p>Before any tool can be called, the client and server have to agree on what they can do. That happens in a three-step handshake:</p>
+<p>1. Client sends an <code class="ic">initialize</code> <strong>request</strong> — "here's my protocol version and what features I support." 2. Server sends an <code class="ic">initialize</code> <strong>response</strong> — "here's mine." 3. Client sends an <code class="ic">initialized</code> <strong>notification</strong> — "great, I'm ready. You may now send things."</p>
+<p>The interesting field is <code class="ic">capabilities</code>. Each side lists the optional features it implements: tools, resources, prompts, sampling, roots, and so on. This is <strong>capability negotiation</strong> (each side announces what features it supports during the handshake). The point is forward compatibility — a new server can add a feature without breaking old clients, because the client will simply ignore capabilities it doesn't recognize.</p>
+<p>This is also why MCP servers don't crash when talking to a minimal client: if the server advertises <code class="ic">prompts</code> but the client never said it supports prompts, the server knows not to push prompt notifications.</p>
+<p>The SDK does all of this for you. But when something is mysteriously not showing up in Claude — a tool isn't listed, a resource isn't attachable — the first thing to check is the initialize exchange — pipe the server's stderr to a file or set <code class="ic">MCP_LOG_LEVEL=debug</code> (cf. L16) and grep for <code class="ic">"initialize"</code> in the log.</p></div>
+<figure class="code"><figcaption>The three handshake messages, in order</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">// <span class="nu">1.</span> --&gt; client requests initialize
+{
+  <span class="st">"jsonrpc"</span>: <span class="st">"2.0"</span>, <span class="st">"id"</span>: <span class="nu">1</span>, <span class="st">"method"</span>: <span class="st">"initialize"</span>,
+  <span class="st">"params"</span>: {
+    <span class="st">"protocolVersion"</span>: <span class="st">"2025-06-18"</span>,
+    <span class="st">"capabilities"</span>: {<span class="st">"roots"</span>: {}, <span class="st">"sampling"</span>: {}},
+    <span class="st">"clientInfo"</span>: {<span class="st">"name"</span>: <span class="st">"claude-code"</span>, <span class="st">"version"</span>: <span class="st">"1.0"</span>}
+  }
+}
+
+// <span class="nu">2.</span> &lt;-- server responds
+{
+  <span class="st">"jsonrpc"</span>: <span class="st">"2.0"</span>, <span class="st">"id"</span>: <span class="nu">1</span>,
+  <span class="st">"result"</span>: {
+    <span class="st">"protocolVersion"</span>: <span class="st">"2025-06-18"</span>,
+    <span class="st">"capabilities"</span>: {
+      <span class="st">"tools"</span>: {<span class="st">"listChanged"</span>: <span class="kw">true</span>},
+      <span class="st">"resources"</span>: {<span class="st">"subscribe"</span>: <span class="kw">false</span>}
+    },
+    <span class="st">"serverInfo"</span>: {<span class="st">"name"</span>: <span class="st">"echo-mcp"</span>, <span class="st">"version"</span>: <span class="st">"0.1.0"</span>}
+  }
+}
+
+// <span class="nu">3.</span> --&gt; client notifies it<span class="st">'s ready (no id, no response)</span>
+{
+  <span class="st">"jsonrpc"</span>: <span class="st">"2.0"</span>,
+  <span class="st">"method"</span>: <span class="st">"notifications/initialized"</span>
+}</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 5: protocol version is a date string, not semver — clients and servers negotiate down to a version they both speak. Line 6: <code class="ic">roots (you won't use either in this tutorial — they matter when the server needs to call back into the client)</code> lets the server ask the client about filesystem roots; <code class="ic">sampling</code> lets the server ask the client to run an LLM call on its behalf. Line 17: <code class="ic">listChanged: true</code> means "I'll send a notification when my tool list changes" — useful for servers whose tools depend on runtime state. Line 26: notice no <code class="ic">id</code> field — this is a notification, no response will come back.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>capability negotiation</dt><dd>Each side of a connection announces during the handshake which optional features it supports, so neither has to implement everything.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l18">
+<div class="lesson-head"><span class="lnum">L18</span><h3>The three primitives: tools vs resources vs prompts</h3></div>
+<p class="hook">Tools aren't the only thing an MCP server can expose.</p>
+<div class="body"><p>Everything you've built so far has been a <strong>tool</strong>. Tools are model-controlled — Claude looks at your tool's description and decides on its own whether to call it.</p>
+<p>There are two other primitives, and the distinction matters for designing clean integrations:</p>
+<ul><li><strong>Resources</strong> are app-controlled. The server exposes named pieces of context — a file, a database row, a Confluence page — and the host application (the app embedding Claude, e.g. Claude Code or Claude Desktop) (Claude Code, Claude Desktop) attaches them to the conversation. Think of @-mentioning a file: the user picks it, the host fetches it via the MCP server, and the content lands in context. Claude doesn't decide to read a resource — the app does.</li><li><strong>Prompts</strong> are user-controlled. They're parameterized message templates the user invokes explicitly, usually as a slash command. The <code class="ic">summarize-this-page</code> skill in this very workspace is a prompt-shaped thing: the user types <code class="ic">/summarize-this-page &lt;url&gt;</code> and a pre-canned instruction expands.</li></ul>
+<p>Most MCPs you'll write only expose tools. But if you're integrating a knowledge base, resources are usually the right primitive — let the user pick what to attach, don't make Claude guess. If you're shipping a workflow, a prompt beats burying it inside a tool's description.</p>
+<p>FastMCP makes all three trivial.</p></div>
+<figure class="code"><figcaption>all_three.py — registering each primitive</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> mcp.server.fastmcp <span class="kw">import</span> FastMCP
+
+mcp = FastMCP(<span class="st">"all-three"</span>)
+
+<span class="cm"># TOOL — Claude decides when to call</span>
+@mcp.tool()
+<span class="kw">def</span> add(a: int, b: int) -&gt; int:
+    <span class="kw">return</span> a + b
+
+<span class="cm"># RESOURCE — host attaches by URI</span>
+@mcp.resource(<span class="st">"config://current"</span>)
+<span class="kw">def</span> current_config() -&gt; str:
+    <span class="kw">return</span> open(<span class="st">"/etc/app.conf"</span>).read()
+
+<span class="cm"># PROMPT — user invokes as a slash command</span>
+@mcp.prompt()
+<span class="kw">def</span> review_pr(pr_url: str) -&gt; str:
+    <span class="kw">return</span> f<span class="st">"Review this PR and flag risky changes: {pr_url}"</span>
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    mcp.run()</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 7: <code class="ic">@mcp.tool()</code> — Claude sees <code class="ic">add</code> in its tool list and may call it. Line 12: <code class="ic">@mcp.resource("config://current")</code> — the URI is the handle the host uses to fetch this. The function runs only when something asks for that URI. Line 17: <code class="ic">@mcp.prompt()</code> — returns a string that becomes a user message in the conversation. The user picks <code class="ic">review_pr</code> from a slash-command menu and supplies <code class="ic">pr_url</code>.</p></div></aside>
+<aside class="callout callout-gotcha"><div class="cohead"><span class="coicon">&#x26A0;</span><span class="colabel">Gotcha</span></div><div class="cobody"><p>Don't shove resource-shaped things into tools. If the data is "static-ish content the user might want to attach," a resource is cleaner than a <code class="ic">get_config()</code> tool — and the host can cache it.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>tool</dt><dd>An MCP primitive Claude calls on its own initiative based on the tool's description.</dd><dt>resource</dt><dd>An MCP primitive identified by a URI that the host application attaches to context, usually at the user's direction.</dd><dt>prompt</dt><dd>An MCP primitive that's a parameterized message template the user invokes explicitly, typically as a slash command.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l19">
+<div class="lesson-head"><span class="lnum">L19</span><h3>Transports: stdio vs HTTP</h3></div>
+<p class="hook">You've been using stdio without thinking. When would you not?</p>
+<div class="body"><p>Every MCP server you've written so far runs as a subprocess of the host. Claude Code launches your Python script, talks to it over stdin and stdout, and kills it when the session ends. That's the <strong>stdio transport</strong> — and for local tools it's the right default.</p>
+<p>Why stdio is great: trust comes for free from the OS process boundary. The server only sees requests from the process that spawned it. No auth, no network, no TLS, no listening port. Your <code class="ic">.mcp.json</code> says "run this command" and that's it.</p>
+<p>When stdio stops being enough: you have a SaaS-style MCP that should serve many users without each one installing a local subprocess. The Atlassian MCP this workspace uses is an example — <code class="ic">https://mcp.atlassian.com/v1/mcp/authv2</code> is a hosted HTTP endpoint, OAuth'd, shared by everyone. For that you want the <strong>Streamable HTTP transport</strong>: the server is a long-running web service, the client POSTs JSON-RPC messages and receives streamed responses.</p>
+<p>A short detour on history: an older transport called <strong>SSE</strong> (server-sent events) existed and you'll still see it in older docs. It's deprecated — if you copy a snippet that calls <code class="ic">mcp.run(transport="sse")</code>, swap it for <code class="ic">streamable-http</code>; same shape, current spec. New clients should support both for backward compatibility.</p>
+<p>Rule of thumb: local + per-user + filesystem/secrets in scope = stdio. Multi-tenant + hosted + OAuth = streamable-http. FastMCP makes the choice a one-line change.</p></div>
+<figure class="code"><figcaption>transports.py — same server, two transports</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">from</span> mcp.server.fastmcp <span class="kw">import</span> FastMCP
+
+mcp = FastMCP(<span class="st">"weather"</span>)
+
+@mcp.tool()
+<span class="kw">def</span> forecast(city: str) -&gt; str:
+    <span class="kw">return</span> f<span class="st">"sunny in {city}"</span>
+
+<span class="kw">if</span> __name__ == <span class="st">"__main__"</span>:
+    <span class="kw">import</span> sys
+    mode = sys.argv[<span class="nu">1</span>] <span class="kw">if</span> len(sys.argv) &gt; <span class="nu">1</span> <span class="kw">else</span> <span class="st">"stdio"</span>
+
+    <span class="kw">if</span> mode == <span class="st">"stdio"</span>:
+        mcp.run()                            <span class="cm"># local subprocess</span>
+    <span class="kw">else</span>:
+        mcp.run(transport=<span class="st">"streamable-http"</span>, <span class="cm"># hosted endpoint</span>
+                host=<span class="st">"0.0.0.0"</span>, port=<span class="nu">8000</span>)</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 14: <code class="ic">mcp.run()</code> with no args is stdio — what every example in L1-L18 used. Line 16: switching to <code class="ic">streamable-http</code> starts a long-running HTTP server on <code class="ic">:8000</code>; clients POST JSON-RPC to a single endpoint and read streamed responses back. Same tool definitions, same handler functions — only the transport changes. (Authentication for hosted, multi-tenant servers is its own topic and out of scope here.)</p></div></aside>
+<aside class="trythis"><h4>Try this <span class="arrow">&rarr;</span></h4><div><p>Run a FastMCP server with <code class="ic">transport="streamable-http"</code> on localhost and <code class="ic">curl -N -X POST http://localhost:8000/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'</code> to see the handshake response. Note the <code class="ic">Accept</code> header is required for Streamable HTTP — without it the server refuses the call. If the session-id handshake gets fussy, simpler win: just watch your server log the incoming request, which proves the transport is live.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>stdio transport</dt><dd>MCP messages exchanged over a child process's stdin and stdout. Default for local servers.</dd><dt>Streamable HTTP transport</dt><dd>MCP messages exchanged over HTTP POST with streamed responses. Used for hosted, multi-user MCP servers.</dd><dt>SSE transport</dt><dd>Legacy server-sent-events transport for HTTP-based MCP. Deprecated in favor of Streamable HTTP but still seen in older clients.</dd></dl></aside>
+</article>
+</section>
+<section class="part" id="part-5">
+<header class="part-head"><span class="pnum">Part 5</span><h2>Claude Code's other extension points</h2></header>
+<div class="part-intro"><p>MCP servers are powerful, but they're not the only way to extend Claude Code. There are four other doors: the built-in tools that ship in the box, skills (instructions you write in markdown), hooks (shell commands that fire on events), and subagents (fresh Claude invocations spawned from your session). Pick the wrong door and you'll over-engineer something simple, or under-engineer something that needs more structure.</p>
+<p>This Part is a tour of those doors and a cheat sheet for picking the right one. After Part 4 you can build an MCP. After this Part you'll know when not to.</p></div>
+<article class="lesson" id="lesson-l20">
+<div class="lesson-head"><span class="lnum">L20</span><h3>What Claude Code ships with: the built-in tools</h3></div>
+<p class="hook">Before you install any MCP, Claude already has a toolbox. You've been using it the whole tutorial.</p>
+<div class="body"><p>Every Claude Code session starts with around two dozen tools already wired in. When Claude reads a file, it emits a tool call like <code class="ic">Read({file_path: "/etc/hosts"})</code> — the same JSON shape as the MCP tool calls in Part 4. You don't import them or install them — they're part of the harness (the program that runs Claude and gives it tool access). It helps to group them by purpose rather than memorize the list:</p>
+<div class="table-wrap"><table><thead><tr><th>Category</th><th>Tools</th><th>What they're for</th></tr></thead><tbody><tr><td>File ops</td><td><code class="ic">Read</code>, <code class="ic">Write</code>, <code class="ic">Edit</code>, <code class="ic">NotebookEdit</code></td><td>Open, create, and patch files on disk</td></tr><tr><td>Search</td><td><code class="ic">Glob</code>, <code class="ic">Grep</code></td><td>Find files by name pattern, find code by content</td></tr><tr><td>Shell</td><td><code class="ic">Bash</code>, <code class="ic">PowerShell</code></td><td>Run arbitrary commands</td></tr><tr><td>Web</td><td><code class="ic">WebFetch</code>, <code class="ic">WebSearch</code></td><td>Pull a URL or run a search</td></tr><tr><td>Planning</td><td><code class="ic">TodoWrite</code></td><td>Maintain a visible task list for the user</td></tr><tr><td>Background work</td><td><code class="ic">Monitor</code>, <code class="ic">TaskStop</code></td><td>Watch long-running processes and stop them</td></tr><tr><td>Scheduling</td><td><code class="ic">CronCreate</code>, <code class="ic">CronDelete</code>, <code class="ic">CronList</code></td><td>Fire prompts on a schedule</td></tr><tr><td>Sub-invocations</td><td><code class="ic">Skill</code>, <code class="ic">Task</code>, <code class="ic">EnterWorktree</code>, <code class="ic">ExitWorktree</code></td><td>Run a skill, spawn a subagent (a helper Claude in a new window — does one task, reports back, no shared chat history), isolate work in a git worktree</td></tr><tr><td>Notifications</td><td><code class="ic">PushNotification</code></td><td>Ping the user's phone or terminal</td></tr></tbody></table></div>
+<p>The <strong>MCP tools</strong> you built in Part 4 don't replace this list — they get added to it. When your session starts, the harness loads the built-ins, connects to each MCP server in <code class="ic">.mcp.json</code>, fetches the tool list from each, and merges everything into one flat menu the model sees. From the model's side an MCP tool and a built-in tool look identical: same JSON schema, same calling convention.</p>
+<p>This matters when you're deciding whether to write an MCP. If the built-in <code class="ic">Bash</code> plus <code class="ic">Read</code> already does what you want — say, "check <code class="ic">git status</code> and read the changed files" — you don't need an MCP. You just need a <strong>skill</strong> (next lesson) that tells Claude when to reach for those built-ins.</p></div>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Built-ins and MCP tools share one namespace. If your MCP exports a tool called <code class="ic">read</code>, it will shadow nothing — the built-in is <code class="ic">Read</code> — but if you install both a GitHub MCP and a Jira MCP and both expose <code class="ic">search</code>, the second one to load wins. Prefix yours like <code class="ic">github_search</code> or <code class="ic">jira_search</code>.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>harness</dt><dd>The program (Claude Code) that runs the model, provides built-in tools, and connects to MCP servers.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l21">
+<div class="lesson-head"><span class="lnum">L21</span><h3>Skills: instructions, not code</h3></div>
+<p class="hook">You don't always need an MCP. Sometimes a recipe is enough. "When the user asks for a release report, fetch the page, then check Jira, then write a summary in this format" — that's not code, that's an instruction.</p>
+<div class="body"><p>A <strong>skill</strong> is a markdown file that lives at <code class="ic">.claude/skills</code>/&lt;name&gt;<code class="ic"> (a **slash command** — typing </code>/release-summary<code class="ic"> in the chat is the manual way to fire a skill)/SKILL.md</code>. It has a YAML frontmatter block (the metadata header between <code class="ic">---</code> lines) with a <code class="ic">name</code> and a <code class="ic">description</code>, and a body of free-form instructions. When the session loads, the harness reads every skill's frontmatter and shows the model a list of available skills with their descriptions. The body is not loaded yet.</p>
+<p>When the model decides a skill is relevant — or the user types <code class="ic">/&lt;name&gt;</code> — the harness invokes the <code class="ic">Skill</code> tool (which you saw in L20), reads the body of that SKILL.md, and injects it into the conversation as instructions. This lazy load matters because you might have 50 skills installed — loading every body upfront would burn context for skills you never use for the next turn. The model follows those instructions using whatever tools it already has (built-ins plus MCPs).</p>
+<p>The split with MCPs is clean:</p>
+<ul><li>An <strong>MCP</strong> is an external process. You call it; it does work; it returns data.</li><li>A <strong>skill</strong> is text. Claude reads it and does the work itself using its existing tools.</li></ul>
+<p>They compose. A skill can say "call the <code class="ic">jira_get_issue</code> MCP tool, then write the result to a file using <code class="ic">Write</code>." The skill provides the recipe; the MCP and built-ins provide the ingredients.</p></div>
+<figure class="code"><figcaption>.claude/skills/release-summary/SKILL.md — 14 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-markdown">---
+name: release-summary
+description: Summarize an Orbit release page. Use when the user pastes a Confluence release URL or says <span class="st">"summarize release X.Y.Z"</span>.
+---
+
+<span class="cm"># Release summary</span>
+
+<span class="nu">1.</span> Extract the version from the user<span class="st">'s message.</span>
+<span class="nu">2.</span> Call <span class="st">`mcp__atlassian__getConfluencePage`</span> with the page ID from the URL.
+<span class="nu">3.</span> Find the <span class="st">"Component Versions"</span> table and list each row.
+<span class="nu">4.</span> List every linked Jira key under <span class="st">"Tickets"</span>.
+<span class="nu">5.</span> Return as markdown with two headings: <span class="st">`## Components`</span> and <span class="st">`## Tickets`</span>.
+
+Do NOT post to Jira or Confluence. Read-only.
+</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Lines 1-4: frontmatter — <code class="ic">name</code> is what the user types after <code class="ic">/</code>, <code class="ic">description</code> is what the model sees in the skill list (this is what makes the model pick it). Lines 8-12: the recipe. Line 14: a guard rail — skills can constrain behavior, not just enable it.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>skill</dt><dd>A markdown instruction set under .claude/skills/&lt;name&gt;/ that Claude can invoke on demand; the body is loaded only when the skill fires.</dd><dt>frontmatter</dt><dd>The YAML header at the top of a markdown file, between two --- lines, holding metadata like name and description.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l22">
+<div class="lesson-head"><span class="lnum">L22</span><h3>Hooks: shell commands on Claude events</h3></div>
+<p class="hook">You want a beep every time Claude finishes a turn. Or a guard that blocks <code class="ic">rm -rf /</code> before it runs. Skills can't do that — by the time a skill fires, the model has already decided what to do. You need to react to events, not requests.</p>
+<div class="body"><p>A <strong>hook</strong> is a shell command, defined in <code class="ic">settings.json</code>, that the harness runs when a specific lifecycle event happens. The four events you'll use most:</p>
+<ul><li><code class="ic">SessionStart</code> — fires when the session boots. Good for printing a banner, warming a cache, or echoing the current Jenkins token expiry so you notice before a build fails on you mid-session.</li><li><code class="ic">PreToolUse</code> — fires before any tool call. The hook receives the tool name and arguments on stdin as JSON. Exit code 0 = allow, exit code 2 = block (and the model is told why).</li><li><code class="ic">PostToolUse</code> — fires after a tool returns. Good for logging or post-processing.</li><li><code class="ic">Stop</code> — fires when Claude finishes a turn. Good for notifications.</li></ul>
+<p>The hook is a plain shell command. It can be a one-liner or a script file. The harness pipes JSON to its stdin and reads stdout/stderr for messages.</p>
+<p>A minimal <code class="ic">guard-bash.ps1</code> is five lines:</p>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-powershell">$payload = $input | ConvertFrom-Json
+<span class="kw">if</span> ($payload.tool_input.command -match <span class="st">'rm\s+-rf'</span>) {
+    [Console]::Error.WriteLine(<span class="st">"Blocked: refusing rm -rf"</span>)
+    exit <span class="nu">2</span>
+}
+exit <span class="nu">0</span></code></pre></figure></div>
+<figure class="code"><figcaption>.claude/settings.json — hooks block, 12 lines</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-json">{
+  <span class="st">"hooks"</span>: {
+    <span class="st">"PreToolUse"</span>: [
+      {
+        <span class="st">"matcher"</span>: <span class="st">"Bash"</span>,
+        <span class="st">"hooks"</span>: [
+          { <span class="st">"type"</span>: <span class="st">"command"</span>, <span class="st">"command"</span>: <span class="st">"powershell -File .claude/hooks/guard-bash.ps1"</span> }
+        ]
+      }
+    ],
+    <span class="st">"Stop"</span>: [
+      { <span class="st">"hooks"</span>: [ { <span class="st">"type"</span>: <span class="st">"command"</span>, <span class="st">"command"</span>: <span class="st">"echo done &gt;&gt; .claude/session.log"</span> } ] }
+    ]
+  }
+}</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Lines 3-9: a <code class="ic">PreToolUse</code> hook scoped to the <code class="ic">Bash</code> tool only — <code class="ic">matcher</code> filters which tool calls trigger it. The script gets the bash command on stdin; if it exits with code 2, the call is blocked. Lines 11-13: a <code class="ic">Stop</code> hook with no matcher — fires on every turn end. Note the workspace's own <code class="ic">guard-bash.ps1</code> (mentioned in CLAUDE.md) is exactly this pattern, used to block <code class="ic">rm -rf</code>, force-pushes, and prod deploys.</p></div></aside>
+<aside class="callout callout-gotcha"><div class="cohead"><span class="coicon">&#x26A0;</span><span class="colabel">Gotcha</span></div><div class="cobody"><p>Hooks run as the user, not in a sandbox. A bad hook can wipe files or hang the session. Test the script standalone before adding it to settings.json.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>hook</dt><dd>A shell command, declared in settings.json, that Claude Code runs automatically on a lifecycle event like PreToolUse or Stop.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l23">
+<div class="lesson-head"><span class="lnum">L23</span><h3>When to use each — the cheat sheet</h3></div>
+<p class="hook">You have five places to put your idea — built-ins, MCP, skill, hook, subagent — plus a sixth for shipping (plugin). Pick the wrong one and you'll either over-build (an MCP for what should be 10 lines of markdown) or under-build (a skill for what really needs a guard hook).</p>
+<div class="body"><p>Here's the decision in one table. Match the left column to your situation and use the tool on the right.</p>
+<div class="table-wrap"><table><thead><tr><th>You want to...</th><th>Use</th><th>Why</th></tr></thead><tbody><tr><td>Call an external API, database, or system that doesn't exist as a tool yet</td><td><strong>MCP</strong></td><td>Real code, real auth, real return values. See Part 4.</td></tr><tr><td>Encode a repeatable workflow or set of instructions using existing tools</td><td><strong>Skill</strong></td><td>Markdown is faster than code and easier to edit. L21.</td></tr><tr><td>React to a Claude event (block a dangerous command, send a notification, log a tool call)</td><td><strong>Hook</strong></td><td>The only mechanism that fires without the model's involvement. L22.</td></tr><tr><td>Run a self-contained task in a fresh context window with its own tools and budget</td><td><strong>Subagent</strong></td><td>Avoids polluting the main session's context; useful for big searches or parallel work.</td></tr><tr><td>Bundle several of the above and share them with your team or the community</td><td><strong>Plugin</strong></td><td>A single installable unit.</td></tr></tbody></table></div>
+<p>Subagents and plugins each deserve their own tutorial; here's just enough to recognise when to reach for them.</p>
+<p>Two terms from that table need definitions:</p>
+<p>A <strong>subagent</strong> is a fresh Claude invocation spawned from your current session via the built-in <code class="ic">Task</code> tool (the spawning tool — add it to L20's sub-invocations row alongside <code class="ic">Skill</code>). It gets its own context window (no history), its own system prompt, and a tool allowlist you specify. When it finishes, only its final message comes back to the parent session — everything else stays isolated. You use subagents when a task would otherwise eat thousands of tokens of context (e.g. you call <code class="ic">Task</code> with the prompt "grep this 200k-file repo and tell me where auth is handled" — the subagent runs Grep dozens of times, then returns only its final answer like "auth lives in <code class="ic">repos/radar-backend/Auth/JwtMiddleware.cs</code>"; the megabytes of grep output never enter your session).</p>
+<p>A <strong>plugin</strong> is a directory that bundles skills, hooks, subagent definitions, and MCP server configs into one distributable unit. Drop the directory into <code class="ic">.claude/plugins/</code>, and everything inside it activates together. Plugins are how the Claude Code community ships extensions — one install, many capabilities.</p>
+<p>The rule of thumb: start at the top of the table and work down. Reach for an MCP only when nothing simpler will do.</p></div>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Skills compose with everything. A skill can call MCP tools, trigger subagents, and depend on hooks being present. Treat skills as the glue, not as a separate ecosystem.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>subagent</dt><dd>A fresh Claude invocation spawned from the current session with its own context window and tool allowlist; only its final result returns to the parent.</dd><dt>plugin</dt><dd>A bundle of skills, hooks, subagents, and MCP configs distributed as a single installable unit under .claude/plugins/.</dd></dl></aside>
+</article>
+</section>
+<section class="part" id="part-6">
+<header class="part-head"><span class="pnum">Part 6</span><h2>Case study: the Radar MCP</h2></header>
+<div class="part-intro"><p>You've built echo servers, learned auth, added caches, written guards. That was the gym. This part is the match. We're going to read a real production MCP, end to end, and see every pattern you've learned doing actual work.</p>
+<p>The subject is <strong>radar-mcp</strong> — a 53-tool server that wraps a 248-endpoint internal REST API called Radar. It's the backbone of an internal release-validation workflow. By the end of this part you'll be able to read its source on your own and know exactly why each piece exists.</p></div>
+<article class="lesson" id="lesson-l24">
+<div class="lesson-head"><span class="lnum">L24</span><h3>The problem Radar MCP solves</h3></div>
+<p class="hook">Answering "what Jenkinsfile does this build job use?" took a 29-minute PowerShell crawl. Now it takes under one second.</p>
+<div class="body"><p>Before Radar MCP, the workflow looked like this. A QA engineer wants to know which <strong>Jenkinsfile</strong> (a Groovy script that defines a CI build pipeline) backs a particular Jenkins job. They open a PowerShell script that walks every job's <code class="ic">config.xml</code> on the Jenkins master, parses the SCM block, and prints the script path. That crawl takes 29 minutes. Worse, it's brittle — Jenkins XML changes shape across plugin versions, and the parser breaks once a quarter.</p>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-powershell"><span class="cm"># Before (29 min): walk every job, parse XML, hope nothing changed</span>
+Get-AllJenkinsJobs | ForEach-Object { $cfg = Invoke-WebRequest <span class="st">"$($_.url)/config.xml"</span>; <span class="kw">if</span> ($cfg.Content -match $needle) { Write-Output $_ } }</code></pre></figure>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="cm"># After (sub-second): ask Radar, the database that already knows</span>
+radar_resolve_jenkinsfile(<span class="st">"https://jenkins.orbit.corp.entsec.com/job/proteto/job/Artifactory_Test/"</span>)</code></pre></figure>
+<p>The whole time, <strong>Radar</strong> — the internal build-records database the company already runs — knows the answer. Radar's REST API returns <code class="ic">RepoOwner</code>, <code class="ic">RepoName</code>, and <code class="ic">ScmScriptPath</code> for every job in a single call. The data was sitting there. Nobody had wired it into the chat surface where the question gets asked.</p>
+<p>That's what radar-mcp does. It wraps the Radar REST API as <strong>MCP tools</strong> (Claude-callable functions, as you saw in L4) so the model can chain calls naturally: resolve a Jenkins URL, find the matching build record, pull its <strong>bill-of-materials</strong> (BOM — the list of artifacts and versions a build produced), diff against last release — all without leaving the chat. Fifty-three tools across eleven modules. The 29-minute catalog walk collapsed into one tool call called <code class="ic">radar_resolve_jenkinsfile</code>.</p>
+<p>The wider point: an MCP doesn't have to introduce new capability. Often it just shortens the path between the model and a system the company already has. Before this MCP existed, the engineer had to leave the chat, run a script, paste results back. After, they just ask. The Radar API didn't change. Only the surface area Claude can reach did.</p>
+<p>This is also why radar-mcp became load-bearing for the <strong>validate-release</strong> skill (a higher-level Claude workflow, in the sense of L21, that chains these tools together) — once Claude can list jobs, trigger builds, poll for results, and pull quality summaries through one chain of tool calls, an entire release-validation workflow becomes a single chat session.</p></div>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>Most useful MCPs wrap APIs you already pay for. The value is the shortened path between question and answer, not new capability.</p></div></aside>
+<aside class="terms"><h4>New words from this lesson</h4><dl><dt>Radar</dt><dd>Internal build-records database with a REST API; source of truth for jobs, builds, BOMs, promotions.</dd><dt>Jenkinsfile</dt><dd>Groovy script checked into a repo that defines a Jenkins build pipeline.</dd></dl></aside>
+</article>
+<article class="lesson" id="lesson-l25">
+<div class="lesson-head"><span class="lnum">L25</span><h3>The architecture you've been building toward</h3></div>
+<p class="hook">You've seen every piece. Here's how they fit.</p>
+<div class="body"><p>Every pattern from earlier lessons shows up in radar-mcp. A one-line refresher first: L3 set up the host/server picture; L4 made a tool just a Python function; L11 read config from env; L12 funnelled every call through one shared client; L13 cached read-only catalog data; L14 wrote an append-only audit log; L15 guarded writes with a confirmation flag. The <strong>stdio loop</strong> (the JSON-RPC reader/writer from L3) sits at the top, accepting calls from Claude. Below it, the <strong>MCP Server</strong> object (L4) dispatches each tool name to a Python function. Those tool functions live in eleven domain modules (<code class="ic">buildsystem_tools.py</code>, <code class="ic">builds_tools.py</code>, <code class="ic">bom_tools.py</code>, …) so the code stays browsable.</p>
+<p>Every tool function ends up calling the same object: <code class="ic">RadarClient</code>. This is the <strong>chokepoint</strong> you built in L12 — one place that knows how to talk to Radar, holds the JWT bearer, applies retries, and maps HTTP status codes to typed exceptions. No tool calls <code class="ic">httpx</code> directly. That single rule is what makes the whole MCP auditable.</p>
+<p><code class="ic">RadarClient</code> itself depends on four helpers, each one a lesson:</p>
+<ul><li><code class="ic">AuthManager</code> (L11) — the lazy-login, JWT-refresh state machine.</li><li><code class="ic">RadarCache</code> (L13) — <code class="ic">cachetools.TTLCache</code> per surface, with in-flight deduplication (when two callers ask for the same thing at once, they share one HTTP request).</li><li><code class="ic">AuditLogger</code> (L14) — append-only JSON-lines log of every write attempt.</li><li><code class="ic">httpx.AsyncClient</code> — the actual transport.</li></ul>
+<p>And <code class="ic">RadarClient.write_guard</code> (L15) wraps every mutating call to enforce the QA-auto, PROD-confirm, PROD-script-banned policy.</p>
+<p>Nothing here is novel. The novelty is that every piece is in exactly one place. When a tool fails, you know where to look. When the policy changes, you edit one function. When a new tool gets added, the only new code is the schema and the body — auth, retries, cache, audit, write-guard are inherited for free.</p></div>
+<figure class="code diagram"><figcaption>radar-mcp layered architecture</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-text">+-----------------------------------------------------------+
+|  Claude Code (the LLM client)                              |
++-----------------------------------------------------------+
+          | stdio (JSON-RPC, L3)
+          v
++-----------------------------------------------------------+
+|  MCP Server (L4)                                           |
+|    - registers 53 tools                                    |
+|    - dispatches name -&gt; python function                    |
++-----------------------------------------------------------+
+          | calls
+          v
++-----------------------------------------------------------+
+|  Tool modules (11 files in tools/*.py)                     |
+|    permissions  catalog  jobs  servers  builds             |
+|    callbacks    bom      tests promotion notifications raw |
++-----------------------------------------------------------+
+          | every tool calls RadarClient (never httpx directly)
+          v
++-----------------------------------------------------------+
+|  RadarClient  -- THE CHOKEPOINT (L12)                      |
+|    .get/.post  .write_guard (L15)  .assert_not_prod_script |
++-----------------------------------------------------------+
+     |             |              |              |
+     v             v              v              v
+  AuthManager   RadarCache   AuditLogger    httpx.AsyncClient
+  (L11)         (L13)        (L14)
+     |
+     v
++-----------------------------------------------------------+
+|  Radar REST API (https://radar-qa or radar PROD :8080/v1) |
++-----------------------------------------------------------+</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Top to bottom: Claude speaks JSON-RPC over stdio (L3). The MCP Server (L4) turns each call into a Python function dispatch. Tool modules are organized by domain so 53 tools stay browsable. Every tool funnels through RadarClient (L12) — that's the rule. RadarClient holds the four helpers: AuthManager (L11), RadarCache (L13), AuditLogger (L14), and the transport. At the bottom is the real Radar REST surface.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l26">
+<div class="lesson-head"><span class="lnum">L26</span><h3>Tour of a single tool: radar_resolve_jenkinsfile</h3></div>
+<p class="hook">Let's read one tool end-to-end. This is the one that replaced the 29-minute workflow.</p>
+<div class="body"><p>The user pastes a Jenkins URL like <code class="ic">https://jenkins.orbit.corp.entsec.com/job/proteto/job/Artifactory_Test/</code>. They want to know which Jenkinsfile that job runs. Watch what happens.</p>
+<p><strong>Step 1 — Parse the URL.</strong> The tool function in <code class="ic">composite_tools.py</code> splits the path into a product <strong>short_name</strong> (a stable URL slug, here <code class="ic">proteto</code>) and a job name (<code class="ic">Artifactory_Test</code>). Pure string work, no I/O.</p>
+<p><strong>Step 2 — Resolve the product.</strong> It calls <code class="ic">radar_get_product(short_name="proteto")</code>. Under the hood this goes through <code class="ic">RadarClient</code> (L12), which checks <code class="ic">RadarCache.products</code> first (L13). On a warm cache, no HTTP. On a cold cache, one GET, then 5 minutes of free hits.</p>
+<p><strong>Step 3 — Find the job.</strong> It calls <code class="ic">radar_search_jobs(product_id, pattern="Artifactory_Test")</code>. Same path — <code class="ic">RadarClient</code> hits the <code class="ic">jobs_per_product</code> cache (30s TTL, shorter because jobs change more). If two tool calls race for the same product's jobs at once, the <strong>in-flight dedup</strong> (L13) makes them share a single HTTP round trip.</p>
+<p><strong>Step 4 — Read the SCM fields.</strong> (<strong>SCM</strong> = source-control management — the Git repo coordinates Jenkins needs to read the pipeline from.) The returned job record — Radar's <code class="ic">JobDto</code>, a typed response object — already carries <code class="ic">repo_owner</code>, <code class="ic">repo_name</code>, and <code class="ic">scm_script_path</code>. Radar stores these because the Jenkins-job-creation flow wrote them. The tool just packages them into a dict and returns.</p>
+<p>What the tool does NOT do: it doesn't call <code class="ic">httpx</code> directly. It doesn't manage auth. It doesn't decide whether to retry on 503. It doesn't decide whether this needs a PROD confirmation prompt (this is a read, so <code class="ic">write_guard</code> from L15 isn't invoked at all). All those concerns live inside <code class="ic">RadarClient</code>. The tool's job is composition — parse, ask, ask again, return.</p></div>
+<figure class="code"><figcaption>radar_resolve_jenkinsfile — simplified to its essence</figcaption><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="kw">async</span> <span class="kw">def</span> radar_resolve_jenkinsfile(
+    client: RadarClient,
+    jenkins_url: str,
+) -&gt; dict:
+    <span class="st">"""Map a Jenkins job URL to its Jenkinsfile coordinates."""</span>
+
+    <span class="cm"># 1. Parse URL. Pure string, no I/O.</span>
+    short_name, job_name = _parse_jenkins_url(jenkins_url)
+
+    <span class="cm"># 2. Resolve product. Cached 5min (RadarCache.products).</span>
+    product = <span class="kw">await</span> radar_get_product(client, short_name=short_name)
+
+    <span class="cm"># 3. Find the job. Cached 30s, in-flight deduped.</span>
+    matches = <span class="kw">await</span> radar_search_jobs(
+        client,
+        product_id=product.id,
+        pattern=job_name,
+        fields=[<span class="st">"name"</span>],
+    )
+    <span class="kw">if</span> <span class="kw">not</span> matches:
+        <span class="kw">raise</span> RadarNotFoundError(<span class="st">"BuildSystemJob"</span>, job_name)
+
+    job = matches[<span class="nu">0</span>]
+    <span class="kw">return</span> {
+        <span class="st">"repo_owner"</span>: job.repo_owner,
+        <span class="st">"repo_name"</span>: job.repo_name,
+        <span class="st">"scm_script_path"</span>: job.scm_script_path,
+    }</code></pre></figure>
+<aside class="walkthrough"><h4>Line by line</h4><div><p>Line 5: the function takes a RadarClient (the chokepoint from L12) — not raw httpx. Lines 9-10: URL parsing is local; no point burning a network call on it. Line 13: radar_get_product is itself an MCP tool, but tools can call each other directly in Python — within the server process they're just functions, and going back out through MCP would be a needless round trip. They share the same client. The cache layer (L13) makes the second resolve free. Lines 16-21: radar_search_jobs uses regex over cached job rows, so common patterns never hit the network. Line 26: typed error from L12; the LLM sees a structured message it can react to. Lines 28-32: shape the response. Nothing more.</p></div></aside>
+<aside class="callout callout-remember"><div class="cohead"><span class="coicon">&#x2605;</span><span class="colabel">Remember</span></div><div class="cobody"><p>A tool function should read like a workflow: parse, ask, ask again, shape, return. If yours has try/except around httpx or manual JWT handling, you're rewriting your chokepoint.</p></div></aside>
+</article>
+<article class="lesson" id="lesson-l27">
+<div class="lesson-head"><span class="lnum">L27</span><h3>How the 11 modules carve up Radar</h3></div>
+<p class="hook">53 tools sounds like a lot. They cluster naturally.</p>
+<div class="body"><p>Radar exposes 248 endpoints. Picking which to wrap matters more than wrapping them all — for instance Radar's admin user-management endpoints are deliberately not exposed, because they never come up in a QA chat and wrapping them would only add attack surface. The team chose surfaces that come up in chat: "what's deployed?", "why did this build fail?", "what's in the BOM?", "can I trigger this job?". Each surface becomes one <strong>module</strong> (a <code class="ic">tools/&lt;domain&gt;_tools.py</code> file) and one section of the README.</p>
+<p>The split is by Radar concept, not by HTTP verb. Reads and writes for the same concept live together — <code class="ic">radar_list_jobs</code> and <code class="ic">radar_create_job</code> are both in <code class="ic">buildsystem_jobs_tools.py</code>, so when you change the job schema you only touch one file. The naming convention <code class="ic">radar_&lt;verb&gt;_&lt;noun&gt;</code> keeps the tool catalog scannable in the LLM's tool list.</p>
+<p>Notice the write-tool concentration. Most tools are reads. Writes cluster in three places: Jenkins callbacks (mirrors of the calls a pipeline job would make), job CRUD (creating/updating Jenkins jobs from chat), and <strong>promotions</strong> (moving a build from one quality gate — a <strong>milestone</strong> — to the next, e.g. dev → QA → prod). Notifications add a few. The escape hatch <code class="ic">radar_raw</code> can do anything — but routes its writes through the same <code class="ic">write_guard</code> (L15), so PROD confirmation still applies. There's no module that quietly bypasses policy.</p>
+<p>Two modules deserve a flag. The <code class="ic">servers</code> module owns the <code class="ic">radar_run_script_on_server</code> tool — running arbitrary Groovy on a Jenkins script console — which executes as the Jenkins master process, effectively root on CI. That tool is <strong>banned outright on PROD</strong> (L15), not even confirmable. Some operations should not have a flag. The <code class="ic">raw</code> module is the opposite end of the spectrum — total flexibility — but the chokepoint keeps it safe.</p>
+<div class="table-wrap"><table><thead><tr><th>Module</th><th>Tools</th><th>Purpose</th></tr></thead><tbody><tr><td><code class="ic">permissions_tools.py</code></td><td>6</td><td>Who am I, what can I do, is Radar up</td></tr><tr><td><code class="ic">buildsystem_tools.py</code></td><td>5</td><td>Products, components, GHE instance catalog</td></tr><tr><td><code class="ic">buildsystem_jobs_tools.py</code></td><td>7</td><td>BuildSystemJob CRUD — Jenkinsfile coords live here</td></tr><tr><td><code class="ic">servers_tools.py</code></td><td>5</td><td>Per-product Jenkins servers; script console (PROD-banned)</td></tr><tr><td><code class="ic">builds_tools.py</code></td><td>6</td><td>BuildRecord reads</td></tr><tr><td><code class="ic">jenkins_callbacks_tools.py</code></td><td>5</td><td>Write-side BuildRecord (what pipelines emit)</td></tr><tr><td><code class="ic">bom_tools.py</code></td><td>5</td><td>Bill-of-materials reads + dependency graphs</td></tr><tr><td><code class="ic">tests_tools.py</code></td><td>6</td><td>Tests, AV scan, defects, coverage, security</td></tr><tr><td><code class="ic">promotion_tools.py</code></td><td>4</td><td>Milestones + advance</td></tr><tr><td><code class="ic">notifications_tools.py</code></td><td>3</td><td>Subscribe + send</td></tr><tr><td><code class="ic">raw_tool.py</code></td><td>1</td><td>Authenticated escape hatch through <code class="ic">write_guard</code></td></tr></tbody></table></div></div>
+</article>
+<article class="lesson" id="lesson-l28">
+<div class="lesson-head"><span class="lnum">L28</span><h3>What Radar MCP teaches that the docs can't</h3></div>
+<p class="hook">After reading the code, here's what you take away for your own MCP.</p>
+<div class="body"><p>These are the design choices that don't appear in any tutorial but matter the most in production.</p>
+<p><strong>One chokepoint for HTTP, auth, and policy — not fifty.</strong> Every Radar call goes through <code class="ic">RadarClient</code>. The temptation to let one tool "just call httpx directly because it's simpler this once" is the death of auditability. Resist it. Forever.</p>
+<p><strong>write_guard is called by tools, not by helpers.</strong> The contract is: "every mutating tool function calls <code class="ic">await client.write_guard(...)</code> before its HTTP call." Helpers below never re-check. A single contract at a single layer is easier to reason about than five overlapping checks.</p>
+<p><strong>Some operations don't get a flag.</strong> PROD writes need <code class="ic">confirm_prod_write=True</code>. PROD script-console execution gets <code class="ic">RadarProdScriptForbidden</code> — no flag can override it. If a thing is dangerous enough that you'd never approve it casually, don't give yourself the option.</p>
+<p><strong>Audit BEFORE the HTTP call.</strong> The audit logger writes the record before the request goes out, so blocked PROD writes are still logged. If you audit after, your log only contains successful operations, and the most interesting events — the blocked ones — vanish.</p>
+<figure class="code"><button class="copy" onclick="copyCode(this)" aria-label="Copy">Copy</button><pre><code class="lang-python"><span class="cm"># Right — audit-before. Even on crash or 500, the log shows intent.</span>
+audit.write(<span class="st">"delete_issue"</span>, {<span class="st">"key"</span>: key})
+<span class="kw">await</span> client.delete(...)
+
+<span class="cm"># Wrong — audit-after. A 500 mid-call disappears from the log entirely.</span>
+<span class="kw">await</span> client.delete(...)
+audit.write(<span class="st">"delete_issue"</span>, {<span class="st">"key"</span>: key})</code></pre></figure>
+<p><strong>Typed errors with actionable messages.</strong> <code class="ic">RadarProdWriteRequiresConfirmation</code> doesn't just raise; it carries <code class="ic">op_summary</code> and tells the model "call AskUserQuestion (the built-in tool Claude uses to prompt the human for confirmation), then retry with confirm_prod_write=True". The LLM reads error messages. Treat them as instructions.</p>
+<p><strong>Cache TTLs short for catalog, longer for stable data.</strong> Jobs change daily — 30 seconds. Products change rarely — 5 minutes. Permissions change mid-session — 60 seconds. There is no universal TTL; pick per surface.</p>
+<p><strong>Two MCP entries, same code, different env.</strong> <code class="ic">radar-qa</code> and <code class="ic">radar-prod</code> are the same Python package launched twice with different <code class="ic">RADAR_BASE_URL</code>. The QA-vs-PROD classification is derived from the URL at startup. The model sees <code class="ic">mcp__radar-qa__radar_create_job</code> versus <code class="ic">mcp__radar-prod__radar_create_job</code> and treats them as separate tools — exactly what you want.</p>
+<p>These aren't Radar-specific. They are MCP-specific.</p></div>
+</article>
+</section>
+
+    <section class="glossary" id="glossary">
+      <h2>Glossary</h2>
+      <p>Every term introduced across the 28 lessons, alphabetised and de-duplicated. The bracket at the end of each definition is the lesson that first uses it.</p>
+      <dl class="glossary-list"><dt>.mcp.json</dt><dd>The project-level file at a repo root that tells Claude Code which MCP servers to launch when working in that directory. <span class="glref">[L5]</span></dd><dt>blocking</dt><dd>A function call that holds the thread until it returns. Fatal in an async event loop because nothing else can run. <span class="glref">[L10]</span></dd><dt>capability negotiation</dt><dd>Each side of a connection announces during the handshake which optional features it supports, so neither has to implement everything. <span class="glref">[L17]</span></dd><dt>environment variable</dt><dd>A key=value string the operating system passes to a process. Standard way to inject config without code changes. <span class="glref">[L11]</span></dd><dt>event loop</dt><dd>The scheduler async Python uses to run many concurrent <code class="ic">await</code>-able tasks on a single thread. <span class="glref">[L10]</span></dd><dt>FastMCP</dt><dd>A Python library that hides the MCP protocol plumbing so you can write servers as plain Python functions. <span class="glref">[L4]</span></dd><dt>frontmatter</dt><dd>The YAML header at the top of a markdown file, between two --- lines, holding metadata like name and description. <span class="glref">[L21]</span></dd><dt>harness</dt><dd>The program (Claude Code) that runs the model, provides built-in tools, and connects to MCP servers. <span class="glref">[L20]</span></dd><dt>hook</dt><dd>A shell command, declared in settings.json, that Claude Code runs automatically on a lifecycle event like PreToolUse or Stop. <span class="glref">[L22]</span></dd><dt>host</dt><dd>The app the user runs and chats inside — Claude Code, Cursor, Zed, Claude Desktop. <span class="glref">[L2]</span></dd><dt>httpx</dt><dd>Modern Python HTTP client with both sync and async APIs. Drop-in replacement for <code class="ic">requests</code> when you need async. <span class="glref">[L10]</span></dd><dt>integration</dt><dd>Custom glue code that lets a host reach a real-world system like Jira or a database. <span class="glref">[L2]</span></dd><dt>Jenkinsfile</dt><dd>Groovy script checked into a repo that defines a Jenkins build pipeline. <span class="glref">[L24]</span></dd><dt>JSON-RPC 2.0</dt><dd>A minimal spec for remote procedure calls expressed as JSON objects. Defines three message shapes: request, response, notification. <span class="glref">[L16]</span></dd><dt>JSONL</dt><dd>JSON Lines: a file format where each line is one independent JSON document. Streamable, greppable, append-friendly. <span class="glref">[L14]</span></dd><dt>M*N problem</dt><dd>When M hosts each need their own version of N integrations, the work grows multiplicatively. <span class="glref">[L2]</span></dd><dt>MCP host</dt><dd>The app the user runs that launches MCP servers and routes their results into the Claude conversation. <span class="glref">[L3]</span></dd><dt>MCP server</dt><dd>A small program you write that exposes one area of capability (files, Jira, a database) to a host. <span class="glref">[L3]</span></dd><dt>Notification</dt><dd>A JSON-RPC request with no id field. The receiver does not send a response. <span class="glref">[L16]</span></dd><dt>plugin</dt><dd>A bundle of skills, hooks, subagents, and MCP configs distributed as a single installable unit under .claude/plugins/. <span class="glref">[L23]</span></dd><dt>prompt</dt><dd>An MCP primitive that's a parameterized message template the user invokes explicitly, typically as a slash command. <span class="glref">[L18]</span></dd><dt>pydantic-settings</dt><dd>Library that loads typed config classes from env vars (or <code class="ic">.env</code> files) and validates them at startup. <span class="glref">[L11]</span></dd><dt>Radar</dt><dd>Internal build-records database with a REST API; source of truth for jobs, builds, BOMs, promotions. <span class="glref">[L24]</span></dd><dt>resource</dt><dd>An MCP primitive identified by a URI that the host application attaches to context, usually at the user's direction. <span class="glref">[L18]</span></dd><dt>settings.local.json</dt><dd>Gitignored per-developer Claude Code settings file at <code class="ic">.claude/settings.local.json</code>. Holds secrets and machine-specific overrides; its <code class="ic">env</code> block is inherited by spawned MCP subprocesses. <span class="glref">[L11]</span></dd><dt>skill</dt><dd>A markdown instruction set under .claude/skills/&lt;name&gt;/ that Claude can invoke on demand; the body is loaded only when the skill fires. <span class="glref">[L21]</span></dd><dt>SSE transport</dt><dd>Legacy server-sent-events transport for HTTP-based MCP. Deprecated in favor of Streamable HTTP but still seen in older clients. <span class="glref">[L19]</span></dd><dt>stdio transport</dt><dd>MCP messages exchanged over a child process's stdin and stdout. Default for local servers. <span class="glref">[L19]</span></dd><dt>Streamable HTTP transport</dt><dd>MCP messages exchanged over HTTP POST with streamed responses. Used for hosted, multi-user MCP servers. <span class="glref">[L19]</span></dd><dt>subagent</dt><dd>A fresh Claude invocation spawned from the current session with its own context window and tool allowlist; only its final result returns to the parent. <span class="glref">[L23]</span></dd><dt>tool</dt><dd>A function on an MCP server that Claude can call by name, with structured arguments. <span class="glref">[L4]</span></dd><dt>tool error</dt><dd>An error returned to Claude as a tool's result (with a human-readable message), instead of crashing the MCP server. Raised exceptions become tool errors automatically. <span class="glref">[L9]</span></dd></dl>
+    </section>
+
+    <section class="next" id="next">
+      <h2>Where to go next</h2>
+      <div class="next-body">
+        <p>You now have the same mental model the Radar MCP author had when they started — and you've seen the layered shape that emerges once a server outgrows its first afternoon. The fastest way to lock it in is to build something small for yourself.</p>
+        <p><strong>Pick a tiny target.</strong> A folder full of markdown notes, a personal Toggl/Linear/Notion account, the <code class="ic">git</code> CLI — anything you already use daily that Claude doesn't reach today. Wrap two or three operations as MCP tools. Resist the urge to wrap everything; the value comes from the chokepoint pattern, not the breadth.</p>
+        <p><strong>When you hit a question the lessons didn't answer</strong>, the answer is almost certainly in one of these three places. The <a href="https://modelcontextprotocol.io">official MCP spec</a> is short and surprisingly readable — start with the lifecycle and capabilities pages. The <a href="https://gofastmcp.com">FastMCP docs</a> cover the Python SDK in depth, including the bits this tutorial skipped: <code class="ic">resources</code>, <code class="ic">prompts</code>, lifespan management, and the HTTP transport's session-id handshake. And the Radar MCP itself lives in <code class="ic">.claude/mcp/radar-mcp/</code> in this workspace — every pattern from Part 6 has a working line of code behind it.</p>
+        <p><strong>The patterns are the durable bit.</strong> Spec versions roll, the FastMCP API picks up a couple of new decorators every quarter, Claude Code's harness gains tools. The chokepoint, the layered architecture, the description-driven dispatch, the audit-before-write, the validate-against-the-client-not-the-backend rule — those will still be right when the exact APIs have shifted.</p>
+        <p><strong>One last thing.</strong> The thing that makes MCP feel small after you've built one server is not the protocol — it's that the protocol is genuinely small. Don't over-think it. Ship the 15-line version, watch it work, and then add only what the next call actually needs.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<button id="totop" aria-label="Back to top">&uarr;</button>
+
+<footer>
+  Built from a structured lesson plan &middot; Claude Opus 4.7 &middot; Orbit QA workspace &middot; <a href="https://modelcontextprotocol.io">modelcontextprotocol.io</a>
+</footer>
+
+<script>
+const progress = document.getElementById('progress');
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+  progress.style.width = pct + '%';
+  document.getElementById('totop').classList.toggle('show', h.scrollTop > 400);
+});
+
+function copyCode(btn){
+  const code = btn.parentElement.querySelector('code').innerText;
+  navigator.clipboard.writeText(code).then(() => {
+    btn.classList.add('copied');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = orig; }, 1500);
+  });
+}
+
+const burger = document.getElementById('burger');
+const navEl = document.querySelector('aside.nav');
+burger && burger.addEventListener('click', () => {
+  navEl.classList.toggle('open');
+  burger.textContent = navEl.classList.contains('open') ? '\u2715' : '\u2630';
+});
+navEl.addEventListener('click', e => {
+  if(e.target.tagName === 'A' && window.innerWidth < 900){
+    navEl.classList.remove('open');
+    burger.textContent = '\u2630';
+  }
+});
+
+document.getElementById('totop').addEventListener('click', () => {
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+const targets = document.querySelectorAll('section.welcome, section.part, section.glossary, section.next, article.lesson');
+const links = new Map();
+document.querySelectorAll('aside.nav a').forEach(a => {
+  const href = a.getAttribute('href');
+  if (href && href.startsWith('#')) links.set(href.slice(1), a);
+});
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    const id = entry.target.id;
+    const link = links.get(id);
+    if(!link) return;
+    if(entry.isIntersecting){
+      if(link.parentElement && link.parentElement.parentElement && link.parentElement.parentElement.classList.contains('sub')){
+        document.querySelectorAll('aside.nav .sub a.active').forEach(a => a.classList.remove('active'));
+      } else {
+        document.querySelectorAll('aside.nav a.top.active').forEach(a => a.classList.remove('active'));
+      }
+      link.classList.add('active');
+    }
+  });
+}, { rootMargin: '-25% 0px -60% 0px' });
+targets.forEach(t => observer.observe(t));
+</script>
+</body>
+</html>

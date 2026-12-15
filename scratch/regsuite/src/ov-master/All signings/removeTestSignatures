@@ -1,0 +1,87 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+buildnode("rhel81_latest") {
+    // Clone the Git repository
+    buildProfile.addGIT([
+        instance: "trellix",
+        project: "/trellix-utilities/orbit-validation",
+        branch: "master",
+    ])
+    packaging() {
+        println "Cloned Git repository. Preparing for signing tests..."
+        
+        def testFile = "signed-test-file.exe"
+        def testFailed = false
+        
+        // Copy the test file for signing using proper shell escaping
+        sh 'cp "All signings/signed-test-file.exe" signed-test-file.exe'
+        
+        // Archive the original file before signing
+        archive testFile
+        println "Starting signing jobs..."
+        
+        // Job 1: No extra parameters (Expected to Fail)
+        try {
+            println "Running Job 1: Signing without extra parameters..."
+            signing(type: 'sha2', files: [testFile], configuration: 'CURRENT')
+            // Make a copy of the signed file to archive
+            sh "cp ${testFile} ${testFile}-job1.exe"
+            archive "${testFile}-job1.exe"
+            println "Job 1 unexpectedly succeeded! This should have failed."
+            testFailed = true  // Mark the test as failed
+        } catch (Exception e) {
+            println "Job 1 failed as expected: ${e.message}"
+        }
+        
+        // Job 2: With removeExistingSignatures: false (Expected to Fail)
+        try {
+            println "Running Job 2: Signing with removeExistingSignatures: false..."
+            signing(type: 'sha2', files: [testFile], removeExistingSignatures: false, configuration: 'CURRENT')
+            // Make a copy of the signed file to archive
+            sh "cp ${testFile} ${testFile}-job2.exe"
+            archive "${testFile}-job2.exe"
+            println "Job 2 unexpectedly succeeded! This should have failed."
+            testFailed = true  // Mark the test as failed
+        } catch (Exception e) {
+            println "Job 2 failed as expected: ${e.message}"
+        }
+        
+        // Job 3: With removeExistingSignatures: true (Expected to Succeed)
+        try {
+            println "Running Job 3: Signing with removeExistingSignatures: true..."
+            signing(type: 'sha2', files: [testFile], removeExistingSignatures: true, configuration: 'CURRENT')
+            // Make a copy of the signed file to archive
+            sh "cp ${testFile} ${testFile}-job3.exe"
+            archive "${testFile}-job3.exe"
+            println "Job 3 succeeded as expected."
+        } catch (Exception e) {
+            println "Job 3 failed unexpectedly: ${e.message}"
+            testFailed = true  // Mark the test as failed
+        }
+        
+        // Archive final signed file
+        archive testFile
+        println "Signing tests completed."
+        
+        // Fail the build if any test didn't behave as expected
+        if (testFailed) {
+            error "Test failed: One or more signing jobs did not behave as expected."
+        }
+    }
+    delivery() {
+        println "Completed job execution."
+    }
+}

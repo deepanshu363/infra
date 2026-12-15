@@ -1,0 +1,30 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+properties([
+    parameters([
+        string(
+            defaultValue: "mlos3_latest",
+            name: "label",
+        ),
+    ])
+])
+
+node(params.label) {
+
+	prebuild {
+        buildProfile.addGIT([
+            instance: "github emu",
+            project: "trellix-sharedservices/orbit-signing-service",
+            branch: "master",
+        ])
+        execute 'ls -lh'
+    }
+    compile {
+        println 'Compile!'
+    }
+    delivery {
+        println 'Delivery!'
+    }
+}

@@ -1,0 +1,249 @@
+//
+// Orbit upload SYSCORE pdb files to symbol server
+// Current Symbol Server (05.28.2024): \\beaenglib1.corp.entsec.com\DevSymServ\ORBIT\SYSCORE
+//
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.MPT_PRODUCT_NAME = "MPT"
+env.COMPONENT_NAME = "SYSCORE-HLK-EV-SIGNING"
+env.DEBUGLEVEL = '4'
+env.ORBIT_JOB_TYPE = "Package"
+
+// Workaround for Multimaster
+// env.CAUSECHAIN_ENABLED = 'false'
+
+   String DEFAULT_BRANCH = "master"
+
+
+// Job Properties
+
+   properties([
+
+      buildDiscarder( logRotator( artifactDaysToKeepStr : "50",
+                                   artifactNumToKeepStr : "10",
+                                          daysToKeepStr : "10",
+                                           numToKeepStr : "10" ) ),
+
+      [
+                  $class : "RebuildSettings",
+             autoRebuild : false,
+         rebuildDisabled : false 
+      ],
+
+      parameters([        
+         // Signing Method [HLK | EV]
+         choice(      choices : "HLK\nEV",
+                  description : "EV (supports .cab, .exe and .sys) : HLK (supports .hlkx and .hckxA)",
+                         name : "SIGNING_METHOD" ),
+
+         // Source code branch override, defaults to "master" branch
+         string( defaultValue : "$DEFAULT_BRANCH",
+                  description : "SYSCORE branch number (exp. 25.02)",
+                         name : "SYSCORE_BRANCH" ),
+
+         // SYSCORE Package Version 
+         string( defaultValue : "",
+                 description  : "SYSCORE package version marked for RTQA (exp. 25.2.0.294.1)",
+                 name         : "SYSCORE_PACKAGE_VERSION" ),
+
+         // SYSCORE Files to EV sign
+         string( defaultValue : "",
+                 description  : "*Required* Comma separated file name(s) which need to be signed(case-sensitive), eg. (file1.hlkx,file2.hckx OR file1.cab,file2.exe)",
+                 name         : "FILES_TO_EVSIGN" ),
+
+
+      ])
+   ])
+
+
+// Define Pipeline Environment
+SYSCORE_PACKAGE_VERSION="24.7.0.596.1"
+SYSCORE_BRANCH="24.07"
+   def splitVersion = SYSCORE_PACKAGE_VERSION.split(/\./)
+   log.info("MPT_SOmya")
+   log.info(splitVersion)
+   env.MAJOR = splitVersion[0].trim()
+   env.MINOR = splitVersion[1].trim()
+   env.PATCH = splitVersion[2].trim()
+   env.BUILDNUM = splitVersion[3].trim()
+   env.PACKAGENUM = splitVersion[4].trim()
+   log.info("Try here")
+   log.info("${MAJOR}.${MINOR}.${PATCH}")
+   env.BUILDVERSION = "${MAJOR}.${MINOR}.${PATCH}"
+   //env.artifactory_repository_override = "MPT-SYSCORE-local/SYSCORE_${env.BUILDVERSION}"
+   // env.artifactory_repository_override = "MPT-SYSCORE-local/SYSCORE_${env.BUILDVERSION}/b${env.BUILDNUM}.${env.PACKAGENUM}"
+   def BUILD_COMMENT = "SYSCORE HLK EV Signing Pipeline for ${env.BUILDVERSION}"
+
+   env.TARGET_BRANCH = "${DEFAULT_BRANCH}"
+   if (!utils.isNullOrEmptyString(SYSCORE_BRANCH)) 
+   {
+      env.TARGET_BRANCH = SYSCORE_BRANCH
+   } 
+
+   env.package_version = SYSCORE_PACKAGE_VERSION
+   env.files_to_EVsign = "SYSCORE-24705961.hlkx"
+
+
+// Pipeline Execution main
+
+buildnode("mlos3_latest")
+{
+   // Make Orbit global variables available
+   global()    
+   env._BASEDIR_ = pwd()
+
+   def workSpaceRoot  = env.WORKSPACE
+   def workSpaceDrive = env.WORKSPACE.substring(0, 2)
+
+
+
+   log.info( "PIPELINE_SYSCORE_HLK_EV_Signing: PIPELINE ENVIRONMENT:" + 
+             "\n   DEFAULT_BRANCH(pipeline)              : " + DEFAULT_BRANCH +
+             "\n   env.BUILDVERSION                      : " + env.BUILDVERSION +
+             "\n   env.WORKSPACE                         : " + env.WORKSPACE +
+             "\n   env._BASEDIR_                         : " + env._BASEDIR_ +
+             "\n   env.TARGET_BRANCH                     : " + env.TARGET_BRANCH +
+             "\n   env.BUILDNUM                          : " + env.BUILDNUM +
+             "\n   env.PACKAGENUM                        : " + env.PACKAGENUM +
+             "\n   env.package_version                   : " + env.package_version +
+             "\n   env.files_to_EVsign                   : " + env.files_to_EVsign +
+             "\n   env.EMAIL_DL                          : " + env.EMAIL_DL +
+             "\n   env.artifactory_repository_override   : " + env.artifactory_repository_override )
+
+
+
+   ////////////////////////////////////////////////////////////////////////////////
+   // STAGE: PREBUILD
+   ////////////////////////////////////////////////////////////////////////////////
+
+   prebuild()
+   {
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing: PREBUILD: Start")
+
+
+      // Checkout Source Code from GitHub
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing: PREBUILD: Checkout code from GitHub")
+      
+      env.gitSHA = buildProfile.addGIT([ instance : "shared",
+                                          project : "trellix-shared/syscore",
+                                           branch : env.TARGET_BRANCH,
+                                           target : "${workSpaceRoot}\\syscore"
+      ])
+
+      log.info("PIPELINE:PREBUILD: Downloaded Checkout Source Code from GitHub Completed GIT SHA : " + env.gitSHA)
+
+
+
+/*
+      println("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD: Checkout source code GIT SHA : " + env.gitSHA)
+
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD: Start")
+      log.debug("PIPELINE_SYSCORE_HLK_EV_Signing: PREBUILD:Package Type ${PACKAGE_TYPE}")
+
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD: Downloading syscore build from artifactory")       
+
+      // Get the specified SYSCORE version
+      def syscore_package = buildProfile.addOrbitPackage([
+         project           : "${env.MPT_PRODUCT_NAME}",
+         component         : "${env.COMPONENT_NAME}",
+         componentVersion  : "${env.BUILDVERSION}",
+         buildNumber       : "${env.BUILDNUM}",
+         packageNumber     : "${env.PACKAGENUM}",
+         files             : "${env.SYSCORE_PACKAGE_OBJECT}",
+         useExactMilestone : false,
+         targetLocation    : "${workSpaceRoot}\\syscore_package"
+      ])
+
+      log.debug("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD:VSCore package ${syscore_package} downloaded successfully")
+
+      utils.unzipFile([
+         fileName  : "syscore_package\\${env.syscore_package_OBJECT}",
+         targetDir : "syscore_package\\"
+      ])
+
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD: Successfully unziped vscore package")
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing:PREBUILD: Finished")
+*/
+
+
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing: PREBUILD: Finished")
+   }
+
+
+
+/*
+   ////////////////////////////////////////////////////////////////////////////////
+   // STAGE: PREPACKAGE
+   ////////////////////////////////////////////////////////////////////////////////
+   prepackage()
+   {
+      // Uploading .pdb files to orbit symbol store
+      log.debug( "PIPELINE: DELIVERY:Uploading symbols to Orbit Symstore")
+      
+      Map symbol_location = [ "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} x86"   : "syscore_package\\sdk\\release\\debug\\*",
+                              "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} x64"   : "syscore_package\\sdk\\amd64rel\\debug\\*",
+                              "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} arm64" : "syscore_package\\sdk\\arm64rel\\debug\\*",
+                              "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} Binary x86"   : "syscore_package\\sdk\\release\\*",
+                              "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} Binary x64"   : "syscore_package\\sdk\\amd64rel\\*",
+                              "VSCore ${env.BUILDNUM}.${env.PACKAGENUM} Binary arm64" : "syscore_package\\sdk\\arm64rel\\*" ]
+                                   
+      if(symbols.uploadSymbols(symbol_location))
+      {
+            buildProfile.stashForUpload([includes: "orbitUploadSymbolsResult.log", catchFail: true])
+            log.debug( "PIPELINE: DELIVERY:Symbols uploaded successfully to orbit symstore")   
+      }
+   }
+*/
+
+
+   ////////////////////////////////////////////////////////////////////////////////
+   // STAGE: PACKAGING
+   ////////////////////////////////////////////////////////////////////////////////
+
+   packaging()
+   {
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing: PACKAGING: Start")
+
+      // EV Sign the HLK package
+      log.debug( "PIPELINE: PACKAGING: EV Sign the HLK package")
+
+      dir("${workSpaceRoot}\\syscore\\winlogo\\Submission\\${env.package_version}") 
+      {
+          retry(5)
+          {
+              log.info("PIPELINE: PACKAGING: Sleeping for ${sleepTime} minutes before executing the signing command")
+              
+              sleep(sleepTime * 60)
+              sleepTime = 2
+              
+              if (signMethod == "hlk") 
+              {
+                 signing.HLKSign([files: ["${env.files_to_EVsign}"]])
+              } 
+              else
+              {
+                  signing.EVSign([files: ["${env.files_to_EVsign}"]])
+              }
+
+         }
+      }
+
+      buildProfile.stashForUpload([ includes : "${env.files_to_EVsign}"])
+
+      log.info("PIPELINE_SYSCORE_HLK_EV_Signing: PACKAGING: Finished")
+  }
+
+
+
+   ////////////////////////////////////////////////////////////////////////////////
+   // STAGE: DELIVERY
+   ////////////////////////////////////////////////////////////////////////////////
+
+   delivery()
+   {
+      log.info("Delivering packaged build to Artifactory")
+      buildProfile.uploadToArtifactory()
+      buildProfile.publishBuildInfo()
+   }
+}

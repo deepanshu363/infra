@@ -1,0 +1,515 @@
+﻿
+============================================================
+  Linux-centos6__linux-centos6-orbit.log   [339 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L5492: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=f6a199bb-c944-4c8c-8cd5-560f87369995 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L148: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-centos6-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L2000: [Pipeline] { (AWS SHA2 Signing Test)
+   L2026: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2041: [06:06:03.133] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2294: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2329: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3538c65400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2360: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3538c65400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2372: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2623: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2658: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9145c30400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2689: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9145c30400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+
+-- Failure signatures: --
+   L147: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2296: Traceback (most recent call last):
+   L2303: TimeoutError: [Errno 110] Connection timed out
+   L2307: Traceback (most recent call last):
+   L2318: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x7f3538c65400>: Failed to establish a new connection: [Errno 110] Connection timed out
+   L2322: Traceback (most recent call last):
+   L2329: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3538c65400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2333: Traceback (most recent call last):
+   L2360: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3538c65400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2372: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2374: Error: script returned exit code 1
+   L2380: ERROR: script returned exit code 1
+   L2625: Traceback (most recent call last):
+   L2632: TimeoutError: [Errno 110] Connection timed out
+   L2636: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3625: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3649: [Pipeline] { (Linux Kernel Signing)
+   L3675: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3690: [06:12:20.610] INFO [stage()] Running Linux Kernel Signing commands
+   L3820: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3848: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3872: [Pipeline] { (Add Orbit)
+   L3898: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3913: [06:12:43.015] INFO [stage()] Running Add Orbit commands
+   L5116: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5144: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102979, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5256: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5260: [SUCCESS] Build KPI                   23.3s
+   L5268: [SUCCESS] Add Artifactory             21.4s
+   L5270: [FAILURE] AWS SHA2 Signing Test      302.5s
+   L5272: [SUCCESS] Mac OSX Signing             45.5s
+   L5274: [SUCCESS] Android Signing             16.7s
+   L5276: [SUCCESS] Linux Kernel Signing        17.7s
+   L5278: [SUCCESS] Add Orbit                   77.3s
+   L5286: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Linux-centos7-imgbldr__linux-centos7x64-orbit-image-builder.log   [357 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L5560: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=06ed197d-0f09-4ed2-a6f2-6f258542c022 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-centos7x64-orbit-image-builder', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L2066: [Pipeline] { (AWS SHA2 Signing Test)
+   L2092: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2107: [06:12:49.037] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2360: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2395: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9e7fba6400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2426: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9e7fba6400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2438: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2689: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2724: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7ffa9b380400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2755: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7ffa9b380400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2362: Traceback (most recent call last):
+   L2369: TimeoutError: [Errno 110] Connection timed out
+   L2373: Traceback (most recent call last):
+   L2384: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x7f9e7fba6400>: Failed to establish a new connection: [Errno 110] Connection timed out
+   L2388: Traceback (most recent call last):
+   L2395: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9e7fba6400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2399: Traceback (most recent call last):
+   L2426: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f9e7fba6400>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2438: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2440: Error: script returned exit code 1
+   L2446: ERROR: script returned exit code 1
+   L2691: Traceback (most recent call last):
+   L2698: TimeoutError: [Errno 110] Connection timed out
+   L2702: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3693: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3717: [Pipeline] { (Linux Kernel Signing)
+   L3743: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3758: [06:21:37.894] INFO [stage()] Running Linux Kernel Signing commands
+   L3888: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3916: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3940: [Pipeline] { (Add Orbit)
+   L3966: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3981: [06:21:58.938] INFO [stage()] Running Add Orbit commands
+   L5184: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5212: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103012, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5324: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5328: [SUCCESS] Build KPI                   23.6s
+   L5336: [SUCCESS] Add Artifactory             17.6s
+   L5338: [FAILURE] AWS SHA2 Signing Test      478.4s
+   L5340: [SUCCESS] Mac OSX Signing             21.0s
+   L5342: [SUCCESS] Android Signing             16.7s
+   L5344: [SUCCESS] Linux Kernel Signing        16.9s
+   L5346: [SUCCESS] Add Orbit                   58.6s
+   L5354: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Linux-centos9-imgbldr__linux-centos9x64-orbit-image-builder.log   [15 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 404 93
+   L166: response = request.post('Services/Provisioning/CDAAPI/createPod', payload)
+   L171: requests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://eportalstage.corp.entsec.com/Services/Provisioning/CDAAPI/createPod
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-centos9x64-img-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 404 93
+   L166: response = request.post('Services/Provisioning/CDAAPI/createPod', payload)
+   L171: requests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://eportalstage.corp.entsec.com/Services/Provisioning/CDAAPI/createPod
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L153: DEBUG:orbit-pypeline:{"Status":"Error","Message":"CDA Machine not found! machine Name=linux-centos9x64-img-orbit"}
+   L154: Traceback (most recent call last):
+   L170: raise HTTPError(http_error_msg, response=self)
+   L171: requests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://eportalstage.corp.entsec.com/Services/Provisioning/CDAAPI/createPod
+   L187: [06:03:01.415] ERROR [node()] Error : script returned exit code 1
+   L189: [06:03:01.453] ERROR [node()] Stack trace: PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.handleExit(DurableTaskStep.java:689)
+   L203: ERROR: script returned exit code 1
+
+-- Stage markers & final FINISHED STAGE lines: --
+
+============================================================
+  Linux-mlos3-tie__linux-mlos3-tie-orbit.log   [341 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L5492: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=130e9da3-0df3-4f0b-b96a-9092b1c31314 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-mlos3-tie-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L2004: [Pipeline] { (AWS SHA2 Signing Test)
+   L2030: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2045: [06:08:23.506] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2298: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2333: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f57a377c100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2364: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f57a377c100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2376: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2627: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2662: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f162692b100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2693: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f162692b100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2300: Traceback (most recent call last):
+   L2307: TimeoutError: [Errno 110] Connection timed out
+   L2311: Traceback (most recent call last):
+   L2322: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x7f57a377c100>: Failed to establish a new connection: [Errno 110] Connection timed out
+   L2326: Traceback (most recent call last):
+   L2333: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f57a377c100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2337: Traceback (most recent call last):
+   L2364: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f57a377c100>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2376: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2378: Error: script returned exit code 1
+   L2384: ERROR: script returned exit code 1
+   L2629: Traceback (most recent call last):
+   L2636: TimeoutError: [Errno 110] Connection timed out
+   L2640: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3625: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3649: [Pipeline] { (Linux Kernel Signing)
+   L3675: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3690: [06:18:47.278] INFO [stage()] Running Linux Kernel Signing commands
+   L3820: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3848: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3872: [Pipeline] { (Add Orbit)
+   L3898: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3913: [06:19:09.079] INFO [stage()] Running Add Orbit commands
+   L5116: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5144: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102994, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5256: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5260: [SUCCESS] Build KPI                   22.0s
+   L5268: [SUCCESS] Add Artifactory             13.9s
+   L5270: [FAILURE] AWS SHA2 Signing Test      563.3s
+   L5272: [SUCCESS] Mac OSX Signing             32.0s
+   L5274: [SUCCESS] Android Signing             18.1s
+   L5276: [SUCCESS] Linux Kernel Signing        18.3s
+   L5278: [SUCCESS] Add Orbit                   63.9s
+   L5286: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Linux-mlos3__linux-mlos3-orbit.log   [343 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L5524: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=4cb2c59f-aab8-4fa3-a1f9-37c4a4b35784 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-mlos3-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L2036: [Pipeline] { (AWS SHA2 Signing Test)
+   L2062: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2077: [06:10:59.551] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2330: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2365: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3ed64c1130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2396: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3ed64c1130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2408: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2659: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2694: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f4effaba130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2725: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f4effaba130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2332: Traceback (most recent call last):
+   L2339: TimeoutError: [Errno 110] Connection timed out
+   L2343: Traceback (most recent call last):
+   L2354: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x7f3ed64c1130>: Failed to establish a new connection: [Errno 110] Connection timed out
+   L2358: Traceback (most recent call last):
+   L2365: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3ed64c1130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2369: Traceback (most recent call last):
+   L2396: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f3ed64c1130>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2408: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2410: Error: script returned exit code 1
+   L2416: ERROR: script returned exit code 1
+   L2661: Traceback (most recent call last):
+   L2668: TimeoutError: [Errno 110] Connection timed out
+   L2672: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3657: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3681: [Pipeline] { (Linux Kernel Signing)
+   L3707: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3722: [06:21:17.898] INFO [stage()] Running Linux Kernel Signing commands
+   L3852: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3880: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3904: [Pipeline] { (Add Orbit)
+   L3930: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3945: [06:21:40.386] INFO [stage()] Running Add Orbit commands
+   L5148: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5176: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103008, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5288: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5292: [SUCCESS] Build KPI                   21.1s
+   L5300: [SUCCESS] Add Artifactory             15.2s
+   L5302: [FAILURE] AWS SHA2 Signing Test      565.1s
+   L5304: [SUCCESS] Mac OSX Signing             22.9s
+   L5306: [SUCCESS] Android Signing             18.6s
+   L5308: [SUCCESS] Linux Kernel Signing        18.5s
+   L5310: [SUCCESS] Add Orbit                   55.5s
+   L5318: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Linux-RHELS9-imgbldr__linux-RHELS9x64-orbit-image-builder.log   [352 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L5523: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=4031495d-0018-43bb-b685-ee235b5f4247 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-RHELS9x64-orbit-image-builder', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+   L2025: [Pipeline] { (AWS SHA2 Signing Test)
+   L2051: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2066: [06:09:44.951] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2319: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2354: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7fdf11fea2b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2385: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7fdf11fea2b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2397: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2648: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2683: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f64acf202b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2714: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7f64acf202b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2321: Traceback (most recent call last):
+   L2328: TimeoutError: [Errno 110] Connection timed out
+   L2332: Traceback (most recent call last):
+   L2343: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x7fdf11fea2b0>: Failed to establish a new connection: [Errno 110] Connection timed out
+   L2347: Traceback (most recent call last):
+   L2354: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7fdf11fea2b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2358: Traceback (most recent call last):
+   L2385: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x7fdf11fea2b0>: Failed to establish a new connection: [Errno 110] Connection timed out'))
+   L2397: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2399: Error: script returned exit code 1
+   L2405: ERROR: script returned exit code 1
+   L2650: Traceback (most recent call last):
+   L2657: TimeoutError: [Errno 110] Connection timed out
+   L2661: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3656: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3680: [Pipeline] { (Linux Kernel Signing)
+   L3706: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3721: [06:19:25.636] INFO [stage()] Running Linux Kernel Signing commands
+   L3851: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3879: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3903: [Pipeline] { (Add Orbit)
+   L3929: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3944: [06:19:46.508] INFO [stage()] Running Add Orbit commands
+   L5147: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5175: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103003, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5287: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5291: [SUCCESS] Build KPI                   21.0s
+   L5299: [SUCCESS] Add Artifactory             14.0s
+   L5301: [FAILURE] AWS SHA2 Signing Test      506.3s
+   L5303: [SUCCESS] Mac OSX Signing             47.9s
+   L5305: [SUCCESS] Android Signing             16.1s
+   L5307: [SUCCESS] Linux Kernel Signing        16.7s
+   L5309: [SUCCESS] Add Orbit                   57.7s
+   L5317: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Win-2016__w2k16-base-orbit.log   [342 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L5520: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=7e6a3121-29c0-4804-9945-9893ea0bbbbe HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L150: DEBUG:orbit-pypeline:{'Config_Id': '28934', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'w2k16-base-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L152: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L2029: [Pipeline] { (AWS SHA2 Signing Test)
+   L2055: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2070: [06:09:46.210] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2323: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2358: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001F1CE6EA6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2389: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001F1CE6EA6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2401: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2652: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2687: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x0000016EC991A6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2718: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x0000016EC991A6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+-- Failure signatures: --
+   L149: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2325: Traceback (most recent call last):
+   L2332: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2336: Traceback (most recent call last):
+   L2347: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000001F1CE6EA6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2351: Traceback (most recent call last):
+   L2358: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001F1CE6EA6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2362: Traceback (most recent call last):
+   L2389: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001F1CE6EA6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2401: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2403: Error: script returned exit code 1
+   L2409: ERROR: script returned exit code 1
+   L2654: Traceback (most recent call last):
+   L2661: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2665: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3653: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3677: [Pipeline] { (Linux Kernel Signing)
+   L3703: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3718: [06:13:46.763] INFO [stage()] Running Linux Kernel Signing commands
+   L3848: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3876: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3900: [Pipeline] { (Add Orbit)
+   L3926: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3941: [06:14:07.386] INFO [stage()] Running Add Orbit commands
+   L5144: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5172: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102998, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5284: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5288: [SUCCESS] Build KPI                   22.9s
+   L5296: [SUCCESS] Add Artifactory             17.0s
+   L5298: [FAILURE] AWS SHA2 Signing Test      162.7s
+   L5300: [SUCCESS] Mac OSX Signing             46.7s
+   L5302: [SUCCESS] Android Signing             17.1s
+   L5304: [SUCCESS] Linux Kernel Signing        16.6s
+   L5306: [SUCCESS] Add Orbit                   78.5s
+   L5314: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Win-2022__w2k22-orbit.log   [339 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L5526: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=c57d98ea-3c46-4630-a69a-64c0ff6a240a HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L148: DEBUG:orbit-pypeline:{'Config_Id': '28934', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'w2k22-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L2035: [Pipeline] { (AWS SHA2 Signing Test)
+   L2061: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2076: [06:07:30.606] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2329: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2364: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001522F3976A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2395: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001522F3976A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2407: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2658: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2693: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x0000028368FF76A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2724: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x0000028368FF76A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+-- Failure signatures: --
+   L147: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2331: Traceback (most recent call last):
+   L2338: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2342: Traceback (most recent call last):
+   L2353: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000001522F3976A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2357: Traceback (most recent call last):
+   L2364: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001522F3976A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2368: Traceback (most recent call last):
+   L2395: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001522F3976A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2407: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2409: Error: script returned exit code 1
+   L2415: ERROR: script returned exit code 1
+   L2660: Traceback (most recent call last):
+   L2667: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2671: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3659: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3683: [Pipeline] { (Linux Kernel Signing)
+   L3709: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3724: [06:11:31.396] INFO [stage()] Running Linux Kernel Signing commands
+   L3854: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3882: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3906: [Pipeline] { (Add Orbit)
+   L3932: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3947: [06:11:53.043] INFO [stage()] Running Add Orbit commands
+   L5150: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5178: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102985, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5290: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5294: [SUCCESS] Build KPI                   23.7s
+   L5302: [SUCCESS] Add Artifactory             19.6s
+   L5304: [FAILURE] AWS SHA2 Signing Test      164.1s
+   L5306: [SUCCESS] Mac OSX Signing             45.5s
+   L5308: [SUCCESS] Android Signing             16.7s
+   L5310: [SUCCESS] Linux Kernel Signing        17.0s
+   L5312: [SUCCESS] Add Orbit                   68.6s
+   L5320: - AWS SHA2 Signing Test: script returned exit code 1
+
+============================================================
+  Win-AVEngine__w2k16-avengine-orbit.log   [343 KB]
+============================================================
+
+-- CDA / provisioning API calls (first 8): --
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L5510: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=a78f713f-8dca-4766-94b9-0ac7e33fddc0 HTTP/1.1" 200 52
+
+-- CDA createPod payload/response (Machine Name, Config_Id, provider): --
+   L148: DEBUG:orbit-pypeline:{'Config_Id': '28934', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'w2k16-avengine-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+   L150: DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 259
+   L2019: [Pipeline] { (AWS SHA2 Signing Test)
+   L2045: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L2060: [06:06:53.645] INFO [stage()] Running AWS SHA2 Signing Test commands
+   L2313: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2348: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001FC918ED6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2379: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001FC918ED6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2391: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2642: DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com:443
+   L2677: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x00000213710BE6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2708: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x00000213710BE6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+-- Failure signatures: --
+   L147: WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+   L2315: Traceback (most recent call last):
+   L2322: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2326: Traceback (most recent call last):
+   L2337: urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000001FC918ED6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2341: Traceback (most recent call last):
+   L2348: urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001FC918ED6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2352: Traceback (most recent call last):
+   L2379: requests.exceptions.ConnectionError: HTTPSConnectionPool(host='o76io6vdg7-vpce-085c0ce15955a410e.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /qa//create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001FC918ED6A0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+   L2391: --- [FAILURE IN AWS SHA2 Signing Test] ---
+   L2393: Error: script returned exit code 1
+   L2399: ERROR: script returned exit code 1
+   L2644: Traceback (most recent call last):
+   L2651: TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+   L2655: Traceback (most recent call last):
+
+-- Stage markers & final FINISHED STAGE lines: --
+   L3643: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3667: [Pipeline] { (Linux Kernel Signing)
+   L3693: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3708: [06:10:47.127] INFO [stage()] Running Linux Kernel Signing commands
+   L3838: FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+   L3866: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3890: [Pipeline] { (Add Orbit)
+   L3916: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L3931: [06:11:07.299] INFO [stage()] Running Add Orbit commands
+   L5134: FINISHED STAGE: Add Orbit [SUCCESS]
+   L5162: DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102987, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+   L5274: STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+   L5278: [SUCCESS] Build KPI                   25.9s
+   L5286: [SUCCESS] Add Artifactory             16.3s
+   L5288: [FAILURE] AWS SHA2 Signing Test      161.4s
+   L5290: [SUCCESS] Mac OSX Signing             43.1s
+   L5292: [SUCCESS] Android Signing             16.1s
+   L5294: [SUCCESS] Linux Kernel Signing        16.2s
+   L5296: [SUCCESS] Add Orbit                   59.9s
+   L5304: - AWS SHA2 Signing Test: script returned exit code 1

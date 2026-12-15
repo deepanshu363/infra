@@ -1,0 +1,1166 @@
+﻿{
+    "domain":  "Jenkins -\u003e Radar callbacks (how Jenkins / pipeline-common talks to Radar)",
+    "summary":  "Every Orbit Jenkins job authenticates to Radar with a single shared Jenkins credential `orbit_radar_cred` which holds a long-lived (10-year) service-account JWT issued by the `IssueToken` CLI. The HTTP plumbing is `vars/request.groovy` (which uses `withCredentials(usernamePassword(...))` and shells out via `pypeline executeOnNode http`) calling URLs assembled from the canonical map in `vars/global.groovy:85-127`. The build lifecycle is born when `radar.groovy:11` POSTs to `/api/Build/BuildRecord` -- this is the only Radar call that auto-creates a Component on demand; everything downstream is keyed by the returned `BuildRecordID` stored in the `orbit.Store` singleton. Almost every Jenkins-callable controller method uses `[ProductAction(AuthorizationArgumentsType.BuildRecordIdInModel, \"BuildRecordID\")]` for per-product auth -- meaning the service account user must be a member of a ProductGroup with the right permission for the resolved product. A small set of endpoints are deliberately `[AllowEveryone]` (webhook trigger, login, product create, two GetBuildsForComponent flavors). There is NO binary artifact upload endpoint on Radar -- artifacts go to Artifactory, and Radar only stores the URL + checksums via `POST /api/Build/ArtifactoryUrl` + `POST /api/Artifacts/Artifacts`. There is NO dedicated Defect endpoint either; defects are submitted as part of `POST /api/Coverity/CoverityResults` (DefectsList array).",
+    "endpoints":  [
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildRecord",
+                          "purpose":  "PRIMARY birth of a build record. Returns {BuildRecordID, BuildNumber, PackageNumber}. Auto-creates Component row if (componentName, componentVersion) is new. Generates build/package numbers under a process-wide lock. Triggers bom.initBOM() in the Groovy caller immediately after success.",
+                          "request_shape":  "BuildRecordModel: required {Product, Component, ComponentVersion, BuildMilestone, URL, BuildSystemNumber}; optional {Branch, UserInfo, KickOffComment, Type=Default|Build|BuildAndPackage|Package, PackageNumber, PackageToBuildNumber, PackageToLatestBuildMilestone, PackageType, BuildSystemJobName, GUID, Parameters (Dictionary\u003cstring,object\u003e)}. See Models/Local/Build/BuildRecordModel.cs:8-137",
+                          "response_shape":  "BuildNumberDto\u003cstring\u003e {BuildRecordID, BuildNumber, PackageNumber}",
+                          "auth":  "JWT (orbit_radar_cred) + [ProductAction(ProductNameInModel, \u0027Product\u0027)] -\u003e user must be in a ProductGroup with permission for the Product short-name",
+                          "prerequisite_calls":  [
+                                                     "Product must already exist (no auto-create here -- ProductController.Create is the only product-creation path)",
+                                                     "User identity in JWT must map to a Radar User row that belongs to a ProductGroup with the right permission for the named Product",
+                                                     "DuplicateFilter(\u0027guid\u0027) prevents two concurrent calls with the same GUID from creating duplicate records"
+                                                 ],
+                          "common_callers":  "ONLY pipeline-common/vars/radar.groovy (private def call(), called by orbitbuild.groovy stage initialization). Not normally called by user pipelines."
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/Create",
+                          "purpose":  "ALTERNATE birth flow used for back-filling from external build systems with their own taxonomy. Validates that Component+Version exists or creates it; will NOT auto-generate build numbers (caller supplies BuildNumber). Supports taxonomy mappers configured in Taxonomy.Mappers. Returns BuildNumberDto\u003cint\u003e.",
+                          "request_shape":  "CreateBuildRecordModel: required {ProductName, ComponentName, ComponentVersion, BuildNumber, BuildMilestone, BuildUrl, BuildResult, BuildSystemName, BuildSystemVersion, OriginalIdentifier}; optional {PackageNumber, Branch, BuildMilestoneHistory[], Type, BuildSystemJobName, BOMLocked, BuildArtifactArtifactory{ArtifactoryBuildURL, ArtifactoryServer, ArtifactoryURL, ArtifactsRoot}, BuildArtifactFileshare{Server, RelativePath}}. See Models/Local/Build/CreateBuildRecordModel.cs:6-42",
+                          "response_shape":  "BuildNumberDto\u003cint\u003e {BuildRecordID, BuildNumber, PackageNumber}",
+                          "auth":  "JWT + [ProductAction(ProductNameInModel, \u0027ProductName\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Product exists",
+                                                     "Either an Artifactory instance matching BuildArtifactArtifactory.ArtifactoryServer or a fileshare must be registered (mutually exclusive)"
+                                                 ],
+                          "common_callers":  "External CI systems back-filling Radar (e.g. test pipelines that ran without orbit). Not on the main Jenkins path."
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildMilestone",
+                          "purpose":  "Advance a build to a new milestone. Runs validator chain (RadarConfiguration.MileStoneChangeValidation) before saving, then executes the action chain (MileStoneChangeAction) -- e.g. SetRetainPermanentlyFlag, TriggerJob, Notify. Also pushes the milestone to eCM for any mocked records.",
+                          "request_shape":  "BuildMilestoneData {BuildRecordID, BuildMilestone (string name e.g. \u0027BUILD PASSED\u0027), Comment, TagGithub, CustomTag}",
+                          "response_shape":  "IEnumerable\u003cBuildMilestoneRecordDto\u003e -- full milestone history including the newly inserted row + any action responses",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Validator chain in RadarConfiguration.MileStoneChangeValidation may require BOM/AVScan/Coverity prerequisites for higher promotion states"
+                                                 ],
+                          "common_callers":  "radar.groovy:139 updateBuildMileStoneInRadar() -- called from delivery.groovy, predelivery.groovy, antivirus.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildResult",
+                          "purpose":  "Final build outcome -- SUCCESS / FAILURE / etc.",
+                          "request_shape":  "BuildResultModel {BuildRecordID, BuildResult, BuildComment}",
+                          "response_shape":  "204 No Content",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:110 updateBuildResultInRadar() -- end of orbitbuild.groovy pipeline"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildStep",
+                          "purpose":  "Add or update one named build stage / step (e.g. Compile=Pass, Test=InProgress)",
+                          "request_shape":  "BuildStepModel {BuildRecordID, StepName, StepResult}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:222 markBuildStep() -- called from EVERY stage wrapper in stage.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildLog",
+                          "purpose":  "Append a structured log line {Level, Type, Stage, Service, Message} to the build\u0027s log view",
+                          "request_shape":  "BuildLogModel {BuildRecordId, messages: [{Level, Type, Stage, Service, Message}]}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:676 addBuildLog() -- called from artifacts.upload/download error handlers and other failure paths"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/ArtifactoryUrl",
+                          "purpose":  "Set the Artifactory location for the build\u0027s artifacts -- pure metadata, no upload",
+                          "request_shape":  "ArtifactoryUrlModel {BuildRecordID, ArtifactoryUrl, ArtifactoryBuildUrl, artifactsRoot, ArtifactoryInstanceName}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Artifactory instance named in payload must be registered in Radar (ArtifactoryInstanceController)"
+                                                 ],
+                          "common_callers":  "radar.groovy:171 setArtifactoryUrlInRadar(), called once-per-build by artifacts.groovy:540 setArtifactoryUrlInRadar()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Artifacts/Artifacts",
+                          "purpose":  "Register the list of (file path, SHA-256 checksum) uploaded to Artifactory so AvScan knows what to scan. NOT a binary upload.",
+                          "request_shape":  "ArtifactsModel {BuildRecordId, Files: [{Path, CheckSum}]}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "AvScan must not yet have started for this build (400 if it has)"
+                                                 ],
+                          "common_callers":  "radar.groovy:740 postArtifacts(), called by artifacts.groovy:128 right after Artifactory upload"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/AvScanStatus",
+                          "purpose":  "Update build-level AV scan status (Passed/Failed/InProgress -- domain-driven enum). Enforces monotonic promotion-state transitions.",
+                          "request_shape":  "AvScanStatusModel {BuildRecordId, Status, Error}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Status must be a known enumerate in RadarConfiguration.AVScanStatusDomain",
+                                                     "New status promotionState must be \u003e= current"
+                                                 ],
+                          "common_callers":  "AVScan job (AWS Batch worker, not pipeline-common directly). pipeline-common\u0027s antivirus.groovy uses radar.updateAvScanFlag (nodeID-level) and radar.updateBuildMileStoneInRadar instead."
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/Bom",
+                          "purpose":  "Initialize the BOM row for the build (one BOM per BuildRecord, ever). The actual data lives in CodeExport/EcmDependency/OrbitDependency/ArtifactoryDependency rows that reference this BOM.",
+                          "request_shape":  "BomModel {BuildRecordId, BomType, BuildSystem, BuildSystemVersion}",
+                          "response_shape":  "204 (or 400 if BOM already exists)",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "BOM must not already exist for this build"
+                                                 ],
+                          "common_callers":  "bom.groovy:4 initBOM() -- called automatically by radar.groovy:94 right after BuildRecord create"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/CodeExport",
+                          "purpose":  "Add a SCM/git checkout record to the BOM (creates/links a SourceCode row keyed by github-instance + path + commit)",
+                          "request_shape":  "CodeExportModel {BuildRecordId, BomType, ScmType, ScmVersion, ScmCommit, ScmBranch, Credential, ScmUrl, LfsRepository?, LfsArtifactoryInstance?}",
+                          "response_shape":  "SourceCodeDto",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT locked (BomIsLockedException)",
+                                                     "The Github instance referenced by ScmUrl must be registered in Radar (GithubInstanceController)",
+                                                     "If LfsRepository set, LfsArtifactoryInstance must be too AND must resolve to a registered instance"
+                                                 ],
+                          "common_callers":  "bom.groovy:43 scmBOM() -- called per git checkout from git.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/EcmDependency",
+                          "purpose":  "Record a dependency on an eCM build/package",
+                          "request_shape":  "EcmDependencyModel {BuildRecordId, BomType, EcmMasterId, EcmProjectName, EcmBuildNumber, EcmPackageNumber, EcmVersion}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT locked"
+                                                 ],
+                          "common_callers":  "bom.groovy:89 eCMBOM()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/OrbitDependency",
+                          "purpose":  "Record a dependency on another Orbit build (by its BuildRecordId)",
+                          "request_shape":  "OrbitDependencyModel {BuildRecordId, BomType, DependencyBuildRecordId}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT locked"
+                                                 ],
+                          "common_callers":  "bom.groovy:121 orbitBOM()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/ArtifactoryDependency",
+                          "purpose":  "Record a dependency on Artifactory files (paths under a root)",
+                          "request_shape":  "ArtifactoryDependencyModel {BuildRecordId, ArtifactoryInstanceName, Root, Files: string[]}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists (lock check not enforced here -- see BomController.cs:368-391)",
+                                                     "Artifactory instance must be registered"
+                                                 ],
+                          "common_callers":  "radar.groovy:708 createArtifactoryDependency() (note: lives in radar.groovy not bom.groovy)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/EcmMockMasterRecord",
+                          "purpose":  "Store the eCM master ID for an eCM mock record so milestone updates can sync to eCM later",
+                          "request_shape":  "EcmMockMasterRecord {BuildRecordID, EcmMockMasterRecordId}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT locked"
+                                                 ],
+                          "common_callers":  "bom.groovy:175 ecmMockedRecordID()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/SymbolTransaction",
+                          "purpose":  "Record a symstore.exe transaction ID for the build (for later symbol delete)",
+                          "request_shape":  "SymbolTransactionModel {BuildRecordId, TransactionId}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT locked"
+                                                 ],
+                          "common_callers":  "radar.groovy:348 sendSymbolsTransactionID() (called from symbols.groovy)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/LockBom",
+                          "purpose":  "Freeze the BOM -- no more CodeExport / EcmDependency / OrbitDependency / SymbolTransaction / EcmMockMasterRecord writes after this",
+                          "request_shape":  "LockBomModel {BuildRecordId}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "BOM exists and is NOT already locked"
+                                                 ],
+                          "common_callers":  "bom.groovy:195 lockBOM()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Bom/AntiVirusDatVer",
+                          "purpose":  "Record the AV DAT version used to scan this build (route prefix mismatch: see BuildController.AntivirusDatVer at /api/Build/AntivirusDatVer -- pipeline-common posts to bom path per global.groovy:95)",
+                          "request_shape":  "AvScanDatVersionModel {BuildRecordId, Version}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "bom.groovy:148 avDatVersion(). Note: the actual controller is BuildController not BomController -- there is a route ambiguity worth verifying."
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/Node",
+                          "purpose":  "Register a build node (Jenkins agent) used by this build. Returns NodeId used by subsequent AVScan / signing calls.",
+                          "request_shape":  "NodeModel {BuildRecordID, nodeName, jobGuid, nodeLabel, guestNodeLabel, guestImage}",
+                          "response_shape":  "NodeIdDto {NodeId}",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:420 createNodeRecord() -- called from node.groovy when a node is acquired"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Test/TestRecord",
+                          "purpose":  "Create a new test record + its suites + test-case results. Returns TestRecordID for later TestRecordResult / TestCaseResult updates.",
+                          "request_shape":  "TestRecordModel {BuildRecordID, TestType, Platform, Architecture, URL, Result, Suites: [{TestSuiteName, TotalNumberOfTests, TestCases: [{TestCaseName, TestCaseResult}]}]}",
+                          "response_shape":  "TestRecordIdDto {TestRecordId}",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Platform must be a valid enum (testService.CheckForValidPlatformValue)",
+                                                     "Architecture must be valid",
+                                                     "Result if provided must be Passed/Failed/Pending"
+                                                 ],
+                          "common_callers":  "Not present in pipeline-common\u0027s radar.groovy -- testing.groovy does NOT push a structured test record via this endpoint in the code I scanned. Test result publication appears to go via Artifactory + radar-uploader (see .orbit/standard.groovy in radar-backend itself for the pattern). This is a GAP worth confirming."
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Test/TestRecordResult",
+                          "purpose":  "Update a test record\u0027s overall result post-hoc",
+                          "request_shape":  "TestRecordResultModel {TestRecordID, TestResult}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(TestRecordIdInModel, \u0027TestRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Test record exists"
+                                                 ],
+                          "common_callers":  "(see TestRecord gap)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Test/TestCaseResult",
+                          "purpose":  "Append/update a single test case result inside an existing test suite",
+                          "request_shape":  "TestCaseResultModel {TestRecordId, TestSuiteName, TestCaseName, TestCaseResult}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(TestRecordIdInModel, \u0027TestRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Test record + suite exist"
+                                                 ],
+                          "common_callers":  "(see TestRecord gap)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/CodeCoverage/CodeCoverageResults",
+                          "purpose":  "Upload code coverage summary -- Bullseye / etc.",
+                          "request_shape":  "CodeCoverageModel {BuildRecordID, CoverageTool, CoverageToolVersion, CoverageType, FunctionCoverage, UncoveredFunctions, DecisionCoverage, UncoveredDecision}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Coverage tool must exist (404 otherwise)"
+                                                 ],
+                          "common_callers":  "radar.groovy:595 setBullseyeResults() -- called from bullseye.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Coverity/CoverityResults",
+                          "purpose":  "Upload Coverity scan summary AND defects (defects are nested DefectsList[]; there is NO separate Defect endpoint)",
+                          "request_shape":  "CoverityModel {BuildRecordID, BuildTarget, FilesAnalyzed, TotalLOCAnalyzed, FunctionsAnalyzed, PathsAnalyzed, Duration, URL, NewDefectsFound, OutstandingDefects, DefectsList: [{Cid, Severity, Classification, Impact, File, Category, Type}]}",
+                          "response_shape":  "204 (400 if results for {BuildRecordID, BuildTarget} already exist)",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "No prior Coverity results for the same BuildTarget"
+                                                 ],
+                          "common_callers":  "coverity.groovy (deprecated step) -- modern Coverity invocation may be elsewhere"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Protex/ProtexResults",
+                          "purpose":  "Upload Black Duck Protex license-scan results",
+                          "request_shape":  "ProtexModel {BuildRecordId, FilesAnalyzed, FilesSkipped, PendingID, NoDiscoveries, ProjectID, URL, RepoScanned, DiscoveredComponents, TotalComponents, TotalLicenses, PendingReview, LicenseViolations}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:831 setProtexResults()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/VerDir/VerDirResults",
+                          "purpose":  "Upload VerDir verification scan results (per-file failure rows nested)",
+                          "request_shape":  "VerDirModel {BuildRecordID, BuildNumber, FilesAnalyzed, FailureCount, Status, FailureList: [{File, Errors: string[]}]}",
+                          "response_shape":  "204 (400 if VerDir already exists for build)",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "No prior VerDir result",
+                                                     "If FailureCount != 0 then FailureList must be populated"
+                                                 ],
+                          "common_callers":  "verdir.groovy (not yet inspected -- likely calls this)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/QwietAi/Scan",
+                          "purpose":  "Record a QwietAI (formerly ShiftLeft) scan link/metadata",
+                          "request_shape":  "QwietAiScanModel {BuildRecordId, AppName, Branch, Timestamp, Id, Location, SourceCodeId}",
+                          "response_shape":  "QwietAiScanDto",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:396 uploadShiftLeftScanDetails() -- called from qwietAI.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildSigning/Create",
+                          "purpose":  "Record a build-signing event (one file at a time). Note class-level [AuthorizationFilter] not [Authorize] -- it consults membership groups; signing controller is special.",
+                          "request_shape":  "BuildSigningModel {BuildRecordID, BuildNode (NodeId), CertificateIdentity, Tool, Status, Message, TimestampServer, FileName}",
+                          "response_shape":  "204",
+                          "auth":  "[AuthorizationFilter] (group-based via membership) + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "BuildNode (Node ID returned from /api/Build/Node) exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:644 addBuildSigningInRadar()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/UpdateWhitelistStatus",
+                          "purpose":  "Update the build\u0027s whitelisting promotion (enforces allowed-transition graph)",
+                          "request_shape":  "WhitelistingStatusModel {BuildRecordID, WhitelistingStatus}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordID\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists",
+                                                     "Transition allowed per current.NextMaxPromotionState \u003e= requested.PromotionState"
+                                                 ],
+                          "common_callers":  "whitelisting.groovy"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/AntivirusDatVer",
+                          "purpose":  "Update the AV DAT version for the build (NOTE this is on BuildController, but global.groovy routes via bom/AntiVirusDatVer)",
+                          "request_shape":  "AvScanDatVersionModel {BuildRecordId, Version}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "(route ambiguity -- see Bom/AntiVirusDatVer entry)"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/Note",
+                          "purpose":  "Set free-text note on the build",
+                          "request_shape":  "BuildNoteModel {BuildRecordId, Note}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "radar.groovy:981 setNote()"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/CleanUp",
+                          "purpose":  "Mark a set of build records as cleaned up (workspace/artifacts removed)",
+                          "request_shape":  "int[] buildRecordIds",
+                          "response_shape":  "204",
+                          "auth":  "JWT (no ProductAction -- callable by anyone authenticated)",
+                          "prerequisite_calls":  [
+                                                     "None enforced beyond auth"
+                                                 ],
+                          "common_callers":  "Cleanup jobs -- the orbit-pypeline workspace teardown step"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/SetS3Copied",
+                          "purpose":  "Flag build as copied to S3 cold storage",
+                          "request_shape":  "int buildRecordId (query/body)",
+                          "response_shape":  "204",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "S3 archive job"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/RetainBuildPermanently",
+                          "purpose":  "Mark build for permanent retention -- runs milestone actions and returns their outcomes",
+                          "request_shape":  "ActionByBuildRecordId {BuildRecordId}",
+                          "response_shape":  "IEnumerable\u003cBuildMilestoneActionDto\u003e",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "delivery.groovy / promotion stage"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/RescheduleAvScan",
+                          "purpose":  "Re-trigger an AVScan AWS Batch job for the build",
+                          "request_shape":  "ActionByBuildRecordId {BuildRecordId}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel, \u0027BuildRecordId\u0027)]",
+                          "prerequisite_calls":  [
+                                                     "Build record exists"
+                                                 ],
+                          "common_callers":  "Manual / UI-initiated; not pipeline-common"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildSystemJob/Trigger",
+                          "purpose":  "Trigger a registered Orbit Jenkins job via Radar (Radar forwards through the Jenkins reverse-proxy). Auto-generates orbitGUID, injected as a build parameter -- this is THE seed value the new build\u0027s radar.groovy will use to call /Build/BuildRecord with Guid set, enabling cross-reference.",
+                          "request_shape":  "TriggerBuildModel {Id (BuildSystemJob ID), Branch, Parameters: Dictionary\u003cstring, object\u003e}",
+                          "response_shape":  "TriggerBuildDto {JobUrl, orbitGUID}",
+                          "auth":  "[Authorize] + [AllowEveryone] (auth-bypassed for service callers -- BuildSystemJobController.cs:425-426)",
+                          "prerequisite_calls":  [
+                                                     "Job must exist in Radar BuildSystemJobs",
+                                                     "Product\u0027s Jenkins server status must be \u0027ready\u0027 (InvalidServerStatusException otherwise)",
+                                                     "For mb-pipeline type jobs, Branch is REQUIRED (BranchMissingException)"
+                                                 ],
+                          "common_callers":  "radar.groovy:523 triggerOrbitBuild() / orbit.groovy:44 triggerBuild() / TriggerJob action in milestone chain"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildSystemJob/WebhookJobTrigger",
+                          "purpose":  "Webhook variant -- accepts arbitrary body, expects jobId + branch among parsed parameters. No JWT required.",
+                          "request_shape":  "Raw JSON body, parsed into TriggerBuildModel. MUST include \u0027jobId\u0027; SHOULD include \u0027branch\u0027",
+                          "response_shape":  "TriggerBuildDto {JobUrl, orbitGUID}",
+                          "auth":  "[AllowEveryone] -- COMPLETELY UNAUTHENTICATED. Login resolves to \u0027upstream-process\u0027 (BuildSystemJobController.cs:539). This is the GitHub webhook / Artifactory webhook entry point.",
+                          "prerequisite_calls":  [
+                                                     "jobId must be in parameters",
+                                                     "Same server-ready check as /Trigger"
+                                                 ],
+                          "common_callers":  "External webhooks (GitHub push, Artifactory promote). NOT called from pipeline-common."
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/BuildRecord",
+                          "purpose":  "Read a build record by id OR by (componentName, componentVersion, buildNumber[, packageNumber, type])",
+                          "request_shape":  "Query params: buildRecordId? OR componentName + componentVersion + buildNumber [+ packageNumber, type=Build]",
+                          "response_shape":  "BuildRecordDto",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:246 getBuildRecord()"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/GetBuildByGuid",
+                          "purpose":  "Look up a build by its orbitGUID -- the seed value returned from /BuildSystemJob/Trigger. Used by triggerOrbitBuild(wait:true) to poll for completion.",
+                          "request_shape":  "Query: guid",
+                          "response_shape":  "BuildRecordDto",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:763 getBuildRecordByGUID()"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/BuildSearchByType",
+                          "purpose":  "Search for a build by product/component/version/milestone -- powers the \u0027last good build\u0027 lookup used in dependency resolution",
+                          "request_shape":  "Query: productName, componentName, componentVersion, milestone=\u0027BUILD PASSED\u0027, buildNumber?, type=\u0027Build\u0027, packageType?, packageNumber?, useExactMilestone=true",
+                          "response_shape":  "BuildRecordDto",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:280 buildSearch()"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/BuildSystemJob/getBuildSystemJobIdByName",
+                          "purpose":  "Resolve (product, component, jobName) -\u003e internal BuildSystemJob ID for use with /Trigger",
+                          "request_shape":  "Query: productName, componentName, jobName",
+                          "response_shape":  "JobIdDto {BuildSystemJobId}",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+                                                     "Product, Component, Job all exist"
+                                                 ],
+                          "common_callers":  "radar.groovy:494 getBuildSystemJobId() -- used inside orbit.triggerBuild()"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/ArtifactoryInstance/getByName",
+                          "purpose":  "Look up Artifactory instance metadata (URL, credentialId, BuildUrlFormat, Domain)",
+                          "request_shape":  "Query: name",
+                          "response_shape":  "ArtifactoryInstance object",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:785 getArtifactoryInstanceByName(), called by artifacts.groovy:522"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/GithubInstance/getAll",
+                          "purpose":  "Return all registered GitHub instances (config bootstrap)",
+                          "request_shape":  "(none)",
+                          "response_shape":  "List of GithubInstance",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:802 getGithubInstances() and config.groovy:22"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Product/getProductByShortName",
+                          "purpose":  "Look up product by short name (used by config bootstrap)",
+                          "request_shape":  "Query: shortName",
+                          "response_shape":  "Product DTO",
+                          "auth":  "JWT (master:true -- executes on Jenkins controller, not agent)",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "radar.groovy:876 getProductByShortName()"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/ConsoleLog",
+                          "purpose":  "Proxy /cleanLogText/progressiveText from Jenkins through Radar (no need for the caller to talk to Jenkins directly)",
+                          "request_shape":  "Query: buildRecordId, start=0",
+                          "response_shape":  "text/plain proxied from Jenkins",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+                                                     "Build exists",
+                                                     "Product\u0027s Jenkins server has not been re-provisioned since the build",
+                                                     "Server status == \u0027ready\u0027"
+                                                 ],
+                          "common_callers":  "UI (radar-client), validation tooling"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildConfiguration/GetValues",
+                          "purpose":  "Bulk read of build-configuration key/values used to bootstrap the pipeline\u0027s `config()` step",
+                          "request_shape":  "(configuration query)",
+                          "response_shape":  "Configuration values",
+                          "auth":  "JWT",
+                          "prerequisite_calls":  [
+
+                                                 ],
+                          "common_callers":  "config.groovy:15 -- the very first thing every pipeline does"
+                      }
+                  ],
+    "entities":  [
+                     {
+                         "name":  "BuildRecord",
+                         "purpose":  "The system-of-record row for one Jenkins build run",
+                         "key_fields":  [
+                                            "BuildRecordId (PK)",
+                                            "ProductId",
+                                            "ComponentId",
+                                            "BuildNumber",
+                                            "PackageNumber",
+                                            "Branch",
+                                            "BuildMilestone (FK)",
+                                            "BuildUrl",
+                                            "BuildResult",
+                                            "Type",
+                                            "BuildSystemJobName",
+                                            "TimeStamp",
+                                            "AvScanStatus",
+                                            "WhitelistingStatus"
+                                        ],
+                         "foreign_keys":  [
+                                              "ProductId -\u003e Product",
+                                              "ComponentId -\u003e Component",
+                                              "BuildMilestone -\u003e BuildMilestone"
+                                          ],
+                         "lifecycle":  "Created by POST /Build/BuildRecord (auto-generated build #) or POST /Build/Create (caller-supplied build #). Updated by /BuildStep, /BuildResult, /BuildMilestone, /ArtifactoryUrl, /AvScanStatus, /UpdateWhitelistStatus, /AntivirusDatVer, /Note. Soft-cleaned by /CleanUp (no delete).",
+                         "enums_or_statuses":  [
+                                                   "Type: Default | Build | Package | BuildAndPackage",
+                                                   "BuildResult: free string, conventionally SUCCESS | FAILURE | IN_PROGRESS",
+                                                   "AvScanStatus: enum from RadarConfiguration.AVScanStatusDomain, monotonic-by-promotion-state"
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildRecord.cs (referenced from BuildController.cs:1185)"
+                     },
+                     {
+                         "name":  "Bom",
+                         "purpose":  "One BOM per BuildRecord -- container for SCM / eCM / Orbit / Artifactory dependencies",
+                         "key_fields":  [
+                                            "BomId (PK)",
+                                            "BuildRecordId (FK, unique)",
+                                            "BuildSystem",
+                                            "BuildSystemVersion",
+                                            "OriginalIdentifier",
+                                            "BomType",
+                                            "BomLocked"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord"
+                                          ],
+                         "lifecycle":  "Created by POST /Bom/Bom (called by bom.initBOM right after BuildRecord create). Populated by /Bom/CodeExport, /Bom/EcmDependency, /Bom/OrbitDependency, /Bom/ArtifactoryDependency, /Bom/SymbolTransaction, /Bom/EcmMockMasterRecord. Frozen by /Bom/LockBom (after lock, all writes return 400 BomIsLockedException).",
+                         "enums_or_statuses":  [
+                                                   "BomLocked: NULL = unlocked, 1 = locked"
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/Bom.cs"
+                     },
+                     {
+                         "name":  "BuildMilestone",
+                         "purpose":  "Lookup table of allowed promotion-state names (e.g. \u0027Queued\u0027, \u0027BUILD PASSED\u0027, \u0027BUILD IS A THROW-AWAY\u0027)",
+                         "key_fields":  [
+                                            "BuildMilestoneId (PK)",
+                                            "Name",
+                                            "PromotionState (numeric)",
+                                            "Active"
+                                        ],
+                         "foreign_keys":  [
+
+                                          ],
+                         "lifecycle":  "Reference data -- managed by admins, not pipelines. Pipelines reference by Name string.",
+                         "enums_or_statuses":  [
+                                                   "PromotionState is the ordering used to drive the action chain (RadarConfiguration.MileStoneChangeAction=\u0027420:SetRetainPermanentlyFlag,90:TriggerJob,21:Notify\u0027)"
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildMilestone.cs"
+                     },
+                     {
+                         "name":  "BuildMilestonesRecord",
+                         "purpose":  "Append-only history of milestone transitions for a build",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "BuildRecordId (FK)",
+                                            "PreviousBuildMilestoneId",
+                                            "NewBuildMilestoneId",
+                                            "Username",
+                                            "Comment",
+                                            "Timestamp",
+                                            "CreatedOn"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord",
+                                              "PreviousBuildMilestoneId / NewBuildMilestoneId -\u003e BuildMilestone"
+                                          ],
+                         "lifecycle":  "Insert-only via POST /Build/BuildMilestone. Read via GET /Build/BuildMilestoneHistory.",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildMilestonesRecord.cs"
+                     },
+                     {
+                         "name":  "BuildSystemJob",
+                         "purpose":  "A registered Jenkins job under a product/component -- the unit /BuildSystemJob/Trigger acts on",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "Name",
+                                            "Url",
+                                            "Type (e.g. \u0027mb pipeline\u0027)",
+                                            "ProductId",
+                                            "ComponentConfigId"
+                                        ],
+                         "foreign_keys":  [
+                                              "ProductId -\u003e Product",
+                                              "ComponentConfigId -\u003e ComponentConfig"
+                                          ],
+                         "lifecycle":  "Created/deleted via BuildSystemJobController CRUD. Trigger requires server status=ready.",
+                         "enums_or_statuses":  [
+                                                   "Type: \u0027mb pipeline\u0027 requires Branch on trigger"
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildSystemJob.cs"
+                     },
+                     {
+                         "name":  "ArtifactoryInstance",
+                         "purpose":  "Registered Artifactory server -- name, URL, credentialId, BuildUrlFormat template",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "Name",
+                                            "Url (Server)",
+                                            "BuildUrlFormat",
+                                            "Domain",
+                                            "CredentialId"
+                                        ],
+                         "foreign_keys":  [
+
+                                          ],
+                         "lifecycle":  "Managed via ArtifactoryInstanceController. Pipelines read via GET /ArtifactoryInstance/getByName during artifact upload.",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/ArtifactoryInstance.cs"
+                     },
+                     {
+                         "name":  "BuildArtifactArtifactory",
+                         "purpose":  "1:1 with BuildRecord -- stores the Artifactory URL/path/repo for the build\u0027s binaries (Radar stores ONLY pointers, never the binary)",
+                         "key_fields":  [
+                                            "Id",
+                                            "BuildRecordId (FK)",
+                                            "ArtifactoryInstanceId",
+                                            "ArtifactoryUrl",
+                                            "ArtifactoryBuildUrl",
+                                            "ArtifactsRoot"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord",
+                                              "ArtifactoryInstanceId -\u003e ArtifactoryInstance"
+                                          ],
+                         "lifecycle":  "Created on POST /Build/ArtifactoryUrl (radar.setArtifactoryUrlInRadar, once-per-build).",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildArtifactArtifactory.cs"
+                     },
+                     {
+                         "name":  "Artifacts (ScannedArtifacts)",
+                         "purpose":  "Per-file Path+CheckSum table that the AVScan job consumes to know what to scan",
+                         "key_fields":  [
+                                            "Id",
+                                            "BuildRecordId",
+                                            "Path",
+                                            "CheckSum (SHA-256)"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord"
+                                          ],
+                         "lifecycle":  "Inserted via POST /Artifacts/Artifacts after Artifactory upload. Locked once AvScan starts -- post-start writes return 400.",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/Artifacts.cs (referenced)"
+                     },
+                     {
+                         "name":  "BuildNode",
+                         "purpose":  "Record of a Jenkins agent node used by a build (for AVScan per-node status, build signing)",
+                         "key_fields":  [
+                                            "NodeId (PK)",
+                                            "BuildRecordId (FK)",
+                                            "nodeName",
+                                            "jobGuid",
+                                            "nodeLabel",
+                                            "guestNodeLabel",
+                                            "guestImage"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord"
+                                          ],
+                         "lifecycle":  "Created on POST /Build/Node from radar.createNodeRecord (called from node.groovy when an agent is acquired).",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/BuildNode.cs"
+                     },
+                     {
+                         "name":  "TestRecord / TestSuite / TestCaseResult",
+                         "purpose":  "Hierarchical test result rows for a build",
+                         "key_fields":  [
+                                            "TestRecordId, BuildRecordId, TestType, Platform, Architecture, URL, Result | TestSuiteId, TestRecordId, TestSuiteName, TotalNumberOfTests | Id, TestSuiteId, Name, Result"
+                                        ],
+                         "foreign_keys":  [
+                                              "TestRecord.BuildRecordId -\u003e BuildRecord",
+                                              "TestSuite.TestRecordId -\u003e TestRecord",
+                                              "TestCaseResult.TestSuiteId -\u003e TestSuite"
+                                          ],
+                         "lifecycle":  "POST /Test/TestRecord creates record + suites + cases in one shot. POST /Test/TestRecordResult updates rollup. POST /Test/TestCaseResult appends individual cases.",
+                         "enums_or_statuses":  [
+                                                   "Result: Passed | Failed | Pending (enforced by testService)"
+                                               ],
+                         "source_file":  "RadarBackend/Models/Entities/TestRecord.cs"
+                     },
+                     {
+                         "name":  "JobTriggerConfig + JobTriggerParameter + JobTriggerParameterValue",
+                         "purpose":  "Stored Jenkins-job-trigger templates that the milestone TriggerJob action uses to fire downstream builds",
+                         "key_fields":  [
+                                            "JobTriggerConfig.Id, ComponentId/ComponentConfigId, BuildSystemJobId, BuildMilestoneId",
+                                            "JobTriggerParameter.Id, JobTriggerConfigId, Name",
+                                            "JobTriggerParameterValue.Seq, JobParameterConfigId or literal"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildSystemJobId -\u003e BuildSystemJob",
+                                              "ComponentId -\u003e Component",
+                                              "BuildMilestoneId -\u003e BuildMilestone"
+                                          ],
+                         "lifecycle":  "CRUD via JobTriggerConfigController. Consumed by Actions/impl/TriggerJob.cs which calls jenkinsService.TriggerBuild() when a build advances past the configured milestone.",
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "source_file":  "RadarBackend/Data/BaseContext.cs:930-974"
+                     }
+                 ],
+    "flows":  [
+                  {
+                      "name":  "Full Jenkins build lifecycle (Radar\u0027s view)",
+                      "trigger":  "Jenkins job starts; orbitbuild.groovy enters initialization stage",
+                      "steps":  [
+                                    "0. (one-time at server boot) GET /BuildConfiguration/GetValues + GET /GithubInstance/getAll -- bootstrap pipeline config",
+                                    "1. radar.groovy::call() POST /Build/BuildRecord with {Product, Component, ComponentVersion, BuildMilestone=\u0027Queued\u0027, BuildSystemJobName, BuildSystemNumber=env.BUILD_NUMBER, Url=env.BUILD_URL, Guid=env.orbitGUID, Type, Parameters} -\u003e returns BuildRecordID + BuildNumber",
+                                    "2. bom.groovy::initBOM() POST /Bom/Bom {BuildRecordId, BomType=\u0027BuildSystem Environment\u0027, BuildSystem=\u0027Orbit\u0027, BuildSystemVersion=\u00272.11.0\u0027}",
+                                    "3. node.groovy acquires Jenkins agent -\u003e radar.createNodeRecord POST /Build/Node -\u003e returns NodeId stored in orbit.Store.buildNodes",
+                                    "4. (per git checkout) bom.scmBOM POST /Bom/CodeExport (creates SourceCode + CodeExport row)",
+                                    "5. (per stage) radar.markBuildStep POST /Build/BuildStep {StepName=Compile, StepResult=Pass}",
+                                    "6. (build success) artifacts.upload -\u003e artifacts.setArtifactoryUrlInRadar POST /Build/ArtifactoryUrl, then radar.postArtifacts POST /Artifacts/Artifacts with [{Path, CheckSum}]",
+                                    "7. (AV scan) antivirus.scanWorkspace -\u003e on detection radar.updateAvScanFlag POST /Build/AVScanStatus + radar.updateBuildMileStoneInRadar \u0027BUILD IS A THROW-AWAY\u0027",
+                                    "8. (coverage) bullseye.* -\u003e radar.setBullseyeResults POST /CodeCoverage/CodeCoverageResults",
+                                    "9. (signing) radar.addBuildSigningInRadar POST /BuildSigning/Create (per file)",
+                                    "10. (symbols) radar.sendSymbolsTransactionID POST /Bom/SymbolTransaction",
+                                    "11. (eCM dependency, if applicable) bom.eCMBOM POST /Bom/EcmDependency + bom.ecmMockedRecordID POST /Bom/EcmMockMasterRecord",
+                                    "12. (downstream dep, if applicable) bom.orbitBOM POST /Bom/OrbitDependency",
+                                    "13. bom.lockBOM POST /Bom/LockBom -- BOM frozen from here on",
+                                    "14. radar.updateBuildMileStoneInRadar POST /Build/BuildMilestone \u0027BUILD PASSED\u0027 -- this fires the milestone action chain (TriggerJob etc.) and may notify eCM",
+                                    "15. radar.updateBuildResultInRadar POST /Build/BuildResult {BuildResult=\u0027SUCCESS\u0027}",
+                                    "16. radar.markBuildComplete -- triggers ADMIN/uploadConsoleTextToArtifactory job",
+                                    "17. (later, by a cleanup job) POST /Build/CleanUp / POST /Build/SetS3Copied"
+                                ],
+                      "outputs":  "One BuildRecord with full BOM, milestone history, test results, coverage, signing rows, artifact pointers, log lines.",
+                      "failure_modes":  [
+                                            "BadRequest if Type unrecognized at step 1",
+                                            "BomNotFoundException if any /Bom/* call fires before step 2",
+                                            "BomIsLockedException if /Bom/* writes happen after step 13",
+                                            "Build already exists if a build with same (product, component, version, buildNumber) exists at step 1 (DuplicateFilter on guid)",
+                                            "InvalidServerStatusException at step 14 if milestone action chain tries to trigger a job and the target product server is not ready"
+                                        ]
+                  },
+                  {
+                      "name":  "Cross-build trigger (one Orbit build triggers another)",
+                      "trigger":  "Either (a) explicit orbit.triggerBuild() call from a pipeline, or (b) milestone advance fires the TriggerJob action via JobTriggerConfig",
+                      "steps":  [
+                                    "1. GET /BuildSystemJob/getBuildSystemJobIdByName?productName=\u0026componentName=\u0026jobName= -\u003e {BuildSystemJobId}",
+                                    "2. POST /BuildSystemJob/Trigger {Id=jobId, Branch, Parameters} -\u003e {JobUrl, orbitGUID}",
+                                    "3. (radar internally) jenkinsService.TriggerBuild forwards to Jenkins reverse-proxy with orbitGUID injected as a build parameter",
+                                    "4. The new build starts, its pipeline-common executes radar.groovy with env.orbitGUID set, POSTs /Build/BuildRecord with Guid=that orbitGUID",
+                                    "5. (if waitFor) caller polls GET /Build/GetBuildByGuid?guid= until BuildResult is SUCCESS/non-IN_PROGRESS"
+                                ],
+                      "outputs":  "Two linked BuildRecords sharing an orbitGUID -- queryable from either end.",
+                      "failure_modes":  [
+                                            "BranchMissingException if Type==\u0027mb pipeline\u0027 and no Branch passed",
+                                            "InvalidServerStatusException if target product\u0027s Jenkins server not ready",
+                                            "RuntimeException if TriggerBuildDto.JobUrl is null"
+                                        ]
+                  },
+                  {
+                      "name":  "Webhook-driven build trigger",
+                      "trigger":  "GitHub push / Artifactory event hits webhook URL",
+                      "steps":  [
+                                    "1. External system POSTs raw JSON to /api/BuildSystemJob/WebhookJobTrigger -- NO Authorization header",
+                                    "2. BackendHelper.GetParameters() reads body+query into a parameters dict, body becomes parameters[\u0027payload\u0027]",
+                                    "3. Extracts jobId + branch from parameters; throws 400 if jobId missing",
+                                    "4. Generates orbitGUID, calls TriggerBuild (same path as authenticated /Trigger)",
+                                    "5. Returns {JobUrl, orbitGUID}"
+                                ],
+                      "outputs":  "Same as cross-build trigger.",
+                      "failure_modes":  [
+                                            "BadRequest if jobId missing",
+                                            "Server status not ready -\u003e 400",
+                                            "login is hard-coded to \u0027upstream-process\u0027 in Jenkins"
+                                        ]
+                  }
+              ],
+    "key_files":  [
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/BuildController.cs",
+                          "role":  "30+ build-lifecycle endpoints incl. BuildRecord create/read, BuildStep, BuildMilestone, BuildResult, BuildLog, Node, ArtifactoryUrl, AvScanStatus, UpdateWhitelistStatus, AntivirusDatVer, Note, CleanUp, SetS3Copied, RetainBuildPermanently, RescheduleAvScan, GetBuildsForComponent, GetBuildsForComponentVersion (last two AllowEveryone), BuildSearchByType, GetBuildByGuid, ConsoleLog (proxy through Jenkins reverse-proxy)",
+                          "key_lines":  "119-219 BuildRecord POST (locked block, builds number), 230-234 BuildStep, 258-374 BuildMilestone (validator+action chain), 409-418 BuildResult, 486-490 BuildLog, 660-681 BuildSearchByType, 760-793 AvScanStatus (domain-driven enum), 799-809 Node, 833-849 GetBuildsForComponent [AllowEveryone], 898-930 ConsoleLog (Jenkins proxy), 994-1246 Create (alternate create flow with caller-supplied build #)"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/BomController.cs",
+                          "role":  "BOM CRUD: Bom create/read, CodeExport (SCM), EcmDependency, OrbitDependency, ArtifactoryDependency, EcmMockMasterRecord, SymbolTransaction, LockBom, ExternalBom, BuildDependencyGraph, BuildDependencyTable",
+                          "key_lines":  "61-78 Bom POST (one-per-build), 133-192 CodeExport (creates SourceCode + CodeExport, requires unlocked BOM and registered GithubInstance), 275-289 LockBom, 368-391 ArtifactoryDependency"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/BuildSystemJobController.cs",
+                          "role":  "Job CRUD + Trigger endpoints",
+                          "key_lines":  "425-442 /Trigger (AllowEveryone, JWT but auth-bypassed), 491-520 /WebhookJobTrigger (AllowEveryone, no JWT at all -- THE webhook entry point), 529-580 TriggerBuild internal (server-ready check, login fallback to \u0027upstream-process\u0027)"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/TestController.cs",
+                          "role":  "Test record + suite + case CRUD",
+                          "key_lines":  "37-96 TestRecord POST (validates Platform/Architecture/Result enums, saves nested suites+cases atomically), 108-119 TestRecordResult, 130-145 TestCaseResult"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/CodeCoverageController.cs",
+                          "role":  "Coverage results POST/GET",
+                          "key_lines":  "42-52 CodeCoverageResults POST (Bullseye etc.)"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/CoverityController.cs",
+                          "role":  "Coverity results + nested DefectsList (no separate Defect endpoint exists)",
+                          "key_lines":  "47-88 CoverityResults POST -- duplicate-check by (BuildRecordID, BuildTarget)"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/ProtexController.cs",
+                          "role":  "Protex license-scan results",
+                          "key_lines":  "40-44 ProtexResults POST"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/VerDirController.cs",
+                          "role":  "VerDir verification scan results with per-file failure list",
+                          "key_lines":  "35-58 VerDirResults POST (one-per-build, FailureCount and FailureList must agree)"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/QwietAIController.cs",
+                          "role":  "QwietAI (ShiftLeft) scan record",
+                          "key_lines":  "29 Scan POST"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/BuildSigningController.cs",
+                          "role":  "Build signing event per file -- uses class-level [AuthorizationFilter] (not [Authorize])",
+                          "key_lines":  "18-22 Auth quirk, 33-55 Create POST"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Controllers/ArtifactsController.cs",
+                          "role":  "Per-file Path+CheckSum registry consumed by AVScan -- pure metadata",
+                          "key_lines":  "39-45 Artifacts POST"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Attributes/AllowEveryone.cs",
+                          "role":  "Marker attribute that skips per-product auth",
+                          "key_lines":  "1-8"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Attributes/ProductAction.cs",
+                          "role":  "Per-method filter that extracts ProductId from request and checks user\u0027s ProductGroup membership against the required permission",
+                          "key_lines":  "16-58 OnActionExecuting -- IsAlreadyAuthorized check, GetProductIdByProductActionType, GetPermission, GetProductGroupsByPermission, returns ForbidResult if no match"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Filters/AuthorizationFilter.cs",
+                          "role":  "Class-level alternative used by BuildSigningController -- ROOT group bypass, group-permission check",
+                          "key_lines":  "20-62 -- POST-only, ROOT bypass at 28, falls through to ProductAction if IsProductActionAttributeApplied"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Filters/DuplicateFilter.cs",
+                          "role":  "Converts SQL unique-constraint violations (2601/2627) to ConflictException -- used on BuildController.BuildRecord POST with key \u0027guid\u0027 so duplicate orbitGUID inserts cleanly conflict",
+                          "key_lines":  "20-42"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Libraries/impl/BackendHelper.cs",
+                          "role":  "GetParameters() implementation -- the magic that lets WebhookJobTrigger accept arbitrary JSON bodies",
+                          "key_lines":  "342-362 reads query+body, body verbatim becomes parameters[\u0027payload\u0027]"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/RadarBackend/Program.cs",
+                          "role":  "Startup + auth pipeline",
+                          "key_lines":  "72-100 JWT setup (JWT_SECRET env var, issuer=\u0027radar\u0027, validates lifetime), 175-178 middleware order: UseAuthentication -\u003e UseAuthorization -\u003e HttpRequestSummaryMiddleware -\u003e ExceptionHandlingMiddleware"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/radar-backend/IssueToken/Program.cs",
+                          "role":  "CLI that mints the 10-year non-expiring service-account JWT used as orbit_radar_cred",
+                          "key_lines":  "Per CLAUDE.md: dotnet run IssueToken -- --user \u003cid\u003e --name \u003cusername\u003e --uid \u003cunique\u003e; calls TokenService.GetToken with isServiceAccount=true"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/global.groovy",
+                          "role":  "CANONICAL map of every Radar URL pipeline-common knows about (radarUrl property at line 85-127). RADAR_API env var = base URL.",
+                          "key_lines":  "85-127 -- 32 named routes: BuildRecord, AddBuildResult, AddBuildStepData, AddBuildSigning, AddBuildLog, AddProtexResult, AddSymbolTransaction, AddShiftLeftScanDetails, AntiVirusDatVer (note \u0027bom/\u0027 prefix), ArtifactoryDependency, Artifacts, AVScanStatus, BuildSearch, BuildSearchByType, CodeCoverageResults, CodeExport, EcmDependency, ECMMockedRecordID, GetArtifactoryInstanceByName, GetBOMRecord, GetBuildByGuid, GetBuildRecord, GetGithubInstances, GetJobId, GetProductByShortName, GetSignType, GetSigningCertificate, GetSigningService, GetSigningConfiguration, InitBOM, LockBOM, nodeRecord, OrbitDependency, ProxySettings, SetArtifactoryUrl, triggerOrbitBuild, UpdateBuildMilestone, SetNote"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/radar.groovy",
+                          "role":  "The Jenkins side of the contract -- 30+ helpers wrapping Radar HTTP calls",
+                          "key_lines":  "11-95 call() builds and POSTs /Build/BuildRecord -- THE create call, sets orbit.buildRecordId, also triggers bom.initBOM(); 110-122 updateBuildResultInRadar; 139-152 updateBuildMileStoneInRadar; 171-185 setArtifactoryUrlInRadar; 222-234 markBuildStep; 280-300 buildSearch; 396-412 uploadShiftLeftScanDetails; 420-439 createNodeRecord; 447-458 updateAvScanFlag (node-level); 494-507 getBuildSystemJobId; 523-583 triggerOrbitBuild (with optional wait+poll loop); 595-619 setBullseyeResults; 644-655 addBuildSigningInRadar; 676-694 addBuildLog; 708-721 createArtifactoryDependency; 740-751 postArtifacts; 763-774 getBuildRecordByGUID; 785-795 getArtifactoryInstanceByName; 831-867 setProtexResults; 876-887 getProductByShortName; 981-992 setNote"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/bom.groovy",
+                          "role":  "The BOM-write side of the contract -- thin wrappers around /Bom/* endpoints",
+                          "key_lines":  "4-18 initBOM; 43-67 scmBOM (CodeExport); 89-108 eCMBOM; 121-133 orbitBOM; 148-159 avDatVersion (NOTE: posts to bom/AntiVirusDatVer but controller is BuildController); 175-186 ecmMockedRecordID; 195+ lockBOM"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/request.groovy",
+                          "role":  "HTTP plumbing -- all Radar calls go through here",
+                          "key_lines":  "39-116 call() -- uses Jenkins withCredentials(usernamePassword(credentialsId=options.token, passwordVariable=\u0027REQUEST_TOKEN\u0027)) and shells out to pypeline.executeOnNode/executeOnJenkinsServer with the \u0027http\u0027 command (the orbit-pypeline CLI bridge). Retry 3x with 3-minute timeout. master:true runs on Jenkins controller node."
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/src/com/mcafee/orbit/Credentials/CredentialStore.groovy",
+                          "role":  "Names the single Radar credential constant",
+                          "key_lines":  "33 CREDENTIAL_FOR_RADAR_TOKEN_AUTHENTICATION = \u0027orbit_radar_cred\u0027"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/pypeline.groovy",
+                          "role":  "Injects RADAR_TOKEN env var (= orbit_radar_cred password) into the http bridge process",
+                          "key_lines":  "27-29, 78-80, 133-135, 203 -- withCredentials credentialsId=CredentialStore.CREDENTIAL_FOR_RADAR_TOKEN_AUTHENTICATION, passwordVariable=\u0027RADAR_TOKEN\u0027"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/antivirus.groovy",
+                          "role":  "AV scan + Radar updates",
+                          "key_lines":  "90-112 scanWorkspace -- on failure radar.updateBuildMileStoneInRadar \u0027BUILD IS A THROW-AWAY\u0027; 168-197 positiveResult -- radar.updateAvScanFlag(nodeID, \u0027Positive\u0027) + \u0027BUILD IS A THROW-AWAY\u0027 milestone, Jenkins.instance.doExit"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/artifacts.groovy",
+                          "role":  "Artifactory upload + Radar metadata writes",
+                          "key_lines":  "44-142 upload -- calls setArtifactoryUrlInRadar() once then radar.postArtifacts(checksums) after Artifactory.upload; 540-546 setArtifactoryUrlInRadar() -- guarded by ArtifactoryState.isUrlSetInRadar boolean"
+                      },
+                      {
+                          "path":  "c:/Users/DeepanshuAggarwal/jarvis/repos/pipeline-common/vars/orbit.groovy",
+                          "role":  "buildRecordId/buildNumber storage singleton + orbit.triggerBuild helper",
+                          "key_lines":  "26-59 triggerBuild -- getBuildSystemJobId then triggerOrbitBuild; 65-105 Store class -- buildRecordId set ONCE, throws if mutated"
+                      }
+                  ],
+    "composite_tool_suggestions":  [
+                                       {
+                                           "name":  "radar_simulate_build",
+                                           "purpose":  "End-to-end birth+populate+complete of a synthetic build record so QA can test downstream consumers (CDA, validation, signing) without actually running a Jenkins job. Executes the full canonical order (see flow #1) with sensible defaults.",
+                                           "inputs":  "{productName, componentName, componentVersion, branch?, buildType=Build|Package|BuildAndPackage|Default, includeBom=true, includeArtifactory=false, finalMilestone=\u0027BUILD PASSED\u0027, finalResult=\u0027SUCCESS\u0027}",
+                                           "outputs":  "{buildRecordId, buildNumber, packageNumber, orbitGUID, milestonesAdvancedThrough, callsMade: []}",
+                                           "internal_steps":  [
+                                                                  "Generate a fresh GUID",
+                                                                  "POST /Build/BuildRecord with the synthetic values (Url=https://example.com/job/synth/1, BuildSystemJobName=synth-job, BuildMilestone=\u0027Queued\u0027, BuildSystemNumber=time-based int)",
+                                                                  "POST /Bom/Bom",
+                                                                  "POST /Build/Node (synthetic node)",
+                                                                  "(optional) POST /Bom/CodeExport with a registered Github instance + dummy SHA",
+                                                                  "(optional) POST /Build/ArtifactoryUrl + POST /Artifacts/Artifacts with one fake file",
+                                                                  "POST /Build/BuildStep \u0027Compile\u0027 Pass",
+                                                                  "POST /Bom/LockBom",
+                                                                  "POST /Build/BuildMilestone advancing toward target -- handle validator-chain failures by surfacing the 400 message",
+                                                                  "POST /Build/BuildResult"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_get_full_build_picture",
+                                           "purpose":  "One call returns everything anyone might want about a build -- core record, milestone history, BOM, dependencies (graph), artifacts list, test records, coverage, coverity, protex, verdir, qwietai, signings, logs. Instead of QA chaining 10 GETs.",
+                                           "inputs":  "{buildRecordIdOrGuid}",
+                                           "outputs":  "Composite object with all per-build read endpoints rolled up + computed: {core: BuildRecordDto, milestones: [], bom: BomDto, codeExports: [], orbitDeps: [], ecmDeps: [], artifactoryDeps: [], dependencyGraph, artifacts, tests: [], coverage: [], coverity: [], protex: [], verdir: [], qwietai: [], signings: [], logs: []}",
+                                           "internal_steps":  [
+                                                                  "GET /Build/BuildRecord or /Build/GetBuildByGuid",
+                                                                  "GET /Build/BuildMilestoneHistory",
+                                                                  "GET /Bom/Bom + /Bom/BuildDependencyGraph + /Bom/BuildDependencyTable + /Bom/ArtifactoryDependencies",
+                                                                  "GET /Artifacts/Artifacts",
+                                                                  "GET /Test/TestResults",
+                                                                  "GET /CodeCoverage/CodeCoverageResults",
+                                                                  "GET /Coverity/CoverityResults",
+                                                                  "GET /Protex/ProtexResults",
+                                                                  "GET /VerDir/VerDirResults",
+                                                                  "GET /QwietAi/Scans",
+                                                                  "GET /Build/Logs"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_trigger_and_wait",
+                                           "purpose":  "Trigger an Orbit Jenkins job (via Radar -- not direct Jenkins) and block until the resulting BuildRecord completes, returning the BuildRecord. Wraps the trigger+poll pattern from radar.groovy:523-583.",
+                                           "inputs":  "{productName, componentName, jobName, branch?, parameters={}, timeoutSeconds=3600, pollIntervalSeconds=60}",
+                                           "outputs":  "{triggeredJobUrl, orbitGUID, buildRecordId, finalBuildResult, milestoneHistory}",
+                                           "internal_steps":  [
+                                                                  "GET /BuildSystemJob/getBuildSystemJobIdByName -\u003e jobId",
+                                                                  "POST /BuildSystemJob/Trigger -\u003e {JobUrl, orbitGUID}",
+                                                                  "Loop with backoff: GET /Build/GetBuildByGuid?guid=orbitGUID until BuildResult ∉ {null, \u0027IN_PROGRESS\u0027} or timeout",
+                                                                  "On success: GET /Build/BuildMilestoneHistory + return",
+                                                                  "On failure: include the last log lines via /Build/Logs"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_find_last_good_build",
+                                           "purpose":  "QA\u0027s #1 question -- \u0027what\u0027s the latest build at milestone X for component Y version Z?\u0027. Hides the BuildSearch quirk that you must supply useExactMilestone correctly.",
+                                           "inputs":  "{productName, componentName, componentVersion, minimumMilestone=\u0027BUILD PASSED\u0027, type=\u0027Build\u0027, exactMatch=false}",
+                                           "outputs":  "BuildRecordDto + computed: artifactoryUrl, gitCommit (from CodeExport), buildNumber, age",
+                                           "internal_steps":  [
+                                                                  "GET /Build/BuildSearchByType with useExactMilestone=exactMatch",
+                                                                  "GET /Bom/Bom for the SCM commit + CodeExport rows",
+                                                                  "Format the response into a denormalized object"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_promote_build",
+                                           "purpose":  "Walk a build through a sequence of milestones with one call -- useful for promoting a hand-built or QA-synthesized record through Queued -\u003e COMPILED -\u003e BUILD PASSED -\u003e READY FOR DELIVERY. Surfaces validator-chain failures clearly.",
+                                           "inputs":  "{buildRecordId, milestonePath: [{name, comment, customTag?, tagGithub?}]}",
+                                           "outputs":  "{startedAt, endedAt, milestonesApplied: [{name, applied:bool, actionResults:[], error?}]}",
+                                           "internal_steps":  [
+                                                                  "For each milestone in path: POST /Build/BuildMilestone",
+                                                                  "On 400 (validator failure), stop and return the failure message in the corresponding slot",
+                                                                  "Aggregate all action chain responses (TriggerJob, Notify, SetRetainPermanentlyFlag)"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_register_full_bom",
+                                           "purpose":  "Take a unified BOM spec and write all the constituent rows in the right order (init -\u003e deps -\u003e lock).",
+                                           "inputs":  "{buildRecordId, scm: [{type, version, commit, branch, url, credential, lfsRepo?}], ecmDeps: [], orbitDeps: [], artifactoryDeps: [{instanceName, root, files: []}], lockWhenDone=true}",
+                                           "outputs":  "{bomCreated:bool, scmRowsCreated:int, ecmRowsCreated, orbitRowsCreated, artifactoryRowsCreated, locked:bool, sourceCodeIds:[]}",
+                                           "internal_steps":  [
+                                                                  "POST /Bom/Bom if not already exists",
+                                                                  "POST /Bom/CodeExport for each SCM entry",
+                                                                  "POST /Bom/EcmDependency for each",
+                                                                  "POST /Bom/OrbitDependency for each",
+                                                                  "POST /Bom/ArtifactoryDependency for each",
+                                                                  "POST /Bom/LockBom if lockWhenDone"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_upload_qa_results",
+                                           "purpose":  "Post a full QA result set for a build (test record + suites + cases + coverage + coverity + protex + verdir + qwietai) in one call, in the right order, with progress reporting. Matches what pipeline-common would post over many calls.",
+                                           "inputs":  "{buildRecordId, tests?: TestRecordModel, coverage?: CodeCoverageModel, coverity?: CoverityModel, protex?: ProtexModel, verdir?: VerDirModel, qwietai?: QwietAiScanModel}",
+                                           "outputs":  "Per-section status with returned IDs (testRecordId, scanId, etc.) and any 400 errors surfaced verbatim",
+                                           "internal_steps":  [
+                                                                  "POST /Test/TestRecord (returns TestRecordId)",
+                                                                  "POST /CodeCoverage/CodeCoverageResults",
+                                                                  "POST /Coverity/CoverityResults (handle \u0027already exists\u0027 as warning)",
+                                                                  "POST /Protex/ProtexResults",
+                                                                  "POST /VerDir/VerDirResults (handle \u0027already exists\u0027 as warning)",
+                                                                  "POST /QwietAi/Scan"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_webhook_simulate",
+                                           "purpose":  "Simulate the unauthenticated webhook trigger -- useful for QA testing the unauth path without setting up a real GitHub webhook.",
+                                           "inputs":  "{jobId, branch, payload: object (arbitrary, will be embedded as parameters.payload)}",
+                                           "outputs":  "{jobUrl, orbitGUID, serverStatus}",
+                                           "internal_steps":  [
+                                                                  "POST /BuildSystemJob/WebhookJobTrigger with body = {jobId, branch, ...payload}, NO Authorization header",
+                                                                  "GET /BuildSystemJob/GetBuildSystemJobByJobId to verify the job before triggering"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_node_av_lifecycle",
+                                           "purpose":  "Combined node-register + AV-flag flow that today is two calls",
+                                           "inputs":  "{buildRecordId, nodeName, nodeLabel, jobGuid?, guestNodeLabel?, guestImage?, finalAvStatus=\u0027Successful\u0027|\u0027Positive\u0027|\u0027Failed\u0027}",
+                                           "outputs":  "{nodeId, avStatusSet}",
+                                           "internal_steps":  [
+                                                                  "POST /Build/Node -\u003e nodeId",
+                                                                  "(work happens here in real life)",
+                                                                  "POST /Build/AVScanStatus with the nodeID-level update (radar.updateAvScanFlag) OR /Build/AvScanStatus build-level"
+                                                              ]
+                                       },
+                                       {
+                                           "name":  "radar_token_for_user",
+                                           "purpose":  "Hidden behind the IssueToken CLI today -- expose as a tool so QA can mint short-lived test tokens without running dotnet locally. Service-account flag controls expiry.",
+                                           "inputs":  "{userId, username, uid, isServiceAccount=false}",
+                                           "outputs":  "{token, expiresAt?}",
+                                           "internal_steps":  [
+                                                                  "Either: call IssueToken CLI server-side; OR call /Membership/AuthenticateService with a fixed bootstrap secret -- requires Radar admin to expose this"
+                                                              ]
+                                       }
+                                   ],
+    "open_questions":  [
+                           "How does pipeline-common publish TestRecord rows in practice? radar.groovy has NO postTestResults helper that hits /Test/TestRecord. testing.groovy contains no /Test/* POST. The endpoint exists and is fully wired, but the canonical caller seems to be radar-uploader (external) or a downstream system, not vars/. Worth grepping pdsValidation and radar-uploader.",
+                           "Route ambiguity: bom.groovy:148 posts AvDatVersion to \u0027bom/AntiVirusDatVer\u0027 (per global.groovy:95), but the C# controller method AntivirusDatVer is on BuildController at /api/Build/AntivirusDatVer. Either there is a BomController.AntiVirusDatVer endpoint not visible in my grep, or pipeline-common is calling a non-existent path that 404s silently. Worth checking BomController.cs for an extra method I missed and confirming with a live request.",
+                           "There is NO dedicated \u0027Defect\u0027 endpoint -- defects are folded into Coverity\u0027s DefectsList. Confirm there\u0027s no separate /api/Defect/* surface (the CLAUDE.md prompt mentions Defect POST; based on a full controllers grep, no such controller exists).",
+                           "AVScan job submission to AWS Batch (AvScanService.TriggerScan invoked by /Build/RescheduleAvScan) -- does the Batch worker itself POST back to /Build/AvScanStatus with a token? Need to inspect AvScanService implementation and the Batch job definition.",
+                           "The single shared \u0027orbit_radar_cred\u0027 is 10-year non-expiring per CLAUDE.md. Is rotation automated? IssueToken supports it but the rotation cadence and rollover process is not documented in either repo.",
+                           "BuildSigningController uses [AuthorizationFilter] at class level INSTEAD of [Authorize] + [AllowEveryone] like everything else. The implication: ROOT group members can post signings unconditionally; everyone else must pass per-method [ProductAction] AND group-permission check. Why is signing special? Worth confirming with the Radar team.",
+                           "What does Type=\u0027Default\u0027 actually mean for build numbering vs \u0027Build\u0027? The C# code treats them as the same path in BuildController.BuildRecord (lines 130-143), but the CreateBuildRecordModel handling at line 1058-1062 differs subtly (Default sets PackageNumber=null without generating). Worth a focused test.",
+                           "Does /Bom/ArtifactoryDependency enforce the BOM-locked check? BomController.cs:368-391 does NOT call IsBomLocked, unlike the other /Bom/* writes. Either an oversight or intentional. Worth confirming behavior.",
+                           "WebhookJobTrigger generates orbitGUID server-side -- but the seed value is not returned visibly to the webhook caller\u0027s source system (GitHub doesn\u0027t read the response). How is the relationship preserved? Probably purely via the resulting BuildRecord which gets the GUID. Confirm by reading orbit-provisioner / GitHub webhook integration code.",
+                           "radar.groovy:403 references env.BUILD_RECORD_ID (different from orbit.buildRecordId()) -- which is canonical? Likely a vestigial path."
+                       ]
+}

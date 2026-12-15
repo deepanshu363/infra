@@ -1,0 +1,64 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '2'
+env.EMAIL_ON_STARTED = true
+env.skipECM = true
+//TODO: Dev team to add their Email DL to get the email notifications
+
+properties(
+    [
+        // Job parameters
+        parameters(
+            [
+                //Artifactory repository location of binaries
+                                string(
+                    defaultValue: "10.1.7.500",
+                    description : "Build Parameter",
+                    name: "NSMBuildVersion"
+                )
+            ]
+        )
+    ]
+)
+
+env.BUILDVERSION = "${NSMBuildVersion}"
+//env.artifactory_repository_override="NETWORK_SECURITY_IPS_SIGN-local/nsm/AutoSignSetupExe/${NSMBuildVersion}"
+
+buildnode("w2k16-latest") {
+    //Checkout the files from artifactory.
+    prebuild() {
+        println "Checking out files..."
+        buildProfile.addArtifactory([
+                files  : ["**"], //Also accepts wild cards, default is **
+                root   : "NETWORK_SECURITY_IPS_SIGN-local/nsm/AutoSignSetupExe/${NSMBuildVersion}",
+                target : "${NSMBuildVersion}"
+        ])        
+ 
+        println "Directory contents: "
+        bat 'dir'
+    }
+ 
+    buildProfile.skipStage("Compile")
+ 
+    packaging() {
+        println "Signing the binaries..."
+
+        utils.silentCmdWithStatus("mkdir ${NSMBuildVersion}")
+        utils.silentCmdWithStatus("dir")
+        utils.silentCmdWithStatus("cd ${NSMBuildVersion}")
+ 
+        dir("${NSMBuildVersion}") {
+            // signing.digitalSignSHA256([
+            //     files: ["setup.exe"]
+            // ])
+            signing(type: 'sha2', configuration: 'CURRENT', files: ["setup.exe"])
+            buildProfile.stashForUpload([includes: "setup.exe"])
+        }
+                
+    }
+ 
+    delivery() {        
+        println "Uploading the signed files..."
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

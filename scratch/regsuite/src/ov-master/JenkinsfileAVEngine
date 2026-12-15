@@ -1,0 +1,77 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true   //should be false so remove it while executing.
+env.DEBUGLEVEL = '4' //4 is set to analyze full details of the errors and exceptions
+properties(
+    [
+         parameters([
+                choice		(
+                            choices: ["Build","Package"].join("\n"),
+                            description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                            name: "ORBIT_JOB_TYPE"
+                            ), 
+                string		(
+				defaultValue	: "", 
+				description	: "Build to package value", 
+				name		: "BUILD_TO_PACKAGE"
+				),
+		choice		(
+				choices		: ['MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX'].join("\n"),
+				description	: 'Choose appropiate release type for the build',
+				name		: 'releaseType'
+				),
+		string		(
+				defaultValue	: "6.0.3", 
+				description	: "Build Version", 
+				name		: "buildVersion"
+				),
+		booleanParam	(
+				defaultValue	: false, 
+				description	: 'Run Coverity', 
+				name		: "runCoverity"
+				),
+		string		(
+				defaultValue	: "master",
+				description 	: "Git Branch to pull",
+				name        	: "branch"
+				),
+		string	(
+				defaultValue	: "w2k16-latest",
+				description 	: "Orbit Build Node Label.",
+				name        	: "buildNodeLabel"
+               	),
+        booleanParam(
+			defaultValue: false, 
+			description: 'Build on Linux', 
+			name: "_BLD_LNX_"
+		)
+		 ])
+])
+
+buildnode(params.buildNodeLabel) {
+    _VERSION_="670"
+    _PRODUCTID_="AVEngine"
+    _RELEASETYPE_="Release"
+	_TOOLSDIR_="E:\\Tools"
+    PLINK = "${_TOOLSDIR_}\\putty\\plink -ssh -l bserver"
+	PSCP = "${_TOOLSDIR_}\\putty\\pscp"
+	PSCP_SCP = "${_TOOLSDIR_}\\putty\\pscp -scp"
+	DOS2UNIX = "${_TOOLSDIR_}\\cygwin\\bin\\dos2unix"
+	CAT = "${_TOOLSDIR_}\\cygwin\\bin\\cat"
+	BUILDFILES = "${env.WORKSPACE}\\${_PRODUCTID_}"
+
+	prebuild{
+		buildProfile.addGIT([
+			project: "/shared/AVEngine",
+			branch : params.branch,
+			target : "${env.WORKSPACE}\\${_PRODUCTID_}"
+			])
+			try{
+			syscmd = "${PLINK} aixbuild2 cd ${env.WORKSPACE}\\${_PRODUCTID_}; perl build.pl -ball -r unix >> aixbuild.log 2>&1";
+			utils.silentCmdWithStatus(syscmd)
+			}
+			catch(Exception e){
+				log.info("Some error")
+				sleep(20000)
+			}
+	}
+}

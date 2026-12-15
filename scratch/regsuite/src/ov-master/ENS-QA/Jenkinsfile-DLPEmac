@@ -1,0 +1,1051 @@
+#!Groovy
+import groovy.transform.Field
+
+@Field Map<String, Integer> stamps = [:]
+
+stamps['start'] = System.currentTimeMillis()
+
+buildProfile = new org.mcafee.orbitbuild()
+
+// This is mandatory. Will appear as the component version in Radar
+env.BUILDVERSION = '11.10.200'
+// BUILDVERSION is manipulated for PR, but 3 digit version still needed
+final String rawBuildVersion = env.BUILDVERSION
+
+final String macOsNode = 'osx12p66-x14-trellix-orbit'
+
+// artifactory repos used for PyPI and NPM package caching
+final String pipCache = 'DLPE-pypi_virtual'
+final String npmCache = 'DLPE_MAC-npm-virtual'
+
+properties([
+    buildDiscarder(
+        logRotator(
+            artifactDaysToKeepStr: '20',
+            artifactNumToKeepStr: '10',
+            daysToKeepStr: '50',
+            numToKeepStr: '20')),
+    [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+    [$class: 'JobRestrictionProperty'],
+    parameters([
+        // Job Type
+        choice(
+            choices: ['BuildAndPackage', 'Build', 'Package', 'Coverity'].join('\n'),
+            description: 'Job Type',
+            name: 'ORBIT_JOB_TYPE'),
+        // Build to re-package. Parameter name is magic
+        string(
+            defaultValue: '',
+            description: 'Build # to re-package (optional)',
+            name: 'buildToPackage'),
+        // orbitGUID. Parameter name is magic
+        string(
+            defaultValue: '',
+            description: 'Orbit GUID (leave blank, needed for automaiton)',
+            name: 'orbitGUID'),
+        // for now expect only magic string from OPG_PR
+        string(
+            defaultValue: '',
+            description: 'Extra parameter (leave blank, needed for automaiton)',
+            name: 'extraParameter')]),
+    pipelineTriggers([])])
+
+enum JobType {
+
+    BuildAndPackage, // regular full build with packaging
+    Build, // just build, no packaging, default for the new branch
+    Package, // package of the previous build, workaround for packaging errors
+    Coverity, // Coverity build, no unit tests, no packaging
+    PR, // Pull Request check build. just builds, nothing is packaged
+    OPG_PR // Pull Request check build for DLPe.OPG merges to dev, no
+           // packaging, and outlook_monitor is not built
+
+}
+
+String delta(String name) {
+    return String.format('%.1f',
+        (System.currentTimeMillis() - stamps[name]) * 1e-3)
+}
+
+void info(String message) {
+    log.info "(${delta('start')})==>${message}"
+}
+
+void at_start(String where) {
+    stamps[where] = System.currentTimeMillis()
+    info "${where} start"
+}
+
+void at_finish(String where) {
+    info "${where} finish (took ${delta(where)} s)"
+}
+
+JobType orbitJobType = JobType.Build
+int opgPr = 0
+int repackageBuild = 0
+
+// most of job parameters' validation happens before this actually runs. here
+// we can only react on what we got for the build
+// using env.ORBIT_JOB_TYPE (not params.ORBIT_JOB_TYPE) as single source as
+// it can be modified by script
+if (env.CHANGE_ID) {
+    orbitJobType = JobType.PR
+    info "this is PR job for PR ${env.CHANGE_ID}"
+    env.ORBIT_JOB_TYPE = 'Build'
+} else if (params.buildToPackage) {
+    if (env.ORBIT_JOB_TYPE != 'Package') {
+        error "repackage requested, but job type is '${env.ORBIT_JOB_TYPE}' != 'Package'"
+    }
+    try {
+        repackageBuild = params.buildToPackage as int
+    } catch (e) {
+        error "build # to re-package is not an integer (${e})"
+    }
+    orbitJobType = JobType.Package
+    info "this repackage of build ${params.buildToPackage}"
+} else if (params.extraParameter) {
+    if (!params.extraParameter.startsWith('OPG-PR-')) {
+        error 'extra parameter is not recognized'
+    }
+    try {
+        opgPr = params.extraParameter.drop(7) as int
+    } catch (e) {
+        error "extra parameter is not recognized (${e})"
+    }
+    orbitJobType = JobType.OPG_PR
+    info "this is OPG PR job for DLPe.OPG PR#${opgPr}"
+    env.ORBIT_JOB_TYPE = 'Build'
+} else {
+    switch (env.ORBIT_JOB_TYPE) {
+
+    case 'Package':
+        error 're-package requested, but build # for repackage is not specified'
+        break
+
+    case ['BuildAndPackage', 'Build']:
+        orbitJobType = env.ORBIT_JOB_TYPE
+        info "regular '${env.ORBIT_JOB_TYPE}' job"
+        break
+
+    case 'Coverity':
+        orbitJobType = JobType.Coverity
+        info 'Coverity build'
+        // set job type to something unconsumable in order to prevent
+        // repackaging
+        env.ORBIT_JOB_TYPE = 'Default'
+        break
+
+    default:
+        info 'first build on the branch. skipping build'
+        // exit here, so build parameters are consumed, but build is
+        // not triggered = first regular build on a branch
+        return
+
+    }
+}
+
+// change job name so it is saved differentely from regular builds
+if (orbitJobType == JobType.PR) {
+    env.BUILDVERSION += '_PR'
+} else if (orbitJobType ==  JobType.OPG_PR) {
+    env.BUILDVERSION += '_OPG_PR'
+} else if (orbitJobType ==  JobType.Coverity) {
+    env.BUILDVERSION += '_Coverity'
+}
+
+// OPG PR is set iff build type is OPG_PR
+if ((orbitJobType == JobType.OPG_PR) != (opgPr != 0)) {
+    if (opgPr) {
+        error 'OPG PR # is set for not OPG PR job'
+    } else {
+        error 'OPG PR # is not set for OPG PR job'
+    }
+}
+
+// repackage build id is set iff build type is Package
+if ((orbitJobType == JobType.Package) != (repackageBuild != 0)) {
+    if (repackageBuild) {
+        error 'repackage build # is set for not Repackage job'
+    } else {
+        error 'repackage build # is not set for Repackage job'
+    }
+}
+
+@Field int globalRetryCounter = 0
+
+void customRetry(String name, Closure body) {
+    int counter = 0
+    retry(5) {
+        if (counter > 0) {
+            log.debug "==< ${name} failed in ${delta(name)} s"
+            // minimum delay is 1 min, maximum is 5 min, max total is 10 min
+            final int[] delays = [60, 90, 150, 300]
+            final int delay = delays[counter - 1]
+            sleep([time: delay, unit: 'SECONDS'])
+            info "${name}, retry #${counter}"
+            ++globalRetryCounter
+        } else {
+            info name
+        }
+        ++counter
+        stamps[name] = System.currentTimeMillis()
+        body.call()
+        log.debug "==< ${name} completed in ${delta(name)} s"
+    }
+}
+
+void downloadTool(String name, String archive) {
+    customRetry("download ${name}") {
+        buildProfile.addArtifactory([
+            files: [archive],
+            root: 'DLPE_MAC-local/build/',
+            recursive: false,
+            target: 'tools'])
+    }
+}
+
+class SignPart {
+
+    final static String MAIN_KEY = 'hdlp'
+    final String key
+    final String folder
+    final boolean isMain
+    SignPart(String key, String folder) {
+        this.key = key
+        this.folder = folder
+        this.isMain = key == MAIN_KEY
+    }
+    String archive() { return key + '.tar.gz' }
+
+}
+
+
+node(macOsNode, env.ORBIT_JOB_TYPE == 'Package' ? [:] : [cpus:8, memory:16]) {
+    global()
+
+    // Job variables
+    Map job = [:]
+
+    // Split build version numbers
+    final String[] version = rawBuildVersion.split('\\.')
+
+    // Job Version: Major.Minor.Patch
+    job.PROJECT_MAJORVERSION = version[0]
+    job.PROJECT_MINORVERSION = version[1]
+    job.PROJECT_PATCHVERSION = version[2]
+
+    // ORBIT_BUILD_NUMBER_ONLY is defined only in node
+    final String fullBuildVersion = rawBuildVersion + '.' +
+        env.ORBIT_BUILD_NUMBER_ONLY
+    final String buildName = 'HDLP_Agent_macOS_' +
+        fullBuildVersion.replace('.', '_')
+
+    // Create the swidtag template file
+    // your template with  build specific values to generate a .swidtag file for
+    // your product.  This is to comply with ISO/IEC 19770-2:2015
+    // The template can be found at
+    // https://github.trellix.com/trellix-utilities/orbit-templates/blob/master/swid/com.mcafee_template.swidtag
+    env.SWIDFILE = env.WORKSPACE + '/com.mcafee_DLPe.Mac.swidtag'
+
+    final String buildRoot = env.WORKSPACE
+    final String buildMark = "${buildRoot}/.build_start_mark"
+    final String gitRoot = "${buildRoot}/src/MAC"
+    final String buildDir = gitRoot + '/DLP/Build'
+    final String libsDir = gitRoot + '/Libraries'
+    final String outputDir = "${buildRoot}/Output"
+    final String nodejsFolder = "${buildRoot}/nodejs"
+    final String rawPython =
+        '/Library/Frameworks/Python.framework/Versions/3.9/bin/python3'
+    final String pythonFolder = gitRoot + '/linters/venv/bin'
+    final String pythonBin = pythonFolder + '/python3'
+    final String pipConfig = "${buildRoot}/pip.ini"
+
+    // function for storing script output in the log. sets PIP_CONFIG_INI
+    // ignoreFail - should error be suppressed
+    // doArchive - should archive be automatically saved
+    // default values are ignored by closures, just null is supplied
+    Closure<Integer> runScript = {
+        String log,
+        String command,
+        boolean ignoreFail = false,
+        boolean skipArchive = false ->
+
+        final boolean autoFail = ignoreFail ? false : true
+        final boolean doArchive = skipArchive ? false : true
+
+        String logger = './logger.sh'
+        if (pwd() != buildDir) {
+            info "current work dir ${pwd()} != '${buildDir}'"
+            logger = buildDir + '/logger.sh'
+        }
+        int status = sh(returnStatus: true,
+                        script: "PIP_CONFIG_FILE=${pipConfig} " +
+                                "${logger} ${log} ${command}")
+        if (doArchive && fileExists(log)) {
+            info "storing log ${log}"
+            archiveArtifacts log
+            buildProfile.stashForUpload([includes: log])
+        }
+        if (status != 0) {
+            final String m =
+                "script ${command} retured error ${status}." +
+                " check ${log} for details"
+            if (autoFail) {
+                error m
+            } else {
+                info m
+            }
+        }
+        return status
+    }
+
+    // prebuild methods
+    Closure checkoutMac = { ->
+        String revision
+        customRetry('checkout 1st step') {
+            revision = buildProfile.checkoutBuildSHA('src/MAC')
+        }
+        info "checked out revision ${revision}"
+        // re-checkout to get submodules
+        customRetry('checkout 2nd step') {
+            buildProfile.addGIT([
+                instance: 'trellix',
+                project: 'trellix-products/DLPe.Mac.git',
+                branch : revision,
+                target : 'src/MAC'])
+        }
+        dir('src/MAC') {
+            // git lfs may already be configured, so install may fail
+            sh 'git lfs install || true'
+            customRetry('checkout 3rd step') {
+                sh 'git lfs fetch'
+            }
+            sh 'git lfs checkout'
+        }
+
+        if (orbitJobType == JobType.OPG_PR) {
+            dir('src/MAC/OPG') {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'git_trellix_cred',
+                        passwordVariable: 'A_PASSWORD',
+                        usernameVariable: 'A_USERNAME')]) {
+                    sh '''git remote add epic \
+                        "https://$A_USERNAME:$A_PASSWORD@github.trellix.com/trellix-products/DLPe.OPG.git"'''
+                }
+                String refs = 'refs/heads/dev:refs/remotes/epic/dev'
+                refs += " refs/pull/${opgPr}/head:refs/remotes/epic/pulls/current"
+                customRetry('fetch DLPe.OPG Pull Request data') {
+                    sh "git fetch epic ${refs}"
+                }
+                sh 'git checkout -f epic/dev'
+                int status = sh(returnStatus: true,
+                                script: 'git merge --no-edit epic/pulls/current')
+                if (status) {
+                    error "unable to merge PR#${opgPr} to 'dev'"
+                }
+            }
+        }
+    }
+
+    Closure setupPython = { ->
+        if (orbitJobType == JobType.Package) {
+            return
+        }
+        final String pythonArchive = 'python-3.9.13-ex.7z'
+
+        downloadTool('python', pythonArchive)
+
+        sh """sudo 7za -y -o/Library/Frameworks \
+            '-x!Python.framework/Versions/3.7/*' \
+            x tools/${pythonArchive}"""
+        sh "${rawPython} -m venv ${gitRoot}/linters/venv"
+        sh "[[ -f ${pythonBin} && -x ${pythonBin} ]]"
+    }
+
+    Closure setupNodejs = { ->
+        if (orbitJobType == JobType.Package) {
+            return
+        }
+        final String nodejsArchive = 'nodejs-14.15.1.7z'
+
+        downloadTool('nodejs', nodejsArchive)
+
+        sh "7za -y -o${nodejsFolder} x tools/${nodejsArchive}"
+        sh """mv -v ${nodejsFolder}/node_modules/npm/bin/{npm,npx} \
+            ${nodejsFolder}"""
+        sh "chmod u+x ${nodejsFolder}/npx"
+    }
+
+    /* Used to package and sign the web extension */
+    Closure setupChrome = { ->
+        if (orbitJobType == JobType.Package) {
+            return
+        }
+        final String chromeArchive = 'chrome.7z'
+
+        downloadTool('chrome', chromeArchive)
+
+        sh "sudo 7za -y -o/Applications x tools/${chromeArchive}"
+    }
+
+    Closure setupCmake = { ->
+        final String cmakeArchive = 'cmake-3.27.9-macos-universal.tar.gz'
+
+        downloadTool('cmake', cmakeArchive)
+
+        sh 'mv /Applications/CMake.app /Applications/CMake_old.app || true'
+        sh "sudo tar xf tools/${cmakeArchive} -C /Applications --strip-components 1"
+        sh 'cmake --version'
+    }
+
+    Closure setupPipNpm = { ->
+        if (orbitJobType == JobType.Package) {
+            return
+        }
+        info 'Configuring artifactory access'
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'artifactory_trellix_cred',
+                passwordVariable: 'A_PASSWORD',
+                usernameVariable: 'A_USERNAME')]) {
+            sh """PIP_CONFIG_FILE=${pipConfig} \
+                ${pythonBin} ${gitRoot}/tools/provision_pip_npm.py \
+                ${pipCache} ${npmCache}"""
+        }
+    }
+
+    // macOS project check
+    Closure projectCheck = { ->
+        dir(buildDir) {
+            runScript('project-check-log.txt', './check_project.sh')
+        }
+        dir(gitRoot) {
+            runScript('linters-log.txt',
+                "./linters/run_linters.sh \"${nodejsFolder}:${pythonFolder}\"")
+        }
+    }
+
+    // macOS build methods
+    Closure macOSBuild = { ->
+        dir(buildDir) {
+            info 'Starting build'
+            final int status = runScript('DLPE_MAC.log',
+                ['env', "PATH=\"${nodejsFolder}:${pythonFolder}:\$PATH\"",
+                 './build_1_Compile.sh', rawBuildVersion,
+                 env.ORBIT_BUILD_NUMBER_ONLY].join(' '),
+                true)
+            int warnings = runScript('active-warnings.txt',
+                                     './analyse.sh DLPE_MAC.log', true)
+            if (status != 0) {
+                error "Build failed, exit code ${status}"
+            }
+            if (warnings != 0) {
+                unstable 'warnings are found'
+                if (orbitJobType in [JobType.PR, JobType.OPG_PR]) {
+                    // unstable would fail PR anyway, here we explicitly
+                    // fail early
+                    error 'warnings are not allowed in PR build'
+                }
+            }
+        }
+    }
+
+    Closure coverityBuild = { ->
+        dir(buildRoot) {
+            info 'Starting Coverity build'
+            sh(['env', "PATH=\"${nodejsFolder}:${pythonFolder}:\$PATH\"",
+                "PIP_CONFIG_FILE=\"${pipConfig}\"",
+                'src/MAC/xcode.sh', 'configure', 'disable_chrome',
+                'linters_env', '--',
+                "-DBUILD_VERSION=${rawBuildVersion}",
+                "-DBUILD_NUMBER=${env.ORBIT_BUILD_NUMBER_ONLY}"].join(' '))
+
+            try {
+                coverity([
+                    buildCommandString: ['xcodebuild', '-project',
+                        'src/MAC/build/Build.xcodeproj', '-target', 'Orbit',
+                        '-configuration', 'Release', '-arch',
+                        'arm64'].join(' '),
+                    buildRecordID: env.BUILD_RECORD_ID,
+                    coverityProjectVersion: rawBuildVersion,
+                    coverityProjectName: env.BUILD_PARAM_COMPONENT,
+                    buildTarget: 'release',
+                    analyze: true,
+                    commit: true,
+                    logfile: 'not_used_log_name.txt',
+                    coverityAnalysisOptions: ['--enable-parse-warnings',
+                        '--enable', 'STACK_USE', '--checker-option',
+                        'STACK_USE:max_single_base_use_bytes:2048'].join(' '),
+                    coverityBuildOptions: ' ',
+                    coverityEmitDir: buildRoot + '/Coverity_emitdir'])
+            } finally {
+                archiveArtifacts(artifacts: 'Coverity_analyse.log',
+                                 allowEmptyArchive: true)
+                archiveArtifacts(artifacts: 'Coverity_emitdir/output/*',
+                                 allowEmptyArchive: true)
+            }
+        }
+    }
+
+    Closure runUnitTest = { ->
+        dir(buildDir) {
+            info 'Starting unit tests'
+            int unittest = -1
+            final String output = 'unit-test-output.txt'
+            try {
+                timeout(30) {
+                    unittest = runScript(output,
+                                         './run_unit_tests.sh',
+                                         true, true)
+                }
+            } catch (e) {
+                log.error("==>caught exception during unittest (${e})")
+                unittest = -2
+            } finally {
+                if (fileExists(output)) {
+                    archiveArtifacts output
+                    buildProfile.stashForUpload([includes: output])
+                }
+                final String report = '/tmp/report.log'
+                final String results = 'unit-test-results.txt'
+                if (fileExists(report)) {
+                    sh "cp -f ${report} ${results}"
+                    archiveArtifacts results
+                    buildProfile.stashForUpload([includes: results])
+                }
+            }
+            if (unittest != 0) {
+                error "unit tests failed, exit code ${unittest}"
+            }
+        }
+    }
+
+
+    Closure wrap = { SignPart s ->
+        runScript(s.key + '-wrap-log.txt',
+            ['./codesign_helper.sh', s.isMain ? 'main' : 'aux',
+             'wrap', s.key, s.folder].join(' '),
+            '')
+    }
+
+    Closure unwrap = { SignPart s ->
+        if (!s.isMain) {
+            if (!fileExists(s.archive())) {
+                return
+            }
+            unstable "${s.key} was updated by signing"
+        }
+        runScript(s.key + '-unwrap-log.txt',
+            ['./codesign_helper.sh', s.isMain ? 'main' : 'aux',
+             'unwrap', s.key, s.folder].join(' '))
+    }
+
+    // package methods. called from buildDir
+    Closure createPkg = { ->
+        final String libPath = "${gitRoot}/Libraries/"
+
+        // NOTE: this is a temporary workaround for https://jira.trellix.com/browse/ORST-4322
+        // The fix needs to come from Orbit signing API, as it fails to recursively sign files
+        // in folders with extensions ['.app','.bundle','.framework','.kext','.plugin','.xpi']
+        // We first sign MiniPDFL.framework inside PDF_Handler.xpi before the latter, to prevent
+        // invalidation of the signature of parent folder.
+        // The below changes ONLY BE REMOVED once codesign_helper.sh is fixed to allow correct
+        // scanning in-addition to ORST-4322 fix.
+        SignPart xmpMiniPdfl = new SignPart('xmp_binaries_minipdfl',
+                                    libPath +
+                                    'XMP-Toolkit-SDK/XMPFilesPlugins/PDF_Handler.xpi/Versions/A/Resources')
+        wrap(xmpMiniPdfl)
+        final String xmpMiniPdflArchive = xmpMiniPdfl.archive()
+        if (fileExists(xmpMiniPdflArchive)) {
+            pypeline.signing('fireeye', 'mac_osx_bin_sign', [xmpMiniPdflArchive])
+            unwrap(xmpMiniPdfl)
+        }
+
+        SignPart main = new SignPart(SignPart.MAIN_KEY, '../../build/Release')
+        SignPart bin = new SignPart('external_bin',
+                                    libPath + 'signed_binaries/bin')
+        SignPart lib = new SignPart('external_lib',
+                                    libPath + 'signed_binaries/lib')
+        SignPart xmp = new SignPart('xmp_binaries',
+                                    libPath +
+                                    'XMP-Toolkit-SDK/XMPFilesPlugins')
+        // A. this ensures that all binaries are properly signed
+        // A1. prepare archives for signing
+        parallel(
+            'wrap application': { wrap(main) },
+            'wrap external binaries': { wrap(bin) },
+            'wrap external libraries': { wrap(lib) },
+            'wrap xmp binaries': { wrap(xmp) })
+        // A2. sign all prepared files. parallel signing does not work
+        for (SignPart s in [main, bin, lib, xmp]) {
+            final String a = s.archive()
+            if (fileExists(a)) {
+                pypeline.signing('fireeye', 'mac_osx_bin_sign', [a])
+            }
+        }
+
+        // A3. unpack archives
+        parallel(
+            'unwrap application': { unwrap(main) },
+            'unwrap external binaries': { unwrap(bin) },
+            'unwrap external libraries': { unwrap(lib) },
+            'unwrap xmp binaries': { unwrap(xmp) })
+
+        // B. this creates build/Release/ma_msgbus_auth.sig from
+        // signed datalossd.app
+        final String maSignDir = 'datalossd_MASign'
+        sh "mkdir ${maSignDir}"
+        sh """/opt/apps/masign/masign -prep \
+            -dir ./build/Release/datalossd.app/Contents/MacOS/ \
+            -name datalossd -out ${maSignDir}/"""
+        signing.MASigning([files: ["${maSignDir}/ma_msgbus_auth.xml"]])
+
+        sh "ls -l ${maSignDir}"
+        sh "cp ${maSignDir}/ma_msgbus_auth.sig ./build/Release/"
+
+        // C. this creates codesigned/DlpAgentInstaller.pkg
+        // using files from steps A and B
+        // C.1 create Output/Packages/DlpAgent.pkg
+        runScript('signing-step-3-1.txt',
+                  './build_2_CreatePkg_3_Pkg1.sh')
+        pypeline.signing('fireeye', 'mac_osx_pkg_sign',
+            ['Output/Packages/DlpAgent.pkg'])
+
+        // C.2 create codesigned/DlpAgentInstaller.pkg
+        runScript('signing-step-3-2.txt',
+                  './build_2_CreatePkg_3_Pkg2.sh')
+        pypeline.signing('fireeye', 'mac_osx_pkg_sign',
+            ['codesigned/DlpAgentInstaller.pkg'])
+
+        // D. this creates Output/DlpAgentInstaller.pkg
+        // using codesigned/DlpAgentInstaller.pkg
+        final String artifactoryBuildDir =
+            "DLPE_MAC_${rawBuildVersion}/b${env.ORBIT_BUILD_NUMBER}"
+        final String fullArtifactoryPath =
+            "DLPE_MAC-local/${artifactoryBuildDir}"
+        final String notarizedFilesFolderKey = 'notarizedFiles'
+        final String notarizedFilesFolderPattern =
+            "${notarizedFilesFolderKey}/${artifactoryBuildDir}/${notarizedFilesFolderKey}-b*"
+        sh "mkdir ${notarizedFilesFolderKey}"
+        def r = signing.notarizeFiles([
+            files: 'codesigned/DlpAgentInstaller.pkg'], true)
+        info "notarization reported: '${r}'"
+        customRetry('download signing results') {
+            buildProfile.addArtifactory([
+                files   : ['**'],
+                root    : fullArtifactoryPath,
+                target  : notarizedFilesFolderKey,
+                flat    : false])
+        }
+        sh "ls -laR ${notarizedFilesFolderPattern}"
+        sh """cp ${notarizedFilesFolderPattern}/DlpAgentInstaller.pkg \
+            Output/DlpAgentInstaller.pkg"""
+    }
+
+    Closure createDmg = { ->
+        // E. this creates Output/DlpAgentInstaller.dmg
+        // using Output/DlpAgentInstaller.pkg
+        runScript('signing-step-4.txt',
+                  './build_2_CreatePkg_4_CreateDmg.sh')
+        sh """mv Output/DlpAgentInstaller.dmg \
+            ${outputDir}/${buildName}.dmg"""
+    }
+
+    Closure createZip = { ->
+        // F. this updates PkgCatalog.xml,
+        // using Det.Mcs, pkg-setup.sh and Output/DlpAgentInstaller.pkg
+        // !!!NO LONGER copies Output/DlpAgentInstaller.pkg to .\
+        final String signDir = "${buildDir}/epo_sign_46"
+        sh "mkdir -p ${signDir}"
+        sh """cp -v Det.McS pkg-setup.sh \
+            Output/DlpAgentInstaller.pkg PkgCatalog.xml \
+            ${signDir}/"""
+        sh "./build_3_CreateEpoPkgCatalogXml.sh ${signDir}"
+
+        info 'Signing ePO package'
+
+        // G. This updates Det.McS, creates PkgCatalog.z
+        // using DlpAgentInstaller.pkg, PkgCatalog.xml, Det.McS
+        dir(signDir) {
+            sh 'ls -l'
+            // use newly created folder in order to speed up stash
+            signing.epoSign46([
+                signType: 'package',
+                fileToEncrypt: '.McS',
+                xmlName: 'PkgCatalog.xml'])
+            sh 'ls -l'
+            // H. Create a zip archive containing the package catalog,
+            // signature, setup script, and installer package
+            utils.createZip([
+                fileName: "${outputDir}/${buildName}.zip",
+                input: 'PkgCatalog.z,Det.McS,pkg-setup.sh,DlpAgentInstaller.pkg'])
+        }
+    }
+
+    Closure createSignedBinaries = { ->
+        dir(libsDir) {
+            List<String> folderList = []
+            for (f in ['signed_binaries/bin', 'signed_binaries/lib',
+                       'XMP-Toolkit-SDK/XMPFilesPlugins']) {
+                String status = sh(returnStdout: true,
+                                   script: "git status -z ${f}").trim()
+                if (status) {
+                    info "status of ${f} is ${status}"
+                    folderList.add(f)
+                }
+            }
+            if (folderList) {
+                final String archive = "${outputDir}/signed-binaries.7z"
+                ziputils.createZip([
+                    fileName: archive,
+                    input: folderList.join(',')])
+                unstable 'there are unsigned binaries in the repo'
+            } else {
+                info 'all binaries are already signed'
+            }
+        }
+    }
+
+    // main method
+    try {
+        info 'script started'
+
+        prebuild {
+            at_start 'prebuild'
+            sh "touch ${buildMark}"
+            parallel(
+                'DLPe.Mac checkout' : { checkoutMac() },
+                'Python setup' : { setupPython() },
+                'NodeJS setup' : { setupNodejs() },
+                'Chrome setup' : { setupChrome() },
+                'CMake setup' : { setupCmake() },
+                failFast: true)
+            setupPipNpm()
+            at_finish 'prebuild'
+        }
+
+        info 'after prebuild, before compile'
+
+        compile([time: orbitJobType == JobType.Coverity ? 4 : 1,
+                 unit: 'HOURS']) {
+            at_start 'compile'
+            switch (orbitJobType) {
+
+            case JobType.Package:
+                dir(buildDir) {
+                    sh(['./patch_build_version.sh', rawBuildVersion,
+                        env.ORBIT_BUILD_NUMBER_ONLY].join(' '))
+                }
+                break
+
+            case JobType.Coverity:
+                coverityBuild()
+                break
+
+            default:
+                parallel(
+                    'project check' : { projectCheck() },
+                    'macOS build' : { macOSBuild() },
+                    failFast: true)
+
+            }
+            at_finish 'compile'
+        }
+
+        info 'after compile, before testing'
+
+        if (!(orbitJobType in [JobType.Package, JobType.Coverity])) {
+            testing {
+                at_start 'testing'
+                // datalossd (and unittests) rely on this folder existence
+                sh 'sudo mkdir -p /usr/local/McAfee/DlpAgent/ || true'
+                runUnitTest()
+                at_finish 'testing'
+            }
+        }
+
+        info 'after testing, before prepackage'
+
+        skipStage('Prepackage', orbitJobType in
+                  [JobType.PR, JobType.OPG_PR, JobType.Coverity]) {
+            at_start 'prepackage'
+            final String mainArchive = 'build-release.7z'
+            final String mainFolder = 'build/Release'
+
+            if (orbitJobType in [JobType.BuildAndPackage, JobType.Build]) {
+                info 'preparing upload'
+                dir(gitRoot) {
+                    ziputils.createZip([
+                        fileName: mainArchive,
+                        input: mainFolder])
+                    buildProfile.stashForUpload([includes: mainArchive])
+                }
+            } else if (orbitJobType == JobType.Package) {
+                // Download the build to package
+                final String name = 'downloading previous build'
+                int counter = 0
+                retry(6) {
+                    if (counter > 0) {
+                        log.debug "==< ${name} failed in ${delta(name)} s"
+                        // delays are grouped as retrying to get build directly
+                        // without delay, add delay only for the next round
+                        final int[] delays = [0, 150, 0, 450, 0]
+                        final int delay = delays[counter - 1]
+                        sleep([time: delay, unit: 'SECONDS'])
+                        info "${name}, retry #${counter}"
+                        ++globalRetryCounter
+                    } else {
+                        info name
+                    }
+                    // increment here, so first attempt is for regular build
+                    ++counter
+                    stamps[name] = System.currentTimeMillis()
+                    boolean regular = counter % 2
+                    if (regular) {
+                        info "trying to get build ${repackageBuild}"
+                        addOrbitBuild=[
+                            project: 'DLP-MAC',
+                            component: 'DLPE_MAC',
+                            componentVersion: rawBuildVersion,
+                            buildNumber: repackageBuild,
+                            useExactMilestone: false,
+                            targetLocation: 'build-archives',
+                            files: mainArchive]
+                     root1=download_artifact(argaddorbit1)
+                    buildProfile.addArtifactory([ 
+                            root : root1,
+                            files: mainArchive,
+                            target:'build-archives'
+                    ])
+
+
+                    } else {
+                        final String where = ['DLPE_MAC-local',
+                              'DLPE_MAC_' + env.BUILDVERSION,
+                              "b${repackageBuild}.1", ''].join('/')
+                        info "trying to get build ${repackageBuild} directly"
+                        buildProfile.addArtifactory([
+                            files: [mainArchive],
+                            root: where,
+                            recursive: false,
+                            target: 'build-archives'])
+                    }
+                    log.debug "==< ${name} completed in ${delta(name)} s"
+                }
+                utils.unzipFile([
+                    fileName: "build-archives/${mainArchive}",
+                    targetDir: gitRoot])
+            } else {
+                error "unexpected job type ${orbitJobType}"
+            }
+            dir(gitRoot) {
+                sh 'mkdir -p DLP/Build/build'
+                sh 'ln -s ../../../build/Release DLP/Build/build/Release'
+            }
+            at_finish 'prepackage'
+        }
+
+        info 'after prepackage, before package'
+
+        skipStage('Package',
+                  !(orbitJobType in [JobType.Package,
+                                     JobType.BuildAndPackage])) {
+            at_start 'package'
+            sh "mkdir -p ${outputDir}"
+            sh "cp src/MAC/DLP/DLPAddin/manifest.xml ${outputDir}"
+
+            dir(buildDir) {
+                createPkg()
+
+                parallel(
+                    'copy pkg': {
+                        sh """cp Output/DlpAgentInstaller.pkg \
+                           ${outputDir}/${buildName}.pkg""" },
+                    'create dmg': { createDmg() },
+                    'create zip': { createZip() },
+                    'pack updated binaries': { createSignedBinaries() },
+                    failFast: true)
+            }
+            sh "ls -l ${outputDir}"
+            buildProfile.stashForUpload([includes: 'Output/**'])
+            at_finish 'package'
+        }
+
+        info 'after package, before delivery'
+    } catch (e) {
+        log.error("==>caught exception in main body (${e})")
+        // force it to fail, as not all errors cause this
+        currentBuild.result = 'FAILED'
+    } finally {
+        info 'in finalizer'
+        // delivery required as this reports job status to Radar
+        delivery {
+            at_start 'delivery'
+            info 'Cleaning up artifactory access'
+            sh "rm -f ${pipConfig} ~/.npmrc"
+
+            sh 'mkdir -p d'
+            sh(['find', // 'src/MAC/build/CMakeFiles',
+                '/Library/Logs/DiagnosticReports',
+                '~/Library/Logs/DiagnosticReports',
+                '-type', 'f', '-newer',  buildMark, '-print',
+                '-exec', 'cp', '-f', '{}', 'd/', '\\;'].join(' '))
+            sh 'ls -l d'
+            archiveArtifacts artifacts: 'd/*', allowEmptyArchive: true
+            customRetry('artifactory upload') {
+                buildProfile.uploadToArtifactory()
+            }
+            customRetry('publish build info') {
+                buildProfile.publishBuildInfo()
+            }
+            at_finish 'delivery'
+        }
+        info 'after delivery'
+    }
+    info "end of script (${globalRetryCounter})"
+}
+def download_artifact(arg) {
+    log.debug(arg)
+    String project, component, componentVersion
+    String milestone, targetLocation
+    String useExactMilestone
+    String buildNumber, packageNumber, packageType
+    String jobType
+    String artifactType
+    boolean flat, recursive
+    Map dependencyDetails = utils.convertMapValuesToTypeString(arg)
+
+    // Account for the usage of product instead of project
+if (dependencyDetails.product && !dependencyDetails.project) {
+    dependencyDetails.project = dependencyDetails.product
+}
+
+// Mandatory params
+assert !utils.isNullOrEmptyString(dependencyDetails.project):
+        "ERROR: project value is empty."
+assert !utils.isNullOrEmptyString(dependencyDetails.component):
+        "ERROR: component value is empty."
+assert !utils.isNullOrEmptyString(dependencyDetails.componentVersion):
+        "ERROR: componentVersion value is empty."
+
+// Assign to method variables
+project = dependencyDetails.project.replaceAll('_', ' ')
+component = dependencyDetails.component
+componentVersion = dependencyDetails.componentVersion
+files = !(dependencyDetails.files) ? "**" : dependencyDetails.files
+
+// Optional params which require default values
+useExactMilestone = utils.isNullOrEmptyString(dependencyDetails.useExactMilestone) ? "true" :
+        dependencyDetails.useExactMilestone
+
+targetLocation = utils.isNullOrEmptyString(dependencyDetails.targetLocation) ? env.WORKSPACE :
+        dependencyDetails.targetLocation
+
+milestone = utils.isNullOrEmptyString(dependencyDetails.milestone) ? 'BUILD PASSED' :
+        dependencyDetails.milestone.toUpperCase()
+
+jobType = utils.isNullOrEmptyString(dependencyDetails.jobType) ? 'Build' :
+        dependencyDetails.jobType
+
+buildNumber = utils.isNullOrEmptyString(dependencyDetails.buildNumber) ? "" :
+        dependencyDetails.buildNumber
+
+packageNumber = utils.isNullOrEmptyString(dependencyDetails.packageNumber) ? "" :
+        dependencyDetails.packageNumber
+
+packageType = utils.isNullOrEmptyString(dependencyDetails.packageType) ? "" :
+        dependencyDetails.packageType
+
+artifactType = utils.isNullOrEmptyString(dependencyDetails.artifactType) ? "" :
+        dependencyDetails.artifactType
+
+flat = true
+if (arg.containsKey('flat')) {
+    flat = !!arg.flat
+}
+recursive = true
+if (arg.containsKey('recursive')) {
+    recursive = !!arg.recursive
+}
+
+// Error if package number provided but job type is of type build
+if (jobType.toUpperCase() == 'BUILD' && packageNumber != ""){
+    error "${env.STAGE_NAME} - Please check jenkinsfile and orbitbuild.addOrbit() groovydocs," +
+            " a package number was provided with a job of type build. These parameters can not " +
+            "be used together, as build jobs do not contain package numbers."
+}
+
+// Build override
+if (dependencyDetails.buildOverride) {
+    log.info("Build override detected for ${dependencyDetails.project}: ${dependencyDetails.buildOverride}")
+
+    Map orbitBuildOverride = utils.splitOrbitOverride(dependencyDetails.buildOverride)
+    componentVersion = orbitBuildOverride.component ?: componentVersion
+    buildNumber = orbitBuildOverride.build ?: buildNumber
+    packageNumber = orbitBuildOverride.package ?: ''
+    useExactMilestone = false
+    log.info("Using componentVersion ${componentVersion}" +
+            "\nbuildNumber ${buildNumber}" +
+            "\npackageNumber ${packageNumber}")
+}
+
+if (dependencyDetails.get("buildNumber")?.contains('.') &&
+        dependencyDetails.jobType?.toUpperCase() == 'BUILD') {
+    error " addOrbit() - " +
+            "Attempting to search for an Orbit job of type 'build' with a build number " +
+            "that contains an embedded package number or an invalid character '.'"
+}
+
+def response=null
+def apiUrl = 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'
+def parameters = [
+            productName: project,
+            componentName: component,
+            componentVersion: componentVersion,
+            milestone: milestone,
+            buildNumber: buildNumber,
+            type: jobType,
+            packageNumber: packageNumber,
+            useExactMilestone: useExactMilestone,
+]
+
+// Set your authorization token
+
+def authToken = 'eyJhbGciOiJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGRzaWctbW9yZSNyc2Etc2hhMjU2IiwidHlwIjoiSldUIn0.eyJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJVc2VyIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZSI6ImFwYXR0YW5hIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiOiIxMDA2IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiYW51cmFnLnBhdHRhbmF5YWtAdHJlbGxpeC5jb20iLCJleHAiOjE3MDY1NDU3NTIsImlzcyI6IlJhZGFyLUFwaSIsImF1ZCI6IlJhZGFyLUNsaWVudCJ9.iH5RzzI7Mx0xiacNoFZuwaLfp0cEaBJmTSsl1qrHtTsXCuix5yaQf7YW_9LaaR1vKPTG0OM_FfDho-su9fAMcGfWMumoGYOpyDrCMrA6_tAmJPxkJ1QFf9lJnj0rkeqnztq8Lq5Kjryz3d-IjHAokKjgD-WAq3as1BWVCBrDSZgAbIfCx7YSF2zs7opXVpimmL_J2rpK0DblJqvnMuWqFCnmMErQWqnpFWEPLBvqPBVHyfu3wZu4m8tDHvv8_QoEae2xpNeVuBA_fQbtntj7yz05aOzs0lFHZgfrcEoTxAGOPZH4u_8WPLQmk8NInj2aijDw6mt6QVDMIX8sXUxIcA'
+
+// Build the query string
+def queryString = parameters.collect { key, value -> "$key=${URLEncoder.encode(value, 'UTF-8')}" }.join('&')
+
+// Construct the URL with the query string
+def fullUrl = "${apiUrl}?${queryString}"
+
+// Open a connection to the URL
+def connection = new URL(fullUrl).openConnection()
+
+// Set the request properties, including the Authorization header
+connection.setRequestProperty("Authorization", "Bearer $authToken")
+
+// Set other connection properties if needed
+connection.setConnectTimeout(10000)
+connection.setReadTimeout(10000)
+connection.setUseCaches(true)
+connection.setAllowUserInteraction(false)
+
+// Get the response
+response = connection.getInputStream().text
+
+println "Response: $response"
+println response
+def jsonData = new groovy.json.JsonSlurper().parseText(response)
+
+// Extract ArtifactoryURL
+def artifactoryURL = jsonData.ArtifactoryURL
+
+// Print the result
+println "ArtifactoryURL: ${artifactoryURL}"
+def extractedPath = artifactoryURL - "https://artifactory.trellix.com/artifactory/"
+println extractedPath
+return extractedPath
+
+}

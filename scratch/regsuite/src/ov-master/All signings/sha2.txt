@@ -1,0 +1,120 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys" ],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+    ])
+
+    packaging() {
+        println "Testing form inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        // List of files to be signed
+        def filesToSign = ["test.cab","test.cat"]
+
+        // Determine configuration-specific file names
+        def currentFiles = filesToSign.collect { "${it.split('\\.')[0]}_current.${it.split('\\.')[1]}" }
+        def previousFiles = filesToSign.collect { "${it.split('\\.')[0]}_previous.${it.split('\\.')[1]}" }
+        def nextFiles = filesToSign.collect { "${it.split('\\.')[0]}_next.${it.split('\\.')[1]}" }
+        def skyhighCurrentFiles = filesToSign.collect { "${it.split('\\.')[0]}_skyhigh_current.${it.split('\\.')[1]}" }
+        def skyhighPreviousFiles = filesToSign.collect { "${it.split('\\.')[0]}_skyhigh_previous.${it.split('\\.')[1]}" }
+        def skyhighNextFiles = filesToSign.collect { "${it.split('\\.')[0]}_skyhigh_next.${it.split('\\.')[1]}" }
+        def testFiles = filesToSign.collect { "${it.split('\\.')[0]}_TEST.${it.split('\\.')[1]}" }
+
+        // Copy files with custom names
+        currentFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        previousFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        nextFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        skyhighCurrentFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        skyhighPreviousFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        skyhighNextFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        testFiles.each { fileName ->
+            sh "cp ${fileName.split('_')[0]}.${fileName.split('\\.')[1]} ${fileName}"
+        }
+
+        // Sign files with different configurations
+        
+        signing(files: currentFiles, type: 'sha2')
+        signing(files: previousFiles, type: 'sha2', configuration: 'previous')
+        signing(files: nextFiles, type: 'sha2', configuration: 'next')
+        signing(files: testFiles, type: 'sha2', configuration: 'test')
+        signing(files: skyhighCurrentFiles, type: 'sha2', certificate: 'skyhigh')
+        signing(files: skyhighPreviousFiles, type: 'sha2', certificate: 'skyhigh', configuration: 'previous')
+        signing(files: skyhighNextFiles, type: 'sha2', certificate: 'skyhigh', configuration: 'next')
+
+        // Default Signing
+        signing.digitalSignSHA256(files: currentFiles)
+
+        // Signing with certConfig: PREVIOUS, NEXT, TEST
+        signing.digitalSignSHA256(files: previousFiles, certConfig: "PREVIOUS")
+        signing.digitalSignSHA256(files: nextFiles, certConfig: "NEXT")
+        signing.digitalSignSHA256(files: testFiles, certConfig: "TEST")
+
+        // Signing with customCert: skyhigh, skyHigh, SkYhigH
+        signing.digitalSignSHA256(files: skyhighCurrentFiles, customCert:"skyhigh")
+        signing.digitalSignSHA256(files: skyhighPreviousFiles, certConfig: "PREVIOUS", customCert:"skyHigh")
+        signing.digitalSignSHA256(files: skyhighNextFiles, certConfig: "NEXT", customCert:"SkYhigH")
+
+        // Archive signed files
+        currentFiles.each { fileName ->
+            archive fileName
+        }
+        previousFiles.each { fileName ->
+            archive fileName
+        }
+        nextFiles.each { fileName ->
+            archive fileName
+        }
+        skyhighCurrentFiles.each { fileName ->
+            archive fileName
+        }
+        skyhighPreviousFiles.each { fileName ->
+            archive fileName
+        }
+        skyhighNextFiles.each { fileName ->
+            archive fileName
+        }
+        testFiles.each { fileName ->
+            archive fileName
+        }
+
+        def endTime = System.currentTimeMillis()
+        // Calculate the elapsed time in milliseconds
+        def elapsedTime = endTime - startTime
+
+        // Convert milliseconds to seconds for readability
+        def elapsedTimeInSeconds = elapsedTime / 1000
+
+        // Print the elapsed time
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+}

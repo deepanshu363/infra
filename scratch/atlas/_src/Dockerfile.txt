@@ -1,0 +1,93 @@
+# See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
+
+# This stage is used when running from VS in fast mode (Default for Debug configuration)
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+USER $APP_UID
+WORKDIR /app
+EXPOSE 8080
+EXPOSE 8081
+
+# This stage is used to build and test the service project
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+
+# Copy projects and restore
+COPY . .
+RUN mv .orbit/nuget.config ./nuget.config
+RUN --mount=type=secret,id=ARTIFACTORY_USERNAME,env=ARTIFACTORY_USERNAME \
+    --mount=type=secret,id=ARTIFACTORY_PASSWORD,env=ARTIFACTORY_PASSWORD \
+    dotnet restore -v n && dotnet tool restore -v n
+
+# Build the application
+WORKDIR /src/RadarBackend
+RUN dotnet build "RadarBackend.csproj" \
+    -c $BUILD_CONFIGURATION \
+    --no-restore -o /app/build
+
+WORKDIR /src/RadarTests
+RUN dotnet test "RadarTests.csproj" \
+    -c Release \
+    --no-restore \
+    --logger "junit;LogFileName=TestResults.xml" \
+    --results-directory ./TestResults \
+    /p:CollectCoverage=true \
+    /p:CoverletOutputFormat=cobertura \
+    /p:CoverletOutput="./coverage.cobertura.xml" \
+    /p:VSTestUseMSBuildOutput=false \
+    /p:Exclude="[*]*.Migrations.*" \
+    /p:ExcludeByAttribute="ExcludeFromCodeCoverage"
+
+# This stage is used to publish the service project to be copied to the final stage
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src/RadarBackend
+RUN dotnet publish "./RadarBackend.csproj" \
+    -c $BUILD_CONFIGURATION \
+    --no-restore \
+    -o /app/publish \
+    /p:UseAppHost=false
+RUN --mount=type=secret,id=ARTIFACTORY_USERNAME,env=ARTIFACTORY_USERNAME \
+    --mount=type=secret,id=ARTIFACTORY_PASSWORD,env=ARTIFACTORY_PASSWORD \
+    Configuration=$BUILD_CONFIGURATION dotnet ef migrations bundle \
+    --verbose \
+    --no-build \
+    --self-contained \
+    --context RadarContext \
+    -r linux-x64 \
+    -o /efbundle
+
+# Contract-test stage. Built ONLY by the CI pipeline (.orbit/ci.groovy) via
+# `docker build --target contracttest`. It is deliberately not referenced by `final`, so a
+# normal/release build (standard pipeline, build.sh) never runs it. It must stay BEFORE the
+# `final` stage so `final` remains the Dockerfile's last stage (the default build target).
+# It validates the RadarMCP tools against the api.json produced in the publish stage; a route
+# or query-param mismatch between RadarApiClient.cs and the backend fails the build.
+FROM publish AS contracttest
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src/RadarMCP.Tests
+RUN RADAR_OPENAPI_SPEC=/src/api.json dotnet test "RadarMCP.Tests.csproj" \
+    -c $BUILD_CONFIGURATION \
+    --no-restore \
+    --logger "junit;LogFileName=McpContractResults.xml" \
+    --results-directory ./TestResults
+
+# This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
+FROM base AS final
+USER root
+RUN echo 'Acquire::http::Proxy "http://proxy.ess.gslb.entsec.com:9090";' > /etc/apt/apt.conf && \
+    apt update && \
+    apt install -y libldap-2.5-0;
+WORKDIR /build
+COPY --from=publish /src/api.json .
+COPY --from=build /src/RadarTests/coverage.cobertura.xml ./coverage.xml
+COPY --from=build /src/RadarTests/TestResults/TestResults.xml .
+WORKDIR /app
+COPY --from=publish /app/publish .
+COPY --from=publish /efbundle .
+
+COPY entrypoint.sh .
+RUN chmod +x ./entrypoint.sh
+
+USER $APP_UID
+ENTRYPOINT ["./entrypoint.sh"]

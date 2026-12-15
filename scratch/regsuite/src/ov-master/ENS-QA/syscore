@@ -1,0 +1,1287 @@
+   /*
+   *SYSCORE pipeline script 
+   *Generates Object file for syscore which is compiled binary and source code
+   *Binary signing & packging is done during syscore packaging
+   */
+
+   buildProfile = new org.mcafee.orbitbuild()
+ 
+   String DEFAULT_BRANCH = "master"
+   String SYSCORE_OBJECT = "SYSCORE_OBJECT"
+   String MPT_PRODUCT_NAME = "MPT"
+   String SYSCORE_COMPONENT_NAME = "SYSCORE"
+   String SYSCORE_TESTTOOL_PACKAGE = "SYSCORE_TEST_TOOLS_OBJECT"
+   
+   def DEFAULT_TRUST_CERT_VER = "21.9.0" //starting version of trusted certs
+   def TRUSTEDCERTS_COMPONENT = "trusted-certs"
+   def TRUSTEDCERTS_OBJECT = "TRUSTEDCERTS_Object.zip"
+   def SRCSRV_PATH = "C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\srcsrv"
+
+   env.DEBUGLEVEL = '4'
+   
+   env.EMAIL_ON_STARTED = false
+   env.EMAIL_ONLY_ON_FAILURE = false
+   env.CMAKE_EXE="C:\\Tools\\cmake-3.29.0-x86_64\\bin\\cmake.exe"
+   
+   // Workaround for Multimaster
+   env.CAUSECHAIN_ENABLED = 'false'
+
+         
+   def String orbitOverrideString = "override for an Orbit dependency in the format VERSION.BUILD " +
+                                    "(major version, minor version, patch version, build number )"
+
+                                 
+   // Job properties
+   properties(
+   [
+      buildDiscarder( logRotator( artifactDaysToKeepStr : "50",
+                                   artifactNumToKeepStr : "50",
+                                          daysToKeepStr : "50",
+                                          numToKeepStr  : "50" ) ),
+                     
+      [
+                  $class : "RebuildSettings",
+             autoRebuild : false,
+         rebuildDisabled : false 
+      ],
+
+      parameters(
+      [
+
+         choice( choices: "25.2.0\n24.11.0\n24.7.0\n24.4.0\n24.1.0\n23.9.0\n23.7.0\n23.4.0\n23.2.0\n22.12.0\n22.9.0\n22.7.0",
+               description: 'Version',
+               name: 'BUILD_VERSION' ),
+
+         // Job Type
+         choice(
+               choices: "BuildAndPackage\nBuild\nPackage",
+               description: 'Default JOB TYPE for SysCore',
+               name: 'PACKAGE_TYPE' ),
+
+      // Syscore build override
+         string(
+               defaultValue : "",
+               description : "SysCore build override for repackage. Specify just the build number (i.e. '119').",
+                        name : "SYSCORE_BUILD_OVERRIDE" ),
+               
+         // Source code branch override, defaults to master
+         string(
+               defaultValue : "$DEFAULT_BRANCH",
+               description : "Enter the source branch (case-sensitive) or SHA1 hash value to use for the build. Example: \"branches/experimental\"",
+                        name : "SOURCE_OVERRIDE" ),
+
+         // Overlay winlogo files (WHQL)
+         booleanParam(
+               defaultValue : false,
+               description : "Check this box to overlay the files found in winlogo folder",
+                        name : "WINLOGO_OVERLAY" ),
+
+         // Run a coverity build
+         booleanParam(
+               defaultValue : false,
+               description : "Check this if you wish this build to run the Coverity Software Analysis Tool and upload results.",
+                        name : "COVERITY_BUILD" ),
+      
+       // Run a bullseye build
+         booleanParam(
+               defaultValue : false,
+               description : "Check this if you wish this build to run the Bullseye build and upload results.",
+                        name : "BULLSEYE_BUILD" ),
+
+      // Trusted cert override
+         string(
+               defaultValue : "",
+               description : "Trusted Cert Override"+ orbitOverrideString + " 21.9.0.19",
+                        name : "TRUSTED_CERT_OVERRIDE" ),
+                     
+      // Ensure trusted cert build is RTQA
+         booleanParam(
+               defaultValue : true,
+               description : "Check this to consume latest RTQA build of TrustedCerts",
+                        name : "CONSUME_MILESTONE_BUILD" ),
+         
+      // Build Kick Off Comment
+         string(
+               defaultValue : "",
+               description : "Build Description",
+                        name : "BUILD_DESCRIPTION" ),
+               
+      // Build Node
+         string(
+               defaultValue : "w2k16-latest",                                                         
+               description : "Orbit Build Node Label. Change this value to fix builds to run" +
+                              "on a specific build node",
+                        name : "buildNodeLabel" ),                     
+      ] )
+   ] )
+
+
+def splitVersion = params.BUILD_VERSION.split(/\./)
+env.MAJOR = splitVersion[0].trim()
+env.MINOR = splitVersion[1].trim()
+env.PATCH = splitVersion[2].trim()
+env.BUILDVERSION = "${MAJOR}.${MINOR}.${PATCH}"
+//env.artifactory_repository_override = "MPT-SYSCORE-local/SYSCORE_${env.BUILDVERSION}"
+def BUILD_COMMENT = "Default comment building Syscore version ${BUILDVERSION}"
+
+// https://confluence.trellix.com/pages/viewpage.action?pageId=30433390
+env.ORBIT_JOB_TYPE = params.PACKAGE_TYPE
+
+// These env variables need to be set before node allocation starts
+if(!utils.isNullOrEmptyString(params.SYSCORE_BUILD_OVERRIDE))
+{
+  env.buildToPackage =  "${params.SYSCORE_BUILD_OVERRIDE.trim()}"
+}
+
+
+env.KickOffComment = "${BUILD_COMMENT}"
+if (!utils.isNullOrEmptyString(params.BUILD_DESCRIPTION)){
+   env.KickOffComment = "${params.BUILD_DESCRIPTION}"
+}
+
+
+
+   /*************************************************************************************************
+      ORBIT BUILD
+      1. Set up build variables
+      2. Prebuild stage
+         - Get Syscore Source code from Git
+         - Get Trust Cert Package
+
+      3. Compile stage              
+      4. Packaging stage
+         After compile, syscore folder will have obj & built binary which will be signed & packaged 
+         during syscore package
+      5. Delivery stage
+         Upload build info & package to artifactory
+   //*************************************************************************************************/
+
+   buildnode(params.buildNodeLabel) 
+   {   
+      // Make Orbit global variables available
+      global()    
+      env._BASEDIR_ = pwd()   
+      env._PACKAGEFILES_ = "${env._BASEDIR_}\\ZipFiles"
+      env._SDKROOT_ = "${env._BASEDIR_}\\ZipFiles\\sdk"
+      env.MFEHIDIN_HASH_FILE = "mfehidin_hash.log"
+      
+      
+      def workSpaceRoot  = env.WORKSPACE
+      def workSpaceDrive = env.WORKSPACE.substring(0, 2)
+
+         
+      env._BASEDIR_ = pwd()
+   
+      env.targetBranch = "${DEFAULT_BRANCH}"
+      if (!utils.isNullOrEmptyString(params.SOURCE_OVERRIDE)) 
+      {
+         env.targetBranch = params.SOURCE_OVERRIDE
+      } 
+
+      //Setting testtoolpackage object details
+      env.TESTTOOL_PACKAGE = "${workSpaceRoot}\\${SYSCORE_TESTTOOL_PACKAGE}" 
+      env.TESTTOOL_PACKAGE_OBJECT = "${env.TESTTOOL_PACKAGE}.zip"
+
+      //Bullseye Coverage files location
+      env.BULLSEYE_COVERAGE_FOLDER = "${workSpaceRoot}\\bullseyeCoveragefile"
+      
+      log.info("PIPELINE ENVIRONMENT SYSCORE:" + 
+               "\n   DEFAULT_BRANCH(pipeline)    : " + DEFAULT_BRANCH +
+               "\n   env.BUILDVERSION            : " + env.BUILDVERSION +
+               "\n   env.WORKSPACE               : " + env.WORKSPACE +
+               "\n   env._BASEDIR_               : " + env._BASEDIR_ +
+               "\n   env.targetBranch            : " + env.targetBranch +
+               "\n   env.TESTTOOL_PACKAGE        : " + env.TESTTOOL_PACKAGE +
+               "\n   env.TESTTOOL_PACKAGE_OBJECT : " + env.TESTTOOL_PACKAGE_OBJECT )
+
+
+      ////////////////////////////////////////////////////////////////////////////////
+      // STAGE: PREBUILD
+      ////////////////////////////////////////////////////////////////////////////////
+
+      prebuild() 
+      {
+        CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath
+         log.info("PIPELINE: PREBUILD: ***** Starting prebuild() *****")
+         log.info("PIPELINE: PREBUILD: Using Syscore pipeline from " + DEFAULT_BRANCH + " branch")
+
+         log.debug("PIPELINE_DEBUG: PREBUILD: Checkout SYSCORE source from GitHub ..."+ "${workSpaceRoot}" + " Source Override: "+ params.SOURCE_OVERRIDE+ " Build Version:" + env.BUILDVERSION)
+
+         if(params.WINLOGO_OVERLAY == true){
+
+         // Ensure a valid combo (winlog only  makes sense with package)
+          if (params.PACKAGE_TYPE != "Package")
+          {
+            error("PREBUILD:ERROR : WINLOGO overlay can only be applied to package jobs")
+          }
+
+         // For WHQL overlay, we always check out syscore. We'll use this particular checkout for ONLY the winlogo folder. 
+          env.gitSHA_syscore = buildProfile.addGIT([
+                        instance : "shared",
+                        project : "trellix-shared/syscore",
+                        branch : env.targetBranch,
+                        target : "${workSpaceRoot}\\syscore_winlogo"
+                   ])   
+
+          env.syscore_winlogo = "${workSpaceRoot}\\syscore_winlogo"
+          log.debug("PIPELINE:PREBUILD: Downloaded syscore for winlogo consumption. GIT SHA : " + env.gitSHA_syscore)                   
+         }
+
+         if (params.PACKAGE_TYPE == "Package")
+         {
+            // Download the syscore build to package
+            log.debug("PIPELINE_DEBUG: PREBUILD: Downloading SysCore build from artifactory")
+            
+            // Copy the built binary with source code from build unzip and placed in the predefined folder structure
+            addOrbit1=([               
+                        project: "$MPT_PRODUCT_NAME",
+                     component: "$SYSCORE_COMPONENT_NAME",
+               componentVersion: env.BUILDVERSION, 
+               useExactMilestone: false,            
+                     buildNumber: "${params.SYSCORE_BUILD_OVERRIDE}" ?: env.ORBIT_BUILD_NUMBER_ONLY,
+                  targetLocation: "dependencies\\ORBIT\\"
+            ])
+           soak_common.download_artifact(addOrbit1)
+
+            utils.unzipFile ([
+                        fileName: "dependencies\\ORBIT\\${SYSCORE_OBJECT}.zip" ,
+                     targetDir: "${env.WORKSPACE}\\syscore"
+            ])
+            
+            log.debug("PIPELINE_DEBUG: PREBUILD: SysCore Build downloaded successfully")
+         }
+         else
+         {            
+            //------------------------------------------------------------------------------
+            // Checkout SYSCORE source from GitHub
+            //------------------------------------------------------------------------------
+               
+            // Checkout code from GitHub, switch to mcafee org before merging into master
+            env.gitSHA = buildProfile.addGIT([
+                                 instance : "shared",
+                                 project : "trellix-shared/syscore",
+                                 branch : env.targetBranch,
+                                 target : "${workSpaceRoot}\\syscore"
+            ])
+               
+            println("PIPELINE:PREBUILD: Checkout source code. GIT SHA : " + env.gitSHA)
+
+            utils.silentCmdWithStatus("del /s /q /f syscore\\winlogo\\Submission\\*")
+            utils.silentCmdWithStatus("del /s /q /f syscore\\winlogo\\x64\\*")
+            utils.silentCmdWithStatus("del /s /q /f syscore\\winlogo\\x86\\*")
+      
+            /*
+            Download TrustedCerts build from artifactory
+            if params.TRUSTED_CERT_OVERRIDE not provided, latest build from version DEFAULT_TRUST_CERT_VER
+            will be consumed
+            */
+            
+            if (!utils.isNullOrEmptyString(params.TRUSTED_CERT_OVERRIDE)) {
+               
+               log.debug("PIPELINE_DEBUG: PREBUILD: Downloading ${params.TRUSTED_CERT_OVERRIDE} Trusted certs build.")
+               def trustCertVer = params.TRUSTED_CERT_OVERRIDE.split(/\./)
+                  def version = "${trustCertVer[0]}.${trustCertVer[1]}.${trustCertVer[2]}"
+                  def buildno = "${trustCertVer[3]}"
+
+               addOrbit2=([               
+                  project          : "${MPT_PRODUCT_NAME}",
+                  component        : "${TRUSTEDCERTS_COMPONENT}",
+                  componentVersion : "${version}", 
+                  buildNumber      : "${buildno}",                         
+                  useExactMilestone: false,
+                  files            :"${TRUSTEDCERTS_OBJECT}",
+                  targetLocation: "${workSpaceRoot}\\trustedcerts_build"
+               ])
+               soak_common.download_artifact(addOrbit2)
+               
+            }
+            else {
+               
+               log.debug("PIPELINE_DEBUG: PREBUILD: Downloading latest Trusted certs build.")
+               /*
+               *if CONSUME_MILESTONE_BUILD is set to true, will consume latest RTQA build of trustedcerts_build
+               */
+               addOrbit3=([               
+                  project          : "${MPT_PRODUCT_NAME}",
+                  component        : "${TRUSTEDCERTS_COMPONENT}",
+                  componentVersion : "${DEFAULT_TRUST_CERT_VER}",                         
+                  useExactMilestone: params.CONSUME_MILESTONE_BUILD,
+                  milestone        : params.CONSUME_MILESTONE_BUILD == true?"RELEASED TO QA (RTQA)":"BUILD PASSED",
+                  files            :"${TRUSTEDCERTS_OBJECT}",
+                  targetLocation: "${workSpaceRoot}\\trustedcerts_build"
+               ])
+               soak_common.download_artifact(addOrbit3)
+            }
+               
+               utils.unzipFile([
+                                       fileName : "trustedcerts_build\\${TRUSTEDCERTS_OBJECT}",
+                                       targetDir : "trustedcerts_build\\"
+               ])
+
+               utils.silentCmdWithStatus("xcopy /y ${workSpaceRoot}\\trustedcerts_build\\Object\\Release\\*  ${workSpaceRoot}\\TrustedCerts\\ /S /I /E")
+               log.debug("PIPELINE_DEBUG: PREBUILD: Trusted certs build copied successfully")
+            
+            /*
+            Replacing "_MAJORVER_\\._MINORVER_\\._SUBMINVER_" with zero appended minor version  
+            There is better way to do this, but that requires code changes in eCM script.
+            Will revisit this after we starts releasing orbit build
+            */
+               dir("${workSpaceRoot}\\syscore\\private") {
+                  def tokenReplacement = [
+                                 "_MAJORVER_\\._MINORVER_\\._SUBMINVER_":env.BUILDVERSION,
+                                 _MAJORVER_ : env.MAJOR,
+                                          _MINORVER_ : env.MINOR.toInteger(), //takes out leading zero
+                                          _SUBMINVER_: env.PATCH,
+                                          _BUILDNUM_ : env.ORBIT_BUILD_NUMBER_ONLY,
+                                          _COMMENT_  : env.gitSHA
+                  ]
+                  def inputFile = "version.int"
+                  def outputFile = "version.txt"
+                  visualstudio.updateVersionInfo(inputFile, tokenReplacement, outputFile)
+                  archive 'version.txt'
+                  buildProfile.stashForUpload([includes: "version.txt"])
+               }
+               
+
+               /*
+               This step is needed to prevent point product consuming worng version of SYSCORE SDK
+               */
+               println("PIPELINE: PREBUILD: Updating MPT_SYSCORE_VERSION.H")
+               
+               dir("${workSpaceRoot}\\syscore\\public") {
+                  def textString = """//----------------------------------------------------------------------------\r\n// (C) Copyright 2024 Musarubra Inc. All Rights Reserved\r\n//----------------------------------------------------------------------------\n
+                  \r#pragma once
+                  \r\n#pragma detect_mismatch( "McAfee.MPT.BuildVersion", "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER_ONLY}")
+                  \r\n#pragma detect_mismatch( "Trellix.MPT.BuildVersion", "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER_ONLY}")
+                  """
+
+                  log.debug("PIPELINE_DEBUG:"+textString)
+                  writeFile file: "mpt_syscore_version.h", text: textString
+               }
+
+               log.debug("PIPELINE_DEBUG: PREBUILD: Copying srcsrvfolder of debugger for source indexing run")
+               utils.runRobocopy([
+                                             src :  "${SRCSRV_PATH}",
+                                             dest : "${workSpaceRoot}\\srcsrv",
+                                             file : "*.*"
+               ])
+            
+            
+            // for bullseye build, create folder to save coverage file
+            if(params.BULLSEYE_BUILD == true){          
+               
+               def folder_create_status = utils.silentCmdWithStatus("md $env.BULLSEYE_COVERAGE_FOLDER")
+               if(folder_create_status!=0){            
+                  error("PREBUILD:ERROR : Coverage folder couldn't be created. Error:$folder_create_status")
+               }         
+            }
+         }
+         println("PIPELINE: PREBUILD:Finished")  
+      }
+
+
+      ////////////////////////////////////////////////////////////////////////////////
+      // STAGE: COMPILE
+      ////////////////////////////////////////////////////////////////////////////////
+
+      compile() 
+      {
+         println("PIPELINE: COMPILE:***** Starting compile() *****")
+
+         if (params.PACKAGE_TYPE == "Package")
+         {
+            println("PIPELINE: COMPILE: Nothing to do in package only job")
+         }
+         else
+         {         
+            String STR_MPTDRIVE = "${workSpaceDrive}"
+            String STR_WINKIT = "${workSpaceRoot}\\winkit"
+            env.release_config_object = "release_config.zip"
+            env.amd64rel_config_object = "amd64rel_config.zip"
+            env.arm64rel_config_object = "arm64rel_config.zip"
+         
+            
+            log.debug("PIPELINE_DEBUG:COMPILE:Compiling syscore using cmake")
+            def ret_val = 1
+            
+            try {
+               def bullseye = false;
+            
+               if(params.BULLSEYE_BUILD == true){
+                  bullseye = true      
+               }
+
+               // This check can be removed when 24.7 ages out of nightly builds.
+               if ( env.MAJOR.toInteger() > 24 || (env.MAJOR.toInteger() == 24 && env.MINOR.toInteger() >= 9) ) {
+                  ret_val = compile_vs2022()
+               }
+               else {
+                  ret_val = 0
+               }
+
+               if ( ret_val == 0 ) {
+                  ret_val = compile_vs2019(bullseye)
+               }
+            } catch( e ) {
+               // ret_val should be 1.
+            }         
+            
+            if(ret_val == 1){
+               buildProfile.uploadToArtifactory()
+               error("ERROR: Compilation failed")
+            }
+            if(params.BULLSEYE_BUILD != true){   
+               log.debug("PIPELINE_DEBUG:COMPILE: Running source idexing script")
+            
+               withEnv([                        
+                  "_SRCDIR_=${workSpaceRoot}\\",
+                  "_GIT_SHA_=${env.gitSHA}",
+                  "_SRC_SRV_=${workSpaceRoot}\\srcsrv",                  
+                  "_GIT_SERVER_=github.com",              
+                  ])
+               {
+                  dir("${workSpaceRoot}\\syscore\\"){
+                     // Source indexing doesn't work at the moment (it generates wrong URLs see MPT-18042)
+                     // utils.silentCmdWithStatus("orbit_srcsrv.cmd")
+                  }
+               }
+            }            
+
+            log.debug("PIPELINE_DEBUG: COMPILE: Finished")
+            log.debug("PIPELINE_DEBUG: COMPILE: Running Verdir scan")
+
+            /*
+               Verdir Analysis
+               Not sure about the exclusion 
+            */
+            try {
+                  verdir.runVerdir(
+                     [                  
+                        targetDir : "${workSpaceRoot}\\syscore\\"
+                     ]
+                     )
+                  buildProfile.stashForUpload([includes: "verdir.log"])
+                  buildProfile.stashForUpload([includes: "verdir.exclusions"])
+                  buildProfile.stashForUpload([includes: "verdir_exclusions_file.txt"])         
+            }
+            catch (err) {
+                  utils.printDebug([debugString: "PIPELINE_DEBUG: COMPILE:Verdir error: " + err])
+            }                           
+         }
+         
+         println("PIPELINE: COMPILE:Finished")
+      }
+
+      prepackage()
+      {
+         println("PIPELINE: PREPACKAGE: Start.")
+         
+         if(fileExists("${workSpaceRoot}\\syscore\\${env.amd64rel_config_object}") && 
+            fileExists("${workSpaceRoot}\\syscore\\${env.release_config_object}") && 
+            fileExists("${workSpaceRoot}\\syscore\\${env.arm64rel_config_object}")){
+            //some cleaning 
+            utils.silentCmdWithStatus("xcopy /y ${workSpaceRoot}\\syscore\\${env.amd64rel_config_object} ${workSpaceRoot}\\  ")
+            utils.silentCmdWithStatus("xcopy /y ${workSpaceRoot}\\syscore\\${env.release_config_object} ${workSpaceRoot}\\ ")
+            utils.silentCmdWithStatus("xcopy /y ${workSpaceRoot}\\syscore\\${env.arm64rel_config_object} ${workSpaceRoot}\\ ")
+         }
+
+         //deleting build directory generated by cmake. This is not needed after successful compilation 
+         log.debug("PIPELINE_DEBUG:COMPILE: Deleting build directory generated by cmake")
+         utils.silentCmdWithStatus("rd /S /Q ${workSpaceRoot}\\syscore\\build")
+         //These artifacts copied seperately, should be deleted before ziping the syscore_object
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\${env.release_config_object}")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\${env.amd64rel_config_object}")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\${env.arm64rel_config_object}")
+
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x64_arm64rel.txt")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x64_arm64dbg.txt")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x64_amd64rel.txt")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x64_amd64dbg.txt")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x86_release.txt")
+         utils.silentCmdWithStatus("del /Q ${workSpaceRoot}\\syscore\\compile_x86_debug.txt")
+
+         utils.silentCmdWithStatus("rd /S /Q TrustedCerts")  
+    
+       
+         /*
+          This prepacking mainly create folder structure for syscore_testtool_package
+          Create SYSCORE_TESTTOOL_PACKAGE folder
+         */
+         def status= utils.silentCmdWithStatus("md ${SYSCORE_TESTTOOL_PACKAGE}")
+         if(status!=0){
+            error("PIPELINE: PREPACKAGE: Package folder structure creation failed")
+         }
+         /*
+          Keeping same folder structure as syscore build object copied to buildmaster. 
+          Folder structure
+            common
+            public
+            aac/common
+            samples/kitchensink
+            arm64rel
+            amd64rel
+            release
+         */
+         def folder_list = [ 
+                            "\\common",
+                            "\\common\\mpt_internal",
+                            "\\public",
+                            "\\syslib",
+                            "\\public\\common",
+                            "\\aac\\common",                                 
+                            "\\samples\\kitchensink",
+                            "\\arm64rel",
+                            "\\amd64rel",
+                            "\\release"
+                        ]
+
+         def file_list = [ 
+                            "\\common\\*.h",
+                            "\\common\\mpt_internal\\*.h",
+                            "\\public\\*.h",
+                            "\\syslib\\*.cpp",
+                            "\\public\\common\\*.h",
+                            "\\aac\\common\\*.h",                                 
+                            "\\samples\\kitchensink\\*.h",
+                            "\\arm64rel\\*.lib",
+                            "\\amd64rel\\*.lib",
+                            "\\release\\*.lib"
+                      ]
+
+         def cmd_status = 0
+         def source_loc = "${workSpaceRoot}\\syscore"
+         def dest_loc = "${workSpaceRoot}\\${SYSCORE_TESTTOOL_PACKAGE}"
+         //Create folders
+         folder_list.each 
+         {
+            cmd_status = utils.silentCmdWithStatus("md ${dest_loc}\\${it}")          
+            if( 0!= cmd_status)
+            {
+               log.error("create_folder_structure_for_package:Couldnt create Folder ${it} ErrorCode:${cmd_status}" )
+            }
+         }
+         log.debug( "create_folder_structure_for_package:package folder creation complete.") 
+         folder_list.eachWithIndex{
+            
+            val, idx ->            
+            def source_file = file_list.get(idx)
+            utils.silentCmdWithStatus("xcopy /y ${source_loc}\\${source_file} ${dest_loc}\\${val}")
+         }
+
+         if (params.PACKAGE_TYPE == "BuildAndPackage"|| params.PACKAGE_TYPE == "Package") {
+            createSDKPackage();
+         }
+         
+         println("PIPELINE: PREPACKAGE: Done.")
+      }
+
+      ////////////////////////////////////////////////////////////////////////////////
+      // STAGE: PACKAGING
+      ////////////////////////////////////////////////////////////////////////////////
+      packaging()
+      {
+         println("PIPELINE: PACKAGING: Start.")  
+
+         do_final_cleanup()
+         
+         //Package syscore_object
+         env.SYSCORE_BUILD_OBJECT = "${SYSCORE_OBJECT}.zip"
+         ziputils.createZip([
+                                 fileName : "${env.SYSCORE_BUILD_OBJECT}",
+                                    input : ".\\syscore\\*",
+                           exclusions : ".git\\*",
+         ])
+         buildProfile.stashForUpload([ includes : env.SYSCORE_BUILD_OBJECT])                                     
+
+         //Package TESTTOOL_PACKAGE_OBJECT
+         log.debug("PIPELINE_DEBUG:PACKAGING: Creating packge for test tools")
+         ziputils.createZip([
+                            fileName : "${env.TESTTOOL_PACKAGE_OBJECT}",
+                              input : "${env.TESTTOOL_PACKAGE}"
+         ])
+         buildProfile.stashForUpload([ includes : "${SYSCORE_TESTTOOL_PACKAGE}.zip"]) 
+       
+         if ( params.PACKAGE_TYPE != "Package" ) {
+            buildProfile.stashForUpload([ includes : "${env.release_config_object}"])  
+            buildProfile.stashForUpload([ includes : "${env.amd64rel_config_object}"])  
+            buildProfile.stashForUpload([ includes : "${env.arm64rel_config_object}"])  
+         }
+
+         if (params.PACKAGE_TYPE == "BuildAndPackage"|| params.PACKAGE_TYPE == "Package") {
+
+            ziputils.createZip([
+               fileName : "${env.SYSCORE_PACKAGE_OBJECT}",
+                  input : "${env._PACKAGEFILES_}\\*"
+            ])
+
+            log.debug("Stashing for upload")
+            
+            buildProfile.stashForUpload([ includes: env.SYSCORE_PACKAGE_OBJECT,artifactType: "Package" ])
+
+            // Create build SDK. First we'll delete the files we don't care about, and then we'll zip
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\arm64rel\\debug")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\arm64rel\\ETW")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\arm64rel\\test")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\arm64rel\\tools")
+
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\amd64rel\\debug")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\amd64rel\\ETW")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\amd64rel\\test")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\amd64rel\\tools")
+
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\release\\debug")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\release\\ETW")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\release\\test")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\release\\tools")
+
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\Documentation")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\oasinstall")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\Resource")
+            utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\Tracing")
+
+            // Include samples and test_signing unless someone complains
+            // utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\Samples")
+            // utils.silentCmdWithStatus("RMDIR /S /Q ${env._PACKAGEFILES_}\\SDK\\Test_signing")
+            
+            ziputils.createZip([
+               fileName : "${env.SYSCORE_PACKAGE_OBJECT_BUILD}",
+                  input : "${env._PACKAGEFILES_}\\*"
+               ])
+
+            buildProfile.stashForUpload([ includes: env.SYSCORE_PACKAGE_OBJECT_BUILD ,artifactType: "Package" ])
+         }
+         println("PIPELINE: PACKAGING: Done.")      
+      }
+
+      ////////////////////////////////////////////////////////////////////////////////
+      // STAGE: DELIVERY
+      ////////////////////////////////////////////////////////////////////////////////
+
+      delivery()
+      {           
+         log.info("Delivering packaged build to Artifactory")
+         buildProfile.uploadToArtifactory()
+         buildProfile.publishBuildInfo()
+      }  
+   }
+   
+   int compile_vs2022()
+   {
+      log.debug("PIPELINE_DEBUG:COMPILE:Running VS2022 compilation")
+
+      dir("$env.WORKSPACE\\syscore\\"){
+
+         // Copy orbit props file
+         def xcopy_status = utils.silentCmdWithStatus("xcopy /y Props2022\\Orbit.Machine.default.props Props2022\\Machine.default.props*")
+         if ( xcopy_status != 0 ) {
+            log.debug("PIPELINE_DEBUG:COMPILE:Props copy failed")
+            return 1
+         }
+
+         // Build our list of arm64x targets. If you want these actually included in the SDK, be sure to include them in the
+         // overlay step (search 'Overlay vs2022')
+         def arm64xProjects = [
+         "aac\\mfeaaca", 
+         "apfilt\\mfeapfa", 
+         "avfilt\\mfeavfa", 
+         "canary\\mfecana", 
+         "elam\\mfeelama", 
+         "firecore\\mfefwctl", 
+         "hookcore\\mfehca", 
+         "vtp\\mfehida", 
+         "mms\\mfemmsa", 
+         "aac\\mfepla", 
+         "hidlink\\mfestwa",
+         "vtp\\mfevtpa", 
+         "nucleus_core\\nc_uncle", 
+         "nucleus_core\\ncapi",
+         "samples\\mfesinka"
+         ]
+
+         def targetLine = ""
+         arm64xProjects.each {
+         targetLine += it + ";"
+         }
+         targetLine = targetLine.substring(0, targetLine.length() - 1)
+
+         // Build amd64 release
+         def msbuild = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\MSBuild\\Current\\Bin\\amd64\\MSBuild.exe"
+         def compile_status_x64_amd64rel = utils.silentCmdWithStatus("\"${msbuild}\" MPT2022.sln -t:${targetLine} -property:configuration=Release -property:Platform=ARM64EC -flp:FileLogger,Microsoft.Build;logfile=arm64_rel_2022.txt")
+         buildProfile.stashForUpload([includes: "arm64_rel_2022.txt"]) 
+         
+         return compile_status_x64_amd64rel
+      }
+   }
+
+   int compile_vs2019(is_bullseye)
+   {
+     log.debug("PIPELINE_DEBUG:COMPILE:Running CMAKE-VS2019 compilation")
+     def compile_status_arm64rel = 0
+     def compile_status_x86_release = 0
+     def compile_status_x86_debug = 0
+     def compile_status_x64_amd64rel = 0
+     def compile_status_x64_amd64dbg = 0
+     def compile_status_cert_install = 0
+     
+     dir("$env.WORKSPACE\\syscore\\"){
+      compile_status_cert_install = utils.silentCmdWithStatus("tools\\certmgr.exe /add make\\mcafeetestsha256.pfx -s -r currentUser my -all")
+     }
+///////// ARM
+     log.debug("PIPELINE_DEBUG:COMPILE:Building for arm64rel")
+
+     if(is_bullseye == true){
+      log.debug("PIPELINE_DEBUG:COMPILE:Bullseye build is selected, but skipping it for ARM")
+     }
+     
+     def gen_arm64rel_cmd = "cmake\\gen2019.cmd arm64rel  \"-DDEV_BUILD:BOOL=OFF\" \"-DVERSION_BUILD:STRING=${env.ORBIT_BUILD_NUMBER_ONLY}\" \"-DCMAKE_INSTALL_PREFIX:PATH=$env.WORKSPACE\\syscore\\arm64rel\" \"-DSTRIP_SYMBOLS=ON\" \"-DTRUSTED_CERTS:PATH=$env.WORKSPACE\\TrustedCerts\""
+     def bld_arm64rel_cmd = "cmake\\bld2019.cmd arm64rel"
+     def ins_arm64rel_cmd = "cmake\\ins2019.cmd arm64rel"
+     
+     dir("$env.WORKSPACE\\syscore\\"){
+
+      // CMake Generate armn64
+       compile_status_arm64rel = utils.silentCmdWithStatus("${gen_arm64rel_cmd}>>compile_arm64rel.txt")  
+       ziputils.createZip([
+              fileName : "${env.arm64rel_config_object}",
+                input : ".\\build\\arm64rel_2019"
+       ]) 
+       
+      // CMake build armn64
+       if ( compile_status_arm64rel == 0 ) {
+         compile_status_arm64rel = utils.silentCmdWithStatus("${bld_arm64rel_cmd}>>compile_arm64rel.txt >>compile_arm64rel.txt")         
+       }
+
+      // CMake file layout ('install') arm64
+       if ( compile_status_arm64rel == 0 ) {
+
+         // Overlay vs2022 ARM DLLs and PDBs (minus hookcore)
+         // This version check can be removed when 24.7 ages out of nightly builds.
+         if ( env.MAJOR.toInteger() > 24 || (env.MAJOR.toInteger() == 24 && env.MINOR.toInteger() >= 9) ) {
+
+            // This list must be in sync with what we explicitly build in compile_vs2022
+            dir("$env.WORKSPACE\\syscore\\"){
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfeaaca.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfeapfa.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfeavfa.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfecana.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfeelama.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfefwctl.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfehca.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfehida.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfemmsa.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfepla.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfestwa.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfevtpa.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\nc_uncle.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\ncapi.*\" \"build\\arm64rel_2019\\bin\\release\"")
+               utils.silentCmdWithStatus("xcopy /y \"build\\vs2022\\Arm64ECrel\\mfesinka.*\" \"build\\arm64rel_2019\\bin\\release\"")
+            }
+         }
+
+         compile_status_arm64rel = utils.silentCmdWithStatus("${ins_arm64rel_cmd}>>compile_arm64rel.txt")         
+       }
+
+       buildProfile.stashForUpload([includes: "compile_arm64rel.txt"]) 
+       
+     }
+
+      if(compile_status_arm64rel!=0){
+         log.debug("PIPELINE_DEBUG:COMPILE: ARM Compilation failed")       
+         return 1
+      }
+
+      if(is_bullseye == true){
+         log.debug("PIPELINE_DEBUG:COMPILE:Doing Bullseye build")
+         utils.silentCmdWithStatus("cov01 -1")
+         utils.silentCmdWithStatus("cov01 -s")
+      }
+
+
+/////// 
+     log.debug("PIPELINE_DEBUG:COMPILE:Building for x86(release)")
+     
+     def gen_x86r_cmd = "cmake\\gen2019.cmd release  \"-DDEV_BUILD:BOOL=OFF\" \"-DVERSION_BUILD:STRING=${env.ORBIT_BUILD_NUMBER_ONLY}\" \"-DCMAKE_INSTALL_PREFIX:PATH=$env.WORKSPACE\\syscore\\release\" \"-DSTRIP_SYMBOLS=ON\" \"-DTRUSTED_CERTS:PATH=$env.WORKSPACE\\TrustedCerts\""
+     def bld_x86r_cmd = "cmake\\bld2019.cmd release"
+     def ins_x86r_cmd = "cmake\\ins2019.cmd release"
+     
+     dir("$env.WORKSPACE\\syscore\\"){
+        
+       compile_status_x86_release = utils.silentCmdWithStatus("${gen_x86r_cmd}>>compile_x86_release.txt")  
+       ziputils.createZip([
+              fileName : "${env.release_config_object}",
+                input : ".\\build\\release_2019"
+       ]) 
+       //buildProfile.stashForUpload([ includes : "${env.release_config_object}"])  
+       compile_status_x86_release = utils.silentCmdWithStatus("${bld_x86r_cmd}>>compile_x86_release.txt && ${ins_x86r_cmd}>>compile_x86_release.txt")         
+       buildProfile.stashForUpload([includes: "compile_x86_release.txt"]) 
+       
+     }
+     
+     log.debug("PIPELINE_DEBUG:COMPILE:Building for x64(amd64rel)")
+     def gen_x64r_cmd = "cmake\\gen2019.cmd amd64rel  \"-DDEV_BUILD:BOOL=OFF\" \"-DVERSION_BUILD:STRING=${env.ORBIT_BUILD_NUMBER_ONLY}\" \"-DCMAKE_INSTALL_PREFIX:PATH=$env.WORKSPACE\\syscore\\amd64rel\" \"-DSTRIP_SYMBOLS=ON\" \"-DTRUSTED_CERTS:PATH=$env.WORKSPACE\\TrustedCerts\""
+     def bld_x64r_cmd = "$env.WORKSPACE\\syscore\\cmake\\bld2019.cmd amd64rel"
+     def ins_x64r_cmd = "cmake\\ins2019.cmd amd64rel"
+           
+     dir("$env.WORKSPACE\\syscore\\"){
+       
+       compile_status_x64_amd64rel = utils.silentCmdWithStatus("${gen_x64r_cmd}>>compile_x64_amd64rel.txt")  
+       ziputils.createZip([
+              fileName : "${env.amd64rel_config_object}",
+                input : ".\\build\\amd64rel_2019"
+       ])
+       //buildProfile.stashForUpload([ includes : "${env.amd64rel_config_object}"])  
+        simpleworkflow([
+            buildCommand : "${bld_x64r_cmd}",
+            errorString : 'FATAL ERROR ',
+            enableCoverity : params.COVERITY_BUILD,
+            enableBullseye : false,
+            buildDir : ".\\",
+            buildLog : 'compile_x64_amd64rel.txt'
+        ])    
+       compile_status_x64_amd64rel = utils.silentCmdWithStatus("${ins_x64r_cmd}>>install_x64_amd64rel.txt")                              
+       buildProfile.stashForUpload([includes: "install_x64_amd64rel.txt"])       
+     }
+     
+     // This is not in regular build path. Its only for bullseye
+     if(is_bullseye==true){
+        /*This is hardcoded path where bullseye coverage
+        *file gets created. Incase Orbit team changes this location,
+        * this needs an update too
+        */
+        dir("c:\\users\\orbit\\documents\\"){
+           if(fileExists("c:\\users\\orbit\\documents\\test.cov")){
+              buildProfile.stashForUpload([includes: "test.cov"])   
+           }
+           else{
+              /* Coverage file not created/orbit team might have changed the location
+              * This needs to be investigated
+              */
+              log.debug("PIPELINE_DEBUG:COMPILE:Coverage file not found")   
+           }              
+        }        
+     }
+     
+      log.debug("PIPELINE_DEBUG:COMPILE:Building for x86(debug)")
+
+
+      def gen_x86d_cmd = "cmake\\gen2019.cmd debug  \"-DDEV_BUILD:BOOL=OFF\" \"-DVERSION_BUILD:STRING=${env.ORBIT_BUILD_NUMBER_ONLY}\" \"-DCMAKE_INSTALL_PREFIX:PATH=$env.WORKSPACE\\syscore\\debug\" \"-DSTRIP_SYMBOLS=ON\" \"-DTRUSTED_CERTS:PATH=$env.WORKSPACE\\TrustedCerts\""
+      
+      def bld_x86d_cmd = "cmake\\bld2019.cmd debug"
+      def ins_x86d_cmd = "cmake\\ins2019.cmd debug"
+            
+      dir("$env.WORKSPACE\\syscore\\"){
+         compile_status_x86_debug = utils.silentCmdWithStatus("(${gen_x86d_cmd} && ${bld_x86d_cmd} && ${ins_x86d_cmd})>compile_x86_debug.txt")  
+         buildProfile.stashForUpload([includes: "compile_x86_debug.txt"])           
+      }
+      
+      log.debug("PIPELINE_DEBUG:COMPILE:Building for x64(amd64dbg)")
+
+      def gen_x64d_cmd = "cmake\\gen2019.cmd amd64dbg  \"-DDEV_BUILD:BOOL=OFF\" \"-DVERSION_BUILD:STRING=${env.ORBIT_BUILD_NUMBER_ONLY}\" \"-DCMAKE_INSTALL_PREFIX:PATH=$env.WORKSPACE\\syscore\\amd64dbg\" \"-DSTRIP_SYMBOLS=ON\" \"-DTRUSTED_CERTS:PATH=$env.WORKSPACE\\TrustedCerts\""          
+      def bld_x64d_cmd = "cmake\\bld2019.cmd amd64dbg"
+      def ins_x64d_cmd = "cmake\\ins2019.cmd amd64dbg"                 
+      dir("$env.WORKSPACE\\syscore\\"){
+         compile_status_x64_amd64dbg = utils.silentCmdWithStatus("(${gen_x64d_cmd} && ${bld_x64d_cmd} && ${ins_x64d_cmd})>compile_x64_amd64dbg.txt")             
+         buildProfile.stashForUpload([includes: "compile_x64_amd64dbg.txt"]) 
+      }
+      
+      //if(compile_status_x64_amd64rel!=0 || compile_status_x64_amd64dbg!=0 || compile_status_x86_release!=0 || compile_status_x86_debug!=0 ){
+      if(compile_status_x64_amd64rel!=0 || compile_status_x86_release!=0 || compile_status_arm64rel != 0 ){
+         log.debug("PIPELINE_DEBUG:COMPILE: Compilation failed")       
+         return 1
+      }
+      log.debug("PIPELINE_DEBUG:COMPILE: Compilation finished successfully")
+      return 0
+   }
+   
+
+////////////////////////////////////////////////////////////////////////////////   
+// Packageing functions begin here
+////////////////////////////////////////////////////////////////////////////////
+
+// This function creates the folder layout for the package
+void create_folder_structure_for_package()
+{
+   log.debug( "create_folder_structure_for_package:Creating folder structure for the package")
+   
+   // Folder structure of SYSCORE SDK
+   def sdk_folder_list = [
+      env._PACKAGEFILES_,
+      env._PACKAGEFILES_ + "\\SDK",
+      env._PACKAGEFILES_ + "\\SDK\\public",
+      env._PACKAGEFILES_ + "\\SDK\\Documentation",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel",
+      env._PACKAGEFILES_ + "\\SDK\\release",
+      env._PACKAGEFILES_ + "\\SDK\\samples",
+      env._PACKAGEFILES_ + "\\SDK\\test_signing",
+      env._PACKAGEFILES_ + "\\SDK\\tracing",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\debug",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\debug\\public_symbols",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\ETW",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\test",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\test\\manifest",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\test\\resources",
+      env._PACKAGEFILES_ + "\\SDK\\arm64rel\\tools",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\debug",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\debug\\public_symbols",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\ETW",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\test",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\test\\manifest",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\test\\resources",
+      env._PACKAGEFILES_ + "\\SDK\\amd64rel\\tools",
+      env._PACKAGEFILES_ + "\\SDK\\release\\debug",
+      env._PACKAGEFILES_ + "\\SDK\\release\\debug\\public_symbols",
+      env._PACKAGEFILES_ + "\\SDK\\release\\ETW",
+      env._PACKAGEFILES_ + "\\SDK\\release\\test",
+      env._PACKAGEFILES_ + "\\SDK\\release\\test\\manifest",
+      env._PACKAGEFILES_ + "\\SDK\\release\\test\\resources",
+      env._PACKAGEFILES_ + "\\SDK\\release\\tools",
+      env._PACKAGEFILES_ + "\\SDK\\Resource\\Multi-Language"                           
+   ]
+   
+   // Create folders
+   sdk_folder_list.each 
+   {
+      if( !fileExists("$it") ) 
+      {  
+         def cmd_status = utils.silentCmdWithStatus("md ${it}")          
+         if( 0!= cmd_status)
+         {
+            log.error("create_folder_structure_for_package:Couldnt create Folder ${it} ErrorCode:${cmd_status}" )
+         }
+      } 
+      else 
+      {
+         log.debug("create_folder_structure_for_package:Folder: ${it} already exists")
+      }
+   }
+   log.debug( "create_folder_structure_for_package:package folder creation complete.") 
+} // void create_folder_structure_for_package()
+
+// This function copies files as directed by the supplied manifest
+void copy_manifest_to_sdk( String manifest_name, String env_list )
+{
+   log.debug( "copy_manifest_to_sdk 1")
+    def manifest_file_list = manifest.processManifestMultidimensional("${manifest_name}", env_list)
+
+    for(i = 0; i < manifest_file_list.length; i++) 
+    {
+      log.debug( "copy_manifest_to_sdk 2")
+        String sourceFile = manifest_file_list[i][0]
+        String destinationFile = manifest_file_list[i][1]
+                  
+        def xcopy_status = utils.silentCmdWithStatus("xcopy /y ${sourceFile}  ${destinationFile} ")
+
+        log.debug( "PIPELINE: PREPACKAGE: manifest_file_list: ${i} \"${sourceFile}\" --> \"${destinationFile}\" Status:${xcopy_status}" )         
+    }
+} // void copy_manifest_to_sdk( String manifest_name, String env_list )
+
+// This function is the root of package creation. Work starts here.
+void createSDKPackage()
+{
+   log.debug("PIPELINE_DEBUG:createSDKPackage")
+
+   // Set up environment variables
+   env.SYSCORE_PACKAGE_OBJECT = "SysCore SDK.${env.BUILDVERSION}.zip"
+   env.SYSCORE_PACKAGE_OBJECT_BUILD = "SysCore SDK.${env.BUILDVERSION}_build.zip"
+   env.FULL_PACKAGE_VERSION = "${env.MAJOR}.${env.MINOR.toInteger()}.${env.PATCH}.${env.ORBIT_BUILD_NUMBER_ONLY}.${env.ORBIT_PACKAGE_NUMBER}"         
+
+   // Create the folder structure
+   log.debug("PIPELINE_DEBUG: createSDKPackage - creating folder structure")
+   create_folder_structure_for_package()
+
+   // Create the version.txt file for package
+   log.debug("PIPELINE_DEBUG: createSDKPackage - creating version.txt")
+   String version_file =  env._PACKAGEFILES_ + "\\Version.txt"
+   String version_file_content = "McAfee SysCore SDK\nVersion: ${env.BUILDVERSION}\nBuild: ${env.ORBIT_BUILD_NUMBER_ONLY}.${env.ORBIT_PACKAGE_NUMBER}"     
+   dir(env._PACKAGEFILES_) {
+      writeFile(file: "$version_file", text: "$version_file_content")         
+   } 
+
+   // Copy the files to the right spots
+   log.debug("PIPELINE_DEBUG: createSDKPackage - Copying files to SDK zip location")
+   String envList = "${env._BASEDIR_} ${env.WORKSPACE}\\syscore"
+   String manifest_file = "${env.WORKSPACE}\\syscore\\cmproj\\manifest.pl"
+   String base_manifest_file = "${env.WORKSPACE}\\syscore\\cmproj\\base_manifest.pl"
+
+   // Copy just the files needed for BUILD_ZIP
+   if(fileExists(base_manifest_file ) ) {
+      copy_manifest_to_sdk( base_manifest_file, envList )
+   }
+
+   copy_manifest_to_sdk( manifest_file, envList )
+
+   if(params.WINLOGO_OVERLAY == true){
+      log.debug("PIPELINE_DEBUG: createSDKPackage - Overlay winlogo files")   
+      overlayWinlogoFiles()
+   }
+   
+   // Sign and generate TMF files
+   log.debug("PIPELINE_DEBUG: createSDKPackage - Signing files and generating TMF files in parallel")   
+   String signing_manifest_file = "${env.WORKSPACE}\\syscore\\cmproj\\signing_manifest.pl"
+   parallel(
+      "SIGN": {doSigning(signing_manifest_file)},
+         "TMF": {generate_etw()}
+   )
+
+   log.debug("PIPELINE: PREPACKAGE:File $version_file created successfully! ")        
+
+}
+
+// This function signs files, per the supplied signing manfiest
+void doSigning(signing_manifest) 
+{
+   log.debug("doSigning: Starting signing...")
+   
+   // The signing manifest file contains groups of files to sign.
+   // Each group has a label identifying how to sign the file. 
+   // Current options are:
+
+   // AUTHENTICODE_ELAM
+   // AUTHENTICODE_RELEASE
+   // AUTHENTICODE_TEST
+   // AUTHENTICODE_PPL
+   // XML   
+
+
+   def filelist = []
+
+   // Sign ELAM driver 
+   // !!! JUST KEEP THE TEST SIGNATURE PRODUCED BY THE BUILD - IT HAS THE PROPER EKU FOR ELAM !!!
+   // String manifestParams = "AUTHENTICODE_ELAM ${env._SDKROOT_}\\amd64rel ${env._SDKROOT_}\\release"
+
+// Sign release
+   log.debug("doSigning: Starting release signing...")
+   manifestParams = "AUTHENTICODE_RELEASE ${env._SDKROOT_}\\amd64rel ${env._SDKROOT_}\\release ${env._SDKROOT_}\\arm64rel"
+   filelist = manifest.processManifestList(signing_manifest, manifestParams)
+
+   def listOfFilesToReleaseSign = []
+   if ( params.WINLOGO_OVERLAY == true ) {
+      // Skip cataog files. They can't be dual signed and we want to keep the MS signature
+      filelist.each
+      {
+         if (!it.matches(".*(.cat)\$")) 
+         {
+          listOfFilesToReleaseSign.add(it)
+         }
+      }
+   }
+   else {
+      listOfFilesToReleaseSign = filelist
+   }
+   removeExistingSignature(listOfFilesToReleaseSign)
+   def smallerList = listOfFilesToReleaseSign.collate(30) 
+   smallerList.each {
+      signing.PlatformSign([files: it, crossSign: false, pageHash: false])
+   }
+
+// Sign test
+   log.debug("doSigning: Starting test signing...")
+   manifestParams = "AUTHENTICODE_TEST ${env._SDKROOT_}\\amd64rel ${env._SDKROOT_}\\release ${env._SDKROOT_}\\arm64rel"
+   filelist = manifest.processManifestList(signing_manifest, manifestParams)
+   removeExistingSignature(filelist)
+   smallerList = filelist.collate(30) 
+   smallerList.each {
+      signing.digitalSignSHA256([files: it,  crossSign: false,  pageHash: true, certConfig: "TEST"])
+   }
+
+// Sign PPL
+   log.debug("doSigning: Starting PPL signing...")
+   manifestParams = "AUTHENTICODE_PPL ${env._SDKROOT_}\\amd64rel ${env._SDKROOT_}\\release ${env._SDKROOT_}\\arm64rel"
+   filelist = manifest.processManifestList(signing_manifest, manifestParams)
+   smallerList = filelist.collate(30) 
+   smallerList.each {
+      signing.PPLSigning([files: it, pageHash: true, certConfig: 'CURRENT'])
+   }
+
+// Sign XML -- Note, this signs and populates the manifests
+   log.debug("doSigning: Starting XML signing...")
+   doXmlSigning(signing_manifest)
+
+   log.debug( "do_signing: Signing Complete")     
+
+}
+
+void doXmlSigning(signing_manifest)
+{
+   log.debug("doXmlSigning:Starting...")
+   def mfehidin_exe_path = "${env._SDKROOT_}\\amd64rel\\mfehidin.exe"  
+   def xml_hash_log = "${env.workSpaceRoot}\\sign_log\\xml_hashing.txt"   
+   def manifestParams = "XML ${env._SDKROOT_}\\amd64rel ${env._SDKROOT_}\\release ${env._SDKROOT_}\\arm64rel"
+
+   // Get the list of XML files
+   def filelist = manifest.processManifestList(signing_manifest, manifestParams)
+
+   // Populate hash and version info
+   filelist.each
+   {
+      def full_file_name = "${it}"
+      def temp_file_name = "${it}.temp"
+      def file_name = full_file_name.substring(full_file_name.lastIndexOf("\\")+1)
+      def file_obj = jenkins.getFileAsObject([fileName : it])
+      def parent_dir = file_obj.PARENT_DIR
+      log.debug("doXmlSigning:Launch mfehidin.exe from :${parent_dir}")
+      
+      // Update the xml file with binary hash
+      // Replace the earlier xml file with updated xml for final signing
+      dir(file_obj.PARENT_DIR)
+      {
+         if(0 != utils.silentCmdWithStatus("${env._SDKROOT_}\\amd64rel\\mfehidin.exe -ph ${temp_file_name} -l ${env.MFEHIDIN_HASH_FILE} -x ${full_file_name} -ver  ${env.FULL_PACKAGE_VERSION}"))
+         {
+            utils.getErrorMessage("doXmlSigning:Failed to add the required security hash for ${it}")
+         }
+         else
+         {
+            def status = utils.silentCmdWithStatus("del /f /q \"${full_file_name}\"")
+            if(0!=status)
+            {
+               log.error("doXmlSigning:Couldn't delete the file:${full_file_name}")            
+            }
+            else 
+            {
+               status = utils.silentCmdWithStatus("ren \"${temp_file_name}\" \"${file_name}\"")
+               if(0 != status)
+               {
+                  log.error("doXmlSigning:Couldn't rename the file:${temp_file_name} to ${file_name}")
+               } 
+            }
+         }
+      } 
+   }      
+   
+   log.debug("doXmlSigning:Hash generation completed. Staring signing.")
+
+   // Now do the signing
+   def smaller_signing_file_list = filelist.collate(30)
+   smaller_signing_file_list.each {
+      signing(files: it, certificate: 'platform', configuration: 'current', type: 'xml_sign')      
+   }
+
+   log.debug("sign_XML_file_list:Completed.")
+}
+
+// Remove any existing test signatures that may have been added during compile
+void removeExistingSignature(file_list)
+{
+   log.debug("removeExistingSignature:Enter")
+
+   def sign_tool_exe_loc  = "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.19041.0\\x86"   
+
+   dir(sign_tool_exe_loc)
+   {
+      file_list.each
+      {
+         // TODO: Fix the build so that it doesn't sign any files when DEV_BUILD is not defined. For now, clean it up here.
+         if( it.matches(".*(.exe|.dll)\$") && fileExists("$it") )
+         {
+            // If signature is not removed, is not an issue. All binaries are not signed previously
+            if(0 != utils.silentCmdWithStatus("signtool.exe remove /s ${it}"))
+            {
+               log.debug("removeExistingSignature:File ${it} signature couldn't be removed")         
+            }
+         }
+      }
+   }
+
+   log.debug("removeExistingSignature:Exit") 
+}
+
+void generate_etw()
+{
+   log.debug( "generate_etw:ETW Generation Start")
+   def tracepdb_exe = "E:\\tools\\TracePDB\\tracepdb.exe" 
+   def pdb2tmf_db_exe = "SDK\\release\\tools\\pdb2tmf_db.exe"
+
+   dir(env._PACKAGEFILES_)
+   {
+         def fill_ETW_ARM64_cmd = "${tracepdb_exe} -c -f SDK\\arm64rel\\debug\\*.pdb -p SDK\\arm64rel\\ETW"
+         def fill_ETW_ARM64_result = utils.silentCmdWithStatus("${fill_ETW_ARM64_cmd}")            
+         log.debug( "generate_etw:ETW_x64_CMD: ${fill_ETW_ARM64_cmd} Result:${fill_ETW_ARM64_result}" )
+
+         def fill_ETW_X64_cmd = "${tracepdb_exe} -c -f SDK\\amd64rel\\debug\\*.pdb -p SDK\\amd64rel\\ETW"
+         def fill_ETW_X64_result = utils.silentCmdWithStatus("${fill_ETW_X64_cmd}")            
+         log.debug( "generate_etw:ETW_x64_CMD: ${fill_ETW_X64_cmd} Result:${fill_ETW_X64_result}" )
+
+         def fill_ETW_X86_cmd = "${tracepdb_exe} -c -f SDK\\release\\debug\\*.pdb -p SDK\\release\\ETW"
+         def fill_ETW_X86_result = utils.silentCmdWithStatus("${fill_ETW_X86_cmd}")            
+         log.debug( "generate_etw:ETW_x86_CMD: ${fill_ETW_X86_cmd} Result:${fill_ETW_X86_result}" )
+
+         // Recursively iterate through all the folder and generate tmf 
+         // for all the *.pdb file found          
+         //
+         def pdb_locs = ["release", "amd64rel", "arm64rel"]
+               
+         pdb_locs.each
+         {
+            folders ->
+            def fill_tmf_syscore_cmd = "${tracepdb_exe} -f SDK\\${folders}\\ -s -p SDK\\tracing\\tmf"
+            log.debug( "generate_etw:TMF_SYSCORE_CMD: ${fill_tmf_syscore_cmd} Start")
+            
+            def fill_tmf_syscore_result = utils.silentCmdWithStatus("${fill_tmf_syscore_cmd}")
+            log.debug( "generate_etw:TMF_SYSCORE_CMD: ${fill_tmf_syscore_cmd} Result:${fill_tmf_syscore_result}")
+         }     
+         
+         def pdb2db_cmd = "${pdb2tmf_db_exe} --dbname SDK\\tracing\\evt_tmf.db --scandir SDK"
+         log.debug( "generate_tmf_db:TMF2PDB_CMD: ${pdb2db_cmd} Start")
+         
+         def fill_pdb2_db_result = utils.silentCmdWithStatus("${pdb2db_cmd}")            
+         log.debug( "generate_etw:TMF2PDB_CMD: ${pdb2db_cmd} Result:${fill_pdb2_db_result}" )
+   }
+
+   log.debug( "generate_etw:ETW Generation Complete")            
+}
+
+void do_final_cleanup()
+{
+   if (fileExists("${env._SDKROOT_}\\amd64rel\\${env.MFEHIDIN_HASH_FILE}"))
+   {
+      utils.silentCmdWithStatus("del /f /q ${env._SDKROOT_}\\amd64rel\\${env.MFEHIDIN_HASH_FILE}")
+   }
+
+   //Cleaning tmp folder created during signing by orbit
+   if (fileExists("${env._SDKROOT_}\\amd64rel@tmp"))
+   {
+      utils.silentCmdWithStatus("rmdir /s /q ${env._SDKROOT_}\\amd64rel@tmp")
+   }
+
+   if (fileExists("${env._SDKROOT_}\\arm64rel@tmp"))
+   {
+      utils.silentCmdWithStatus("rmdir /s /q ${env._SDKROOT_}\\arm64rel@tmp")
+   }
+
+   if (fileExists("${env._SDKROOT_}\\release@tmp")) 
+   {
+      utils.silentCmdWithStatus("rmdir /s /q ${env._SDKROOT_}\\release@tmp")
+   }
+}
+
+void overlayWinlogoFiles()
+{
+   log.debug("PIPELINE_DEBUG: overlayWinlogoFiles")
+
+   // We could just explicitly copy inf/cat/sys here, but for now grab everything
+   // This is an "in case of fire" option for a component repackage
+
+   // Except delete the readme file. We don't want that.
+   utils.silentCmdWithStatus("del /f /q ${env.WORKSPACE}\\syscore_winlogo\\winlogo\\x86\\readme.txt")
+   utils.silentCmdWithStatus("del /f /q ${env.WORKSPACE}\\syscore_winlogo\\winlogo\\x64\\readme.txt")
+
+   utils.silentCmdWithStatus("xcopy /y ${env.WORKSPACE}\\syscore_winlogo\\winlogo\\x86\\*.*  ${env.WORKSPACE}\\ZipFiles\\sdk\\release /S /I /E")
+   utils.silentCmdWithStatus("xcopy /y ${env.WORKSPACE}\\syscore_winlogo\\winlogo\\x64\\*.*  ${env.WORKSPACE}\\ZipFiles\\sdk\\amd64rel /S /I /E")
+   utils.silentCmdWithStatus("xcopy /y ${env.WORKSPACE}\\syscore_winlogo\\winlogo\\arm64\\*.*  ${env.WORKSPACE}\\ZipFiles\\sdk\\arm64rel /S /I /E")
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////   
+// Package generation functions end here
+////////////////////////////////////////////////////////////////////////////////   

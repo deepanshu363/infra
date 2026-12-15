@@ -1,0 +1,89 @@
+import java.nio.file.Files
+import java.nio.file.Paths
+
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+node("w2k16-latest") {
+    prebuild {
+        def javaHome = getJavaHome("w2k16-latest")
+        println "Java Home: ${javaHome}"
+
+        if (javaHome) {
+            checkJavaVersion(javaHome, "w2k16-latest")
+        } else {
+            println "Java Home not found. Skipping Java version check."
+            throw new Exception("Java Home not found !!!")
+        }
+    }
+}
+
+def getJavaHome(nodeLabels) {
+    def javaHome = null
+
+    if (nodeLabels?.startsWith("w")) { // Windows (PowerShell)
+        try {
+          javaHome = powershell(returnStdout: true, script: '''
+            $env:JAVA_HOME
+          ''').trim()
+          println javaHome
+        } catch (Exception e) {
+            println "Error getting JAVA_HOME: ${e.message}"
+        }
+    } else if (nodeLabels?.contains("nix") || nodeLabels?.contains("los") || nodeLabels?.contains("nux") || nodeLabels?.contains("linux") || nodeLabels.contains("osx")) { // Linux/macOS
+        try {
+            javaHome = sh(returnStdout: true, script: 'echo $JAVA_HOME').trim()
+        } catch (Exception e) {
+            println "Error getting JAVA_HOME: ${e.message}"
+        }
+    } else {
+        println "Unsupported operating system: ${nodeLabels}"
+    }
+
+    return javaHome
+}
+
+
+def checkJavaVersion(javaHome, nodeLabels) {
+    if (javaHome) {
+        try {
+            def versionOutput
+            if (isUnix(nodeLabels)) {
+                versionOutput = sh(returnStdout: true, script: "${javaHome}/bin/java -version 2>&1").trim()
+            } else { // Windows (PowerShell)
+                versionOutput = powershell(returnStdout: true, script: "& \"${javaHome}\\bin\\java\" -version 2>&1").trim()
+            }
+
+            println "Java Version Output:\n${versionOutput}"
+
+            // Windows-specific prefix removal (only if needed)
+            if (!isUnix(nodeLabels) && versionOutput.startsWith("java.exe: ")) {
+                versionOutput = versionOutput.substring("java.exe: ".length()).trim()
+            }
+
+            if (versionOutput.contains("17.0") || versionOutput.contains("17")) {
+                println "Java 17 found."
+            } else if (versionOutput.contains("11.0") || versionOutput.contains("11")) {
+                throw new Exception("Incorrect Java version. Java 17 is required. Found: ${versionOutput}")
+                println "Java 11 found."
+            } else if (versionOutput.contains("1.8") || versionOutput.contains("8")) {
+                throw new Exception("Incorrect Java version. Java 17 is required. Found: ${versionOutput}")
+                println "Java 1.8 found."
+            } else {
+                println "Java version not found (or unsupported): ${versionOutput}"
+                throw new Exception("Incorrect Java version. Java 17 is required. Found: ${versionOutput}")
+            }
+
+
+        } catch (Exception e) {
+            println "Error checking Java version: ${e.message}"
+        }
+    }
+}
+
+def isUnix(nodeLabels) {
+    return nodeLabels?.contains("nix") || nodeLabels?.contains("los") || nodeLabels?.contains("nux") || nodeLabels?.contains("linux") || nodeLabels.contains("osx") // os.contains("mac") added
+}

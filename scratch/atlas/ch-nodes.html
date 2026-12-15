@@ -1,0 +1,645 @@
+<section class="chapter" id="nodes">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 6</p>
+    <h2>Build nodes: NPS, CDA and orbit-pypeline</h2>
+    <p class="lede">Every Orbit build runs on a machine that exists only for that build: a Kubernetes pod or a freshly cloned VM. This chapter explains how a Jenkinsfile label turns into one of those machines, which services are involved (pipeline-common, orbit-pypeline, ePortal/CDA, NPS), how Jenkins connects to the node, and how the node is torn down, kept for debugging, or leaked.</p>
+  </header>
+
+  <h3 id="nodes-why">Why Orbit provisions ephemeral build nodes</h3>
+  <p>A per-product Jenkins controller in Orbit has <strong>zero executors</strong> (its JCasC <code>jenkins.yaml</code> sets 0 executors in EXCLUSIVE mode). No user code ever runs on the controller. Instead, every Jenkinsfile wraps its work in <code>node('&lt;label&gt;') { ... }</code> (or the alias <code>buildnode('&lt;label&gt;')</code>), and pipeline-common's <span class="path">pipeline-common/vars/node.groovy</span> obtains a fresh machine for that block. pipeline-common is the shared Groovy library mounted on every controller as the implicit global library <code>orbit</code> (see the Jenkins chapter); it shadows the built-in <code>node</code> step, so a bare <code>node { }</code> or <code>agent any</code> fails with <code>No signature of method: node.call() is applicable for argument types: (CpsClosure2)</code>. A label is mandatory.</p>
+  <p>The reasons for ephemeral nodes follow from what Orbit promises product teams:</p>
+  <ul>
+    <li><strong>Clean, reproducible environments.</strong> Each build starts from a known image (a VM template or a container image). No leftover workspaces, installed tools or registry keys from the previous team's build. Workspaces are not wiped between builds on the same node, which is safe only because nodes are normally new each time.</li>
+    <li><strong>Many OS and toolchain combinations.</strong> The fleet covers Windows Server 2016/2022, macOS with specific Xcode versions, a long tail of Linux distributions, and product overlays (ENS, DLP, Skyhigh, UnifiedEndpoint). Keeping one permanent agent per combination per product would be expensive and drift-prone.</li>
+    <li><strong>Cost attribution.</strong> Every VM lease is recorded against the product's cost center (looked up in Radar) so infrastructure cost can be charged back.</li>
+    <li><strong>Isolation between products.</strong> A node is registered on exactly one product controller for one build and then deleted.</li>
+  </ul>
+  <dl class="terms">
+    <dt>Radar</dt><dd>Orbit's system of record (ASP.NET backend + React UI). Holds build records, BOMs, products, and the global configuration table (<code>BuildConfiguration/GetValues</code>) that pipeline-common reads through <code>config('KEY')</code> and <code>config.group('GROUP')</code>.</dd>
+    <dt>NPS</dt><dd>Node Provisioning Service. The Groovy/Java service in repo <code>PDS-NPS</code> that clones and powers on VMs across vSphere, AWS, GCP, Parallels and Windows-ARM dev kits. It is not part of orbit-pypeline and it does not run on the build node.</dd>
+    <dt>CDA / ePortal</dt><dd>CDA (Cloud Deployment API) is the lab-environment and lease management service. ePortal (<code>eportal.corp.entsec.com</code> on PROD, <code>eportalstage.corp.entsec.com</code> for QA/STAGE) is its HTTP front door. Build pipelines never call NPS directly; they ask CDA for a lease with <code>createPod</code>.</dd>
+    <dt>orbit-pypeline</dt><dd>The <code>orbit</code> Python CLI (repo <code>orbit-pypeline</code>). Its <code>orbit nps</code> subcommands are the client that talks to ePortal/CDA on behalf of pipeline-common.</dd>
+    <dt>Lease</dt><dd>A CDA reservation of a machine, identified by a <code>JobGuid</code>. It holds the VM until <code>freeLease</code> is called.</dd>
+  </dl>
+
+  <h3 id="nodes-routing">Routing: Kubernetes pod template or NPS VM</h3>
+  <p>There are two ways to get a build node, and the choice is made at run time inside <code>node.groovy</code>, per label, per controller:</p>
+  <ul>
+    <li><strong>Kubernetes pod (the fast path).</strong> The Jenkins kubernetes-plugin launches a pod from a pod template whose label list contains the requested label. Used for most Linux container builds (<code>mlos3_latest</code>, <code>rhel81_latest</code>, <code>debian11</code> on QA, image-builder labels).</li>
+    <li><strong>NPS VM (the VM path).</strong> pipeline-common asks CDA for a VM lease, NPS clones a template, and pipeline-common registers the VM as a Jenkins agent. Used for all Windows VMs, all macOS, and Linux labels that have no pod template on that controller.</li>
+  </ul>
+  <p>The decision code on the <code>development</code> branch of pipeline-common (line numbers from <code>git show origin/development:vars/node.groovy</code>; older notes cite lines 40/48 from an earlier revision):</p>
+  <pre class="code"><code>void call(String label, def options = [:], Closure body) {
+    config.init()
+    label = mapLabel(label)                                    // line 36
+    def extensions = options.remove('extensions') ?: []
+    def runOnDockerhost = options.remove('runOnDockerhost')
+    String guestLabel = label
+    Map cloudTemplateDetails = utils.getCloudTemplateDetails(guestLabel)
+    ...
+    timeout([time: 1, unit: 'DAYS']) {                         // line 45
+        def nps = null
+        try {
+            if (!cloudTemplateDetails || (cloudTemplateDetails &amp;&amp; runOnDockerhost )) {   // line 53
+                label = (cloudTemplateDetails &amp;&amp; runOnDockerhost) ?
+                        config("DOCKERHOST_"+cloudTemplateDetails["NodeSelector"]) : label
+                steps.node('pypeline') {
+                    container('build-container') {
+                        if (label.startsWith('w'))           { nps = pypeline.provisionNode(label, "Windows", options) ... }
+                        else if (label.startsWith('osxarm')) { nps = pypeline.provisionNode(label, "OSXARM", options) ... }
+                        else if (label.startsWith('osx'))    { nps = pypeline.provisionNode(label, "OSX", options) ... }
+                        else                                 { nps = pypeline.provisionNode(label, "Linux", options) ... }
+                    }
+                }
+            }
+            steps.node(nps ? nps.NodeName : label) { ... }</code></pre>
+
+  <h4>Where the decision really lives</h4>
+  <p><code>utils.getCloudTemplateDetails(label)</code> asks the running controller, not Radar:</p>
+  <pre class="code"><code>@NonCPS
+def getCloudTemplateDetails(String labelName) {
+    def template = Jenkins.getInstance().clouds
+            .findAll { it instanceof org.csanchez.jenkins.plugins.kubernetes.KubernetesCloud }
+            .collectMany { it.templates }
+            .find { it.label.split(' ').contains(labelName) }
+    return (template ? [
+        "NodeSelector": template.nodeSelector.replace('nodeType=','').toUpperCase(),
+        "Image": template.image ] : null)
+}</code></pre>
+  <p>So a label is "Docker" only if some pod template on <em>this</em> controller's kubernetes-plugin config lists it. The same label name can exist both as a pod template and as a vSphere VM template; the pod template wins if it exists. One pod template can bind many labels through its whitespace-separated label string. On QA, the pod <code>mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-zf43z</code> came from the single template labelled <code>mlos3 mlos3_latest mlos3_latest-old mlos3_stable</code>.</p>
+  <p>The pod templates themselves are generated, not hand-edited. When a controller is configured, <span class="path">orbit-jenkins-master-legacy/roles/orbit/files/scripts/jcasc.py</span> calls Radar <code>dockerImage/images?productName=&lt;product&gt;</code> (the Docker image registry shown at <code>radar.orbit.corp.entsec.com/Admin/Docker</code>) and renders <span class="path">jcasc/kubernetes.j2</span> into <code>kubernetes.yaml</code>. Each Radar image row becomes one template:</p>
+  <ul>
+    <li>Two clouds: <code>gke</code> (x86, credential <code>kubernetes_token_gke</code>) and <code>eks</code> (ARM, <code>kubernetes_token_eks</code>). Rows whose <code>NodeKey</code> is in <code>{arm-rh, arm-al, linux-arm64}</code> go to EKS with <code>nodeSelector: nodeType=linux-arm64</code>; <code>{centos, rhel, linux-amd64}</code> and any unknown key go to GKE with <code>nodeType=linux-amd64</code>. Despite the names these are self-managed kubeadm pools, not managed GKE/EKS.</li>
+    <li>Template label is <code>"kubernetes_agent &lt;Labels from Radar&gt;"</code>. The extra <code>kubernetes_agent</code> label is what <code>agent.isKubernetes(nodeName)</code> checks later to decide whether to enter <code>container('build-container')</code>.</li>
+    <li>Containers: <code>build-container</code> (privileged, UID 1000, <code>sleep 9999999</code>, <code>alwaysPullImage</code>, image from <code>artifactory.trellix.com/orbit-docker-local/</code>) plus the auto-injected <code>jnlp</code> sidecar. An init container (<code>orbit-slave/k8-init-tools</code>, or <code>k8-init-tools-arm</code> on EKS) copies the orbit-pypeline wrapper into an <code>emptyDir</code> mounted at <code>/usr/local/orbit/pypeline</code>.</li>
+    <li>Requests: jnlp 200m CPU / 256Mi; build-container 1 CPU / 2Gi / 5Gi ephemeral. <code>activeDeadlineSeconds: 172800</code> (48 h). Per-cloud <code>containerCap</code> is a JCasC token (<code>%KUBERNETES_CONTAINER_CAP%</code>), which is what limits concurrent pods.</li>
+    <li>The image <code>orbit-slave/pypeline:latest</code> is rewritten to <code>orbit-slave/pypeline:&lt;ORBIT_PYPELINE_VERSION&gt;</code>. That image backs the special <code>pypeline</code> label used by the NPS path.</li>
+  </ul>
+  <aside class="note"><strong>Source conflict resolved.</strong> An older note says pod templates are "managed via Jenkins UI, not config-as-code". The code shows they are rendered from Radar's Docker image table at controller configure time. Both agree on the important part: at build time the decision is read from the controller's live kubernetes-plugin config, and Radar has no per-build routing field. Older notes also show <code>getCloudTemplateDetails</code> looking for a single cloud named <code>kubernetes</code>; the development branch searches every <code>KubernetesCloud</code> (both <code>gke</code> and <code>eks</code>).</aside>
+
+  <h4>The three outcomes</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Condition</th><th>Path</th><th>What runs where</th></tr></thead>
+    <tbody>
+      <tr><td>Pod template found, no <code>runOnDockerhost</code></td><td>Kubernetes pod</td><td><code>steps.node(label)</code> schedules a pod; user code runs inside <code>container('build-container')</code>. No ePortal, CDA or NPS calls at all.</td></tr>
+      <tr><td>Pod template found, <code>options.runOnDockerhost</code> set</td><td>NPS dockerhost VM + container</td><td>Label is replaced by Radar config <code>DOCKERHOST_&lt;NodeSelector&gt;</code> (group <code>DOCKER_HOSTS</code>, e.g. key built from <code>LINUX-AMD64</code>). NPS provisions that dockerhost VM, then <code>docker.image(&lt;template image&gt;).withRun('-v /usr/local/orbit/pypeline:/usr/local/orbit/pypeline:rw,z')</code> runs the body in the container. Radar's node record gets <code>guestNodeLabel</code> and <code>guestImage</code>.</td></tr>
+      <tr><td>No pod template</td><td>NPS VM</td><td>OS chosen by label prefix: <code>w*</code> Windows, <code>osxarm*</code> OSXARM, <code>osx*</code> OSX, anything else Linux.</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 920 460" role="img" aria-label="A label is first rewritten by mapLabel using Radar CDA_TEMPLATES, then looked up in the controller's Kubernetes pod templates; found means a pod, found with runOnDockerhost means a dockerhost VM, not found means an NPS VM chosen by label prefix.">
+      <defs><marker id="ah-nodes-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="30" width="180" height="50" rx="6"/>
+      <text class="t b" x="110" y="52" text-anchor="middle">node('label', opts)</text>
+      <text class="t s" x="110" y="69" text-anchor="middle">Jenkinsfile</text>
+      <rect class="box" x="240" y="30" width="200" height="50" rx="6"/>
+      <text class="t b" x="340" y="52" text-anchor="middle">mapLabel(label)</text>
+      <text class="t s" x="340" y="69" text-anchor="middle">'_' to '-', look up alias</text>
+      <rect class="box hot" x="480" y="30" width="220" height="50" rx="6"/>
+      <text class="t b" x="590" y="52" text-anchor="middle">getCloudTemplateDetails</text>
+      <text class="t s" x="590" y="69" text-anchor="middle">controller memory, not Radar</text>
+      <line class="edge" x1="200" y1="55" x2="238" y2="55" marker-end="url(#ah-nodes-1)"/>
+      <line class="edge" x1="440" y1="55" x2="478" y2="55" marker-end="url(#ah-nodes-1)"/>
+      <rect class="box" x="240" y="115" width="200" height="50" rx="6"/>
+      <text class="t" x="340" y="137" text-anchor="middle">Radar CDA_TEMPLATES</text>
+      <text class="t s" x="340" y="154" text-anchor="middle">23 legacy aliases (QA)</text>
+      <line class="edge dash" x1="340" y1="115" x2="340" y2="82" marker-end="url(#ah-nodes-1)"/>
+      <rect class="box" x="730" y="110" width="175" height="62" rx="6"/>
+      <text class="t" x="817" y="131" text-anchor="middle">KubernetesCloud</text>
+      <text class="t s" x="817" y="147" text-anchor="middle">gke / eks pod templates</text>
+      <text class="t s" x="817" y="162" text-anchor="middle">from Radar Docker images</text>
+      <polyline class="edge dash" points="817,110 817,55 702,55" marker-end="url(#ah-nodes-1)"/>
+      <rect class="box" x="480" y="200" width="220" height="50" rx="6"/>
+      <text class="t b" x="590" y="222" text-anchor="middle">Template binds label?</text>
+      <text class="t s" x="590" y="239" text-anchor="middle">label.split(' ').contains</text>
+      <line class="edge" x1="590" y1="80" x2="590" y2="198" marker-end="url(#ah-nodes-1)"/>
+      <polyline class="edge" points="480,225 145,225 145,308" marker-end="url(#ah-nodes-1)"/>
+      <text class="t s" x="300" y="217" text-anchor="middle">found</text>
+      <polyline class="edge" points="590,250 590,285 430,285 430,308" marker-end="url(#ah-nodes-1)"/>
+      <text class="t s" x="510" y="302" text-anchor="middle">found + runOnDockerhost</text>
+      <polyline class="edge hot" points="700,225 745,225 745,308" marker-end="url(#ah-nodes-1)"/>
+      <text class="t s" x="755" y="270">not found</text>
+      <rect class="box" x="20" y="310" width="250" height="84" rx="6"/>
+      <text class="t b" x="145" y="333" text-anchor="middle">Kubernetes pod</text>
+      <text class="t s" x="145" y="352" text-anchor="middle">steps.node(label)</text>
+      <text class="t s" x="145" y="368" text-anchor="middle">body in build-container</text>
+      <text class="t s" x="145" y="384" text-anchor="middle">no CDA / NPS calls</text>
+      <rect class="box" x="300" y="310" width="260" height="84" rx="6"/>
+      <text class="t b" x="430" y="333" text-anchor="middle">Dockerhost VM via NPS</text>
+      <text class="t s" x="430" y="352" text-anchor="middle">label = DOCKERHOST_&lt;NodeSelector&gt;</text>
+      <text class="t s" x="430" y="368" text-anchor="middle">docker.image(img).withRun(...)</text>
+      <text class="t s" x="430" y="384" text-anchor="middle">pypeline bind-mounted</text>
+      <rect class="box hot" x="590" y="310" width="310" height="130" rx="6"/>
+      <text class="t b" x="745" y="333" text-anchor="middle">NPS VM (via pypeline pod)</text>
+      <text class="t s" x="745" y="353" text-anchor="middle">pypeline.provisionNode(label, os)</text>
+      <text class="t s" x="745" y="372" text-anchor="middle">w* : Windows, connect via JNLP</text>
+      <text class="t s" x="745" y="389" text-anchor="middle">osxarm* : OSXARM, SSH</text>
+      <text class="t s" x="745" y="406" text-anchor="middle">osx* : OSX, SSH</text>
+      <text class="t s" x="745" y="423" text-anchor="middle">anything else : Linux, SSH</text>
+    </svg>
+    <figcaption>Label routing: mapLabel rewrites legacy aliases from Radar, then the controller's own Kubernetes pod templates decide between a pod, a dockerhost VM, or an NPS VM chosen by label prefix.</figcaption>
+  </figure>
+
+  <h3 id="nodes-maplabel">mapLabel and CDA_TEMPLATES</h3>
+  <p>Before routing, <code>mapLabel</code> rewrites old label names to current CDA machine names:</p>
+  <pre class="code"><code>private String mapLabel(String label) {
+    def templates = config.group('CDA_TEMPLATES')
+    def replaced = label.replaceAll('_', '-')
+    if (templates[replaced]) {
+        return templates[replaced]
+    } else {
+        return label          // original label, underscores kept
+    }
+}</code></pre>
+  <p>Two details matter. The lookup key has underscores turned into hyphens (<code>w2k16_latest</code> is looked up as <code>w2k16-latest</code>). When there is no match, the <em>original</em> label is returned unchanged, so <code>rhel81_latest</code> stays <code>rhel81_latest</code> and is then checked against pod templates. <code>CDA_TEMPLATES</code> is a Radar configuration group; each Radar environment (QA, PROD) has its own copy, so the same Jenkinsfile label can map to different machines on different environments.</p>
+  <p>The 23 rows dumped from radar-qa on 2026-06-12:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Key (after _ to -)</th><th>CDA machine name</th><th>Key</th><th>CDA machine name</th></tr></thead>
+    <tbody>
+      <tr><td><code>csidev-latest</code></td><td><code>linux-rhel7x64-csidev-orbit</code></td><td><code>w2k8-latest</code></td><td><code>w2k8-latest-orbit</code></td></tr>
+      <tr><td><code>orbit-cm-latest</code></td><td><code>linux-centos6x64-orbit-cm</code></td><td><code>w2k8-mar-stable</code></td><td><code>w2k8-mar-orbit</code></td></tr>
+      <tr><td><code>orbit-image-builder</code></td><td><code>linux-centos9x64-orbit-image-builder</code></td><td><code>w2k8-orst1026</code></td><td><code>w2k8-gs-orbit</code></td></tr>
+      <tr><td><code>osx10p9-ma-latest</code></td><td><code>osx10p9-ma-orbit</code></td><td><code>w2k8-stable</code></td><td><code>w2k8-orbit</code></td></tr>
+      <tr><td><code>osx10p11-mar-latest</code></td><td><code>osx10p11-mar-orbit</code></td><td><code>w2k8-stable-movemp</code></td><td><code>w2k8-movemp-orbit</code></td></tr>
+      <tr><td><code>osx10p13-x10-latest</code></td><td><code>osx10p13-x10-orbit</code></td><td><code>w2k12-latest</code></td><td><code>w2k12-latest-orbit</code></td></tr>
+      <tr><td><code>osx10p14-x10-ens-latest</code></td><td><code>osx10p14-x10-ens-orbit</code></td><td><code>w2k16-latest</code></td><td><code>w2k16-latest-orbit</code> (later changed on QA, see below)</td></tr>
+      <tr><td><code>osx10p14-x10-infra</code></td><td><code>osx10p14-x10-infra-orbit</code></td><td><code>w2k16-latest-bfa</code></td><td><code>w2k16-bfa-orbit</code></td></tr>
+      <tr><td><code>osx10p14-x10-latest</code></td><td><code>osx10p14-x10-orbit</code></td><td><code>w2k16-stable</code></td><td><code>w2k16-orbit</code></td></tr>
+      <tr><td><code>osx10p15-x10-latest</code></td><td><code>osx10p15-x10-orbit</code></td><td><code>w10-echelon-latest</code></td><td><code>w10-echelon-orbit</code></td></tr>
+      <tr><td><code>osx10p145-ma-latest</code></td><td><code>osx10p145-ma-orbit</code></td><td><code>w10-latest</code></td><td><code>w10-latest-orbit</code></td></tr>
+      <tr><td></td><td></td><td><code>w10-stable</code></td><td><code>w10-orbit</code></td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Gotcha: w2k16_latest on QA.</strong> By 2026-07-31, QA's <code>CDA_TEMPLATES</code> mapped <code>w2k16-latest</code> to <code>w2k16-latest-orbit-obsolete</code>, and QA CDA has no machine with that name. <code>createPod</code> returns HTTP 404 <code>{"Status":"Error","Message":"CDA Machine not found! machine Name=w2k16-latest-orbit-obsolete"}</code> and the build dies before any stage runs. On PROD the same label maps to <code>w2k16-latest-orbit</code> and provisions normally (verified 2026-09-30). The <code>-obsolete</code> suffix in the provision-node log line is the tell.</aside>
+
+  <h3 id="nodes-pypeline">orbit-pypeline: the <code>orbit nps</code> CLI</h3>
+  <p>orbit-pypeline is the Python CLI that pipeline-common shells out to for anything heavy. Its dispatcher (<span class="path">orbit-pypeline/orbit_pypeline/main.py</span>) registers <code>avscan</code>, <code>classify</code>, <code>http</code>, <code>nps</code>, <code>radar</code>, <code>signing</code>, <code>trustedcerts</code> and <code>version</code>. The <code>nps</code> group lives in <span class="path">orbit_pypeline/lib/nps/</span> (about 370 lines) and is a thin client for the ePortal/CDA REST API. Facts below are from <code>origin/master</code> (December 2026); the local checkout is older.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Subcommand</th><th>Arguments</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>orbit nps -E &lt;env&gt; provision-node</code></td><td><code>--label</code>, <code>--product-name</code>, <code>--os {Windows,Linux,OSX,OSXARM}</code>, <code>--vsphere-folder {DEV,STAGE,PROD,TEST}</code>, optional <code>--cpu</code>, <code>--memory</code> (GB), <code>--cpu-arc {AMD,INTEL,ANY}</code>, <code>--build-system-login</code></td><td><code>create_pod</code>, <code>wait_for_node</code>, <code>extend_lease</code>, <code>get_node_info</code>; prints <code>{"JobGuid", "IpAddress", "NodeName"}</code> on stdout.</td></tr>
+      <tr><td><code>orbit nps -E &lt;env&gt; connect-node</code></td><td><code>--node-name</code>, <code>--ip-address</code>, <code>--jenkins-url</code>, <code>--jnlp-secret</code></td><td>Windows only. POSTs a command line to <code>http://&lt;ip&gt;:9092/v1.0/execute</code>.</td></tr>
+      <tr><td><code>orbit nps -E &lt;env&gt; release-node</code></td><td><code>--job-guid</code></td><td><code>GET Services/Provisioning/CDAAPI/freeLease?jobGuid=&lt;guid&gt;</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>CDA calls made by provision-node</h4>
+  <ol class="steps">
+    <li><strong>Build the payload.</strong> <code>get_payload</code> reads Radar config <code>CDA_&lt;OS&gt;_CONFIGID</code> for <code>Config_Id</code>, sizes the VM from <code>CDA_DEFAULT_CPU</code>/<code>CDA_DEFAULT_MEMORY</code> (requests above <code>CDA_MAX_CPU</code>/<code>CDA_MAX_MEMORY</code> are ignored with a warning, not rejected), multiplies memory by 1024 (GB to MB), and looks up the cost center from Radar <code>CostCenter/Get</code> by product short name and user login. If that fails it logs a warning and uses <code>CostCenter "0"</code>, <code>"Undefined"</code>, <code>"Undefined"</code>.</li>
+    <li><strong>POST <code>Services/Provisioning/CDAAPI/createPod</code></strong> with <code>Config_Id</code>, <code>Execute_Inputs: {Type: LEASE}</code> and a <code>Modify_Inputs</code> object that holds <code>Cost_Center_Info: {Cost_Center, Business_Group, Business_Unit}</code>, <code>Product_Changes: []</code>, <code>Machine_Changes: [{Name: &lt;label&gt;, Action: singlevm, Attributes: {cpus, memory, gcp_cpu_arc}}]</code> and <code>User_Parameters: {OrbitProduct, ORBIT_ENV: &lt;vsphere folder&gt;, PUBLIC_KEY: $ORBIT_NODE_PUBLIC_SSH}</code>. An HTTP error status raises from <code>raise_for_status</code>. A response <code>Status: Ok</code> returns <code>Content.JobGuid</code>; any other body raises <code>RuntimeError</code>.</li>
+    <li><strong>Poll <code>CDAAPI/getJobStatus?JobGuid=</code></strong> every <code>CDA_POLLING_WAIT</code> seconds up to <code>CDA_POLLING_RETRIES</code> times (both Radar config values; older notes quote about 60 x 10 s). <code>COMPLETED</code> means ready. <code>COMPLETED_WITH_ERROR</code> raises immediately. Timeout calls <code>release_node</code> and raises <code>TimeoutError</code>.</li>
+    <li><strong>Extend the lease</strong> (PDSBUIL-3598): <code>GET Services/Provisioning/CDA/svcExtendLease?jmsID=&lt;guid&gt;</code>; failure raises.</li>
+    <li><strong>Get node details</strong>: <code>GET Metrics/CDAStatus/getPodBuildJsonForJob?JobId=&lt;guid&gt;</code>. The body is double JSON-encoded (the client calls <code>json.loads</code> on the already-decoded response). Only <code>machines[0]</code> is read: <code>ip</code> becomes <code>IpAddress</code> and <code>name</code> becomes <code>NodeName</code> (PDSBUIL-3595 switched from <code>vsphereName</code>).</li>
+  </ol>
+  <p>All CDA requests send <code>apiUsername</code>/<code>apiToken</code> headers from <code>CDA_USERNAME</code>/<code>CDA_PASSWORD</code>, bypass the proxy, use <code>CDA_URL</code> from Radar config, and since PDSBUIL-3842 retry HTTP 429 using <code>CDA_BACKOFF_RETRIES</code> and <code>CDA_BACKOFF_TIMEOUT</code>.</p>
+
+  <h4>Container versus node, and the version gate</h4>
+  <p>The <code>orbit</code> entry point at <code>/usr/local/orbit/pypeline/orbit</code> is a bash wrapper, not the package. On every call it requires <code>$ORBIT_PYPELINE_VERSION</code> (exit 3 if unset), creates a venv at <code>$ORBIT_PYPELINE_VENVS_FOLDER/&lt;version&gt;</code> if missing, upgrades pip and installs <code>orbit_pypeline==&lt;version&gt;</code> from <code>pds-pypi-virtual</code> on Artifactory, then runs <code>python -m orbit_pypeline</code>. pipeline-common has two lanes for calling it:</p>
+  <ul>
+    <li><code>pypeline.executeOnNode(cmd)</code> runs <code>sh</code>/<code>bat</code> on whatever agent the current block is on, with <code>DOT_ORBIT=$WORKSPACE/.orbit/</code>, a <code>netrc</code> for Artifactory written before each call (credential <code>orbit_pypeline_artifactory</code>) and venvs under <code>.orbit/venvs</code>. <code>provisionNode</code> and <code>connectNode</code> use this lane inside the <code>pypeline</code> pod's <code>build-container</code>.</li>
+    <li><code>pypeline.executeOnJenkinsServer(cmd)</code> runs <code>/usr/local/orbit/pypeline/orbit</code> as a process on the controller host with <code>NETRC=/var/jenkins_config/netrc</code> and the corporate proxy. <code>releaseNode</code> uses this lane.</li>
+  </ul>
+  <aside class="note"><strong>Source conflict resolved.</strong> Some notes say provisioning runs through <code>executeOnJenkinsServer</code>. The code says the opposite: provision-node and connect-node run in the pypeline pod via <code>executeOnNode</code>; only release-node (and <code>getVersion(true)</code>) runs on the controller.</aside>
+  <p><code>ORBIT_PYPELINE_VERSION</code> originates in Radar config (key <code>ORBIT_PYPELINE_VERSION</code>, groups <code>ORBIT_PYPELINE</code> and <code>JENKINS_CONFIG</code>; value <code>2.15.0.1</code> on QA in June 2026). At controller configure time it is written into JCasC <code>env.yaml</code> as a global environment variable, used as the tag of the <code>pypeline</code> pod image, and pre-installed on the controller by <code>installPypeline()</code>. Inside the node block, before any user code, pipeline-common runs <code>pypeline.getVersion(false)</code> on the build node, takes the last dotted number from the output, and compares it to <code>env.ORBIT_PYPELINE_VERSION</code>. On mismatch it marks the Radar build <code>FAILED</code> with comment "Unexpected version of orbit-pypeline installed on the build node." and calls <code>error()</code>. The gate catches a node whose <code>orbit version</code> output reports a different version. A failed pip install inside the bash wrapper usually surfaces earlier: the wrapper runs with <code>set -e</code>, so it exits non-zero and the <code>sh</code> step itself fails before the comparison.</p>
+
+  <h3 id="nodes-two-agents">The two-agent dance</h3>
+  <p>An NPS-path build uses two Jenkins agents, which surprises most people reading a console log:</p>
+  <ol>
+    <li><strong>The <code>pypeline-xxxxx</code> pod.</strong> A Kubernetes pod from the <code>pypeline</code> pod template, alive only for the provisioning part of the <code>node()</code> call. Inside its <code>build-container</code>, pipeline-common reads <code>JAVA_BIN_LOCATIONS_FOR_JENKINS_CONNECTOR</code>, runs <code>orbit nps provision-node</code>, registers the new agent, and for Windows runs <code>orbit nps connect-node</code>. It carries the Jenkins credentials for CDA (<code>CREDENTIAL_FOR_CDA_AUTHENTICATION</code>), the Radar token, and <code>ORBIT_NODE_PUBLIC_SSH</code>.</li>
+    <li><strong>The actual build node.</strong> The VM (or dockerhost container) where the user's <code>sh</code>/<code>bat</code> steps run. pipeline-common enters it with <code>steps.node(nps.NodeName)</code>.</li>
+  </ol>
+  <p><code>agent.CreateNode</code> is <code>@NonCPS</code> code that calls the Jenkins API in the controller JVM even though it is lexically inside the pypeline block. It creates a <code>DumbSlave</code> named after the CDA machine, with label equal to its own name, description "Dynamic node provisioned via NPS.", 1 executor, mode <code>NORMAL</code> and retention <code>Always</code>, then <code>Jenkins.instance.save()</code>. The remote root is <code>E:\</code> on Windows, <code>/Users/orbit</code> on macOS and <code>/home/orbit</code> on Linux. The Java path comes from <code>JAVA_BIN_OSX</code> or <code>JAVA_BIN_LINUX</code> and is set on the SSH launcher; <code>node.groovy</code> also passes <code>JAVA_BIN_WINDOWS</code>, but <code>CreateNode</code> only applies the Java path when an IP is given (SSH), so the Windows JNLP launcher ignores it.</p>
+
+  <h3 id="nodes-sequence">End-to-end NPS provisioning sequence</h3>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 700" role="img" aria-label="Sequence: node.groovy starts the pypeline pod, which calls createPod on ePortal/CDA, CDA has NPS run ORBIT_PROV to clone the VM, pypeline polls until COMPLETED, extends the lease, returns node details, Jenkins registers and connects the node, the body runs, and the finally block frees the lease.">
+      <defs><marker id="ah-nodes-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="15" y="20" width="150" height="50" rx="6"/>
+      <text class="t b" x="90" y="42" text-anchor="middle">node.groovy</text>
+      <text class="t s" x="90" y="58" text-anchor="middle">controller JVM</text>
+      <rect class="box hot" x="185" y="20" width="150" height="50" rx="6"/>
+      <text class="t b" x="260" y="42" text-anchor="middle">pypeline pod</text>
+      <text class="t s" x="260" y="58" text-anchor="middle">orbit nps CLI</text>
+      <rect class="box" x="365" y="20" width="150" height="50" rx="6"/>
+      <text class="t b" x="440" y="42" text-anchor="middle">ePortal / CDA</text>
+      <text class="t s" x="440" y="58" text-anchor="middle">lease manager</text>
+      <rect class="box" x="545" y="20" width="150" height="50" rx="6"/>
+      <text class="t b" x="620" y="42" text-anchor="middle">NPS ORBIT_PROV</text>
+      <text class="t s" x="620" y="58" text-anchor="middle">vSphere / GCP / AWS</text>
+      <rect class="box" x="725" y="20" width="150" height="50" rx="6"/>
+      <text class="t b" x="800" y="42" text-anchor="middle">Build node VM</text>
+      <text class="t s" x="800" y="58" text-anchor="middle">orbit user</text>
+      <line class="edge dash" x1="90" y1="70" x2="90" y2="690"/>
+      <line class="edge dash" x1="260" y1="70" x2="260" y2="690"/>
+      <line class="edge dash" x1="440" y1="70" x2="440" y2="690"/>
+      <line class="edge dash" x1="620" y1="70" x2="620" y2="690"/>
+      <line class="edge dash" x1="800" y1="70" x2="800" y2="690"/>
+      <line class="edge" x1="90" y1="110" x2="258" y2="110" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="175" y="104" text-anchor="middle">1 steps.node('pypeline')</text>
+      <line class="edge" x1="260" y1="148" x2="438" y2="148" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="350" y="142" text-anchor="middle">2 POST CDAAPI/createPod</text>
+      <line class="edge dash" x1="440" y1="186" x2="262" y2="186" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="350" y="180" text-anchor="middle">3 JobGuid (lease held)</text>
+      <line class="edge" x1="440" y1="224" x2="618" y2="224" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="530" y="218" text-anchor="middle">4 ORBIT_PROV job + PBJ</text>
+      <line class="edge" x1="620" y1="262" x2="798" y2="262" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="710" y="256" text-anchor="middle">5 clone template, power on</text>
+      <line class="edge" x1="620" y1="300" x2="798" y2="300" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="710" y="294" text-anchor="middle">6 PUBLIC_KEY or wait NRA</text>
+      <line class="edge" x1="260" y1="338" x2="438" y2="338" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="350" y="332" text-anchor="middle">7 GET getJobStatus (poll)</text>
+      <line class="edge dash" x1="440" y1="376" x2="262" y2="376" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="350" y="370" text-anchor="middle">8 COMPLETED</text>
+      <line class="edge" x1="260" y1="414" x2="438" y2="414" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="350" y="408" text-anchor="middle">9 svcExtendLease, PodBuildJson</text>
+      <line class="edge dash" x1="260" y1="452" x2="92" y2="452" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="175" y="446" text-anchor="middle">10 JobGuid, Ip, NodeName</text>
+      <line class="edge" x1="90" y1="490" x2="798" y2="490" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="445" y="484" text-anchor="middle">11 agent.CreateNode: SSHLauncher connects to :22 (Linux, macOS)</text>
+      <line class="edge" x1="260" y1="528" x2="798" y2="528" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="530" y="522" text-anchor="middle">12 connect-node: POST :9092/v1.0/execute (Windows)</text>
+      <line class="edge dash" x1="800" y1="566" x2="92" y2="566" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="445" y="560" text-anchor="middle">13 JNLP inbound connect with secret (Windows)</text>
+      <line class="edge hot" x1="90" y1="604" x2="798" y2="604" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="445" y="598" text-anchor="middle">14 steps.node(NodeName): BuildRecord, version gate, node record, body</text>
+      <line class="edge" x1="90" y1="650" x2="438" y2="650" marker-end="url(#ah-nodes-2)"/>
+      <text class="t s" x="265" y="644" text-anchor="middle">15 finally: release-node, GET freeLease</text>
+    </svg>
+    <figcaption>The NPS path: the pypeline pod obtains a CDA lease, NPS builds the VM, Jenkins registers and connects it, the body runs, and the controller frees the lease.</figcaption>
+  </figure>
+  <p>How CDA hands the lease request to NPS (step 4) happens inside CDA and is not documented in the repos available here. What is documented: NPS runs as a worker of JQM (Job Queue Manager), fetches the Pod Build JSON for the job GUID, and executes the <code>ORBIT_PROV</code> step for pod type <code>ORBIT_NODE</code>.</p>
+
+  <h3 id="nodes-connect">Connect mechanisms per OS</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>OS</th><th>Launcher</th><th>Who initiates</th><th>Auth and bootstrap</th></tr></thead>
+    <tbody>
+      <tr><td>Windows VM</td><td><code>JNLPLauncher</code> (inbound)</td><td>The node connects to the controller (<code>security.yaml</code> sets <code>slaveAgentPort: 50000</code>; whether the connect script uses that TCP port or WebSocket is not documented)</td><td><code>connect-node</code> POSTs <code>C:\windows\system32\cmd.exe /c start C:\Users\Orbit\Desktop\connect-agent-to-jenkins.cmd &lt;jenkins_url&gt; &lt;node_name&gt; &lt;jnlp_secret&gt;</code> to the preinstalled HTTP executor on port 9092. The script downloads <code>agent.jar</code> and connects with the secret from <code>agent.GetJnlpSecretForNode</code>. Which image step installs the :9092 service is not documented.</td></tr>
+      <tr><td>macOS VM (OSX, OSXARM)</td><td><code>SSHLauncher(ip, 22, 'orbit_node_ssh')</code></td><td>The controller connects out</td><td>Host key check off (<code>NonVerifyingKeyVerificationStrategy</code>). <code>orbit_node_ssh</code> is an RSA-4096 key pair generated when the controller is configured; its public half is passed in <code>createPod</code> as <code>PUBLIC_KEY</code> and NPS appends it to the orbit user's <code>~/.ssh/authorized_keys</code> over SSH at the end of <code>ORBIT_PROV</code>.</td></tr>
+      <tr><td>Linux VM</td><td>Same as macOS</td><td>Controller</td><td>Same key mechanism. <code>pypeline.connectNode</code> is not called.</td></tr>
+      <tr><td>Linux pod</td><td>kubernetes-plugin</td><td>The <code>jnlp</code> sidecar connects inbound over WebSocket (<code>webSocket: true</code> in <code>kubernetes.j2</code>)</td><td>Handled by the plugin. User code runs in <code>build-container</code>; each <code>checkout</code> prints a harmless <code>JENKINS-30600</code> warning because git runs outside the container decorator.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Gotcha: connect-node is fire-and-forget.</strong> The :9092 POST has no timeout, no <code>raise_for_status</code>, no retry, and its response is discarded. A failed POST looks like success to Groovy; the build then waits on <code>steps.node(NodeName)</code> with "Still waiting to schedule task ... is offline". Because <code>executeOnNode</code> logs the full command, the JNLP secret for that node is printed in the console.</aside>
+  <p>Inside the node block, the private <code>decorator</code> first calls <code>radar()</code> for the top-most <code>node()</code>, which POSTs the Radar BuildRecord (with the BOM and "Build started" inline since PDSBUIL-3669 / 2.40.0); its <code>finally</code> later posts the <code>BUILD passed</code> or <code>BUILD failed</code> milestone. Within the decorator, pipeline-common always runs <code>git config --global core.longpaths true</code> (ORPL-364, PDSBUIL-2285), sets <code>REUSE_LABEL</code>, wraps the body in timestamper and ANSI color wrappers, runs the version gate, posts the Radar node record (<code>radar.createNodeRecord(label, JobGuid, guestNodeLabel, guestImage)</code>, which is <code>POST /Build/Node</code>), and for non-inline, non-replay jobs pre-checks out the build SHA into <code>OrbitTempCheckoutDirectory</code>.</p>
+
+  <h3 id="nodes-cda">CDA: machine registration per environment</h3>
+  <p>CDA provisions by cloning <strong>named machines</strong>. The <code>Machine_Changes[0].Name</code> in <code>createPod</code> is the label after <code>mapLabel</code>, and it must match a machine registered in that environment's CDA. QA Jenkins talks to the STAGE CDA (<code>eportalstage.corp.entsec.com</code>); PROD talks to <code>eportal.corp.entsec.com</code>. The <code>--vsphere-folder</code> value comes from Radar config <code>VSPHERE_FOLDER</code> and selects the template freshness tier: vSphere templates move from <code>MasterImage/</code> to <code>Stage/</code> to <code>Prod/</code>. Physical changes (disk size, RAM) do not follow promotion automatically; the Stage/Prod copy has to be deleted and re-promoted.</p>
+  <p>This is why "Windows labels are not provisionable on QA" is an over-generalisation. The failure is per machine:</p>
+  <ul>
+    <li><code>w2k16_latest</code> on QA maps to <code>w2k16-latest-orbit-obsolete</code>, which is not in STAGE CDA: HTTP 404 at <code>createPod</code>.</li>
+    <li><code>w2k22-csi-orbit</code> passes <code>mapLabel</code> unchanged and is registered in STAGE CDA: <code>createPod</code> returned 202 "Successfully created pod" (4 CPU / 8192 MB) on 2026-09-08 through <code>ProTeTo/Tools_Validation/VisualStudioTest</code>, a QA job with a <code>nodeLabel</code> parameter that works as a Windows provisioning probe.</li>
+    <li><code>w2k16-latest-orbit</code> provisions on PROD (machine name example <code>kb6-prod-w2k16-latest-orbit-proteto-20260930</code>).</li>
+  </ul>
+  <p>QA signing tests follow from this: jobs under <code>orbit-validation/All signings</code> run their outer node on <code>rhel81_latest</code> (rpm/deb on <code>mlos3_latest</code>) and let the <code>signing</code> step hand the work to the centralized signing service (on current <code>development</code>, epoSign46 zips its payload and calls the service as type <code>eposign46</code>; older notes describe a hop to <code>node(config('EPO_SIGN_NODE_LABEL'))</code>, which is no longer in the code). Do not put the outer node on a Windows label on QA unless that exact machine is known to exist in STAGE CDA.</p>
+  <p>Provisioned VM names follow <code>&lt;prefix&gt;-&lt;env&gt;-&lt;machine&gt;-&lt;product&gt;-&lt;YYYYMMDD&gt;</code>. CDA also records the lease against <code>Cost_Center_Info</code> for chargeback. Service-account triggers such as <code>svc-pdsval-test</code> have no user mapping and log <code>Could not find the user info</code>; the Radar side then reports the default cost center, which is cosmetic.</p>
+
+  <h3 id="nodes-nps">NPS internals</h3>
+  <p>NPS is repo <code>PDS-NPS</code>: about 440 Groovy/Java source files (441 on <code>origin/master</code>, December 2026) built by Gradle into a fat JAR (task <code>fatZip</code> packages the JAR with <code>configs/</code>, <code>appLayer/</code>, <code>bin/</code> and <code>scripts/</code>). The main class is <code>com.mcafee.mis.aasdk.ProvJob</code> (about 2,960 lines). The same code base also builds AASDK, and much of it serves CDA test pods (multi-VM product environments) rather than Orbit build nodes.</p>
+  <h4>Invocation and step dispatch</h4>
+  <pre class="code"><code>java -jar nps.jar --guid &lt;jobGuid&gt; --step &lt;STEP&gt; --jqmFqdn &lt;jqm host&gt; \
+     [--task ..] [--podType ORBIT_NODE|..] [--propsFile ..] [--outputFile ..] \
+     [--snapshotName ..] [--osVersion ..] [--podNumber ..]</code></pre>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Step</th><th>Method</th><th>Purpose</th><th>Step timeout</th></tr></thead>
+    <tbody>
+      <tr><td><code>ORBIT_PROV</code></td><td><code>ORBIT_PROV()</code></td><td>Provision a Jenkins build-node VM (standard, HotSpare create, HotSpare consume)</td><td>15 min</td></tr>
+      <tr><td><code>NPS_PROV</code></td><td><code>NPS_PROV(outputFile)</code></td><td>Provision a CDA multi-VM test pod</td><td>60 min</td></tr>
+      <tr><td><code>BUILD_CTRL</code></td><td><code>jobBuildController</code></td><td>Deploy the controller appLayer after a pod is up</td><td>180 min (default)</td></tr>
+      <tr><td><code>CLEAN_ENV</code></td><td><code>jobReapPod</code></td><td>Clean up an environment</td><td>180 min (default)</td></tr>
+      <tr><td><code>NPS_DESTROY</code></td><td><code>NPS_DESTROY</code></td><td>Destroy pod VMs</td><td>30 min</td></tr>
+      <tr><td><code>NPS_SNAPSHOT_*</code></td><td><code>createPodReuseSnapshot</code></td><td>POSTPROVISION / POSTDEPLOY reuse snapshots</td><td>60 min</td></tr>
+      <tr><td><code>RED_MOVE</code>, <code>RED_CONF</code></td><td></td><td>Move VMs to the isolated red-zone vCenter and reconfigure</td><td>180 min (default)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Developer tasks (<code>getVersion</code>, <code>deployNRA</code>, <code>testNRA</code>, <code>validateJson</code>, <code>runUnitTests</code>) are selected with <code>--task</code> when no step matches.</p>
+
+  <h4>PBJ, JQM, ePortal and RM</h4>
+  <p>At start-up NPS fetches the <strong>PBJ</strong> (Pod Build JSON) from JQM by GUID. The PBJ carries everything: <code>machines[]</code> (name, <code>masterVM</code> template, role, <code>provisioning</code> type, OS, CPU, memory, deployment items), networks, clusters, datastores, vCenter info, <code>appLayer[]</code> product stacks, credentials and user parameters such as <code>PUBLIC_KEY</code>. NPS reports step status to JQM (INPROGRESS, COMPLETED, FAILED, TIMEDOUT), PATCHes the PBJ back with real IP addresses (<code>postUpdatedPbjToJqm</code>), reports in to ePortal at start and end, and calls the Resource Manager (RM) for concurrency gates: <code>/builddone</code>, <code>/releasehost</code>, <code>/getpodnumber</code>, <code>/storepod</code>, <code>/snapshotpermission</code>, each with a <code>JobGUID</code> header and 5 retries.</p>
+
+  <h4>ORBIT_PROV in detail</h4>
+  <ol class="steps">
+    <li><strong>Set up.</strong> Build an <code>OSLayer</code> from the PBJ machines and stage NRA files.</li>
+    <li><strong>HotSpare consume</strong> (a revert-to-snapshot name is set). Look up the warm VM by moRef id. If it exists, rename it to the target name, set custom attributes <code>jobGuid</code> and <code>productName</code>, read its IP, and for Windows wait for NRA. If it no longer exists, fall through to a full provision and create a new HotSpare snapshot.</li>
+    <li><strong>Full provision.</strong> <code>osLayer.provisionEntirePod()</code> clones the template through the machine's <code>Provision</code> implementation.</li>
+    <li><strong>HotSpare create.</strong> Power off, snapshot <code>HOTSPARE</code>, power on, wait for NRA where expected, then flag <code>freeLease</code> so ePortal stores the VM as a warm spare.</li>
+    <li><strong>Install the SSH key.</strong> If <code>PUBLIC_KEY</code> is present, SSH into each Linux/macOS machine with the ORBITNODE credential and run <code>echo &lt;key&gt; &gt;&gt; ~/.ssh/authorized_keys</code>.</li>
+    <li><strong>Finish.</strong> Write the properties file (in a <code>finally</code>), then PATCH the PBJ to JQM. ORBIT_PROV does no DNS verification; the controller <code>nslookup</code> check elsewhere in ProvJob is skipped for <code>ORBIT_NODE</code> pods.</li>
+  </ol>
+  <p>For <code>ORBIT_NODE</code> pods, NPS expects NRA only on Windows: <code>expectNra = !(podType == ORBIT_NODE &amp;&amp; (os == MAC || os == LINUX))</code>. The exit code is a bitmask: 2 clone failed, 4 HotSpare snapshot or pre-snapshot power-off failed, 8 power-on after the HotSpare snapshot failed, 16 cloud connection, rename, or NRA wait after the HotSpare snapshot failed, 32 "NRA never appeared", 64 unexpected exception. NPS never registers the Jenkins agent; pipeline-common does that.</p>
+
+  <h4>Cloud providers, NRA, AASDK</h4>
+  <p>Every provider implements <code>Provision.groovy</code> (22 methods: <code>provision</code>, <code>delete</code>, <code>powerOn</code>, <code>powerOff</code>, <code>getIpAddress</code>, <code>setEfiBoot</code>, <code>setDiskIOPs</code>, <code>checkIfVMExists</code> returning -1/0/1, and so on). <code>Machine.getProvision()</code> chooses the implementation from the PBJ's <code>provisioning</code> value (<code>PROVISION_TYPE</code>: <code>VSPHERE</code>, <code>VSPHERE_WINARM</code>, <code>AWS</code>, <code>GCP</code>, <code>AZURE</code>, <code>PARALLELS</code>, <code>WADK</code>, <code>NO_OP</code>).</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Provider</th><th>Library</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>VSphere</code></td><td>yavijava 7.0 (VIM25)</td><td>Full snapshot tree; <code>migrateMachine</code> used by RED_MOVE. vCenter configs in <code>configs/infrastructure/</code> (<code>cda-vc01..03</code>, <code>bancda-vc01</code>).</td></tr>
+      <tr><td><code>AWS</code></td><td>AWS SDK v2 EC2</td><td><code>createEc2</code>; the PBJ <code>morId</code> field holds the AMI id; delete also removes volumes and snapshots.</td></tr>
+      <tr><td><code>GCP</code></td><td>google-cloud-compute v1</td><td>Detects readiness by polling the serial port for "GCEGuestAgent: GCE Agent Started"; EFI boot via shielded config; no disk IOPS control.</td></tr>
+      <tr><td><code>Parallels</code></td><td></td><td>macOS VMs on Mac hosts.</td></tr>
+      <tr><td><code>WADK</code></td><td></td><td>Windows ARM dev kits.</td></tr>
+      <tr><td><code>NoOperation</code></td><td></td><td>Pass-through for tests.</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>NRA</strong> (Native Rest Agent) is NPS's HTTP agent on provisioned machines (port from PBJ <code>aasdkPort</code>, default 7071), used for remote commands and file transfer; SSH (sshj) and SMB (smbj) are fallbacks. <strong>AASDK</strong> is the embedded Jetty 6 HTTP service (<code>sdk/AASDKService.groovy</code>, about 145 servlet classes under <code>sdk/v1</code> and <code>sdk/v2</code>) that runs on CDA controller VMs and exposes pod operations to test frameworks: <code>Job/LeasePod</code> (converts a test execution into a lease via ePortal <code>convertExecutionToLease</code>), <code>Job/BuildDone</code>, <code>PodDeployment/ProvisionPod</code>, <code>PodInfo/GetMachines</code>, <code>PodMgmt/CheckInPackage</code> and so on. AppLayer and its Deployers (<code>.msi</code>, <code>.rpm</code>, ePO extensions, 1,800 s per-artifact timeout) install product stacks in CDA test pods; Orbit build nodes do not use them.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 480" role="img" aria-label="NPS internal architecture: ProvJob dispatches steps using PBJ from JQM, OSLayer orchestrates Machine objects, each Machine uses a Provision implementation for vSphere, AWS, GCP, Parallels, WADK or NoOp and talks to VMs through NRAgent; AASDKService exposes REST servlets; ePortal and RM are external coordinators.">
+      <defs><marker id="ah-nodes-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="200" y="15" width="560" height="455" rx="10"/>
+      <text class="t z" x="215" y="35">PDS-NPS fat JAR (com.mcafee.mis.aasdk)</text>
+      <rect class="box" x="10" y="50" width="120" height="50" rx="6"/>
+      <text class="t b" x="70" y="72" text-anchor="middle">JQM</text>
+      <text class="t s" x="70" y="89" text-anchor="middle">job queue</text>
+      <rect class="box" x="10" y="140" width="120" height="50" rx="6"/>
+      <text class="t b" x="70" y="162" text-anchor="middle">ePortal / CDA</text>
+      <text class="t s" x="70" y="179" text-anchor="middle">report-in, freeLease</text>
+      <rect class="box" x="10" y="230" width="120" height="50" rx="6"/>
+      <text class="t b" x="70" y="252" text-anchor="middle">RM</text>
+      <text class="t s" x="70" y="269" text-anchor="middle">concurrency gates</text>
+      <line class="edge" x1="130" y1="75" x2="218" y2="75" marker-end="url(#ah-nodes-3)" marker-start="url(#ah-nodes-3)"/>
+      <text class="t s" x="174" y="68" text-anchor="middle">PBJ, status</text>
+      <polyline class="edge" points="218,90 170,90 170,165 132,165" marker-end="url(#ah-nodes-3)"/>
+      <polyline class="edge" points="170,165 170,255 132,255" marker-end="url(#ah-nodes-3)"/>
+      <text class="t s" x="166" y="210" text-anchor="end">builddone</text>
+      <rect class="box hot" x="220" y="50" width="245" height="55" rx="6"/>
+      <text class="t b" x="342" y="73" text-anchor="middle">ProvJob.main()</text>
+      <text class="t s" x="342" y="91" text-anchor="middle">--step: ORBIT_PROV, NPS_PROV ...</text>
+      <rect class="box" x="495" y="50" width="245" height="55" rx="6"/>
+      <text class="t b" x="617" y="73" text-anchor="middle">Core / Config</text>
+      <text class="t s" x="617" y="91" text-anchor="middle">PBJ state, logging, Constants</text>
+      <line class="edge" x1="465" y1="77" x2="493" y2="77" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="220" y="140" width="245" height="55" rx="6"/>
+      <text class="t b" x="342" y="163" text-anchor="middle">OSLayer</text>
+      <text class="t s" x="342" y="181" text-anchor="middle">pod-level: provisionEntirePod</text>
+      <rect class="box" x="495" y="140" width="245" height="55" rx="6"/>
+      <text class="t b" x="617" y="163" text-anchor="middle">AppLayer + Deployers</text>
+      <text class="t s" x="617" y="181" text-anchor="middle">CDA test pods only</text>
+      <line class="edge" x1="342" y1="105" x2="342" y2="138" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge dash" x1="440" y1="105" x2="560" y2="138" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="220" y="230" width="245" height="55" rx="6"/>
+      <text class="t b" x="342" y="253" text-anchor="middle">Machine</text>
+      <text class="t s" x="342" y="271" text-anchor="middle">per-VM ops, rename, keys</text>
+      <rect class="box" x="495" y="230" width="245" height="55" rx="6"/>
+      <text class="t b" x="617" y="253" text-anchor="middle">NRAgent / Files / SshJ</text>
+      <text class="t s" x="617" y="271" text-anchor="middle">HTTP :7071, SSH, SMB</text>
+      <line class="edge" x1="342" y1="195" x2="342" y2="228" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="465" y1="257" x2="493" y2="257" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="220" y="320" width="245" height="45" rx="6"/>
+      <text class="t b" x="342" y="347" text-anchor="middle">Provision interface</text>
+      <rect class="box" x="495" y="320" width="245" height="45" rx="6"/>
+      <text class="t b" x="617" y="340" text-anchor="middle">AASDKService (Jetty)</text>
+      <text class="t s" x="617" y="356" text-anchor="middle">sdk/v1 servlets: LeasePod ...</text>
+      <line class="edge" x1="342" y1="285" x2="342" y2="318" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="220" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="258" y="429" text-anchor="middle">VSphere</text>
+      <rect class="box" x="309" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="347" y="429" text-anchor="middle">AWS</text>
+      <rect class="box" x="398" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="436" y="429" text-anchor="middle">GCP</text>
+      <rect class="box" x="487" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="525" y="429" text-anchor="middle">Parallels</text>
+      <rect class="box" x="576" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="614" y="429" text-anchor="middle">WADK</text>
+      <rect class="box" x="664" y="405" width="76" height="40" rx="5"/>
+      <text class="t s" x="702" y="429" text-anchor="middle">NoOp</text>
+      <line class="edge" x1="342" y1="365" x2="342" y2="385"/>
+      <line class="edge" x1="258" y1="385" x2="702" y2="385"/>
+      <line class="edge" x1="258" y1="385" x2="258" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="347" y1="385" x2="347" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="436" y1="385" x2="436" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="525" y1="385" x2="525" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="614" y1="385" x2="614" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <line class="edge" x1="702" y1="385" x2="702" y2="403" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="790" y="230" width="160" height="55" rx="6"/>
+      <text class="t b" x="870" y="253" text-anchor="middle">Provisioned VM</text>
+      <text class="t s" x="870" y="271" text-anchor="middle">NRA (Win) / sshd</text>
+      <line class="edge" x1="740" y1="257" x2="788" y2="257" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="790" y="400" width="160" height="50" rx="6"/>
+      <text class="t b" x="870" y="421" text-anchor="middle">Cloud APIs</text>
+      <text class="t s" x="870" y="438" text-anchor="middle">vCenter, EC2, GCE, Mac</text>
+      <line class="edge" x1="740" y1="425" x2="788" y2="425" marker-end="url(#ah-nodes-3)"/>
+      <rect class="box" x="790" y="140" width="160" height="55" rx="6"/>
+      <text class="t b" x="870" y="163" text-anchor="middle">Splunk</text>
+      <text class="t s" x="870" y="181" text-anchor="middle">install telemetry</text>
+      <line class="edge dash" x1="740" y1="167" x2="788" y2="167" marker-end="url(#ah-nodes-3)"/>
+    </svg>
+    <figcaption>NPS internals: ProvJob dispatches a step using the PBJ from JQM; OSLayer and Machine drive a cloud-specific Provision implementation and reach the VM through NRA or SSH.</figcaption>
+  </figure>
+
+  <h4>Pod reuse and HotSpare</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Snapshot</th><th>Created</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td><code>HOTSPARE</code></td><td>ORBIT_PROV HotSpare create</td><td>Warm build-node VMs that can be renamed and handed out in seconds</td></tr>
+      <tr><td><code>POSTPROVISION</code></td><td>After NPS_PROV clones, before appLayer</td><td>Reuse a pod with the same OS baseline</td></tr>
+      <tr><td><code>POSTDEPLOY</code></td><td>After full appLayer deployment</td><td>Reuse a pod with the same software stack</td></tr>
+    </tbody>
+  </table></div>
+  <p>For new CDA pods NPS injects <code>NPS_SNAPSHOT_POSTPROV</code> and <code>NPS_SNAPSHOT_POSTDEPLOY</code> steps into the JQM queue; rebuilt pods revert instead of reprovisioning. Before any snapshot, NPS asks RM <code>GET /snapshotpermission</code>. Whether HotSpare is enabled for any Orbit label today is not documented; the code has a <code>TODO: ORBIT: get warmSpare from Config</code> with <code>isWarmSpare = false</code> hardcoded.</p>
+
+  <h3 id="nodes-workspace">The orbit user and workspace layout</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Node type</th><th>Jenkins remote root</th><th>User home</th></tr></thead>
+    <tbody>
+      <tr><td>Windows VM</td><td><code>E:\</code> (workspace <code>E:\workspace\...</code>)</td><td><code>C:\Users\Orbit</code> (holds <code>Desktop\connect-agent-to-jenkins.cmd</code>)</td></tr>
+      <tr><td>macOS VM</td><td><code>/Users/orbit</code></td><td><code>/Users/orbit</code></td></tr>
+      <tr><td>Linux VM</td><td><code>/home/orbit</code></td><td><code>/home/orbit</code></td></tr>
+      <tr><td>Kubernetes pod</td><td><code>/home/jenkins/agent</code></td><td>UID 1000 in <code>build-container</code></td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Source conflict resolved.</strong> One note gives the Windows workspace root as <code>C:\Users\Orbit</code>. <code>node.groovy</code> passes <code>'E:\\'</code> as the remote root, and a PROD failure (<code>AccessDeniedException: E:\workspace</code>) confirms builds run on <code>E:</code>. <code>C:\Users\Orbit</code> is the orbit user's profile.</aside>
+  <pre class="code"><code>&lt;remote root&gt;/workspace/&lt;Jenkins job path&gt;/
+    &lt;checked-out source, build outputs&gt;
+    OrbitTempCheckoutDirectory/       pre-checkout of the build SHA (Jenkinsfile source)
+    build_record_id.txt               archived when node() created the Radar record
+    .orbit/
+        venvs/&lt;ORBIT_PYPELINE_VERSION&gt;/   per-version orbit_pypeline venv
+        netrc                         Artifactory login, rewritten before each pypeline call
+        http-&lt;rand&gt;-request.json      orbit http bridge files
+        http-&lt;rand&gt;-response.json
+        orbit-pypeline.log</code></pre>
+
+  <h3 id="nodes-lifecycle">Lifecycle, teardown and KeepFailedNode</h3>
+  <p>The whole provision-plus-body sequence sits inside <code>timeout([time: 1, unit: 'DAYS'])</code> at line 45 of <code>node.groovy</code>. Nothing in <code>node()</code> options can change it, and it is the only time bound pipeline-common puts on provisioning. The pod template's 48-hour <code>activeDeadlineSeconds</code> is looser, and each <code>stage()</code> has its own 5-hour default.</p>
+  <p>The <code>finally</code> block (development branch):</p>
+  <pre class="code"><code>} finally {
+    if (nps) {
+        boolean keepNode = false
+        def splitFullJobName = env.JOB_NAME.split('/')
+        if (currentBuild.result == "FAILURE" &amp;&amp; env.KeepFailedNode == "true" &amp;&amp;
+            !radar.getProductByShortName(splitFullJobName[0].replace("_", " "))["CanKeepNodeOnFailure"]) {
+            log.info("The KeepFailedNode flag is set to true but the node will be destroyed as this product cannot keep nodes")
+        }
+        else if (currentBuild.result == "FAILURE" &amp;&amp; env.KeepFailedNode == "true") {
+            keepNode = true
+        }
+        if (!keepNode) {
+            pypeline.releaseNode(nps.JobGuid)   // orbit nps release-node, GET freeLease, on the controller
+            agent.RemoveNode(nps.NodeName)      // computer.doDoDelete()
+        }
+    }
+}</code></pre>
+  <ul>
+    <li>Only NPS nodes (<code>nps != null</code>) are released here. Kubernetes pods are cleaned up by the plugin.</li>
+    <li><strong>KeepFailedNode needs three things</strong>: the build result is exactly <code>FAILURE</code>, <code>env.KeepFailedNode == "true"</code> (case-sensitive name; a Jenkinsfile that sets <code>env.keepFailedNode</code>, as the PDS-NPS Jenkinsfile does, has no effect here), and the product's Radar flag <code>CanKeepNodeOnFailure</code> (set with <code>POST /Product/UpdateCanKeepNodeOnFailure</code>). The product name is the first segment of <code>JOB_NAME</code> with underscores turned into spaces.</li>
+    <li>A kept node keeps its lease and its Jenkins agent. How long CDA lets a kept lease live is not documented.</li>
+    <li>Each controller runs the JCasC-seeded job <code>ADMIN/removeIdleNodes</code> every 2 hours (cron <code>H */2 * * *</code>), which deletes agents that have been offline for at least an hour. It removes Jenkins agents only; it does not free CDA leases.</li>
+  </ul>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 940 420" role="img" aria-label="NPS node lifecycle: requested, leased, provisioning, ready, registered, connected, building, finished; finished goes to kept when the build failed with KeepFailedNode and the product allows it, otherwise to released; COMPLETED_WITH_ERROR during provisioning leaks the lease.">
+      <defs><marker id="ah-nodes-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="40" width="150" height="50" rx="20"/>
+      <text class="t b" x="95" y="70" text-anchor="middle">Requested</text>
+      <rect class="box" x="200" y="40" width="150" height="50" rx="20"/>
+      <text class="t b" x="275" y="70" text-anchor="middle">Leased</text>
+      <rect class="box" x="380" y="40" width="150" height="50" rx="20"/>
+      <text class="t b" x="455" y="70" text-anchor="middle">Provisioning</text>
+      <rect class="box" x="560" y="40" width="150" height="50" rx="20"/>
+      <text class="t b" x="635" y="70" text-anchor="middle">Ready</text>
+      <rect class="box" x="740" y="40" width="150" height="50" rx="20"/>
+      <text class="t b" x="815" y="70" text-anchor="middle">Registered</text>
+      <line class="edge" x1="170" y1="65" x2="198" y2="65" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="185" y="30" text-anchor="middle">createPod</text>
+      <line class="edge" x1="350" y1="65" x2="378" y2="65" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="364" y="30" text-anchor="middle">ORBIT_PROV</text>
+      <line class="edge" x1="530" y1="65" x2="558" y2="65" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="545" y="30" text-anchor="middle">COMPLETED, extend</text>
+      <line class="edge" x1="710" y1="65" x2="738" y2="65" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="724" y="30" text-anchor="middle">CreateNode</text>
+      <text class="t s" x="455" y="108" text-anchor="middle">poll timeout: pypeline frees lease</text>
+      <rect class="box" x="740" y="170" width="150" height="50" rx="20"/>
+      <text class="t b" x="815" y="200" text-anchor="middle">Connected</text>
+      <rect class="box" x="560" y="170" width="150" height="50" rx="20"/>
+      <text class="t b" x="635" y="200" text-anchor="middle">Building</text>
+      <rect class="box" x="380" y="170" width="150" height="50" rx="20"/>
+      <text class="t b" x="455" y="200" text-anchor="middle">Finished</text>
+      <line class="edge" x1="815" y1="90" x2="815" y2="168" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="825" y="134">SSH / JNLP</text>
+      <line class="edge" x1="740" y1="195" x2="712" y2="195" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="726" y="240" text-anchor="middle">version gate</text>
+      <line class="edge" x1="560" y1="195" x2="532" y2="195" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="545" y="240" text-anchor="middle">end, error, 24 h</text>
+      <rect class="box" x="20" y="170" width="170" height="50" rx="20"/>
+      <text class="t b" x="105" y="192" text-anchor="middle">Leaked lease</text>
+      <text class="t s" x="105" y="209" text-anchor="middle">nps is null, no release</text>
+      <line class="edge dash" x1="400" y1="90" x2="192" y2="180" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="250" y="125" text-anchor="middle">COMPLETED_WITH_ERROR,</text>
+      <text class="t s" x="250" y="139" text-anchor="middle">extend or JSON fails</text>
+      <line class="edge" x1="455" y1="220" x2="455" y2="285"/>
+      <polyline class="edge" points="455,285 275,285 275,318" marker-end="url(#ah-nodes-4)"/>
+      <polyline class="edge hot" points="455,285 685,285 685,318" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="365" y="278" text-anchor="middle">keepNode = true</text>
+      <text class="t s" x="570" y="278" text-anchor="middle">keepNode = false</text>
+      <rect class="box" x="180" y="320" width="190" height="60" rx="20"/>
+      <text class="t b" x="275" y="344" text-anchor="middle">Kept</text>
+      <text class="t s" x="275" y="362" text-anchor="middle">lease + agent remain</text>
+      <rect class="box hot" x="590" y="320" width="190" height="60" rx="20"/>
+      <text class="t b" x="685" y="344" text-anchor="middle">Released</text>
+      <text class="t s" x="685" y="362" text-anchor="middle">freeLease + RemoveNode</text>
+      <line class="edge dash" x1="370" y1="350" x2="588" y2="350" marker-end="url(#ah-nodes-4)"/>
+      <text class="t s" x="480" y="342" text-anchor="middle">manual release-node</text>
+      <text class="t s" x="275" y="400" text-anchor="middle">FAILURE + KeepFailedNode + CanKeepNodeOnFailure</text>
+    </svg>
+    <figcaption>NPS node lifecycle: a node is released in the finally block unless all three KeepFailedNode conditions hold, and errors inside provision-node can leave the lease held with nothing to release it.</figcaption>
+  </figure>
+
+  <h3 id="nodes-leaks">Lease-leak paths and node clean-up</h3>
+  <p>Release only happens if <code>nps</code> was assigned and the <code>finally</code> block reaches <code>releaseNode</code>. pipeline-common has no health check, watchdog or retry after <code>CreateNode</code>. Combining <span class="path">vars/node.groovy</span> with <span class="path">orbit_pypeline/lib/nps/helpers.py</span>:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Condition</th><th>Lease leaked?</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><code>createPod</code> returns non-Ok</td><td>No lease taken (or unknown)</td><td><code>RuntimeError</code> before a JobGuid is returned.</td></tr>
+      <tr><td><code>getJobStatus</code> returns <code>COMPLETED_WITH_ERROR</code></td><td>Yes</td><td>Raises without calling <code>release_node</code>; Groovy never gets a JobGuid.</td></tr>
+      <tr><td>Polling times out</td><td>No</td><td>pypeline calls <code>release_node</code> before raising <code>TimeoutError</code>.</td></tr>
+      <tr><td><code>svcExtendLease</code> fails, or <code>getPodBuildJsonForJob</code> errors</td><td>Yes</td><td>Raises after the lease exists; <code>nps</code> stays null.</td></tr>
+      <tr><td><code>CreateNode</code> or <code>connectNode</code> throws</td><td>No</td><td><code>nps</code> is already set, so finally releases.</td></tr>
+      <tr><td>JNLP/SSH never connects</td><td>Delayed</td><td>Build waits for an executor; released when the build is aborted or the 24 h timeout fires.</td></tr>
+      <tr><td><code>radar.getProductByShortName</code> throws in finally</td><td>Yes</td><td>Only evaluated for failed builds with KeepFailedNode set; the exception aborts finally before release.</td></tr>
+      <tr><td><code>releaseNode</code> throws (ePortal down)</td><td>Possibly, and the agent leaks</td><td>No nested try, so <code>agent.RemoveNode</code> is skipped; <code>removeIdleNodes</code> eventually deletes the offline agent.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Triage tip: if a failed build's tail has no "Freeing the lease in NPS and removing build node from Jenkins." line, one of these paths fired. Free it manually with <code>orbit nps -E &lt;env&gt; release-node --job-guid &lt;guid&gt;</code> (the JobGuid appears in the provision-node output and in the Radar node record).</p>
+  <p>QA also runs a scheduled sweep: <code>ProTeTo/Node-Clean-Up/node-clean-up</code> (Jenkinsfile <span class="path">orbit-validation/nodecleanup.txt</span>) has a cron trigger (<code>TZ=IST</code>, <code>H 24/1 * * *</code>, meant as a daily run), runs on <code>proteto_latest</code>, checks out pdsValidation branch <code>daggarwa-node-cleanup</code> and calls <code>ProTeTo/test/app/cda/api_tests/free_leases_for_config.py -e staging -c &lt;configId&gt;</code> for CDA config ids 28934, 35238 and 35239, freeing every lease on those STAGE configs.</p>
+
+  <h3 id="nodes-labels">Build-node label catalogue</h3>
+  <p>Naming convention: <code>&lt;OS&gt;&lt;version&gt;-[&lt;product&gt;-]orbit</code> for current VM templates (<code>w2k22-orbit</code>, <code>osx12p66-x14-trellix-orbit</code>, <code>linux-sles15sp6x64-orbit</code>); <code>osxarm-*</code> labels are Apple-silicon Mac Minis; legacy <code>*_latest</code>/<code>*_stable</code> names survive through <code>CDA_TEMPLATES</code> or pod-template label lists. The 43 labels below are the fleet-smoke set in <span class="path">orbit-validation/NPS/TriggerJobs.txt</span> as of 2026-06-10. "VM/Docker" is only certain where a run proved it, because routing depends on each controller's pod templates. That June list had no ARM labels.</p>
+  <aside class="note"><strong>The list has grown.</strong> On <code>origin/master</code> (last changed 2026-07-14) <code>TriggerJobs.txt</code> lists 68 labels. It drops <code>w2k16_latest</code>, <code>w2k16_latest_bfa</code> and <code>w2k16_stable</code>, and adds 28 GCP-migration ("Ashbourn") labels first added on 2026-06-18, including two ARM labels (<code>w11ARM64-orbit</code>, <code>osxarm-13p41-orbit</code>) and machines such as <code>w2k16-latest-orbit</code>, <code>w2k16-bfa-orbit</code>, <code>w2k16-ensw-orbit</code>, <code>w2k22-csi-orbit</code>, <code>w2k22-ensw-orbit</code>, <code>linux-sles15sp6x64-orbit</code>, <code>linux-ubuntu22-orbit</code>, <code>linux-ubuntu24-orbit</code>, <code>osx14p1-x15-orbit</code> and <code>osx15-x26-skyhigh-orbit</code>. The table below has not been extended to those labels.</aside>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Label</th><th>OS family</th><th>VM / Docker</th><th>Health and caveats</th></tr></thead>
+    <tbody>
+      <tr><td><code>amazon_linux2</code></td><td>Amazon Linux</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>amazon_linux2023</code></td><td>Amazon Linux</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>centos7_latest</code></td><td>Linux</td><td>Unknown</td><td>Upstream EOL; legacy coverage only.</td></tr>
+      <tr><td><code>debian9_latest</code></td><td>Linux</td><td>Unknown</td><td>Upstream EOL; legacy coverage only.</td></tr>
+      <tr><td><code>debian10</code></td><td>Linux</td><td>VM (likely)</td><td>Unverified.</td></tr>
+      <tr><td><code>debian11</code></td><td>Linux</td><td>Pod on QA</td><td>QA log shows pod <code>debian11-debian11-latest-xxm96</code> from template <code>debian11 debian11_latest</code>.</td></tr>
+      <tr><td><code>linux-centos6-orbit</code></td><td>Linux</td><td>Unknown</td><td>CentOS 6 EOL 2020.</td></tr>
+      <tr><td><code>linux-centos9x64-orbit-image-builder</code></td><td>Linux</td><td>Docker</td><td>OK. Image-builder pod template; target of the <code>orbit-image-builder</code> alias.</td></tr>
+      <tr><td><code>linux-mlos3-orbit</code></td><td>Linux (MLOS)</td><td>Docker</td><td>OK.</td></tr>
+      <tr><td><code>linux-RHELS9x64-orbit-image-builder</code></td><td>Linux</td><td>Docker</td><td>OK. Image-builder pod template.</td></tr>
+      <tr><td><code>mlos3_latest</code></td><td>Linux (MLOS)</td><td>Docker</td><td>Signing works end to end (QA BuildRecord 2085604). Old tooling: git 1.8.3.1, Python 3.6.8, only <code>7za</code>. Pip-index issue fixed on QA 2026-06-11; recheck PROD. Limited concurrent pods on QA.</td></tr>
+      <tr><td><code>osx11p52-x11-orbit</code></td><td>macOS 11.5.2 / Xcode 11</td><td>VM</td><td>OK (NPS_Tests).</td></tr>
+      <tr><td><code>osx11p65-x12-orbit</code></td><td>macOS 11.6.5 / Xcode 12</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>osx11p65-x12-skyhigh-orbit</code></td><td>macOS 11.6.5 / Xcode 12</td><td>VM</td><td>Skyhigh flavour; unverified.</td></tr>
+      <tr><td><code>osx12p5-x13-orbit</code></td><td>macOS 12.5 / Xcode 13</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>osx12p66-x14-trellix-orbit</code></td><td>macOS 12.6.6 / Xcode 14</td><td>VM</td><td>Trellix flavour; unverified.</td></tr>
+      <tr><td><code>osx12p66-x14-trellix-skyhigh-orbit</code></td><td>macOS 12.6.6 / Xcode 14</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>osx12p66-x14-unifiedendpoint-orbit</code></td><td>macOS 12.6.6 / Xcode 14</td><td>VM</td><td>UEP flavour; unverified.</td></tr>
+      <tr><td><code>oel6</code></td><td>Linux</td><td>VM</td><td>EOL; legacy.</td></tr>
+      <tr><td><code>ole7.9_latest</code></td><td>Linux</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>rhel72</code></td><td>Linux</td><td>VM</td><td>Legacy. Usable as a host job for probes (PROD NPS_Tests/rhel72 replays).</td></tr>
+      <tr><td><code>rhel76</code></td><td>Linux</td><td>VM</td><td>Legacy.</td></tr>
+      <tr><td><code>rhel7.9</code></td><td>Linux</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>rhel80</code></td><td>Linux</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>rhel81_latest</code></td><td>Linux</td><td>Docker</td><td>Pypeline installs cleanly. Minimal image: no <code>hostname</code>, probably no <code>which</code>, <code>dig</code>, <code>nslookup</code>, <code>vim</code>. Default outer node for QA signing jobs.</td></tr>
+      <tr><td><code>rhel9</code></td><td>Linux</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>sles12</code></td><td>SLES</td><td>VM</td><td>Unverified.</td></tr>
+      <tr><td><code>sles15</code></td><td>SLES</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>ubuntu1404</code></td><td>Linux</td><td>VM</td><td>EOL; legacy.</td></tr>
+      <tr><td><code>ubuntu1604</code></td><td>Linux</td><td>VM</td><td>EOL; legacy.</td></tr>
+      <tr><td><code>ubuntu1804_latest</code></td><td>Linux</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>ubuntu2004</code></td><td>Linux</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>ubuntu2204</code></td><td>Linux</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>w2k16_latest</code></td><td>Windows 2016</td><td>VM</td><td>Retired on QA (maps to <code>-obsolete</code>, CDA 404). Works on PROD as <code>w2k16-latest-orbit</code>.</td></tr>
+      <tr><td><code>w2k16_latest_bfa</code></td><td>Windows 2016</td><td>VM</td><td>Maps to <code>w2k16-bfa-orbit</code>; meaning of "bfa" not documented.</td></tr>
+      <tr><td><code>w2k16_stable</code></td><td>Windows 2016</td><td>VM</td><td>Maps to <code>w2k16-orbit</code>; unverified.</td></tr>
+      <tr><td><code>w2k16-base-orbit</code></td><td>Windows 2016</td><td>Unknown</td><td>Unverified.</td></tr>
+      <tr><td><code>w2k16-dlp-orbit</code></td><td>Windows 2016</td><td>Unknown</td><td>DLP overlay.</td></tr>
+      <tr><td><code>w2k16-ens-orbit</code></td><td>Windows 2016</td><td>Unknown</td><td>ENS overlay.</td></tr>
+      <tr><td><code>w2k16-ovf-orbit</code></td><td>Windows 2016</td><td>Unknown</td><td>OVF flavour.</td></tr>
+      <tr><td><code>w2k16-unifiedendpoint-orbit</code></td><td>Windows 2016</td><td>Unknown</td><td>UEP overlay.</td></tr>
+      <tr><td><code>w2k22-docker-orbit</code></td><td>Windows 2022</td><td>Docker</td><td>OK. Windows container.</td></tr>
+      <tr><td><code>w2k22-orbit</code></td><td>Windows 2022</td><td>Unknown</td><td>Same name may exist as pod template and VM template; check at run time.</td></tr>
+    </tbody>
+  </table></div>
+  <p>To confirm a label's path, run a one-stage probe and grep the console: <code>Agent &lt;pod&gt; is provisioned from template &lt;label list&gt;</code> means a pod; a <code>provision-node --label</code> line means NPS. Health is per pod template or per CDA machine, never per controller: a fix on QA does not imply PROD is fixed.</p>
+
+  <h3 id="nodes-toolsets">Image toolsets</h3>
+  <p>Per-template tool listings are published at <code>https://docs.orbit.corp.entsec.com/nodes/&lt;os&gt;/&lt;TEMPLATE_ID&gt;/</code>. Docker images follow a two-tier chain in <code>artifactory.trellix.com/orbit-docker-local/</code>: distro base (<code>orbit-base/mlos3:latest-base</code>), then agent image (<code>orbit-slave/...:stable-X.Y.Z</code>); <code>latest</code> tags are overwritten constantly, so stable references use <code>stable-X.Y.Z</code>. Every base image sets <code>HTTP_PROXY=http://proxy.ess.gslb.entsec.com:9090</code>. Three toolset investigations show what to expect from custom images:</p>
+  <h4>ENSW node (w2k22-ensw-orbit, ORST-5389 / ORST-5528)</h4>
+  <p>ENSW is moving off <code>w2k16-ensw-orbit</code> (a clone of w2k16_latest whose BullseyeCoverage was too old) to a custom PROD node <code>w2k22-ensw-orbit</code>. The required toolset is git; InstallShield <code>IsCmdBld.exe</code> (under <code>C:\Program Files (x86)\InstallShield\&lt;ver&gt;\System\</code>, never on PATH by default); Visual Studio 2022 with Build Tools, the C++ workload, MSVC <code>VC.Tools.x86.x64</code> and the Windows 11 SDK; Flutter 3.44.6 at <code>C:\Tools\flutter\flutter\bin</code>; Azul Zulu JDK 8 x64; Apache Ant; BullseyeCoverage 9.24.3. ORST-5528 reports that after the node was promoted, InstallShield and git were still missing. The read-only probe <span class="path">jarvis/scratch/ensw-node-toolcheck.Jenkinsfile</span> inventories each tool and prints a <code>[RESULT] MISSING: ...</code> line.</p>
+  <h4>w2k16-latest-orbit on PROD (ORST-5359)</h4>
+  <p>Java 11 (<code>C:\Tools\Java\11</code>) and Ant 1.10.17 (<code>C:\Tools\ANT_1.10.17</code>) are on disk but not wired into the environment: the baseline has <code>ANT_HOME</code> empty, <code>JAVA_HOME=E:\tools\openjdk1.8.0_152</code>, and neither Ant nor Java 11 on PATH (the node also carries <code>ANT_194</code> and several Java 8 builds). Call <code>ant.bat</code> by full path with <code>JAVA_HOME</code> set first. Remember that <code>env.*</code> is one map for the whole build: Windows paths set on an outer Windows node leak into a nested Linux <code>buildnode</code> (the MOVE-MP failure "ANT_HOME is set incorrectly").</p>
+  <h4>w2k22-csi-orbit on QA (ORST-5316 / ORST-5401)</h4>
+  <p>Requested toolset: Python/pip, Perl 5.8+ with ten modules, VS 2022. Provisionable on QA through VisualStudioTest replays.</p>
+
+  <h3 id="nodes-failures">Failure modes</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>createPod</code> 404 <code>CDA Machine not found! machine Name=...</code>; build dies in "Finally block of provision node" before any stage</td><td>The mapped machine name is not registered in this environment's CDA (for example <code>w2k16-latest-orbit-obsolete</code> on QA)</td><td>Pick a label whose machine exists in that CDA; on QA use a Linux outer node or a verified Windows machine.</td></tr>
+      <tr><td>Stuck provisioning: repeated <code>getJobStatus</code> polls then <code>TimeoutError: Timed out while waiting for the node.</code></td><td>CDA or NPS did not finish within <code>CDA_POLLING_WAIT x CDA_POLLING_RETRIES</code> (NPS's own ORBIT_PROV limit is 15 min); clone failure, NRA never appeared (exit bit 32), datastore or vCenter issues</td><td>Lease is freed by pypeline. Retry; check the NPS step log for <code>FATAL_MESSAGE</code> codes such as <code>PROVISION</code>, <code>VSPHERE</code>, <code>NRADEPLOY</code>.</td></tr>
+      <tr><td><code>Job completed with errors</code> from provision-node</td><td><code>COMPLETED_WITH_ERROR</code> from CDA</td><td>Lease is leaked; release manually with the JobGuid.</td></tr>
+      <tr><td>"Still waiting to schedule task ... is offline" after <code>CreateNode</code></td><td>JNLP or SSH connect never completed (silent :9092 failure, wrong key, firewall)</td><td>Abort the build; finally releases the lease. Nothing in pipeline-common retries.</td></tr>
+      <tr><td>Executor starvation: <code>Waiting for next available executor on 'mlos3_latest'</code></td><td>Pod concurrency is capped (<code>containerCap</code>, node pool size). On QA ProTeTo only about 3 <code>mlos3_latest</code> pods ran at once while the master runner started 10 jobs; long jobs held pods for 30 to 60 minutes</td><td>Treat this as queue time, not a provisioning stall (the runner's 1,500 s stall guard aborted such jobs as <code>STUCK_PROVISIONING</code>). Throttle per label or spread across labels.</td></tr>
+      <tr><td>"Unexpected version of orbit-pypeline installed on the build node."</td><td>Version gate: the node's <code>orbit version</code> output did not match <code>env.ORBIT_PYPELINE_VERSION</code> (a failed venv install in the bash wrapper usually fails the <code>sh</code> step before this check)</td><td>Check the pip and version output above the gate; fix the image's pip index or wrapper. Node is released by finally.</td></tr>
+      <tr><td><code>No matching distribution found for orbit_pypeline==2.15.0.1</code>, then <code>Failed to initialize BOM in Radar</code></td><td>Image pip config pointed at <code>pds-pypi-copy-dnu-virtual</code> (stops at 2.14.3.4). Per pod template; seen on QA mlos3, fixed 2026-06-11. The BOM message comes from the now-deprecated <code>bom.initBOM</code> (pipeline-common before 2.40.0); current code posts the BOM inside <code>radar()</code></td><td>Switch to <code>rhel81_latest</code>; the real fix is rebuilding the image with <code>pds-pypi-virtual</code> and bumping the template tag.</td></tr>
+      <tr><td><code>hostname: command not found</code>, exit 127</td><td>Minimal <code>rhel81_latest</code> image has no <code>/usr/bin/hostname</code></td><td>Use <code>uname -n</code>, <code>$HOSTNAME</code> or <code>/etc/hostname</code>; start scripts with <code>set -eux</code>; assume only coreutils and bash.</td></tr>
+      <tr><td>Tooling probes fail on <code>mlos3_latest</code> (git, Python, <code>7z</code>)</td><td>Image ships git 1.8.3.1, Python 3.6.8, p7zip with only <code>7za</code></td><td>Use it for signing-only work; pick <code>rhel81_latest</code> for modern tooling. Jenkins SCM uses its own git.</td></tr>
+      <tr><td><code>Failed to initialize BOM in Radar</code> with <code>AccessDeniedException: E:\workspace</code> above it</td><td>Windows VM cannot create <code>E:\workspace</code> (stale lock, ACL drift, missing <code>E:</code>). The BOM wording is from pipeline-common before 2.40.0, where <code>initBOM</code> was a separate call</td><td>Radar is not involved; inspect the VM or get a fresh one.</td></tr>
+      <tr><td>Node destroyed despite <code>KeepFailedNode=true</code></td><td>Product lacks <code>CanKeepNodeOnFailure</code>, result not exactly <code>FAILURE</code>, or variable spelled differently</td><td>Set the Radar product flag; set <code>env.KeepFailedNode = "true"</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Owners.</strong> NPS, CDA images, pod templates and the <code>orbit-docker</code> images belong to the Orbit platform team. Image and template fixes (pip config, missing binaries, missing machines in STAGE CDA) have to go through them; a Jenkinsfile can only choose a different label.</aside>
+</section>

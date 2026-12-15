@@ -1,0 +1,33 @@
+[Unit]
+Description=Orbit reverse proxy
+Requires=docker.service
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=60s
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --memory=3g \
+    --memory-swap=3g \
+    --ulimit nofile=16384:16384 \
+    -p 80:80 \
+    -p 443:443 \
+    -p 9999:9999 \
+    --network orbit_network \
+    -v "/etc/ssl/certs/:/etc/ssl/certs/:ro" \
+    --env-file /etc/systemd/system/orbit-proxy.env \
+    --label app=orbit-proxy \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    "{{ docker_local_repository }}/orbit-reverse-proxy:{{ orbit_reverse_proxy_version }}"
+
+[Install]
+WantedBy=default.target

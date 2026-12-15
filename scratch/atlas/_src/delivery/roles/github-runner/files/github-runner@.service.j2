@@ -1,0 +1,22 @@
+# One instance per runner: github-runner@<organisation>-<number>
+[Unit]
+Description=GitHub Actions runner for %i, relays GitHub events to the Orbit reverse proxy
+After=network-online.target orbit-proxy.service
+Wants=network-online.target
+
+[Service]
+User={{ github_runner_user }}
+WorkingDirectory={{ github_runner_home }}/%i
+# runsvc.sh is the runner's own service wrapper: it forwards SIGTERM to the runner, so stopping
+# the service also stops the listener. run.sh does not, and with KillMode=process the listener
+# was left running after a stop, holding the runner's GitHub session.
+ExecStart={{ github_runner_home }}/%i/bin/runsvc.sh
+Restart=always
+RestartSec=10s
+# let the runner finish the job it is running before it is stopped
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

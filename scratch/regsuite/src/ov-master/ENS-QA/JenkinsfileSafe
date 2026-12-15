@@ -1,0 +1,1710 @@
+#!Groovy
+//Copyright (C) 2021 McAfee, Inc.  All rights reserved
+import groovy.io.FileType
+
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION = "8.8.1"
+env.DEBUGLEVEL = '4'
+env.EMAILONLYONFAILURE = 'true' 
+env.EMAIL_DL = "prajwal_g@McAfee.com"
+env.BugTrackingProductName      = "Trellix Security for Microsoft Exchange"
+env.BugTrackingProductVersion   = "8.8.1"
+env.BugTrackingComponents       = "MSME"
+env.PRODUCT_EPO_ID = "MSME____8800"
+env.REPLICATION_SERVICE_NAME = "MSMEReplicationService"
+env.OrbitUseProdDependencies = true
+// Create Job properties. See examples: https://jenkins.io/doc/book/pipeline/syntax/
+properties(
+        [
+                // Parameters block - Handles the user defined parameters in the Jenkins UI.
+                parameters(
+                        [
+                                //TODO: Replace this builNodeLabel with the build node chosen.
+                                // JOB TYPE
+                                choice(defaultValue: "BuildAndPackage",choices: 'Build\nBuildAndPackage\nPackage\n', description: 'JOB TYPE', name: 'ORBIT_JOB_TYPE'),
+                                
+                                //node type 
+                                string(defaultValue: "w2k8_orst1026", description: "NODE LABEL TO BUILD", name: "projNodeLabel"),
+                                choice(choices: 'Release\nDebug', description: 'CONFIGURATION TYPE', name: 'CONFIGURATION_TYPE'),
+                                //RELEASE Type
+                                choice(choices: 'Complete\nPatch', description: 'RELEASE TYPE', name: 'RELEASE_TYPE'),
+                                // MSME Build NUM 
+                                string(defaultValue: "", description: "MSME BUILD NUMBER TO PACKAGING/PATCH", name: "BUILD_TO_PACKAGE"),
+                                //package for patch
+                                string(defaultValue: "", description: "MSME PACKAGE NUMBER FOR PATCH", name: "MSME_PKG_NUM"),
+                                // Git branch 
+                                string(defaultValue: "release/v8.8.1", description: "Enter the source branch (case-sensitive) to use for the build. Example: branch/experiment", name: "BUILD_FROM_BRANCH"),
+                                //SAFE_BUILD_NUM
+                                string(defaultValue: "", description: "SAFE BUILD NUMBER FOR MSME BUILD", name: "SAFE_BUILD_NUM"),
+                                //SAFE_PKG_NUM
+                                string(defaultValue: "", description: "SAFE PKG NUMBER FOR MSME BUILD", name: "SAFE_PKG_NUM" ),
+                                //Coverity Build
+                                booleanParam(defaultValue: false, description: "RUN COVERITY ANALYSIS", name: "COVERITY_BUILD"),
+                                //Run UT
+                                booleanParam(defaultValue: false, description: "Run Unit Test and other static analysis", name: "TESTED_BUILD"),
+                               
+                        ]),
+        ]
+)
+
+if (params.ORBIT_JOB_TYPE == "Package") {    
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = params.BUILD_TO_PACKAGE
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+
+/* *************************************************************************************************
+   Execute your Job on an Orbit build node "OrbitBuildNodeName" [Mandatory]
+   buildnode() replaces the standard Jenkins node() method
+   See https://confluence-lvs.prod.mcafee.com/pages/viewpage.action?spaceKey=ORBIT&title=Orbit+Build+Node+Label+Definitions
+   *************************************************************************************************
+*/
+buildnode(params.projNodeLabel)
+ {
+
+    /* *********************************************************************************************
+       PREBUILD STAGE [Mandatory]
+       Orbit creates Radar record, creates BOM record & sends "Build Started"
+       milestone status to Radar & updates Job stage status in Radar
+       Executes the closure body
+       ******************
+       ***************************************************************************
+    */
+    String gsePath = "${env.WORKSPACE}\\buildRoot\\gse6"
+    String SMEDIR = "${env.WORKSPACE}\\buildRoot\\sme"
+    String Artifactory = "${env.WORKSPACE}\\Artifactory\\object"
+    String cmd1= "SwitchTo64Bitbuild.bat  e:\\tools "
+    String buildLog = params.BUILD_FROM_BRANCH + ".log"
+    String idl = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\GSCommonx64Srv.idl"  
+    String tlb = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\GSCommonx64Srv.tlb"
+    String h = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\GSCommonx64Srv.h"
+    String iid = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\GSCommonx64Srv_i.c"
+    String dlldata = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\dlldata.c"
+    String proxy = "${env.WORKSPACE}\\buildRoot\\gse6\\Win32\\src\\GSCommonx64Srv\\GSCommonx64Srv_p.c"    
+    String filepath =  "\"${idl}\" /nologo /env win32 /Oicf /tlb \"${tlb}\" /h \"${h}\" /iid \"${iid}\" /dlldata \"${dlldata}\" /proxy \"${proxy}\""  
+    String midl = "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.17134.0\\x64\\midl"
+    String cmd = "& \"${midl}\" ${filepath}"
+    String del_ADSIExchServer = "del /q/f ${env.WORKSPACE}\\buildRoot\\gse6\\win32\\inc\\SAFe\\ADSIExchServer.h"
+    String del_ADSIObject = "del /q/f ${env.WORKSPACE}\\buildRoot\\gse6\\win32\\inc\\SAFe\\ADSIObject.h"
+    String reg1 = "C:\\Windows\\Microsoft.NET\\Framework\\v2.0.50727\\RegAsm.exe /u \"${gsePath}\\win32\\exe\\release\\i386\\McEWSWrapper.dll \" "
+    String reg2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe \"${gsePath}\\win32\\exe\\release\\i386\\E2013\\McEWSWrapper.dll\"  /tlb:\"${gsePath}\\win32\\lib\\release\\i386\\McEWSWrapper.tlb\" "
+    String SRC_FLDR = gsePath + "\\win32\\src\\"
+    String SRC_FLDR_NEUTRAL = gsePath + "\\neutral\\src\\"
+    String DST_FLDR = gsePath + "\\win32\\exe\\release\\i386\\"
+    String DST_FLDR_E2010RTW = DST_FLDR + "\\E2010RTW\\"
+    String DST_FLDR_E2010SP1 = DST_FLDR + "\\E2010SP1\\"
+    String DST_FLDR_E2010SP2 = DST_FLDR + "\\E2010SP2\\"
+    String DST_FLDR_E2010SP3 = DST_FLDR + "\\E2010SP3\\"
+    String DST_FLDR_E2013= DST_FLDR + "\\E2013\\"
+    String LIB_FLDR = gsePath + "\\win32\\lib\\release\\i386\\"
+    String preCommand = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\McEWSWrapper.dll \""
+    String buildCommand = "C:\\Windows\\Microsoft.NET\\Framework\\v2.0.50727\\RegAsm.exe  \"${DST_FLDR}\\McEWSWrapper.dll \" /tlb:\"${LIB_FLDR}\\McEWSWrapper.tlb\""     
+    String buildCmd = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_Beta\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmd = "move \"${DST_FLDR_E2013}\\gsNotificationX64.dll\" \"${DST_FLDR_E2013}\\Release_E15_Beta\" " 
+    String reg_cmd = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_Beta\\McGSETNEFParser.dll\" "     
+    String del_McGSETNEFParser = "del /q/f \"${LIB_FLDR}\\McGSETNEFParser.tlb\" "
+    String buildCmdCU1 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU1\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdCU1 = "move \"${DST_FLDR_E2013}\\gsNotificationX64.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU1\" " 
+    String reg_cmdCU1 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU1\\McGSETNEFParser.dll\""
+    String buildCmdCU2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU2\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdCU2 = "move \"${DST_FLDR_E2013}\\gsNotificationX64.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU2\" " 
+    String reg_cmdCU2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU2\\McGSETNEFParser.dll\""
+    String buildCmdCU3 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU3\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdCU3 = "move \"${DST_FLDR_E2013}\\gsNotificationX64.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU3\" " 
+    String reg_cmdCU3 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU3\\McGSETNEFParser.dll\""
+    String buildCmd2010 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP1}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String reg_cmdE2010SP1 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010SP1}\\McGSETNEFParser.dll\""
+    String buildCmd2010sp2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP2}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String reg_cmdE2010SP2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010SP2}\\McGSETNEFParser.dll\""
+    String buildCmd2010rtw = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010RTW}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String regDST_FLDR_E2010RTW = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010RTW}\\McGSETNEFParser.dll\""
+    String buildCmd2010sp3 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP3}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String rencmd = "move \"${gsePath}\\Win32\\src\\ReplicationUI\\res\\icon1.ico\" \"${gsePath}\\Win32\\src\\ReplicationUI\\res\\ReplicationUI.ico\" " 
+    String Release_E15_cmd = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_Beta\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmd_DST_FLDR = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2013}\\Release_E15_Beta\" " 
+    String reg_cmd_2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_Beta\\McGSETNEFParser.dll\""
+    String buildCmdCU1DST_FLDR_E2013 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU1\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmde15CU1 = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU1\" " 
+    String reg_cmdCU1_2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU1\\McGSETNEFParser.dll\""
+    String buildCmdCU2_2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU2\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdCU2_1 = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU2\" " 
+    String reg_cmdCU21 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU2\\McGSETNEFParser.dll\""
+    String buildCmdCU31 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2013}\\Release_E15_CU3\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdCU31 = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2013}\\Release_E15_CU3\" " 
+    String reg_cmdCU31 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2013}\\Release_E15_CU3\\McGSETNEFParser.dll\""
+    String buildCmd2010sp1 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP1}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movecmdE2010SP1  = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2010SP1}\\ \" " 
+    String regE2010SP1 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010SP1}\\McGSETNEFParser.dll\""
+    String build2010 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP2}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String move2010SP2  = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2010SP2}\\ \" " 
+    String reg2010SP2 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010SP2}\\McGSETNEFParser.dll\""
+    String build2rtw = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010RTW}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String movertw  = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2010RTW}\\ \" " 
+    String regRTW = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe /u \"${DST_FLDR_E2010RTW}\\McGSETNEFParser.dll\""
+    String buildSP3 = "C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\RegAsm.exe  \"${DST_FLDR_E2010SP3}\\McGSETNEFParser.dll \" /tlb:\"${LIB_FLDR}\\McGSETNEFParser.tlb\""
+    String moveSP3  = "move \"${DST_FLDR}\\gsNotification.dll\" \"${DST_FLDR_E2010SP3}\\ \" " 
+    String move1 =  "copy \"${SRC_FLDR}\\updatecallback\\gsh6_ppids.h\" \"${SRC_FLDR}\\updatecallback\\ppids.h\" "
+    String move2 =  "copy \"${SRC_FLDR}\\updatecallback\\gsh6_ppUpdateCallback.h\" \"${SRC_FLDR}\\updatecallback\\ppUpdateCallback.h\" " 
+    String move3 =  "copy \"${SRC_FLDR}\\updatecallback\\gsh6_ppUpdateCallback.cpp\" \"${SRC_FLDR}\\updatecallback\\ppUpdateCallback.cpp\" "
+    String move4 =   "copy \"${SRC_FLDR}\\updatecallback\\gsh6_ppInclude.h\" \"${SRC_FLDR}\\updatecallback\\ppInclude.h\" "
+    String move_asa =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\asa.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String del_res = "del /q/f \"${SRC_FLDR}\\LicPatcher\\release\\*.res \""
+    String move_LicPatcher_exe =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\MSMEASA.exe \" "  
+    String move_LicPatcher_pdb =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\MSMEASA.pdb \" "  
+    String move_gshpml =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\gshpml.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String del_res1 = "del /q/f \"${SRC_FLDR}\\LicPatcher\\release\\*.res \""
+    String GSHPMLexe =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\GSHPML.exe \" "  
+    String GSHPMLPdb =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\GSHPML.pdb \" "  
+    String move_gshasl =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\gshasl.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String del_res2 = "del /q/f \"${SRC_FLDR}\\LicPatcher\\release\\*.res \""
+    String GSHASLexe =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\GSHASL.exe \" "  
+    String GSHASLPdb =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\GSHASL.pdb \" "  
+    String gshase_rc2 =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\gshase.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String del_res3 = "del /q/f \"${SRC_FLDR}\\LicPatcher\\release\\*.res \""
+    String GSHASe_exe =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\GSHASE.exe \" "  
+    String GSHASe_Pdb =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\GSHASE.pdb \" "  
+    String gsha_rc2 =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\gsha.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String del_res4 = "del /q/f \"${SRC_FLDR}\\LicPatcher\\release\\*.res \""
+    String MSMEA_exe =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\MSMEA.exe \" "  
+    String MSMEA_pdb =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\MSMEA.pdb \" "  
+    String ska_rc2 =  "copy \"${SRC_FLDR}\\LicPatcher\\res\\ska.rc2\" \"${SRC_FLDR}\\LicPatcher\\res\\LicPatcher.rc2\" "
+    String SKA =  "copy \"${DST_FLDR}\\LicPatcher.exe \" \"${DST_FLDR}\\SKA.exe \" "  
+    String SKA_pdp =  "copy \"${DST_FLDR}\\LicPatcher.pdb \" \"${DST_FLDR}\\SKA.pdb \" "  
+    String rename_gs_sp1 = "ren \"${DST_FLDR_E2010SP1}\\gsNotificationX64.dll\" \"gsNotificationX64_SP1.dll\" "
+    String rename_gs_sp2 = "ren \"${DST_FLDR_E2010SP2}\\gsNotificationX64.dll\" \"gsNotificationX64_SP2.dll\" "       
+    String rename_gs_rtw = "ren \"${DST_FLDR_E2010RTW}\\gsNotificationX64.dll\" \"gsNotificationX64_RTW.dll\""
+    String rename_gs_sp3 = "ren \"${DST_FLDR_E2010SP3}\\gsNotificationX64.dll\" \"gsNotificationX64_SP3.dll\""
+    String rename_sp1_gs =  "ren \"${DST_FLDR_E2010SP1}\\gsNotificationX64_SP1.dll\" \"gsNotificationX64.dll\" "
+    String rename_sp2_gs =  "ren \"${DST_FLDR_E2010SP2}\\gsNotificationX64_SP2.dll\" \"gsNotificationX64.dll\" "
+    String rename_sp3_gs =  "ren \"${DST_FLDR_E2010SP3}\\gsNotificationX64_SP3.dll\" \"gsNotificationX64.dll\" "
+    String rename_rtw_gs =  "ren \"${DST_FLDR_E2010RTW}\\gsNotificationX64_RTW.dll\" \"gsNotificationX64.dll\" "
+    String del_dstfdr = "del /q/f \"${DST_FLDR}\\*.* \""
+    
+    
+    buildLog = env.WORKSPACE + "/" + buildLog
+    buildLog = utils.formatPathForOS(buildLog)
+
+    def job = [:]
+
+    def version = env.BUILDVERSION.split("\\.")
+
+    // Job Version: Major.Minor.Patch
+    job.PROJECT_MAJORVERSION = version[0]
+    job.PROJECT_MINORVERSION = version[1]
+     job.PROJECT_REVISIONNUM = version[2]
+    
+    
+    prebuild() {
+
+        println "Prebuild stage"
+        // User can add build dependencies here, preparing the build environment,
+        // copying and unzipping files where necessary
+        
+        println "Adding GIT repository"
+         env.BRANCH_TO_BUILD = params.BUILD_FROM_BRANCH
+         
+	    buildProfile.addGIT([
+            instance : "trellix",
+            project  : "/trellix-products/MSME.git",
+            branch   : env.BRANCH_TO_BUILD,
+            server   : "ssh://git@github.trellix.com",
+            target   : "buildRoot"
+        ])
+         
+        dir(gsePath){
+          println "Debugging: folder contents: gsePath "
+          bat 'dir'
+        }
+       
+        println "Copy 3rdParty to gse6 folder = "+gsePath
+        utils.runRobocopy([
+            src: "buildRoot\\3rdParty",
+            dest: gsePath + "\\3rdParty"    
+        ])
+        println "Unzip Boost Files"
+        utils.unzipFile([
+            files:[[
+                    fileName : gsePath + "\\3rdParty\\boost\\boost_1_73.zip",
+                    targetDir: gsePath + "\\3rdParty\\boost"
+                  ]]
+        ])
+        println "Unzip Xerces Files"
+        utils.unzipFile([
+            files:[[
+                    fileName : gsePath + "\\3rdParty\\xerces\\xerces_3_2_3.zip",
+                    targetDir: gsePath + "\\3rdParty\\xerces"
+                  ]]
+        ])
+        
+        
+          ////  packaging Prerequisites 
+             if(env.ORBIT_JOB_TYPE == "Package" ||env.ORBIT_JOB_TYPE == "BuildAndPackage")  
+             {
+             
+              println "For packaging purpose!!"
+              package_prerequisites([
+              SMEDIR : SMEDIR,
+              job:job
+              ])
+                
+             }  
+        }
+
+if(env.RELEASE_TYPE == "Patch")
+{
+	println "-------------Starting the MSMEPatch Build----------------"
+	String buildRoot = "${env.WORKSPACE}\\buildRoot"
+	println "calling BuildPatch() function"
+                 BuildPatch([
+                    gsePath  : gsePath,
+                    Artifactory: Artifactory,
+                      buildRoot : buildRoot,
+                    job        : job    
+                ])
+	
+	println "skiping compile stage"
+	skipStage("Compile")
+	skipStage("prepackage")
+	skipStage("packaging")
+}
+if(env.ORBIT_JOB_TYPE == "Package")
+    {
+      buildProfile.addOrbitBuild([
+            project         : "GS",
+            component       : "MSME",
+            componentVersion: "8.8.1",
+            buildNumber : params.BUILD_TO_PACKAGE,
+            files: "Binary_Symbols.zip",
+            targetLocation  : "Binary_Symbols",
+            useExactMilestone : false
+          ])
+                   
+                    println "coping binary_symbols "
+    utils.runRobocopy([
+            src: "Binary_Symbols",
+            dest: Artifactory + "\\"    
+        ])
+               println "calling Packageonly() function"
+                 Packageonly([
+                    gsePath  : gsePath,
+                    Artifactory: Artifactory,
+                      SMEDIR : SMEDIR,
+                    job        : job    
+                ])
+    
+        println "skiping compile stage"
+        skipStage("Compile")
+        skipStage("prepackage")
+        skipStage("packaging")
+        
+    }
+if((env.RELEASE_TYPE == "Complete") && (env.ORBIT_JOB_TYPE == "Build" || env.ORBIT_JOB_TYPE == "BuildAndPackage"))
+    {
+    /* *********************************************************************************************
+       COMPILE STAGE
+       Orbit creates the SWID file & updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    compile() {
+        // User can run Standard/Coverity/Bullseye builds here
+         println "IN--compile stage"
+
+        try 
+        {
+            //Downloading SAFeInclude.zip for MSME Build.
+            println "download SAFeInclude.zip from artifactory"       
+            buildProfile.addOrbitBuild([
+                project         : "GS",
+                component       : "SAFE-MSME",
+                componentVersion: "4.4.0",
+                buildNumber : params.SAFE_BUILD_NUM,
+                files: "SAFeInclude.zip",
+                targetLocation  : "SAFeInclude",
+				useExactMilestone : false
+            ])
+             println "Unzip SAfeInclude.Zip Files"
+             utils.unzipFile([
+                files:[[
+                        fileName : "SAFeInclude",
+                        targetDir: gsePath + "\\"
+                    ]]
+            ])
+            //println "Updating version Infos for Required Projects "
+            def inPath = gsePath + "\\Win32\\inc\\versioninfo.src"
+            def outPath = gsePath + "\\Win32\\inc\\versioninfo.h"
+            def tokenReplacement = [
+                "_autobuildMAJORNUM_" : "${job.PROJECT_MAJORVERSION}",
+                "_autobuildMINORNUM_" : "${job.PROJECT_MINORVERSION}",
+                "_autobuildREVNUM_"   : "${job.PROJECT_REVISIONNUM}",
+                 "_autobuildBUILDNUM_" : "${env.ORBIT_BUILD_NUMBER}",
+                "_PRODUCT_NAME_" : "${env.BugTrackingProductName}"
+            ]
+         visualstudio.updateVersionInfo(inPath, tokenReplacement, outPath)
+           println "Updated versioninfo "
+            inPath = gsePath + "\\Win32\\inc\\ProductStrings.h.src"
+            outPath = gsePath + "\\Win32\\inc\\ProductStrings.h"
+            def tokenReplacement1 = [
+                "_PRODUCT_NAME_" : "${env.BugTrackingProductName}",
+                "_PRODUCTKEY_" : "${env.BugTrackingComponents}", 
+                "_PRODUCT_EPO_ID_" : "${env.PRODUCT_EPO_ID}",
+               "_PRODUCT_SERVICE_NAME_" : "${env.BugTrackingComponents}",
+                "_REPLICATION_SERVICE_NAME_" : "${env.REPLICATION_SERVICE_NAME}"
+            ]
+            visualstudio.updateVersionInfo(inPath, tokenReplacement1, outPath)
+            
+            inPath = gsePath + "\\Win32\\src\\McGSERes\\McGSERes.rc"
+            outPath = gsePath + "\\Win32\\src\\McGSERes\\McGSERes.rc"
+            def tokenReplacement2 = [
+               "_PRODUCT_NAME_" : "${env.BugTrackingProductName}"
+            ]
+            visualstudio.updateVersionInfo(inPath, tokenReplacement2, outPath)
+
+            inPath = gsePath + "\\Win32\\inc\\ProductAssemblyInfo.cs.src"
+            outPath = gsePath + "\\Win32\\inc\\ProductAssemblyInfo.cs"
+            def tokenReplacement3 = [
+                "_PRODUCT_NAME_" : "${env.BugTrackingProductName}",
+                "_PRODUCT_MAJORVER_" : "${job.PROJECT_MAJORVERSION}", 
+                "_PRODUCT_MINORVER_": "${job.PROJECT_MINORVERSION}",
+                "_RevisionNumber_": "${job.PROJECT_REVISIONNUM}",
+                "_buildNumber_" : "${env.ORBIT_BUILD_NUMBER_ONLY}"
+            ]
+            visualstudio.updateVersionInfo(inPath, tokenReplacement3, outPath)    
+             inPath = gsePath + "\\Win32\\src\\McUtil\\productStrings.cs.src"
+            outPath = gsePath + "\\Win32\\src\\McUtil\\productStrings.cs"
+            def tokenReplacement4 = [
+                "_PRODUCTKEY_" : "${env.BugTrackingComponents}"
+            ]
+            visualstudio.updateVersionInfo(inPath, tokenReplacement4, outPath)
+            
+            //Deleting Safe unwanted binaries
+            utils.silentCmdWithStatus(del_dstfdr)
+            
+          //  println "calling SwitchTo32Bitbuild.bat "
+          dir(gsePath){
+            bat 'SwitchTo32Bitbuild.bat e:\\tools\\'
+          }
+            
+          //  println "Building VC10 Projects started.."
+          //  println "Building sme_workspace_E2013-Release_E15_CU1 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2013.sln",
+                targets        : "Release_E15_CU1|Any CPU",
+                logName        : "sme_workspace_E2013_CU1.log"
+            ])
+             delete_buildkpi_stash()
+          //  println "Building sme_workspace_E2013-Release_E15_CU2 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2013.sln",
+                targets        : "Release_E15_CU2|Any CPU",
+                logName        : "sme_workspace_E2013_CU2.log"
+            ])
+                delete_buildkpi_stash() 
+          //  println "Building sme_workspace_E2013-Release_E15_CU3 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2013.sln",
+                targets        : "Release_E15_CU3|Any CPU",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "sme_workspace_E2013_CU3.log"
+            ])
+               
+  delete_buildkpi_stash()
+         //   println "Building sme_workspace_E2013-Release_E15_Beta Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2013.sln",
+                targets        : "Release_E15_Beta|Any CPU",
+                logName        : "sme_workspace_E2013_Beta.log"
+            ])
+           
+  delete_buildkpi_stash()
+         // println "Building sme_workspace_E2010_SP1 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2010_SP1.sln",
+                targets        : "Release|Any CPU",
+                logName        : "sme_workspace_E2010_SP1.log"
+            ])
+          delete_buildkpi_stash()       
+
+        //   println "Building sme_workspace_E2010_SP2 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2010_SP2.sln",
+                targets        : "Release|Any CPU",
+                logName        : "sme_workspace_E2010_SP2.log"
+            ])
+             
+  delete_buildkpi_stash()
+          //  println "Building sme_workspace_E2010_SP3 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2010_SP3.sln",
+                targets        : "Release|Any CPU",
+                logName        : "sme_workspace_E2010_SP3.log"
+            ])
+           delete_buildkpi_stash()     
+          //  println "Building sme_workspace_E2010_RTW Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace_E2010_RTW.sln",
+                targets        : "Release|Any CPU",
+                logName        : "sme_workspace_E2010_RTW.log"
+            ])
+              delete_buildkpi_stash()
+             dir(gsePath){
+        //   println "switchto64bit build"
+            utils.silentCmdWithStatus(cmd1)       
+      }
+            
+             
+       //  println "Copying edk* file to Win32\\inc "
+            utils.runRobocopy([
+                src: gsePath +"\\TestWin32\\inc\\",
+                dest: gsePath + "\\Win32\\inc",
+                file: "edkafx.h" 
+            ])
+              utils.runRobocopy([
+                src: gsePath +"\\TestWin32\\inc\\",
+                dest: gsePath + "\\Win32\\inc",
+                file: "EDKMDB.h"
+            ])
+           //  println "Generating GSCommonx64Srv.tlb file using MIDL-compiler "
+   
+     // println "Command to be executed: "+cmd
+	utils.silentCmdWithStatus("\"C:\\Program Files (x86)\\Microsoft Visual Studio\\2017\\Professional\\VC\\Auxiliary\\Build\\vcvars64.bat\"  ${cmd}")
+           //   println "Building 64-bit Projects-sme_workspacex64.sln.."
+             visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspacex64.sln",
+                targets        : "ReleaseX64|X64",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "sme_workspacex64.log"
+            ]) 
+             delete_buildkpi_stash()   
+            utils.silentCmdWithStatus(del_ADSIExchServer)
+            utils.silentCmdWithStatus(del_ADSIObject)
+           // println " McEWSWrapper.tlb regasm v4.0.30319 "
+            utils.silentCmdWithStatus(reg1)
+            utils.silentCmdWithStatus(reg2)
+             
+           //  println "Building ExchangeStoreIteratorX64_E2013 Project.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\ExchangeStoreIterator\\ExchangeStoreIteratorX64.sln",
+                targets        : "ReleaseX64|X64",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "ExchangeStoreIteratorX64_E2013.log"
+            ]) 
+               
+  delete_buildkpi_stash()
+         utils.runRobocopy([
+                src: DST_FLDR,
+                dest: DST_FLDR_E2013,
+                file: "ExchangeStoreIteratorX64.dll"
+            ])    
+           //  println "unregister and register McEWSWrapper.tlb regasm v2.0.50727 "   
+             utils.silentCmdWithStatus(preCommand)
+             utils.silentCmdWithStatus(buildCommand)
+     visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\ExchangeStoreIterator\\ExchangeStoreIteratorX64.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "ExchangeStoreIteratorX64.log"
+            ])
+                
+  delete_buildkpi_stash()
+             // println "McGSETNEFParser.tlb -- v4.0.30319"
+              utils.silentCmdWithStatus(buildCmd)
+           visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2013.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2013_Beta.log"
+            ])
+            delete_buildkpi_stash()     
+             println "move gsNotificationX64 "
+             utils.silentCmdWithStatus(movecmd)
+             println "McGSETNEFParser.dll - unregister and register"
+             utils.silentCmdWithStatus(reg_cmd) 
+             utils.silentCmdWithStatus(del_McGSETNEFParser) 
+                  utils.silentCmdWithStatus(buildCmdCU1)
+               //    println "gsNotificationX64E2013.sln cu1"
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2013.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2013_CU1.log"
+            ])
+               
+  delete_buildkpi_stash()
+              utils.silentCmdWithStatus(movecmdCU1)
+              utils.silentCmdWithStatus(reg_cmdCU1)
+              utils.silentCmdWithStatus(del_McGSETNEFParser)
+              utils.silentCmdWithStatus(buildCmdCU2)
+            //    println "gsNotificationX64E2013.sln cu2"
+              visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2013.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2013_CU2.log"
+            ])
+               delete_buildkpi_stash()  
+
+             utils.silentCmdWithStatus(movecmdCU2)
+             utils.silentCmdWithStatus(reg_cmdCU2)
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(buildCmdCU3)
+          //  println "gsNotificationX64E2013.sln cu3"
+             visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2013.sln",
+                targets        : "ReleaseX64|X64",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "gsNotificationX64E2013_CU3.log"
+            ])
+               delete_buildkpi_stash() 
+           utils.silentCmdWithStatus(movecmdCU3)
+           utils.silentCmdWithStatus(reg_cmdCU3)  
+           utils.silentCmdWithStatus(del_McGSETNEFParser)
+           utils.silentCmdWithStatus(buildCmd2010)
+         //   println "gsNotificationX64E2010SP1.sln"
+            
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2010SP1.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2010SP1.log"
+            ])
+              delete_buildkpi_stash()  
+
+             utils.silentCmdWithStatus(rename_gs_sp1) 
+             utils.silentCmdWithStatus(reg_cmdE2010SP1) 
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(buildCmd2010sp2)
+           //    println "gsNotificationX64E2010SP2.sln" 
+                visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2010SP2.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2010SP2.log"
+            ])
+                delete_buildkpi_stash()
+
+            utils.silentCmdWithStatus(rename_gs_sp2) 
+            utils.silentCmdWithStatus(reg_cmdE2010SP2) 
+            utils.silentCmdWithStatus(del_McGSETNEFParser)
+            utils.silentCmdWithStatus(buildCmd2010rtw)
+           //  println "gsNotificationX64E2010rtw.sln"
+             visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2010RTW.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2010RTW.log"
+            ])
+               delete_buildkpi_stash()
+             utils.silentCmdWithStatus(rename_gs_rtw) 
+             utils.silentCmdWithStatus(regDST_FLDR_E2010RTW) 
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(buildCmd2010sp3)
+              // println "gsNotificationX64E2010SP3.sln" 
+               visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotificationX64E2010SP3.sln",
+                targets        : "ReleaseX64|X64",
+                logName        : "gsNotificationX64E2010SP3.log"
+            ])
+                delete_buildkpi_stash()
+
+             utils.silentCmdWithStatus(rename_gs_sp3) 
+            //  println "Building MsiWrapper-setup.exe project.."        
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\MsiWrapper\\MsiWrapper.sln",
+                targets        : "Release|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "MsiWrapper.log"
+            ]) 
+                delete_buildkpi_stash() 
+             dir(gsePath){
+             String batcmd ="SwitchTo32Bitbuild.bat  e:\\tools"
+           utils.silentCmdWithStatus(batcmd)  
+           }
+           String copy_icon1 = "copy /y \"${SRC_FLDR}\\configure\\icon1.ico\" \"${SRC_FLDR}\\ReplicationUI\\res\\ReplicationUI.ico \""
+           utils.silentCmdWithStatus(copy_icon1)  
+           /* utils.runRobocopy([
+                 src: gsePath +"\\Win32\\src\\configure",
+                 dest: gsePath + "\\Win32\\src\\ReplicationUI\\res",
+                 file: "icon1.ico"
+             ])*/
+            // utils.silentCmdWithStatus(rencmd)
+         //   println "Building sme_workspace.sln-all win32 modules.."
+            visualstudio([
+                version        : "15",
+                solutionFile   : gsePath + "\\sme_workspace\\sme_workspace.sln",
+                targets        : "Release|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "sme_workspace.log"
+            ])
+               delete_buildkpi_stash() 
+           // println "Building 32-bit gsnotification.sln for Exchange Specific DLLs Started.."
+            utils.silentCmdWithStatus(Release_E15_cmd)
+            
+             visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_Beta.log"
+            ])
+             
+  delete_buildkpi_stash()
+            utils.silentCmdWithStatus(movecmd_DST_FLDR) 
+            utils.silentCmdWithStatus(reg_cmd)
+            utils.silentCmdWithStatus(del_McGSETNEFParser)
+            utils.silentCmdWithStatus(buildCmdCU1DST_FLDR_E2013)
+           // println "building gsNotification_CU1..."
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_CU1.log"
+            ]) 
+         delete_buildkpi_stash()        
+              utils.silentCmdWithStatus(movecmde15CU1)       
+              utils.silentCmdWithStatus(reg_cmdCU1_2)
+              utils.silentCmdWithStatus(del_McGSETNEFParser)
+              utils.silentCmdWithStatus(buildCmdCU2_2)
+          //  println "building gsNotification_CU2..."
+        visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_CU2.log"
+            ]) 
+          delete_buildkpi_stash()      
+           
+             utils.silentCmdWithStatus(movecmdCU2_1)
+             utils.silentCmdWithStatus(reg_cmdCU21)
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(buildCmdCU31)
+            //  println "building gsNotification_CU3..."
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+				enableCoverity :  params.COVERITY_BUILD,
+                logName        : "gsNotification_CU3.log"
+            ])            
+           delete_buildkpi_stash()     
+               
+                utils.silentCmdWithStatus(movecmdCU31)
+              utils.silentCmdWithStatus(reg_cmdCU31)  
+              utils.silentCmdWithStatus(del_McGSETNEFParser)
+              utils.silentCmdWithStatus(buildCmd2010sp1)
+           // println "building gsNotification_sp1..."
+              visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_SP1.log"
+            ])   
+              delete_buildkpi_stash()   
+               utils.silentCmdWithStatus(movecmdE2010SP1)      
+               utils.silentCmdWithStatus(regE2010SP1) 
+               utils.silentCmdWithStatus(del_McGSETNEFParser)
+               utils.silentCmdWithStatus(build2010)
+                //   println "building gsNotification_sp1..."
+            
+               visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_SP2.log"
+            ]) 
+             delete_buildkpi_stash()    
+           
+             utils.silentCmdWithStatus(move2010SP2)  
+             utils.silentCmdWithStatus(reg2010SP2) 
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(build2rtw)
+                 //  println "building gsNotification_rtw..."
+           visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_RTW.log"
+            ]) 
+              delete_buildkpi_stash()  
+             utils.silentCmdWithStatus(movertw)    
+             utils.silentCmdWithStatus(regRTW) 
+             utils.silentCmdWithStatus(del_McGSETNEFParser)
+             utils.silentCmdWithStatus(buildSP3)
+               //    println "building gsNotification_sp3..."  
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\gsNotification\\gsNotification.sln",
+                targets        : "Release|Win32",
+                logName        : "gsNotification_SP3.log"
+            ]) 
+                delete_buildkpi_stash()  
+           
+            utils.silentCmdWithStatus(moveSP3)    
+             
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\BlackWhiteListsExport\\BlackWhiteListsExport.sln",
+                targets        : "Release|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "BlackWhiteListsExport.log"
+            ])  
+                
+    delete_buildkpi_stash()
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\GSCommon\\GSCommon.sln",
+                targets        : "Release32On64|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "GSCommon.log"
+            ])
+                 delete_buildkpi_stash()  
+          // println "Copying UpdateCallback files for Building UpdateCallback.sln.."  
+           utils.silentCmdWithStatus(move1)    
+           utils.silentCmdWithStatus(move2)    
+           utils.silentCmdWithStatus(move3)    
+           utils.silentCmdWithStatus(move4)    
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\UpdateCallback\\UpdateCallback.sln",
+                targets        : "Release MinSize|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "UpdateCallback.log"
+            ]) 
+             delete_buildkpi_stash()    
+           // println "Build all the license patcher exes - these have a different rc2 file for each exe built.."
+            //println "Build asa - activation package for antispam for GroupShield.."
+            utils.silentCmdWithStatus(move_asa)   
+            utils.silentCmdWithStatus(del_res) 
+               visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                logName        : "LicPatcherAsa.log"
+            ])
+               delete_buildkpi_stash() 
+           utils.silentCmdWithStatus(move_LicPatcher_exe)   
+           utils.silentCmdWithStatus(move_LicPatcher_pdb)    
+         //  println "Build gshpml - licensed add on package for policy management for GroupShield.."
+           utils.silentCmdWithStatus(move_gshpml)   
+           utils.silentCmdWithStatus(del_res1)  
+              
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                logName        : "LicPatcherGshpml.log"
+            ])    
+            delete_buildkpi_stash()
+             utils.silentCmdWithStatus(GSHPMLexe)   
+             utils.silentCmdWithStatus(GSHPMLPdb)     
+         //    println "Build gshasl - licensed add on package for anti-spam for GroupShield.."
+             utils.silentCmdWithStatus(move_gshasl)   
+            utils.silentCmdWithStatus(del_res2)  
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                logName        : "LicPatcherGshasl.log"
+            ])  
+              delete_buildkpi_stash()
+             utils.silentCmdWithStatus(GSHASLexe)   
+             utils.silentCmdWithStatus(GSHASLPdb) 
+           // println "Build gshase - evaluation add on package for anti-spam for GroupShield.."
+            utils.silentCmdWithStatus(del_res3)  
+          visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                logName        : "LicPatcherGshase.log"
+            ])
+               delete_buildkpi_stash()
+              utils.silentCmdWithStatus(GSHASe_exe)   
+              utils.silentCmdWithStatus(GSHASe_Pdb) 
+           //   println "Build gsha - activation package for GroupShield.."
+             utils.silentCmdWithStatus(gsha_rc2)   
+             utils.silentCmdWithStatus(del_res4)   
+           visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "\\LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                logName        : "LicPatcherGsha.log"
+            ])  
+               delete_buildkpi_stash()
+         utils.silentCmdWithStatus(MSMEA_exe)   
+                   utils.silentCmdWithStatus(MSMEA_pdb) 
+          //  println "Build ska - activation package for Anti-Spam.."
+          utils.silentCmdWithStatus(ska_rc2)   
+              utils.silentCmdWithStatus(del_res4) 
+            visualstudio([
+                version        : "15",
+                solutionFile   : SRC_FLDR + "LicPatcher\\LicPatcher.sln",
+                targets        : "Release|Win32",
+                 enableCoverity :  params.COVERITY_BUILD,
+                logName        : "LicPatcherSKA.log"
+            ])    
+                delete_buildkpi_stash()
+               utils.silentCmdWithStatus(SKA)   
+               utils.silentCmdWithStatus(SKA_pdp) 
+             //  println "renaming gsnotification "
+               utils.silentCmdWithStatus(rename_sp1_gs)
+               utils.silentCmdWithStatus(rename_sp2_gs)
+               utils.silentCmdWithStatus(rename_rtw_gs)
+               utils.silentCmdWithStatus(rename_sp3_gs)
+           // println "Copying E2010RTW Dlls into DST_FLDR.." 
+              utils.runRobocopy([
+                src: DST_FLDR_E2010RTW ,
+                dest: DST_FLDR,
+                 file:"gsNotification.dll"
+            ])
+            utils.runRobocopy([
+                src: DST_FLDR_E2010RTW,
+                dest: DST_FLDR,
+                file: "gsNotificationX64.dll"
+            ])
+             utils.runRobocopy([
+                src: DST_FLDR_E2010RTW,
+                dest: DST_FLDR,
+                file :  "McComInteropX64.dll"
+            ])
+             utils.runRobocopy([
+                src: DST_FLDR_E2010RTW, 
+                dest: DST_FLDR,
+                file:"McGSETNEFParser.dll"
+            ])
+             utils.runRobocopy([
+                src: DST_FLDR_E2010RTW ,
+                dest: DST_FLDR,
+                file :  "McTxAgentX64.dll"
+            ])
+             utils.runRobocopy([
+                src: DST_FLDR_E2010RTW  ,
+                dest: DST_FLDR,
+                file :"McTxIPAgent.dll"
+            ])
+             utils.runRobocopy([
+                src: DST_FLDR_E2010RTW  ,
+                dest: DST_FLDR,
+                file:"McUtilX64.dll"
+            ])
+            println "coping microsoft 3rdparty libs"
+              utils.runRobocopy([
+                src: gsePath + "\\3rdParty\\Microsoft\\Exchange\\EWS\\2.2\\",
+                dest: DST_FLDR,
+                file: "*.*"
+            ])
+            utils.runRobocopy([
+                src: gsePath + "\\3rdParty\\Microsoft\\Exchange\\EWS\\2.2\\",
+                dest: DST_FLDR_E2013,
+                file: "*.*"
+            ])    
+               println "compilation stage completed"
+        }
+         
+        catch (er)
+        {
+            error er
+        }
+
+    }
+
+   
+    /* *********************************************************************************************
+       PREPACKAGE STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    prepackage() 
+    {
+        println "pre-package stage"
+        
+         String signfiles = gsePath + "\\win32\\exe\\release\\i386"
+               println "signing dlls.. " 
+        dir(signfiles) {
+            List fileToSign = []
+               // String fileToSign
+                findFiles(glob: "*.dll")?. each  { file ->
+      fileToSign.push(file.path)
+                }
+      //  fileToSign = "${file.path}"
+         // println "Signing file: ${fileToSign}"
+		 signing.dualSigning([
+                filesToSign: fileToSign,
+                    crossSign: true
+              ])               
+           }
+              
+    println "signing exes.. " 
+          dir(signfiles) {
+              //  String fileToSign 
+               List fileToSign = []
+            findFiles(glob: "*.exe")?. each  { file ->
+               //   fileToSign = "${file.path}"
+                 //   println "Signing file: ${fileToSign}"
+                   fileToSign.push(file.path)
+                   }
+               signing.dualSigning([
+                filesToSign: fileToSign,
+                    crossSign: true
+              ])
+
+           }
+     
+     String signfiles_E2010RTW = gsePath + "\\win32\\exe\\release\\i386\\E2010RTW"
+        signing_files([
+              signfiles:signfiles_E2010RTW,
+              gsePath : gsePath,
+              job:job
+              ])
+              String signfiles_E2010SP1 = gsePath + "\\win32\\exe\\release\\i386\\E2010SP1"
+        signing_files([
+              signfiles:signfiles_E2010SP1,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2010SP2 = gsePath + "\\win32\\exe\\release\\i386\\E2010SP2"
+        signing_files([
+              signfiles:signfiles_E2010SP2,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2010SP3 = gsePath + "\\win32\\exe\\release\\i386\\E2010SP3"
+        signing_files([
+              signfiles:signfiles_E2010SP3,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2013 = gsePath + "\\win32\\exe\\release\\i386\\E2013"
+        signing_files([
+              signfiles:signfiles_E2013,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2013Release_E15_Beta = gsePath + "\\win32\\exe\\release\\i386\\E2013\\Release_E15_Beta"
+        signing_files([
+              signfiles:signfiles_E2013Release_E15_Beta,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2013Release_E15_CU1 = gsePath + "\\win32\\exe\\release\\i386\\E2013\\Release_E15_CU1"
+        signing_files([
+              signfiles:signfiles_E2013Release_E15_CU1,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2013Release_E15_CU2 = gsePath + "\\win32\\exe\\release\\i386\\E2013\\Release_E15_CU2"
+        signing_files([
+              signfiles:signfiles_E2013Release_E15_CU2,
+              gsePath : gsePath,
+              job:job
+              ])
+               String signfiles_E2013Release_E15_CU3 = gsePath + "\\win32\\exe\\release\\i386\\E2013\\Release_E15_CU3"
+        signing_files([
+              signfiles:signfiles_E2013Release_E15_CU3,
+              gsePath : gsePath,
+              job:job
+              ])  
+                println "sigining done !!"    
+    }
+
+    /* *********************************************************************************************
+       PACKAGING STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    packaging() 
+    {
+        // User can copy & zip necessary files into package(s)
+        //Stashing files
+        println "packaging() stage"
+        String del_sign_err = "del /q /f \"${gsePath}\\Win32\\exe\\release\\i386\\*.err\" "
+        utils.silentCmdWithStatus(del_sign_err)
+	    
+	//Delete .nlp, .iobj, .ipdb files
+	dir("${gsePath}\\Win32\\exe\\release\\i386\\")
+	{
+		utils.silentCmdWithStatus("del /q /f *.nlp");
+		utils.silentCmdWithStatus("del /q /f *.iobj");
+		utils.silentCmdWithStatus("del /q /f *.ipdb");
+	}
+	    
+        // println "Stash output files"
+        // buildProfile.stashForUpload([includes: "${env.WORSPACE}\\rest-api\\siebel-rest-api\\target\\*.war"])
+        // buildProfile.stashForUpload([includes: "${env.WORSPACE}\\rest-api\\app-rest-api\\target\\*.war"])
+        String outfilespath = gsePath + "\\Win32\\exe\\release\\i386\\*"
+        String INNER_ZIP="GSE8_Build_"+"${env.ORBIT_BUILD_NUMBER_ONLY}"+"_Symbols.zip";
+        println "Stash output files"
+        utils.createZip([
+            fileName: gsePath + "\\Win32\\exe\\release\\i386\\${INNER_ZIP}",
+            input:outfilespath
+        ])
+           utils.runRobocopy([    
+                src: outfilespath,
+                dest: Artifactory + "\\" ,
+                file: "${INNER_ZIP}"
+
+        ])
+        
+        String OUTER_ZIP="Binary_Symbols.zip";
+        utils.createZip([
+            fileName:  gsePath + "\\Win32\\exe\\release\\i386\\${OUTER_ZIP}",
+            input:  gsePath + "\\Win32\\exe\\release\\i386\\${INNER_ZIP}"
+        ])      
+           utils.runRobocopy([    
+                src: outfilespath,
+                dest: Artifactory + "\\" ,
+                file: "${OUTER_ZIP}"
+
+        ])
+         dir(Artifactory){
+          println "Debugging: folder contents: before calling packageonly() "
+          bat 'dir'
+        }
+          if(env.ORBIT_JOB_TYPE == "BuildAndPackage")
+        {
+      
+            println "calling Packageonly() function"
+                 Packageonly([
+                    gsePath  : gsePath,
+                    Artifactory: Artifactory,
+                      SMEDIR : SMEDIR,
+                    job        : job    
+                ])
+                  
+                
+            
+                    }
+        dir(Artifactory){
+          println "Debugging: folder contents: "
+          bat 'dir'
+        }
+        dir(Artifactory)
+        {
+            println "Stashing the object folder"
+            bat 'dir'
+            buildProfile.stashForUpload([includes: "*.zip"])
+        }
+        println "packaging() stage completed ---build completed"
+      
+        }
+    }
+    //buildProfile.skipStage("Packaging")
+    /* *********************************************************************************************
+       DELIVERY STAGE [Mandatory]
+       Orbit runs AV Scan, creates a mock eCM record, updates Job stage status in Radar
+       Executes the closure body
+       Sends "Build Succeeded" or "Build Failed" milestone status to Radar, marks build as complete
+       *********************************************************************************************
+    */
+    delivery() 
+    {
+        // User can upload stashed artifacts to Artifactory & call Radar to publish build info
+        println "delivery stage"
+        println "Artifactory upload"
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+        println "delivery stage completed"
+        // String filesForUpload = "rest-api\\siebel-rest-api\\target\\*.war,rest-api\\app-rest-api\\target\\*.war"
+        // println "Debugging: fileForUpload: "+filesForUpload
+        // artifacts.upload([files: "${filesForUpload}"])
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+        //TODO find the unit test file and upload it.
+    }
+  
+  
+  }
+  
+ void signing_files(Map arglist){
+ 
+ String signfiles = arglist.signfiles
+ 
+ // String signfiles = gsePath + "\\win32\\exe\\release\\i386"
+               println "signing dlls.. " 
+        dir(signfiles) {
+            List fileToSign = []
+               // String fileToSign
+                findFiles(glob: "*.dll")?. each  { file ->
+      fileToSign.push(file.path)
+                }
+      //  fileToSign = "${file.path}"
+         // println "Signing file: ${fileToSign}"
+            signing.dualSigning([
+                filesToSign: fileToSign,
+                    crossSign: true
+              ])
+    
+           }
+       println "sigining done !!"
+ }
+ 
+ 
+ void package_prerequisites(Map arglist) {
+ 
+ println "In - package_prerequisites() "
+    String SMEDIR = arglist.SMEDIR          
+    def job = arglist.job         
+                  utils.runRobocopy([
+                    src: "buildRoot\\Build\\smescripts",
+                    dest: "buildRoot\\"   
+                ])
+                  utils.runRobocopy([
+                    src: "buildRoot\\gse6\\installers\\components",
+                    dest: "buildRoot\\sme\\installers\\components"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\xml",
+                    dest: "buildRoot\\sme\\installers\\components\\XML"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\ClientsideUI",
+                    dest: "buildRoot\\sme\\installers\\components\\ClientsideUI"    
+                ])
+                  utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\ClientsideuiEx2k7",
+                    dest:  "buildRoot\\sme\\installers\\components\\ClientsideuiEx2k7"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\ePOUI",
+                    dest: "buildRoot\\sme\\installers\\components\\ePOUI"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\activations",
+                    dest: "buildRoot\\sme\\installers\\components\\activations"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Neutral\\src\\SQLScripts",
+                    dest:"buildRoot\\sme\\installers\\components\\SQLScripts"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\3rdParty\\Tools",
+                    dest: "buildRoot\\sme\\installers\\components\\Tools"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\3rdParty\\Lic",
+                    dest:  "buildRoot\\sme\\installers\\components\\Lic"    
+                ])
+                  utils.runRobocopy([
+                    src: "buildRoot\\gse6\\installers\\IS",
+                    dest:  "buildRoot\\sme\\installers\\IS"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\hotfixes",
+                    dest: "buildRoot\\sme\\hotfixes"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\ePOPkg",
+                    dest: "buildRoot\\sme\\ePOPkg"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Localisation",
+                    dest:  "buildRoot\\sme\\Localisation"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\BuildPackageCatalog",
+                    dest: "buildRoot\\sme\\BuildPackageCatalog"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\ePOReports",
+                    dest: "buildRoot\\sme\\ePOReports"    
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\Win32\\lib\\release\\i386",
+                    dest: "buildRoot\\sme\\Win32\\lib\\release\\i386"    
+                ])
+ //have to copy binary_symbols.zip,safe.zip
+                
+                  utils.runRobocopy([
+                    src: "buildRoot\\gse6\\installers\\",
+                    dest: "buildRoot\\sme\\installers\\" ,  
+                    file: "Talkback_msme.msm"
+                ])
+                println "copy ePOSDK to ePOPKG and ePOReports"
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\ePOSDK\\",
+                    dest: "buildRoot\\sme\\ePOPkg\\Mercury\\ePOSDK\\" ,  
+                ])
+                  utils.runRobocopy([
+                    src: "buildRoot\\gse6\\ePOSDK\\",
+                    dest: "buildRoot\\sme\\ePOReports\\Mercury\\ePOSDK\\" ,  
+                ])
+                 utils.runRobocopy([
+                    src: "buildRoot\\gse6\\",
+                    dest: "buildRoot\\sme\\" ,  
+                    file: "*.*"
+                ])
+ //have to copy avdat*.zip
+                
+            println "Updating version Infos for Required Projects for packaging "
+            def inPath = "buildRoot\\sme\\installers\\components\\ClientsideUI\\VerSrc.js"
+            def outPath =  "buildRoot\\sme\\installers\\components\\ClientsideUI\\Ver.js"
+            def tokenReplacement_V = [
+                "_autobuildMAJORNUM_" : "${job.PROJECT_MAJORVERSION}",
+                "_autobuildMINORNUM_" : "${job.PROJECT_MINORVERSION}",
+                "_autobuildBUILDNUM_" : "${env.ORBIT_BUILD_NUMBER_ONLY}",
+                 "_autobuildPKGNUM_" : "${env.ORBIT_PACKAGE_NUMBER}",
+                "_autobuildREVNUM_"   : "${job.PROJECT_REVISIONNUM}"
+               
+            ]
+         visualstudio.updateVersionInfo(inPath, tokenReplacement_V, outPath)
+           def extension_inPath =  "buildRoot\\sme\\ePOPkg\\Mercury\\install\\extension.properties.src"
+            def extension_outPath =   "buildRoot\\sme\\ePOPkg\\Mercury\\install\\extension.properties"
+            def tokenReplacement_E = [
+                "_autobuildMAJORNUM_" : "${job.PROJECT_MAJORVERSION}",
+                "_autobuildMINORNUM_" : "${job.PROJECT_MINORVERSION}",
+                "_autobuildBUILDNUM_" : "${env.ORBIT_BUILD_NUMBER_ONLY}",
+                 "_autobuildPKGNUM_" : "${env.ORBIT_PACKAGE_NUMBER}",
+                "_autobuildREVNUM_"   : "${job.PROJECT_REVISIONNUM}"
+               
+            ]
+         visualstudio.updateVersionInfo(extension_inPath, tokenReplacement_E, extension_outPath)
+         
+            def extensionPath = "buildRoot\\sme\\ePOReports\\Mercury\\install\\extension.properties.src"
+            def extensionoutPath =   "buildRoot\\sme\\ePOReports\\Mercury\\install\\extension.properties"
+            def tokenReplacement_ex = [
+                "_autobuildMAJORNUM_" : "${job.PROJECT_MAJORVERSION}",
+                "_autobuildMINORNUM_" : "${job.PROJECT_MINORVERSION}",
+                "_autobuildBUILDNUM_" : "${env.ORBIT_BUILD_NUMBER_ONLY}",
+                 "_autobuildPKGNUM_" : "${env.ORBIT_PACKAGE_NUMBER}",
+                "_autobuildREVNUM_"   : "${job.PROJECT_REVISIONNUM}"
+               
+            ]
+         visualstudio.updateVersionInfo(extensionPath, tokenReplacement_ex, extensionoutPath)        
+                  
+ }  
+void delete_buildkpi_stash(){
+ dir(env.WORKSPACE){
+                String stashedFile
+                findFiles(glob: "*_buildKPIsStash.zip")?. each { file ->
+                stashedFile = file.path
+                println stashedFile
+                utils.silentCmdWithStatus("del \"${stashedFile}\" ")
+                    }
+                }
+                }
+void Packageonly(Map argList){
+ 
+ String buildRoot = argList.gsePath
+ String SMEDIR = argList.SMEDIR
+ String  Artifactory = argList.Artifactory
+ String DATS =  "DATS\\"
+ String SAFe_output = "${env.WORKSPACE}\\SAFe_output"
+ String pkgdir = "buildRoot\\BUILD_OUT"
+ dir(Artifactory){
+         bat 'dir'
+ }
+ println "downloading safe.zip from artifactory"
+              buildProfile.addOrbitPackage([
+            project         : "GS",
+            component       : "SAFE-MSME",
+            componentVersion: "4.4.0",
+            buildNumber :params.SAFE_BUILD_NUM ,
+            packageNumber :params.SAFE_PKG_NUM ,
+            files: "SAFe.zip",
+            targetLocation  : "SAFe_output",
+            useExactMilestone : false
+          ])
+        println "Copy SAFE.zip"            
+                utils.runRobocopy([
+                    src:"SAFe_output",
+                    dest: "${env.WORKSPACE}\\buildRoot\\sme",
+                    file: "SAFe.zip"
+                ])
+              
+ println "downloading dats from artifactory"  
+               buildProfile.addECM([
+                            project : 'DCI',
+                            version : 'daily',
+		       	    buildState: "BUILD PASSED",
+                            files : [("avvdat*.zip") : "DATS\\"]
+                    ])
+             
+               utils.runRobocopy([
+                    src:DATS ,
+                    dest: "${env.WORKSPACE}\\buildRoot\\sme\\installers\\components"   ,
+                    file: "avvdat*.zip"
+                ])
+                 utils.runRobocopy([
+                    src: "${env.WORKSPACE}\\buildRoot\\sme " ,
+                    dest: "${env.WORKSPACE}\\sme\\ " ,
+                    file: "avvdat*.zip"
+                ])
+                
+              utils.unzipFile([
+                        files: [
+                                [
+                                        fileName : "${env.WORKSPACE}\\buildRoot\\sme\\installers\\components\\avvdat*.zip"  ,
+                                        targetDir:  "${env.WORKSPACE}\\buildRoot\\sme\\installers\\components\\"
+                                ]
+                        ]
+                ])
+                
+                println "copy - Binary_Symbols.zip"
+                utils.runRobocopy([
+                    src: "${Artifactory}\\",
+                    dest:  "${env.WORKSPACE}\\buildRoot\\sme\\installers\\components\\",
+                    file: "Binary_Symbols.zip"
+                ])   
+                 println "calling buildpkg.bat "
+                 
+                 println "printing mergemodules folder content"
+                 String mgm = "dir /s"
+                 dir ("${env.WORKSPACE}\\buildRoot\\sme\\installers\\IS\\"){
+                 utils.silentCmdWithStatus(mgm) 
+                 }
+                 
+ //String PERL_PATH = "E:\\Tools\\strawberry\\perl\\bin\\perl.exe"
+ //String buildPkg_syscmd = "${PERL_PATH} ${env.WORKSPACE}\\buildRoot\\package.pl ${env.WORKSPACE}\\buildRoot\\ \"MSME\" 0 ${env.ORBIT_BUILD_NUMBER_ONLY} ${env.ORBIT_PACKAGE_NUMBER} \"FULL\""               
+  //utils.silentCmdWithStatus(buildPkg_syscmd)  
+      try {
+        // Copy the InstallShield tool to the required folder
+        //bat "xcopy /y /h /e /q /d \"E:\\Tools\\2012SpringSP1 SAB\" \"E:\\Tools\\2012 SpringSP1 SAB\\\""
+        // Remap the workspace to Q: drive
+        bat "subst Q: ${env.WORKSPACE}\\buildRoot"
+        // Execute the packaging script
+        
+         dir("${env.WORKSPACE}\\buildRoot\\sme\\installers\\SAFe\\msm")
+           {
+               print "before mapping"
+               bat "dir"
+           }
+        dir("Q:\\sme\\installers\\SAFe\\")
+           {
+              print "after mapping"
+               bat "dir /s"
+           }
+        String PERL_PATH = "E:\\Tools\\strawberry\\perl\\bin\\perl.exe"
+        bat "${PERL_PATH} Q:\\package.pl Q:\\ \"MSME\" 0 1 ${env.ORBIT_BUILD_NUMBER_ONLY} ${env.ORBIT_PACKAGE_NUMBER} \"FULL\""
+    } finally {
+        // Unmap the Q: drive
+        bat "subst Q: /D"
+    }
+
+  //signing 
+ println "signing epo extension files"
+  dir(pkgdir){
+ List extfiles_to_sign = [  "MSME____8800_040A.zip",
+                         "MSME____8800_040C.zip",
+                         "MSME____8800_0407.zip",
+                         "MSME____8800_0409.zip",
+                         "MSME____8800_0411.zip",
+                         "MSME____8800_0804.zip",
+                         "MSME88REPORTS.zip"]
+                         
+              signing.ePoExtSignAFile([
+                     files:extfiles_to_sign
+  ])
+  }
+  println "copying MSME88REPORTS.zip to MSME88REPORTS_WithoutFIPS.zip ... "
+   utils.runRobocopy([
+                    src: "buildRoot\\BUILD_OUT",
+                    dest: "buildRoot\\FIPS",
+                    file: "MSME88REPORTS.zip"
+                ])
+                println "renaming MSME88REPORTS to MSME88REPORTS_withoutFIPS...."
+  String rename_reports = "ren \"buildRoot\\FIPS\\MSME88REPORTS.zip\" \"MSME88REPORTS_WithoutFIPS.zip\" "
+    utils.silentCmdWithStatus(rename_reports) 
+    
+      utils.runRobocopy([
+                    src: "buildRoot\\FIPS",
+                    dest: "buildRoot\\BUILD_OUT",
+                    file: "MSME88REPORTS_WithoutFIPS.zip"
+                ]) 
+    //have to call epofipsextsignafile 
+     dir(pkgdir){
+     signing.epoFipsExtSignAFile("MSME88REPORTS.zip")      
+                    
+  println "signing .exe files"
+  String signdir = "${pkgdir}\\signdir"
+  List EXES_TO_SIGN =["MSME_Eval",
+                    "MSME_Lic",
+                    "MSME_Deployment_x64_Eval",
+                    "MSME_Deployment_x64_Lic",
+                    "MSME_Activation_Deployment"]
+                   
+   EXES_TO_SIGN.each{
+   println "exe to sign ${it}"
+   println "upzip ${it}"
+    utils.unzipFile([
+                        files: [
+                                [
+                                        fileName :"${it}.zip",
+                                        targetDir: "${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}"
+                                ]
+                        ]
+                ])
+               println "deleting existing ${it} zip file." 
+           String delete_existing_zip = "del /q /f ${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\${it}.zip"
+            String return_code = utils.silentCmdWithStatus(delete_existing_zip)
+            println "return code:${return_code}"
+                dir("${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}"){
+              println "contents in ${it} before signing"
+              bat "dir"
+              if("${it}" != "MSME_Activation_Deployment") 
+              {
+                println "[signing started]"
+                 List exes_files = []
+     findFiles(glob: "*.exe")?. each  { file ->
+                   exes_files.push(file.path)
+                   }
+                   
+		signing.dualSigning([
+                filesToSign: exes_files,
+                    crossSign: true
+              ])
+
+              println "[signing done]"
+              }
+              println "[ePo signing started]"
+              if("${it}" == "MSME_Deployment_x64_Lic" || "${it}" == "MSME_Deployment_x64_Eval" || "${it}" == "MSME_Activation_Deployment")  
+              {
+                    signing.epoSign46 ([
+                    signType: "autopackage",
+                    fileToEncrypt:".mcs",
+                    xmlName:"${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}\\pkgcatalog.xml"
+                ])
+            }
+              println "eposign46 done !!! "
+              }
+              // String del_pkgxml = "del /q/f \"${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}\\pkgcatalog.xml \""
+              // utils.silentCmdWithStatus(del_pkgxml) 
+              dir("${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}"){
+              println "contents in ${it} after signing"
+              bat "dir"
+              }
+              println "[Zipping ${it} back : started]"
+           utils.createZip([
+                fileName:"${it}.zip",
+                input:"${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}\\*"
+        ])
+         println "[Zipping ${it} back : done]"  
+        
+        println "copy ${it} to output folder"
+         utils.runRobocopy([
+                    src: "${env.WORKSPACE}\\buildRoot\\BUILD_OUT\\signdir\\${it}\\",
+                    dest: "${pkgdir}",
+                    file: "${it}.zip"
+                ])                 
+               
+   }
+  }
+ 
+ dir("buildRoot\\BUILD_OUT"){
+ 
+ println "after signing in BUILD_OUT folder!!"
+ 
+ bat "dir"
+ }
+//creating output folder
+
+println "creating output folder!!!"
+ String output_folder = "Package_${env.ORBIT_PACKAGE_NUMBER}"
+ println "orbit package number :: ${env.ORBIT_PACKAGE_NUMBER}"
+      utils.runRobocopy([
+                        src: "buildRoot\\BUILD_OUT",
+                    dest: "Artifactory\\object\\${output_folder}",
+                    file: "*.zip"
+                ])  
+
+        //stashing output files
+	 dir(Artifactory+"\\${output_folder}")
+	 {
+		 println "Stashing the object folder"
+		 bat 'dir'
+		 buildProfile.stashForUpload([
+		 includes: "**",
+		 target: "${output_folder}"
+		 ])
+	  }
+
+	 dir(Artifactory)
+	 {
+		 println "Stashing binary_symbols.zip"
+		 bat 'dir'
+		 buildProfile.stashForUpload([includes: "Binary_Symbols.zip"])
+	 }
+                    
+}
+ 
+void BuildPatch(Map argList){
+    println "Inside BuidPatch Function"
+	String gsePath = argList.gsePath
+	String BuildFiles = argList.buildRoot
+	String Artifactory = argList.Artifactory
+	
+	String SETUP_DIR = "${BuildFiles}\\IS\\Setups\\"
+		
+	String RTWBuildNo = "126"
+	String RTWPkgNo = "9"
+	
+	String rtw_dir = "${RTWBuildNo}" + "_" + "${RTWPkgNo}"
+	String base_dir = "${params.BUILD_TO_PACKAGE}" + "_" + "${params.MSME_PKG_NUM}"
+	String rtw_target = "${SETUP_DIR}"+"${rtw_dir}"
+	String base_target = "${SETUP_DIR}"+"${base_dir}"
+	
+
+	String ToolsDIR = "e:\\tools"
+	
+	println "Downloading MSME-8.8.1.126.9 RTW Package from artifactory"
+              buildProfile.addOrbitPackage([
+            project         : "GS",
+            component       : "MSME",
+            componentVersion: "8.8.1",
+            buildNumber :"${RTWBuildNo}" ,
+            packageNumber :"${RTWPkgNo}" ,
+            files: "**/MSME_Lic.zip",
+            targetLocation  : "${rtw_target}",
+			useExactMilestone : false
+          ])
+          	  
+	println "Downloading MSME_Lic.zip from artifactory"
+              buildProfile.addOrbitPackage([
+            project         : "GS",
+            component       : "MSME",
+            componentVersion: "8.8.1",
+            buildNumber :params.BUILD_TO_PACKAGE ,
+            packageNumber :params.MSME_PKG_NUM ,
+            files: "**/MSME_Lic.zip",
+            targetLocation  : "${base_target}",
+			useExactMilestone : false
+          ])
+    
+	println "Copy IS"            
+            utils.runRobocopy([
+                src: gsePath + "\\installers\\IS\\",
+                dest: BuildFiles + "\\IS",
+                file: "*.*"
+            ]) 
+	
+	dir(BuildFiles)
+           {
+              println "Contents in BuildFiles directory:"
+               bat 'dir'
+           }
+		   
+	dir(ToolsDIR)
+           {
+              println "Contents in Tools directory:"
+               bat 'dir'
+           }
+		   
+	// $syscmd="$BUILDFILES\\smescripts\\buildPatch.bat $BUILDFILES $_PRODUCTID_ 0 $_BUILDNUMBER_ $_TOOLSDIR_ >> $_AUTOPATH_\\Compiled.log 2>&1";	   
+	dir(BuildFiles){
+             String buildpatchcmd ="${BuildFiles}\\gse6\\Patch.bat ${BuildFiles} MSMEPATCH 0 ${env.ORBIT_BUILD_NUMBER_ONLY} ${ToolsDIR}"
+           utils.silentCmdWithStatus(buildpatchcmd)  
+           }
+	
+	dir("${BuildFiles}\\BUILD_OUT")
+           {
+              println "Contents of BUILD_OUT directory:"
+               bat 'dir'
+           }
+	
+	// Signing and Stashing Stage..
+	dir("${BuildFiles}\\BUILD_OUT"){
+	
+	println "Signing Patch Files started"
+	String Sign_dir = "${BuildFiles}\\BUILD_OUT\\signdir"
+	
+	List EXES_TO_SIGN =["MSMEPatch","MSME88HF8800435_for_EPO"]
+                   
+	EXES_TO_SIGN.each{
+	println "Unzipping File: ${it}"
+    utils.unzipFile([
+                        files: [
+                                [
+                                        fileName :"${it}.zip",
+                                        targetDir: "${Sign_dir}\\${it}"
+                                ]
+                        ]
+                ])
+	println "Deleting existing ${it} zip file" 
+	String del_existing_zip = "del /q /f ${BuildFiles}\\BUILD_OUT\\${it}.zip"
+	String returnval = utils.silentCmdWithStatus(del_existing_zip)
+	println "Return code after deleting existing Zip: ${returnval}"
+	
+	dir("${Sign_dir}\\${it}"){
+		println "contents in ${it} before signing"
+		bat "dir"
+		
+		println "[Signing started]"
+                 List exes_files = []
+     findFiles(glob: "*.exe")?. each  { file ->
+                   exes_files.push(file.path)
+                   }
+		signing.dualSigning([
+                filesToSign: exes_files,
+                    crossSign: true
+              ])
+
+		println "[Signing done]"
+		
+		println "[ePo Signing started]"
+              if("${it}" == "MSME88HF8800435_for_EPO")
+              {
+                    signing.epoSign46 ([
+                    signType: "autopackage",
+                    fileToEncrypt:".mcs",
+                    xmlName:"${Sign_dir}\\${it}\\PkgCatalog.xml"
+                ])
+				println "[ePosign46 done !!! ]"
+            }
+	}
+	
+	dir("${Sign_dir}\\${it}"){
+		println "contents in ${it} after signing:"
+		bat "dir"
+	}
+        println "[Zipping ${it} back : Started]"
+           utils.createZip([
+                fileName:"${it}.zip",
+                input:"${Sign_dir}\\${it}\\*"
+        ])
+		println "[Zipping ${it} back : Completed]"  
+        
+        println "copy ${it} to Output folder:"
+         utils.runRobocopy([
+                    src: "${Sign_dir}\\${it}\\",
+                    dest: "${BuildFiles}\\BUILD_OUT",
+                    file: "${it}.zip"
+                ])                 
+               
+   }
+	dir("${BuildFiles}\\BUILD_OUT"){
+		println "Contents in BUILD_OUT folder after Signing:"
+		bat "dir"
+	}
+	
+	//Adding Patch Files to Artifactory.
+	println "Orbit Build Number = ${env.ORBIT_BUILD_NUMBER_ONLY}"
+      utils.runRobocopy([
+                        src: "${BuildFiles}\\BUILD_OUT",
+                    dest: "${Artifactory}" + "\\",
+                    file: "*.zip"
+                ])  
+	
+	//Stashing Output Files..
+	println "Stashing Output Patch Files: "
+	dir(Artifactory){
+		println "Stashing the Object folder"
+		bat 'dir'
+		buildProfile.stashForUpload([includes: "*.zip"])
+	}
+	
+	}
+}

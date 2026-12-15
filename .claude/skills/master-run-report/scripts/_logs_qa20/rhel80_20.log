@@ -1,0 +1,65 @@
+﻿Started by upstream project "ProTeTo/NPS_Tests/load_main_job" build number 20
+originally caused by:
+ Started by user Deepanshu Aggarwal
+Obtained NPS/npsbuild.txt from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@Pipeline-common-2.38.0
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/ProTeTo/NPS_Tests/rhel80@libs/d06c55b27069b8d9740e2cba227461d93f6911728c8582eeffc580ba0d9bc459
+Processed 112 files (0 new, 112 modified, 0 deleted)
+FSSCM.check completed in 214 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[10:08:25.966] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:08:26.892] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-787381-request.json, --response-file, /tmp/http-787381-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/BuildConfiguration/GetValues HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:08:29.702] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:08:30.755] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-439183-request.json, --response-file, /tmp/http-439183-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/GithubInstance/getAll HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Still waiting to schedule task
+‘rhel80-4thzt’ is offline
+

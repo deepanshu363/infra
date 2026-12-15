@@ -1,0 +1,136 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "triggerPrereleaseSpotCheck"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Helper Node Label',
+                        name: 'helperNodeLabel'
+                ),
+                string(
+                        defaultValue: '4',
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: "Trigger build on Windows",
+                        name: "windowsBuild"
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: "Trigger build on Linux",
+                        name: "linuxBuild"
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: "Trigger build on OSX",
+                        name: "osxBuild"
+                ),
+				 booleanParam(
+                        defaultValue: true,
+                        description: "Trigger kill Job",
+                        name: "killJob"
+                )
+
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.helperNodeLabel) {
+
+    prebuild() {
+        log.info("INFO: Testing from inside of prebuild().")
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+
+        // This will kick off the build.
+        String jobPath = env.JOB_NAME
+        List jobNameList = jobPath.split("/")
+        String jobName = jobNameList[jobNameList.size() - 1]
+        String basePath = jobPath.minus(jobName)
+        String Hello_World_Linux = basePath + 'Hello-World-Linux'
+        String Hello_World_Mac = basePath + 'Hello-World-Mac'
+        String Hello_World_Windows = basePath + 'Hello-World-Windows'
+        String kill_job = basePath + 'kill-job'
+        
+
+        String Hello_World_Linux_status = ""
+        String Hello_World_Mac_status = ""
+        String Hello_World_Windows_status = ""
+        String kill_job_status = ""
+        
+
+        try {            
+                parallel(
+                        'Hello_World_Linux': {
+                            if (params.linuxBuild) {
+                                def buildDetails = build job: Hello_World_Linux, wait: true
+                                Hello_World_Linux_status = buildDetails.displayName
+                            }
+                        },
+                        'Hello_World_Mac': {
+                            if (params.osxBuild) {
+                                def buildDetails = build job: Hello_World_Mac, wait: true
+                                 Hello_World_Mac_status = buildDetails.displayName
+                            }
+                        },
+                        'Hello_World_Windows': {
+                            if (params.windowsBuild) {
+                                def buildDetails = build job: Hello_World_Windows, wait: true
+                                Hello_World_Windows_status = buildDetails.displayName
+                            }
+                        },
+                        'kill-job': {
+                            if (params.killJob) {
+                                def buildDetails = build job: kill_job, wait: true
+                                        
+                                kill_job_status = buildDetails.displayName
+                            }
+                        },                                               
+                        failFast: false)
+				
+				if (params.linuxBuild) {
+					if (utils.isNullOrEmptyString(Hello_World_Linux_status)) {
+						error "ERROR : Hello_World_Linux failed to compile."
+					}
+				}
+				
+				if (params.osxBuild) {
+					if (utils.isNullOrEmptyString(Hello_World_Mac_status)) {
+						error "ERROR : Hello_World_Mac failed to compile."
+					}		
+				}
+				
+				if (params.windowsBuild) {
+					if (utils.isNullOrEmptyString(Hello_World_Windows_status)) {
+						error "ERROR : Hello_World_Windows failed to compile."
+					}
+				}
+				if (params.killJob) {
+					if (utils.isNullOrEmptyString(kill_job_status)) {
+						error "ERROR : kill_job failed to compile."
+					}
+				}
+                
+
+            
+        } catch (err) {
+            error("Load Testing Failed : " + err.properties)
+        }
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

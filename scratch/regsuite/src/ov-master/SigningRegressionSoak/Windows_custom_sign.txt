@@ -1,0 +1,264 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+   
+    buildnode(params.buildNodeLabel) { 
+        
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+           
+            	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+buildProfile.addArtifactory([
+			files : ["ma_msgbus_auth.xml "],
+			root : "isecg-test-appbuild-local/sign_testfiles/masign/",			
+		])
+ def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+    def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+    def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+def downloadSpecCAB = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecCAB, buildInfo)
+	
+	def downloadSpecPclXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/pclsign/productcompatibilitylist.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecPclXml, buildInfo)
+
+
+         
+        }  
+		
+		  prepackage() {
+        println "Testing form inside of prepackage()"
+        
+
+    }
+       packaging() {
+       
+   
+    /*
+    XML SIGNING
+    */    
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_2.xml'
+    signing.XMLSign([files: ["xml_CURRENT_1.xml", "xml_CURRENT_2.xml"]])
+    archive 'xml_CURRENT_1.xml'
+    archive 'xml_CURRENT_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_2.xml'
+    signing.XMLSign([files: ["xml_NEXT_1.xml", "xml_NEXT_2.xml"], certConfig: "NEXT"])
+    archive 'xml_NEXT_1.xml'
+    archive 'xml_NEXT_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_2.xml'
+    signing.XMLSign([files: ["xml_PREVIOUS_1.xml", "xml_PREVIOUS_2.xml"], certConfig: "PREVIOUS"])
+    archive 'xml_PREVIOUS_1.xml'
+    archive 'xml_PREVIOUS_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_2.xml'
+    signing.XMLSign([files: ["xml_TEST_1.xml", "xml_TEST_2.xml"], certConfig: "TEST"])
+    archive 'xml_TEST_1.xml'
+    archive 'xml_TEST_2.xml'
+
+    /*
+    HLK SIGNING
+    */
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_2.hlkx'
+    signing.HLKSign([files: ["hlk_CURRENT_1.hlkx", "hlk_CURRENT_2.hlkx"]])
+    archive 'hlk_CURRENT_1.hlkx'
+    archive 'hlk_CURRENT_2.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_2.hlkx'
+    signing.HLKSign([files: ["hlk_NEXT_1.hlkx", "hlk_NEXT_2.hlkx"], certConfig: "NEXT"])
+    archive 'hlk_NEXT_1.hlkx'
+    archive 'hlk_NEXT_2.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_2.hlkx'
+    signing.HLKSign([files: ["hlk_PREVIOUS_1.hlkx", "hlk_PREVIOUS_2.hlkx"], certConfig: "PREVIOUS"])
+    archive 'hlk_PREVIOUS_1.hlkx'
+    archive 'hlk_PREVIOUS_2.hlkx'
+
+ 
+    /*
+   EV Sign
+    */
+    bat 'copy test.cab ev_CURRENT_1.cab'
+    bat 'copy test.cab ev_CURRENT_2.cab'
+    signing.EVSign([files: ["ev_CURRENT_1.cab", "ev_CURRENT_2.cab"]])
+    archive 'ev_CURRENT_1.cab'
+    archive 'ev_CURRENT_2.cab'
+    bat 'copy test.cab ev_NEXT_1.cab'
+    bat 'copy test.cab ev_NEXT_2.cab'
+    signing.EVSign([files: ["ev_NEXT_1.cab", "ev_NEXT_2.cab"], certConfig: "NEXT"])
+    archive 'ev_NEXT_1.cab'
+    archive 'ev_NEXT_2.cab'
+    bat 'copy test.cab ev_PREVIOUS_1.cab'
+    bat 'copy test.cab ev_PREVIOUS_2.cab'
+    signing.EVSign([files: ["ev_PREVIOUS_1.cab", "ev_PREVIOUS_2.cab"], certConfig: "PREVIOUS"])
+    archive 'ev_PREVIOUS_1.cab'
+    archive 'ev_PREVIOUS_2.cab'
+
+    /*
+    EPO FIPS SIG EXTENTION
+    */
+    bat 'copy testfile1.zip epofipssigext_CURRENT_1.zip'
+    bat 'copy testfile1.zip epofipssigext_CURRENT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_CURRENT_1.zip", "epofipssigext_CURRENT_2.zip"]])
+    archive 'epofipssigext_CURRENT_1.zip'
+    archive 'epofipssigext_CURRENT_2.zip'
+    bat 'copy testfile1.zip epofipssigext_NEXT_1.zip'
+    bat 'copy testfile1.zip epofipssigext_NEXT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_NEXT_1.zip", "epofipssigext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epofipssigext_NEXT_1.zip'
+    archive 'epofipssigext_NEXT_2.zip'
+    bat 'copy testfile1.zip epofipssigext_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip epofipssigext_PREVIOUS_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_PREVIOUS_1.zip", "epofipssigext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epofipssigext_PREVIOUS_1.zip'
+    archive 'epofipssigext_PREVIOUS_2.zip'
+
+   /*
+     PPL Signing
+    */
+
+    bat 'copy test.exe PPL_STANDARD_1.exe'
+    bat 'copy test.exe PPL_STANDARD_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_STANDARD_1.exe", "PPL_STANDARD_2.exe"],
+        ])
+    archive 'PPL_STANDARD_1.exe'
+    archive 'PPL_STANDARD_2.exe'
+
+    bat 'copy test.exe PPL_PH_1.exe'
+    bat 'copy test.exe PPL_PH_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_1.exe", "PPL_PH_2.exe"],
+        crossSign: true,
+        pageHabat:true
+        ])
+    archive 'PPL_PH_1.exe'
+    archive 'PPL_PH_2.exe'
+
+    bat 'copy test.exe PPL_NEXT_1.exe'
+    bat 'copy test.exe PPL_NEXT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_NEXT_1.exe", "PPL_NEXT_2.exe"],
+        certConfig: "NEXT"
+        ])
+    archive 'PPL_NEXT_1.exe'
+    archive 'PPL_NEXT_2.exe'
+
+   /* 
+PCLSign signing
+ */	
+    bat 'copy productcompatibilitylist.xml pcl_sign_current_1.xml'
+    bat 'copy productcompatibilitylist.xml pcl_sign_current_2.xml'
+	bat 'copy productcompatibilitylist.xml pcl_sign_current_3.xml'
+	bat 'copy productcompatibilitylist.xml pcl_sign_current_4.xml'
+	signing.PCLSign([files:["pcl_sign_current_1.xml","pcl_sign_current_2.xml","pcl_sign_current_3.xml","pcl_sign_current_4.xml"]])
+	archive 'pcl_sign_current_1.xml'
+    archive 'pcl_sign_current_2.xml'	
+	archive 'pcl_sign_current_3.xml'
+    archive 'pcl_sign_current_4.xml'
+	
+	bat 'copy productcompatibilitylist.xml pcl_sign_next_1.xml'
+    bat 'copy productcompatibilitylist.xml pcl_sign_next_2.xml'
+	signing.PCLSign([files:["pcl_sign_current_1.xml","pcl_sign_current_2.xml"],certConfig: "NEXT"])
+	archive 'pcl_sign_next_1.xml'
+    archive 'pcl_sign_next_2.xml'	
+	
+	
+	bat 'copy productcompatibilitylist.xml pcl_sign_previous_1.xml'
+    bat 'copy productcompatibilitylist.xml pcl_sign_previous_2.xml'
+	signing.PCLSign([files:["pcl_sign_previous_1.xml","pcl_sign_previous_2.xml"],certConfig: "PREVIOUS"])
+	archive 'pcl_sign_previous_1.xml'
+    archive 'pcl_sign_previous_2.xml'	
+
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publibatBuildInfo()
+    }
+
+
+     		
+       
+    }

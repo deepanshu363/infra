@@ -1,0 +1,205 @@
+﻿<h2 id="bullseye-coverage">Bullseye Coverage â€” measuring which lines of C/C++ actually ran</h2>
+
+<div class="story">
+<strong>&#9656; THE STORY</strong><br><br>
+Imagine you run a restaurant with a 200-item menu. Every night the kitchen "passes inspection" â€” no complaints, no returned plates. Great, right? Then one day a health inspector asks a different question: "Which of those 200 dishes did you actually cook this week?" You check the tickets. Turns out 187 items on the menu have not been ordered in months. The kitchen is passing inspection by cooking the same 13 dishes over and over. The other 187 could be riddled with expired ingredients and nobody would know.<br><br>
+That is your test suite. It passes. But <em>which lines of your code did it touch?</em> If the answer is "the same 20 percent every run," then 80 percent of your code has never had a single automated eyeball on it. It might be broken. It might contain the bug that ships to production next Tuesday.<br><br>
+For managed languages this problem is largely solved. Java has JaCoCo. C# has coverlet. JavaScript has istanbul. Python has coverage.py. All free, all built on the fact that the runtime (JVM, CLR, V8, CPython) can introspect what code is executing. You attach an agent, run your tests, and out pops a report saying "line 47 of PaymentProcessor.cs never ran."<br><br>
+C and C++ have no such runtime. The compiler emits native machine code and walks away. There is no bytecode to instrument, no interpreter to hook. If you want to know which branches ran, <em>something has to modify the code itself before it gets compiled</em>. That "something" is a coverage tool, and for serious C/C++ shops the market leader is <strong>Bullseye Coverage</strong>.
+</div>
+
+<h3>What Bullseye is</h3>
+
+<p>Bullseye Coverage is a commercial C/C++ code coverage tool from Bullseye Testing Technology, shipping since 1990. It runs on Windows, Linux, macOS, and â€” the piece nobody else does well â€” on cross-compiled embedded targets like ARM microcontrollers, PowerPC ECUs, and MIPS routers. It is heavily entrenched in industries where "we ran the tests and they passed" is not enough to certify a product: aviation firmware, medical devices, automotive electronics, defense systems.</p>
+
+<p>The core promise is simple. You point Bullseye at your build, run your tests, and it tells you â€” down to the individual <code>if</code> branch â€” what your tests actually exercised and what they missed.</p>
+
+<h3>How it works â€” instrumentation</h3>
+
+<p>Bullseye does not attach at runtime like a debugger. It rewrites your source at compile time. The mechanism is a wrapper around your existing compiler, and the way it hooks in is elegant enough to be worth walking through step by step.</p>
+
+<p>The command that turns Bullseye on and off is <code>cov01</code>. It flips a single bit in a system-wide config file:</p>
+
+<pre><code>cov01 -1     # instrumentation ON
+cov01 -0     # instrumentation OFF
+cov01 --status</code></pre>
+
+<p>When instrumentation is ON, Bullseye interposes shim binaries named <code>cl</code>, <code>gcc</code>, <code>g++</code>, <code>armcc</code>, and so on in front of your real compilers on the PATH. When your Makefile invokes <code>gcc foo.c -o foo.o</code>, the Bullseye shim runs first. It parses the source, inserts a probe at every branch and decision point (each side of every <code>if</code>, each <code>case</code>, each <code>&amp;&amp;</code> short-circuit, each ternary), then invokes the real gcc on the instrumented source.</p>
+
+<p>Each probe is a tiny write to a shared coverage database â€” the <strong>.cov file</strong>. The path to the .cov file is baked into the binary at instrumentation time (environment variable <code>COVFILE</code>). When the instrumented program exits, its final act is to flush the probe hits to disk.</p>
+
+<p>Then you run your test suite against that instrumented binary, exactly as you would run the un-instrumented one. Every branch taken during the run leaves a mark in the .cov file. Finally you use Bullseye's viewer tools to see the results:</p>
+
+<pre><code>covsel      # select which files/functions to include in a report
+covdir      # summary by directory tree
+covfn       # summary by function
+covhtml     # generate a browsable HTML report
+covxml      # machine-readable XML for CI dashboards</code></pre>
+
+<div class="diagram">
+<span class="b">      SOURCE                COMPILE (instrumented)          RUNTIME</span>
+   +-------------+         +----------------------+       +-------------+
+   |  auth.c     |         |  cov01 -1 flips ON   |       | ./run_tests |
+   |             |  --->   |  gcc-shim intercepts | --->  |             |
+   |  if (x&gt;0) { |         |  inserts probes      |       |  probes hit |
+   |    a();     |         |  real gcc compiles   |       |  branch     |
+   |  } else {   |         |  auth.o embeds       |       |  counters   |
+   |    b();     |         |  COVFILE path        |       |             |
+   |  }          |         +----------------------+       +------+------+
+   +-------------+                                               |
+                                                                 v
+                          <span class="g">           +---------------------+</span>
+                          <span class="g">           |    test.cov (binary)|</span>
+                          <span class="g">           |  merged across runs |</span>
+                          <span class="g">           +----------+----------+</span>
+                                                                 |
+                                                                 v
+                                           <span class="p">covhtml --file test.cov output/</span>
+                                           <span class="p">-> browsable coverage report</span>
+</div>
+
+<h3>Function coverage vs decision coverage</h3>
+
+<p>Coverage tools measure different granularities, and this matters because "we have 95 percent coverage" means wildly different things depending on which metric you picked.</p>
+
+<table>
+<tr><th>Metric</th><th>What counts as "covered"</th><th>Strictness</th></tr>
+<tr><td>Function coverage</td><td>The function was entered at least once</td><td>Weakest â€” a one-line call proves nothing about the function's internals</td></tr>
+<tr><td>Line coverage</td><td>Each line executed at least once</td><td>Common in JaCoCo/istanbul; misses branches on multi-condition lines</td></tr>
+<tr><td>Branch coverage</td><td>Each <code>if</code>/<code>else</code> arm executed</td><td>Stronger â€” catches the "we only ever went down the happy path" bug</td></tr>
+<tr><td>Decision coverage (Bullseye default)</td><td>Every branch AND every sub-expression outcome (both sides of every <code>&amp;&amp;</code> / <code>||</code>) executed</td><td>Strict â€” a single <code>if (a &amp;&amp; b &amp;&amp; c)</code> is FOUR decisions, not one</td></tr>
+<tr><td>MC/DC (see deep box)</td><td>Each atomic condition independently shown to affect the outcome</td><td>Strictest â€” required for aviation Level A</td></tr>
+</table>
+
+<p>Bullseye's default is decision coverage, which is why a project switching from gcov (line coverage) to Bullseye often watches its "coverage number" plummet from 85 percent to 60 percent overnight. Nothing got worse â€” the ruler got more honest.</p>
+
+<div class="remember">
+<strong>&#9733; REMEMBER</strong><br>
+"95 percent line coverage" and "95 percent decision coverage" are not the same claim. A line like <code>if (user &amp;&amp; user-&gt;is_admin &amp;&amp; !banned) grant();</code> is one line but four decisions. Line coverage marks it done after one call. Decision coverage demands all four sub-conditions be exercised in both directions.
+</div>
+
+<h3>Typical Bullseye CI workflow</h3>
+
+<p>A coverage run in a Jenkins pipeline looks like this. The Orbit-shaped equivalent would live inside a <code>stage('Coverage')</code> block after the normal build passes.</p>
+
+<pre><code># 1. Turn Bullseye ON for this shell
+cov01 -1
+
+# 2. Point every instrumented binary at the same .cov file
+export COVFILE=/build/coverage/nightly.cov
+covclear                                 # wipe stale hit counters
+
+# 3. Clean rebuild â€” otherwise unchanged .o files stay un-instrumented
+make clean
+make -j8
+
+# 4. Run whatever tests you have
+./runtests.sh
+./integration_smoke.sh
+./stress_run.sh --duration 300
+
+# 5. Generate reports
+covselect --file $COVFILE --add '!/usr/include/**'   # exclude system headers
+covselect --file $COVFILE --add '!third_party/**'
+covdir   --file $COVFILE                              # console summary
+covhtml  --file $COVFILE /var/www/coverage/nightly/   # web report
+covxml   --file $COVFILE -o coverage.xml              # for Jenkins plugin
+
+# 6. Turn Bullseye OFF so the next non-coverage build is clean
+cov01 -0</code></pre>
+
+<p>The Jenkins "Bullseye Coverage" plugin ingests the XML and gives you the familiar trend graphs â€” coverage over time, coverage per commit, alerts when a PR drops the number by more than a configured threshold.</p>
+
+<h3>The .cov file â€” one merged database</h3>
+
+<p>The .cov file is a binary database, not a text log. A key design decision: <em>multiple test runs against the same binary set merge into the same .cov file</em>. That means you can split your test suite across ten Jenkins agents, have each one run a subset with <code>COVFILE</code> pointing at its own local copy, then combine them at the end with <code>covmerge</code>:</p>
+
+<pre><code>covmerge --create --file combined.cov \
+    agent1/tests.cov agent2/tests.cov agent3/tests.cov \
+    agent4/tests.cov agent5/tests.cov</code></pre>
+
+<p>The .cov file is portable across machines of the same architecture. Cross-architecture (say, ARM firmware instrumented and run on-device, then analyzed on your x86 Linux workstation) works because the .cov file only stores probe IDs â€” the source-code metadata lives alongside it and is generated on the build machine.</p>
+
+<h3>Why Bullseye instead of gcov</h3>
+
+<p>gcov is free. It ships with gcc. Why would anyone pay for Bullseye?</p>
+
+<table>
+<tr><th>Concern</th><th>gcov / lcov</th><th>Bullseye</th></tr>
+<tr><td>Compilers supported</td><td>gcc only (clang emulates for compatibility)</td><td>gcc, clang, MSVC (Visual Studio), IAR, Green Hills, ARM Compiler, Wind River Diab, Keil, TI, HP aCC</td></tr>
+<tr><td>Windows / MSVC</td><td>Requires MinGW gymnastics; MSVC users go elsewhere (OpenCppCoverage)</td><td>First-class MSVC support with Visual Studio integration</td></tr>
+<tr><td>Cross-compilation to embedded</td><td>Painful â€” need to run gcov-compatible runtime on target</td><td>Native â€” instrument for ARM Cortex-M, ship the .cov back over serial/JTAG</td></tr>
+<tr><td>Certifiable to DO-178C / IEC 61508 / ISO 26262 / IEC 62304</td><td>No â€” no vendor tool qualification kit</td><td>Yes â€” Bullseye sells qualification packages accepted by FAA, EASA, TÃœV</td></tr>
+<tr><td>Default metric</td><td>Line coverage</td><td>Decision coverage (stricter)</td></tr>
+<tr><td>Support contract</td><td>Community only</td><td>Paid support with SLA</td></tr>
+<tr><td>Very large codebases (millions of LoC)</td><td>lcov reports get sluggish, HTML rendering blows up</td><td>Engineered for size; handles Chromium-scale projects</td></tr>
+<tr><td>License model</td><td>Free (GPL)</td><td>Per-developer-seat plus per-build-machine</td></tr>
+</table>
+
+<p>The gist: if you are on Linux, compiling with gcc, targeting Linux x86, and shipping consumer web-tier software, gcov + lcov is fine and free. If you cross-compile to a microcontroller, need MSVC support, need a certification story, or maintain a codebase of ten million lines, Bullseye earns its price tag.</p>
+
+<h3>Industry use cases</h3>
+
+<p>The list of industries that buy Bullseye reads like a list of things you do not want going wrong:</p>
+
+<ul>
+<li><strong>Automotive ECU firmware</strong> â€” Bosch, Continental, Denso, ZF instrument the C code inside brake controllers, engine control units, and (increasingly) autonomous driving stacks. ISO 26262 ASIL-D requires MC/DC coverage evidence.</li>
+<li><strong>Avionics</strong> â€” Honeywell, Collins Aerospace, Boeing suppliers. DO-178C Level A (catastrophic-failure software â€” flight controls) mandates MC/DC. Level B mandates decision coverage. Bullseye's qualification kit is a standard part of the certification paperwork.</li>
+<li><strong>Medical device firmware</strong> â€” pacemakers (Medtronic), insulin pumps (Tandem), infusion pumps, MRI controllers. IEC 62304 Class C software requires structural coverage evidence.</li>
+<li><strong>Defense</strong> â€” F-35 flight software, missile guidance, radar signal processing. Coverage reports become deliverables to the government customer.</li>
+<li><strong>High-frequency trading</strong> â€” Jane Street, Jump, Citadel run coverage on their C++ pricing engines because a mis-tested branch can bankrupt a desk in milliseconds.</li>
+<li><strong>Antivirus engines and OS drivers</strong> â€” this hits close to home. Trellix's kernel-mode scanning drivers on Windows and Linux are C/C++, sit in the boot path, and cannot afford a null-pointer dereference. Signed kernel modules almost certainly ship after a Bullseye-instrumented QA build cycle, even if the released binary is not itself instrumented.</li>
+</ul>
+
+<p>The pattern: any time a defect can kill someone, ground a fleet, brick a car, or hard-crash a customer's kernel, someone is paying for a coverage tool. Bullseye is one of maybe three names that show up in the RFPs.</p>
+
+<h3>Gotchas</h3>
+
+<div class="warn">
+<strong>&#9888; GOTCHA â€” never ship instrumented binaries</strong><br>
+Instrumentation slows a binary by 20-40 percent and grows it by roughly the same. Probes write to a shared file, which serializes threads and adds I/O. Instrumented binaries have also been used as reverse-engineering fodder because the probe layout leaks control flow structure. Always <code>cov01 -0</code> before your release build, and gate the release artifact on <code>strings binary | grep -c BullseyeCoverage</code> being zero.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA â€” distributed .cov files need explicit merging</strong><br>
+If your CI shards tests across ten agents and each one writes to <code>/build/coverage/nightly.cov</code>, but that path is on the agent's local disk, you end up with ten independent .cov files that need <code>covmerge</code>. If you point all ten at an NFS-mounted path expecting "shared writes," you will get probe corruption â€” Bullseye's file lock is best-effort and does not survive NFS. Give each agent a local file and merge at the end.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA â€” license daemon and the covbuildzero shim</strong><br>
+Bullseye is per-seat licensed. When CI runs a build, every instrumented compile call checks out a license from the FLEXlm-style daemon. A 500-file rebuild fanning out to 8 parallel jobs is 4000 license checkouts per minute â€” which can starve real developers of seats. The fix is <code>covbuildzero</code>, a CI-only free shim that runs the coverage build without checking out an interactive seat. If your Jenkins pipeline has not been configured for it, every nightly coverage run is silently blocking your developers.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA â€” heavy macros and templates inflate the denominator</strong><br>
+Bullseye instruments after preprocessing. A macro that expands to 40 lines of code with branches gets a probe at every branch, every time you call the macro. A C++ template instantiated 200 times gets 200 sets of probes. Your "decision coverage" can drop 15 points just because you added a <code>BOOST_FOREACH</code> or a heavily-templated container. Suppress with <code>covselect --add '!macro:BOOST_FOREACH'</code> or use <code>#pragma BullseyeCoverage off</code> / <code>#pragma BullseyeCoverage on</code> around known-noisy regions.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA â€” a coverage regression is not always a real regression</strong><br>
+If yesterday you had 87.2 percent decision coverage and today you have 84.9 percent, do not immediately shout at the last-commit author. Common false-alarm causes: someone added a new file with 200 lines of dead scaffolding, a template got instantiated in a new context, an <code>#ifdef DEBUG</code> block became reachable, or the test suite got sharded differently and one shard timed out. Investigate the delta before blaming the diff.
+</div>
+
+<div class="deep">
+<strong>&#9830; GOING DEEPER â€” MC/DC (Modified Condition/Decision Coverage)</strong><br><br>
+Decision coverage says: for every <code>if (A &amp;&amp; B &amp;&amp; C)</code>, exercise both the <code>true</code> and <code>false</code> outcomes of the whole expression. Two test cases suffice: one where the whole thing is true, one where it is false.<br><br>
+That is not enough for aviation. If your test case for "true" is <code>A=1, B=1, C=1</code> and your "false" is <code>A=0, B=0, C=0</code>, you have not actually shown that <code>B</code> matters. Maybe <code>B</code> is stuck-at-1 in silicon and nobody would notice.<br><br>
+MC/DC â€” Modified Condition/Decision Coverage â€” demands that <em>each atomic condition be independently shown to affect the outcome</em>. For <code>if (A &amp;&amp; B &amp;&amp; C)</code> the minimum test set becomes:<br><br>
+<table>
+<tr><th>Test</th><th>A</th><th>B</th><th>C</th><th>Result</th><th>Proves</th></tr>
+<tr><td>1</td><td>1</td><td>1</td><td>1</td><td>true</td><td>baseline</td></tr>
+<tr><td>2</td><td>0</td><td>1</td><td>1</td><td>false</td><td>A independently flips the outcome</td></tr>
+<tr><td>3</td><td>1</td><td>0</td><td>1</td><td>false</td><td>B independently flips the outcome</td></tr>
+<tr><td>4</td><td>1</td><td>1</td><td>0</td><td>false</td><td>C independently flips the outcome</td></tr>
+</table>
+<br>
+For a decision with N atomic conditions, MC/DC requires at least N+1 test cases and no more than 2N. This is why aviation software tests are so much more expensive than "regular" tests â€” a five-condition <code>if</code> statement needs 6 to 32 test cases, all of which must be traceable back to a requirement.<br><br>
+Bullseye supports MC/DC via <code>covselect --mcdc</code> and can emit the MC/DC truth tables required by DO-178C Level A audits. FAA and EASA auditors will ask to see them.<br><br>
+The related standards ladder: DO-178C Level A (catastrophic â€” flight controls) requires MC/DC. Level B (hazardous) requires decision coverage. Level C (major) requires statement coverage. Levels D and E â€” no structural coverage requirement. ISO 26262 uses similar tiering with ASIL A-D. IEC 61508 uses SIL 1-4. IEC 62304 for medical uses Class A/B/C.
+</div>
+
+<div class="remember">
+<strong>&#9733; REMEMBER</strong><br>
+gcov is free and fine for Linux/gcc/Linux-only shops. Bullseye is what you buy when you need MSVC, embedded cross-compilation, or a certification story. Its default metric (decision coverage) is stricter than gcov's default (line coverage), so switching tools can drop your coverage number without any actual regression. The output is a portable binary <code>.cov</code> file that merges cleanly across parallel test runs â€” and never, ever ships to production.
+</div>
+

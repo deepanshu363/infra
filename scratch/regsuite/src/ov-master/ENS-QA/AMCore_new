@@ -1,0 +1,772 @@
+#!Groovy
+/**
+ * This is the sub-build jenkinsfile for Windows
+ * ---------------------------------------------
+ * - Checks
+ * - Runs Bullseye and QwietAI analysis
+ * - Performs signing of the executable file
+ * - Packages artifacts in a zip file format
+ * - Performs AV scan of build files pre-delivery
+ * - Uploads executable file into Artifactory and publishes URL into Radar
+ * - Radar results are published here:
+ *   https://radar.qa.corp.mcafee.com/Solutions/Dynamic%20Endpoint/3.0.0/GWYR/0.9/GWYR/1.0.0
+ */
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+env.skipECM = true
+// Bugzilla information
+env.BugTrackingProductName = ""
+env.BugTrackingProductVersion = ""
+env.BugTrackingComponents = ""
+env.SIGNING_CERTIFICATE = "Musarubra_792C9" // default
+String ecmOverrideString = "override for an eCM dependency in the eCMformat, VERSION.BUILD(" +
+        ".PACKAGE) (major version, minor version, patch version, build number(, package number)) e.g." +
+        env.BUILDVERSION + ".450(.4)"
+
+properties(
+        [
+                //        disableConcurrentBuilds(),
+                buildDiscarder(
+                        logRotator(
+                                artifactDaysToKeepStr: '50',
+                                artifactNumToKeepStr: '',
+                                daysToKeepStr: '5',
+                                numToKeepStr: '50'
+                        )
+                ),
+                [
+                        $class: 'RebuildSettings',
+                        autoRebuild: false,
+                        rebuildDisabled: false],
+                parameters(
+                        [
+								choice( choices: "25.9.0\n25.8.0\n25.5.0\n25.2.0\n24.11.0\n",
+									description: 'Version',
+									name: 'BUILD_VERSION'
+								),
+								choice(
+										choices: "Musarubra_792C9\nMusarubra_Platform_D3407\nMusarubra_41959\nMusarubra_platform_84439",
+										description: "Signing certificate",
+										name: "SIGNING_CERTIFICATE"
+								),
+                                choice( choices: "content\nmain\nscanners\nupdate\n",
+                                        description: "Project to build content|main|scanners|update",
+                                        name: 'Component'
+                                ),
+                                choice( choices: "32\n64\nrelease\nARM64\nARM64EC\n",
+                                        description: "Platform to build 32|64|release|ARM64|ARM64EC",
+                                        name: 'Processor'
+                                ),
+                                string(defaultValue: '',
+                                        description: 'AmCore Third Party Override ' + ecmOverrideString,
+                                        name: 'AMCoreThirdPartyOverride'
+                                ),
+                                string(defaultValue: '',
+                                        description: 'VSCore Override ' + ecmOverrideString, name:
+                                        'VSCORE_OVERRIDE'
+                                ),
+                                string(defaultValue: '',
+                                        description: 'HostCommon Override ' + ecmOverrideString, name:
+                                        'HOSTCOMMON_OVERRIDE'
+                                ),
+                                string(defaultValue: '',
+                                        description: 'AVEngine Override ' + ecmOverrideString, name:
+                                        'AVENGINE_OVERRIDE'
+                                ),
+                                string(defaultValue: 'master',
+                                        description: 'Source Branch Override, will also accept SHA256 revision', name:
+                                        'BRANCH_OVERRIDE'
+                                ),
+                                booleanParam(defaultValue: false,
+                                        description: 'Bullseye Build?',
+                                        name: 'ENABLE_BULLSEYE'
+                                ),
+                                booleanParam(defaultValue: false,
+                                        description: 'Run QwietAI Analysis?',
+                                        name: 'ENABLE_QWIETAI'
+                                ),
+                                booleanParam(defaultValue: false,
+                                        description: 'Use updated Manifest.pl?',
+                                        name:'PULL_NEW_MANIFEST'
+                                ),
+                                string(defaultValue: 'w2k16_stable',
+                                        description: 'Project Build Node Label',
+                                        name: 'projNodeLabel'
+                                ),
+                        ])
+        ])
+
+def splitVersion
+if(!utils.isNullOrEmptyString(params.BUILD_VERSION))
+{
+    splitVersion = params.BUILD_VERSION.split(/\./)
+    env.MAJOR = splitVersion[0].trim()
+    env.MINOR = splitVersion[1].trim()
+    env.PATCH = splitVersion[2].trim()
+    env.BUILDVERSION = params.BUILD_VERSION
+}
+
+if(!utils.isNullOrEmptyString(params.SIGNING_CERTIFICATE))
+{
+	env.SIGNING_CERTIFICATE = params.SIGNING_CERTIFICATE
+}
+
+def ghostPath(String sourceCodeDir, String name)
+{
+	String path = name + "_2017.pl";
+	dir(sourceCodeDir + "\\av_solution")
+	{
+		if (!utils.checkFilesOsCall(path))
+		{
+			path = "pkg\\out\\" + name + ".pl"
+		}
+	}
+	log.info("ghostpath returning " + path)
+	return path
+}
+
+buildnode(projNodeLabel) {
+	// Setup local variables
+
+	global()
+    CheckOutTestRepo()
+    loadpath="${env.WORKSPACE}/ENS-QA/soakCommon.groovy"
+    soak_common=load loadpath
+
+    def buildRoot = env.WORKSPACE
+    String componentToBuild = params?.Component.toLowerCase() ?: "kernel"
+    String projName = 'AMCORE_' + componentToBuild.toUpperCase()
+    String target = "release"
+    String projectConfig = "Release|"
+
+    boolean enableQwiet = params.ENABLE_QWIETAI
+    boolean enableBullseye = params.ENABLE_BULLSEYE
+    boolean dependsAVEngine = false
+    boolean dependsHostCommon = false
+    boolean dependsVSCore = true
+    boolean dependsThirdParty = false
+    switch (params.Processor) {
+        case ['32']:
+            target = "release32"
+            vsSlnTarget = "x86"
+            vsProjectTarget = "win32"
+            enableQwiet = false
+            break
+        case ['64']:
+            target = "release64"
+            vsSlnTarget = "x64"
+            vsProjectTarget = "x64"
+            break
+        case ['ARM64']:
+            target = "releaseARM64"
+            vsSlnTarget = "ARM64"
+            vsProjectTarget = "ARM64"
+            enableQwiet = false
+            break
+        case ['ARM64EC']:
+            target = "releaseARM64EC"
+            vsSlnTarget = "ARM64EC"
+            vsProjectTarget = "ARM64EC"
+            enableQwiet = false
+            break
+        default:
+            target = "release"
+            break
+    }
+    Integer major = env.MAJOR as Integer
+    Integer minor = env.MINOR as Integer
+    String versionThirdParty = params.BUILD_VERSION
+    switch (componentToBuild) {
+        case ['content']:
+            break
+        case ['main']:
+            dependsHostCommon = true
+            dependsAVEngine = true
+            break
+        case ['scanners']:
+            dependsAVEngine = true
+            dependsHostCommon = true
+            dependsThirdParty = true
+            break
+        case ['update']:
+            dependsAVEngine = true
+            dependsThirdParty = true
+            projectConfig = "ReleaseNoOpt|"
+            break
+    }
+
+    // The location where AMCore source is checked out
+    String sourceCodeDir = buildRoot + '\\' + projName
+
+    // The command line arguments to build_copy_manifest.pl
+    String manifestEnv = sourceCodeDir + " " + projName + " " + target
+
+    // The basename of the zipped up output of the build - zipping will add a .zip extension
+    String fileName = projName + "_" + target
+
+    // The name of the log file produced by the build (contains the compiler output)
+    String logName = fileName + '.log'
+
+    // The location where the directores in build_copy_manifest are copied to before being zipped up
+    String destDir = sourceCodeDir + "\\" + target
+
+    // The command line arguments to signing_manifest.pl
+    String signingManifestEnv = sourceCodeDir + " " + target
+
+    // ************************************************************
+    
+    String VSCOREDIR = buildRoot + "\\VSCore"
+    String AVEngineDIR = buildRoot + "\\AVEngine"
+    String HOSTCOMMONDIR = buildRoot + "\\HOSTCommon"
+
+    String MSWDK = "C:\\Program Files (x86)\\Windows Kits\\10"
+
+    ////////////////////
+    // These variables are for the kernel build
+    String MSSDK = "C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v7.1A"
+    String MSSDK_LIB = MSSDK + "\\lib;"
+    String MSWDK_6001_LIB = global.path.MSWDK_6001 + "lib;"
+    String MSWDK_6001_INC = global.path.MSWDK_6001 + "include;"
+    String MSSDK_INC = MSSDK + "\\include;"
+    ////////////////////
+
+    env.AVENGINE = AVEngineDIR + "\\include"
+    env.SYSCORE = VSCOREDIR
+
+    env.BLFRAMEWORK_SDK = HOSTCOMMONDIR + "\\sdk"
+    env.DEV_BUILD = 0
+    env.SOURCEBASEDIR = sourceCodeDir
+    env.MSWDK_6001 = "E:\\Tools\\wdk_6001"
+
+    env.testsigning = 0
+
+    env.ExtensionSdkDir = "C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v8.1\\ExtensionSDKs"
+
+    String envINCLUDE = MSSDK_INC + MSWDK_6001_INC
+    String envLIB = MSSDK_LIB + MSWDK_6001_LIB
+
+	
+    // Setup environment variable strings for packaging directory structures
+
+    // Perl Scripts to run
+    String buildCopyManifestName = "build_copy_manifest"
+    String signingManifestName = "signing_manifest_" + params.Component.toLowerCase()
+	String signingManifestMAPluginName = "signing_manifest_maplugin"
+
+    String errorString = " Recoverable errors"
+    String gitSHA = ""
+    // ************************************************************
+
+    prebuild() {
+
+        log.info("Executing closure inside of prebuild().")
+        log.info("Checkout source code and dependencies")
+
+        // Pull down source code for compilation
+        gitSHA = buildProfile.addGIT([
+            instance   : 'shared',
+            project    : 'trellix-shared/amcore',
+            branch     : params.BRANCH_OVERRIDE,
+            target     : projName,
+	    extensions : [
+		[
+			$class             : 'SubmoduleOption',
+			disableSubmodules  : false,
+			parentCredentials  : true,
+			recursiveSubmodules: true,
+			trackingSubmodules : false,
+			shallow            : true
+		],
+		[
+			$class             : 'CloneOption',
+			shallow  : true,
+			noTags  : true,
+		]
+	    ],
+        ])
+
+
+		// Orbit should retrieve the submodule changes that our repo contains, but the command they run will fetch submodule updates from the latest changes
+		// in that submodule! So we have to run this on top of it.
+		dir(env.WORKSPACE + "\\" + projName)
+		{
+			print "Overriding orbit submodule update, git path: " + global.path.WIN_GIT_EXE
+			bat global.path.WIN_GIT_EXE + " submodule update"
+		}
+
+        log.info("Checkout source code and dependencies. GIT SHA : " + gitSHA)
+        def variableMap = [:]
+        def String overrides = buildRoot + "\\" + projName + "\\ecm_components.env"
+        def overrideString = readFile overrides
+        log.info("prebuild() reading ecm_components.env :\n" + overrideString )
+        def String[] lines = overrideString.split("\n")
+        for(String each : lines) {
+            if(!each.startsWith("REM") && each.size() > 0 && each.split("=").size() == 2)
+            {
+                variableMap[each.split("=")[0]] = each.split("=")[1].trim()
+            }
+        }
+        if(dependsVSCore) {
+            def splitVscoreVersion
+            Integer vscore_major = 0
+            Integer vscore_minor = 0
+            if(utils.isNullOrEmptyString(params.VSCORE_OVERRIDE) && 
+                variableMap.containsKey("_VSCOREVER_") &&
+                variableMap.containsKey("_VSCOREBLD_") && 
+                variableMap.containsKey("_VSCOREPKG_") ) {
+                splitVscoreVersion = variableMap.get("_VSCOREVER_").split(/\./)
+                vscore_major = splitVscoreVersion[0].trim() as Integer
+                vscore_minor = splitVscoreVersion[1].trim() as Integer
+                log.info("prebuild() vscore split version " + vscore_major + "." + vscore_minor )
+
+                env.VSCORE_OVERRIDE = variableMap.get("_VSCOREVER_").trim() + "," + variableMap.get("_VSCOREBLD_").trim() + "," + variableMap.get("_VSCOREPKG_").trim()
+                log.info("prebuild() vscore override in Orbit format " + env.VSCORE_OVERRIDE )
+
+            } else {
+                env.VSCORE_OVERRIDE = params.VSCORE_OVERRIDE
+                splitVscoreVersion = env.VSCORE_OVERRIDE.split(/\./)
+                vscore_major = splitVscoreVersion[0].trim() as Integer
+                vscore_minor = splitVscoreVersion[1].trim() as Integer
+            }
+
+			// Download SysCore SDK.(major).(minor).0_build.zip
+			// which is a subset of SysCore SDK.(major).(minor).0.zip, hence download will be faster.
+            String sdkFile = "SysCore SDK*_build.zip"
+
+			log.info("prebuild() about to get syscore sdk from Orbit")
+			 addOrbit1=[
+                                buildOverride   : env.VSCORE_OVERRIDE,
+                                project         : "MPT",
+                                component       : "SYSCORE",
+                                jobType:'Package',
+                                componentVersion: buildVersion,
+                                packageNumber   : 'latest',
+                                files           : sdkFile,
+                                targetLocation  : "dependencies\\"
+                        ]
+        vscoreObject=soak_common.download_artifact(addOrbit1)
+
+            ziputils.unzipFile([files:  [
+                                [
+                                fileName : "dependencies\\"+sdkFile,
+                                targetDir: VSCOREDIR
+                                ],
+                            ]
+                ])
+        }
+        if(dependsHostCommon) {
+            if(utils.isNullOrEmptyString(params.HOSTCOMMON_OVERRIDE) && 
+                variableMap.containsKey("_HOSTCOMMONVER_") &&
+                variableMap.containsKey("_HOSTCOMMONBLD_") && 
+                variableMap.containsKey("_HOSTCOMMONPKG_") ) {
+                env.HOSTCOMMON_OVERRIDE = variableMap.get("_HOSTCOMMONVER_").trim() + "." + variableMap.get("_HOSTCOMMONBLD_").trim() + "." + variableMap.get("_HOSTCOMMONPKG_").trim()
+            } else {
+                env.HOSTCOMMON_OVERRIDE = params.HOSTCOMMON_OVERRIDE
+            }
+            def hostCommon = buildProfile.addECM([
+                    buildOverride       : env.HOSTCOMMON_OVERRIDE,
+                    project             : 'HostCommon',
+                    version             : '10.5.0',
+                    //buildNumber         : '133',
+                    language            : 'Multi-Language',
+                    packageNumber       : 'latest',
+                    promotionStateNumber: '20',
+                    files               : [
+                            ("BLFrameworkSDK*.zip"): "dependencies\\"
+                    ]
+            ])
+            ziputils.unzipFile([files:  [
+                                [
+                                fileName : "dependencies\\BLFrameworkSDK*.zip",
+                                targetDir: HOSTCOMMONDIR
+                                ]
+                            ]
+                ])
+        }
+        if(dependsAVEngine){
+          def splitAVEngineVersion
+          Integer avengine_ver = 0
+          Integer avengine_bld = 0
+          if(utils.isNullOrEmptyString(params.AVENGINE_OVERRIDE) &&
+              variableMap.containsKey("_AVENGINEVER_") &&
+              variableMap.containsKey("_AVENGINEBLD_") && 
+              variableMap.containsKey("_AVENGINEPKG_") ) {
+                avengine_ver = variableMap.get("_AVENGINEVER_") as Integer
+                avengine_bld = variableMap.get("_AVENGINEBLD_") as Integer
+                env.AVENGINE_OVERRIDE = variableMap.get("_AVENGINEVER_").trim() + "," + variableMap.get("_AVENGINEBLD_").trim() + "," + variableMap.get("_AVENGINEPKG_").trim()
+          }
+          else 
+          {
+                env.AVENGINE_OVERRIDE = params.AVENGINE_OVERRIDE
+                splitVscoreVersion = env.AVENGINE_OVERRIDE.split(/\.|,/)
+                avengine_ver = splitVscoreVersion[0].trim() as Integer
+                avengine_bld = splitVscoreVersion[1].trim() as Integer
+          }
+
+            def avEngine
+
+			String engineVer = (env.AVENGINE_OVERRIDE.split(/\.|,/))[0]
+			 addOrbit3=[
+                                    buildOverride   : env.AVENGINE_OVERRIDE,
+                                    project         : "AVEngine",
+                                    component       : "AVENGINE",
+                                    componentVersion: engineVer,
+                                    jobType:'Package',
+                                    packageNumber   : 'latest',
+                                    files           : "packagemaster\\s*.zip",
+                                    targetLocation  : "dependencies\\"
+                            ]
+                avEngine=soak_common.download_artifact(addOrbit3)
+
+            ziputils.unzipFile([files:  [
+                                [
+                                fileName : "dependencies\\sa64*.zip",
+                                targetDir: AVEngineDIR
+                                ]
+                            ]
+                ])
+        }
+        if(dependsThirdParty){
+            if(utils.isNullOrEmptyString(params.AMCoreThirdPartyOverride) &&
+                variableMap.containsKey("_AMCORETHIRDPARTYVER_") &&
+                variableMap.containsKey("_AMCORETHIRDPARTYBLD_") ) {
+                env.AMCoreThirdPartyOverride = variableMap.get("_AMCORETHIRDPARTYVER_").trim() + "," + variableMap.get("_AMCORETHIRDPARTYBLD_").trim()
+            } else {
+                env.AMCoreThirdPartyOverride = params.AMCoreThirdPartyOverride
+            }
+            log.info("prebuild() AMCoreThirdPartyOverride = " + env.AMCoreThirdPartyOverride )
+            def amcoreThirdParty = buildProfile.addOrbit([
+                    buildOverride   : env.AMCoreThirdPartyOverride,
+                    project         : "AMCore",
+                    component       : "AMCore-Third_Party",
+                    componentVersion: versionThirdParty,
+                    targetLocation  : "dependencies\\",
+                    files           : "AMCORE-THIRD_PARTY_release.zip"
+            ])
+            ziputils.unzipFile([files:  [
+                                [
+                                fileName : "dependencies\\AMCORE-THIRD_PARTY_release.zip",
+                                targetDir: sourceCodeDir
+                                ]
+                            ]
+                ])
+        }
+        utils.silentCmdWithStatus("del dependencies\\*.zip")
+
+        // Generate required versioning files for applying version info to compiled binaries.
+        dir(projName + "\\version") {
+            def tokenReplacement = [_MAJORVER_ : env.MAJOR,
+                                    _MINORVER_ : env.MINOR,
+                                    _SUBMINVER_: env.PATCH,
+                                    _BUILDNUM_ : env.BUILD_DISPLAY_NAME,
+                                    _COMMENT_  : gitSHA
+            ]
+            def inputFile = "version.int"
+            def outputFile = "version.txt"
+            visualstudio.updateVersionInfo(inputFile, tokenReplacement, outputFile)
+            archive 'version.txt'
+            buildProfile.stashForUpload([includes: "version.txt"])
+        }
+		
+		// Run ghostwriter.
+		dir(projName + "\\tools") {
+			if (utils.checkFilesOsCall("ghostwriter.exe")) {
+				int rc = bat(returnStatus: true, script: "ghostwriter.exe")
+				log.info("ghostwriter return code: " + rc)
+			} else {
+				// It is not an error if ghostwriter is not found - it probably just means we are repackaging an older build
+				log.info("ghostwriter not found : Not an error. Assuming older build is being repackaged")
+			}
+		}
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+	
+        // Compile source code and generate required artifacts
+        String solutionFile = sourceCodeDir + "\\AMCore2022.sln"
+        String VSVersion = "17"
+
+        // Run Bullseye and QwietAI analysis in parallel to the standard build
+        timeout(time: 2, unit: 'HOURS') {
+            dir(projName) {
+
+				if( componentToBuild == 'update' )
+				{
+					// For an update build, we need to build the unregistermaplugin exe first and get it
+					// signed so it can be added to the resources of the installer.
+					String maLogName = "unregistermaplugin_" + target + '.log'
+					try {
+						visualstudio([
+							version         : VSVersion,
+							solutionFile    : solutionFile,
+							standardBuild   : true,
+							project         : "unregistermaplugin",
+							projectConfig   : projectConfig + "win32",
+							targets         : projectConfig + "x86",
+							logName         : maLogName,
+							buildDir        : sourceCodeDir,
+							enableQwietAI   : false,
+							enableBullseye  : enableBullseye
+						])
+
+						signFiles(sourceCodeDir, ghostPath(sourceCodeDir, signingManifestMAPluginName), sourceCodeDir + " release32")
+					}
+					catch (err) {
+						log.error(err.properties)
+						throw err
+					}
+				}
+				try {
+						visualstudio([
+							version         : VSVersion,
+							solutionFile    : solutionFile,
+							standardBuild   : true,
+							x64             : true,
+							project         : componentToBuild,
+							projectConfig   : projectConfig + vsProjectTarget,
+							targets         : projectConfig + vsSlnTarget,
+							logName         : logName,
+							buildDir        : sourceCodeDir,
+							enableQwietAI   : enableQwiet,
+							qwietAILanguage : "c",
+							qwietAICustomOptions : "--team AMCore --exclude-languages python",
+							qwietAIPathToCode : sourceCodeDir + " -- --exclude " + sourceCodeDir + "\\av_solution\\telemetrylib\\scripts --exclude " + sourceCodeDir + "\\white_box --exclude " + sourceCodeDir + "\\tools_source",
+							enableBullseye  : enableBullseye
+						])
+				}
+				catch (err) {
+					log.error(err.properties)
+					throw err
+				}
+            }
+        }
+    }
+
+    packaging() {
+        log.info("Executing closure inside of packaging().")
+        dir(projName) {
+            try {
+                signFiles(sourceCodeDir, ghostPath(sourceCodeDir, signingManifestName), signingManifestEnv)
+
+                if( componentToBuild == 'update' ) {
+                    doMASigning(sourceCodeDir, vsProjectTarget)
+                }
+				moveAndStash(ghostPath(sourceCodeDir, buildCopyManifestName), manifestEnv, destDir, fileName)
+            }
+            catch (err) {
+                log.error(err.properties)
+                throw err
+            }
+        }
+    }
+    delivery() {
+        log.info("Executing closure inside of delivery().")
+        // Archive and upload artifacts into Artifactory
+
+        log.info("Testing from inside of delivery().")
+
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+
+}
+
+/**
+ * Helper method to simplify signing based on signing manifest files in AMCore source code.
+ *  Generates list of files for signing, and sets up relevant inbox/outbox for the signing server.
+ *
+ * @param projName
+ * @param manifestFile
+ * @param manifestEnv
+ */
+void signFiles(String projName, String manifestFile, String manifestEnv) {
+    def exeFilesToSign = []
+    def datFilesToSign = []
+    def sysFilesToSign = []
+    boolean signExe = false
+    boolean signDat = false
+    boolean signSys = false
+
+    String exePattern = ".exe"
+    String dllPattern = ".dll"
+    String sysPattern = ".sys"
+    String datPattern = ".dat"
+    String binPattern = ".bin"
+    String xmlPattern = ".xml"
+
+    dir(projName + '\\av_solution') {
+        def filesToSign = manifest.processManifestList(manifestFile, manifestEnv)
+        sleep(20) //seconds
+
+        for (each in filesToSign) {
+            String fileToSign = each
+            log.info("fileToSign : " + fileToSign)
+            if (utils.checkFilesOsCall(fileToSign)) {
+                bat 'dir ' + fileToSign
+                if (fileToSign.contains(exePattern) || fileToSign.contains(dllPattern)) {
+                    exeFilesToSign = exeFilesToSign + fileToSign
+                    signExe = true
+                } else if (fileToSign.contains(datPattern) || fileToSign.contains(binPattern) || fileToSign.contains(xmlPattern))
+                {
+                    datFilesToSign = datFilesToSign + fileToSign
+                    signDat = true
+                } else if (fileToSign.contains(sysPattern))
+                {
+                    sysFilesToSign = sysFilesToSign + fileToSign
+                    signSys = true
+                }
+                } else {
+                log.error("fileToSign : " + fileToSign + " Does not exist")
+                error("ERROR:fileToSign : " + fileToSign + " Does not exist")
+            }
+        }
+    }
+
+    if (signSys)
+    {
+        log.debug("sysFilesToSign : " + sysFilesToSign)
+		pypeline.signing(
+			env.SIGNING_CERTIFICATE,
+			"sha2", // Use SHA-2; means to use no cross-signing; no page-hash
+			sysFilesToSign
+		)
+    }
+
+    if (signExe)
+    {
+        log.info("exeFilesToSign : " + exeFilesToSign)
+		pypeline.signing(
+			env.SIGNING_CERTIFICATE,
+			"sha2_ph", // Use SHA-2; no cross-signing; "_ph" means to use page-hash
+			exeFilesToSign
+		)
+    }
+
+    if (signDat)
+    {
+        log.info("datFilesToSign : " + datFilesToSign)
+		pypeline.signing(
+			env.SIGNING_CERTIFICATE,
+			"sha2_ph", // Use SHA-2; no cross-signing; "_ph" means to use page-hash
+			datFilesToSign
+		)
+	}
+}
+
+void doMASigning(String sourceCodeDir, String vsProjectTarget) {
+    String maSign = "${sourceCodeDir}\\common_scan\\updating\\ammbclient\\ma_sdk\\masign\\masign.exe"
+    String outDir = "${sourceCodeDir}\\${vsProjectTarget}\\ReleaseNoOpt"
+
+    String amupdateExe = "${outDir}\\amupdate.exe"
+    String maAuthXML = "${outDir}\\ma_msgbus_auth.xml"
+
+    def maFilesToSign = [ maAuthXML ]
+
+    log.info("MASigning: " + amupdateExe)
+    if (utils.checkFilesOsCall(amupdateExe)) {
+        bat 'dir ' + amupdateExe
+
+        // Create the ma_msgbus_auth.xml file
+        bat " \"${maSign}\" -prep -dir \"${outDir}\" -name amupdate.exe -out \"${outDir}\" "
+
+        // Sign the resulting ma_msgbus_auth.xml (this should generate a .sig file in the same location as ma_msgbus_auth.xml)
+        log.info("MASigning: Generating sig file for : maFilesToSign : " + maAuthXML)
+        signing.MASigning([
+            files: maFilesToSign
+        ])
+    }
+}
+
+/**
+ * Helper method to copy files to relevant folder for stashing.
+ * The zip file is archived for future re-releases, and also unzipped for packaging later in the packagin stage.
+ *
+ * @param manifestFile
+ * @param manifestEnv
+ * @param destDir
+ * @param fileName
+ */
+void moveAndStash(String manifestFile, String manifestEnv, String destDir, String fileName) {
+    try {
+        if (utils.checkFilesOsCall(env.WORKSPACE + "\\BullsEye.cov")) {
+            utils.runRobocopy([
+                    src : env.WORKSPACE,
+                    dest: destDir,
+                    file: "BullsEye.cov"
+            ])
+        }
+
+        dir('av_solution') {
+            String zipName = fileName + ".zip"
+
+            def contentList = manifest.processManifestList(manifestFile, manifestEnv)
+
+            bat 'if not exist ' + destDir + ' mkdir ' + destDir
+
+            for (eachFile in contentList) {
+				boolean isFolder = eachFile.endsWith("\\")
+				String eachDir = isFolder ? eachFile : eachFile.substring(0, eachFile.lastIndexOf("\\") + 1) // Includes trailing backslash
+                log.debug("eachFile : " + eachFile)
+                log.debug("eachDir : " + eachDir)
+                
+				String destination = destDir + "\\"
+                log.debug("destination : " + destination)
+                def sourceDir = eachDir.split("\\\\")
+                int sourceDirSize = sourceDir.size()
+                int sourceDirectoryBaseIndex
+                for (i = 0; i < sourceDirSize; i++) {
+                    if(sourceDir[i].length() > 7 && sourceDir[i].substring(0,7) == "AMCORE_")
+                    {
+                        sourceDirectoryBaseIndex = i + 1
+                    }
+                }
+                log.debug("sourceDirSize=" + sourceDirSize)
+                log.debug("sourceDirectoryBaseIndex=" + sourceDirectoryBaseIndex)
+                for (i = sourceDirectoryBaseIndex; i < sourceDirSize; i++) {
+                    destination += sourceDir[i] + "\\"
+                    log.debug("destination=" + destination)
+					bat 'if not exist ' + destination + ' mkdir ' + destination
+                }
+
+                String thisFile = isFolder ? (eachDir + "*") : eachFile
+                if (utils.checkFilesOsCall(eachFile)) {
+
+					if (isFolder) {
+						log.debug("Copying folder " + thisFile + " to " + destination)
+						utils.runRobocopy([
+								src : thisFile,
+								dest: destination
+						])
+					} else {
+						log.debug("Copying file " + thisFile + " to " + destination)
+                        utils.silentCmdWithStatus('copy ' + thisFile + ' ' + destination)
+					}
+                } else {
+                    log.error("Source " + thisFile + " does not exist")
+                }
+            }
+            dir(destDir) {
+                ziputils.createZip([
+                        fileName: zipName,
+                        input   : "."
+                ])
+                archive zipName
+                stash includes: zipName, name: fileName + 'Stash'
+                buildProfile.stashForUpload([includes: zipName])
+                log.debug("Archive,stash & stash for upload : " + zipName)
+            }
+        }
+    }
+    catch (err) {
+        log.error("moveAndStash: " + err.properties)
+    }
+}
+def CheckOutTestRepo() {
+    buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])
+}

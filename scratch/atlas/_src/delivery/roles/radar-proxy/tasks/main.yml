@@ -1,0 +1,47 @@
+- name: Pull the nginx image
+  docker_image:
+    name: "{{ docker_remote_repository }}/library/nginx:{{ nginx_version }}"
+    source: pull
+  notify: Restart radar-proxy
+
+- name: Ensure nginx configuration folder exists
+  file:
+    path: /etc/nginx/conf.d
+    state: directory
+    mode: 0755
+    owner: root
+    group: root
+
+- name: Copy nginx configuration
+  copy:
+    src: files/nginx.conf
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart radar-proxy
+
+- name: Copy reverse proxy configuration
+  copy:
+    src: files/proxy.conf
+    dest: /etc/nginx/conf.d/proxy.conf
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart radar-proxy
+
+- name: Copy radar proxy service definition
+  template:
+    src: files/radar-proxy.service.j2
+    dest: /etc/systemd/system/radar-proxy.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart radar-proxy
+
+- name: Radar proxy service is started
+  systemd:
+    name: radar-proxy
+    daemon_reload: yes
+    enabled: yes
+    state: started

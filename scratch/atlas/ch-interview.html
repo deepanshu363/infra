@@ -1,0 +1,652 @@
+<section class="chapter" id="interview">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 12</p>
+    <h2>Interview playbook and hands-on lab</h2>
+    <p class="lede">This chapter turns the atlas into something you can say out loud. It gives you a pitch at three lengths, a whiteboard you can draw from memory, the design decisions behind Orbit with their trade-offs and failure modes, more than fifty practice questions with model answers, a read-only lab that touches every layer, and a two-week study plan. Every answer points back to the chapter and the source file it comes from.</p>
+  </header>
+
+  <h3 id="interview-pitch">How to present Orbit: 30 seconds, 2 minutes, 10 minutes</h3>
+  <p>Interviewers judge two things in the first minute: whether you can frame a system by the problem it solves, and whether you know where the hard parts are. Use the same skeleton at every length. Say the problem, then the four building blocks, then one hard problem and how it was solved. Each longer version adds depth to the same skeleton; it does not add new topics.</p>
+
+  <h4>The 30-second version</h4>
+  <aside class="note"><strong>Say this.</strong> Orbit is our internal CI/CD platform on Jenkins. Every product team gets its own Jenkins controller in GCP, created and configured from a control plane called Radar. All teams build with one shared Groovy library, pipeline-common, and every build runs on a fresh node: a Kubernetes pod for most Linux work, or a vSphere VM leased through NPS and CDA for Windows and macOS. Radar records every build with its bill of materials, test results and promotion milestones, so a build becomes a traceable release candidate. I validate each Orbit release on the QA environment before it reaches PROD.</aside>
+
+  <h4>The 2-minute version</h4>
+  <p>Keep the 30-second frame and add one sentence per block, plus the flow.</p>
+  <ol class="steps">
+    <li><strong>Problem.</strong> Before Orbit, each team ran its own build servers and wrote its own signing, upload and record-keeping. Orbit standardises that behind four promises: a Jenkins of your own, one way to build, machines on demand, and one record of truth.</li>
+    <li><strong>Radar.</strong> An ASP.NET Core 8 API with MSSQL and a React UI. It owns the taxonomy (product, component config, component version, job), the build records, promotion milestones, credentials (stored in AWS Secrets Manager), and it drives Jenkins: it creates jobs, triggers builds and provisions the controller VMs itself through an in-process GCP provisioner.</li>
+    <li><strong>Controllers.</strong> One GCE VM per product, cloned from a Packer image, configured at first boot by configure.py with a payload Radar uploads over SSH. Configuration is JCasC. All controllers sit behind one OpenResty proxy per environment at <code>/product/&lt;slug&gt;/</code>.</li>
+    <li><strong>pipeline-common.</strong> Mounted from the image as the implicit library <code>orbit</code>. Its <code>node()</code> override creates the Radar build record, provisions the node, and in a <code>finally</code> block marks the build passed or failed and releases the node.</li>
+    <li><strong>Nodes.</strong> The label decides: if the controller has a Kubernetes pod template for it, the kubernetes plugin starts a pod; otherwise a helper pod runs <code>orbit nps provision-node</code>, which leases a VM from CDA.</li>
+    <li><strong>Hard part.</strong> Pick one: label routing that lives in the controller and not in Radar, the in-process provisioner's lost-work risk on restart, or the parallel-without-outer-node bug that closes a build early.</li>
+  </ol>
+
+  <h4>The 10-minute version</h4>
+  <p>Draw the whiteboard (next section) while you talk. Spend about one minute per box and finish with two minutes on trade-offs. A good order:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Minute</th><th>Topic</th><th>The detail that shows depth</th><th>Chapter</th></tr></thead>
+    <tbody>
+      <tr><td>0-1</td><td>Problem and tenants</td><td>Product is the tenant; its short name becomes the URL slug, the Jenkins root folder and the Radar product. ProTeTo is id 365 on QA and 250 on PROD: ids never cross environments.</td><td><a href="#overview-hierarchy">Overview</a></td></tr>
+      <tr><td>1-3</td><td>Radar</td><td>BuildRecordID is the join key for everything. Build numbers come from <code>MAX+1</code> under a process-local lock. Milestone validators and actions are rows in <code>MilestoneValidatorConfig</code> and <code>MilestoneActionConfig</code>.</td><td><a href="#radar-build-recording">Radar</a></td></tr>
+      <tr><td>3-4</td><td>Controller birth</td><td>POST Provisioning/Provision, then a background pipeline: destroy old server, create <code>orbit-jenkins-&lt;slug&gt;-&lt;timestamp&gt;</code> from template, SFTP <code>payload.json</code>, run configure.py (11 calls).</td><td><a href="#jenkins-birth">Jenkins</a></td></tr>
+      <tr><td>4-5</td><td>Proxy</td><td>Lua extracts the slug, memcached caches the controller IP for 4 hours, a miss asks Radar <code>getProductByShortName</code>.</td><td><a href="#jenkins-proxy">Jenkins</a></td></tr>
+      <tr><td>5-7</td><td>A build</td><td><code>node()</code>: config.init, mapLabel, route decision, provisioning, Radar record with inline BOM, pypeline version gate, Build/Node, checkout, body, finally block.</td><td><a href="#pipeline-decorator">Pipeline</a></td></tr>
+      <tr><td>7-8</td><td>Nodes</td><td>Two-agent dance on the NPS path; CDA createPod, poll getJobStatus, extend lease, freeLease on release.</td><td><a href="#nodes-two-agents">Nodes</a></td></tr>
+      <tr><td>8-9</td><td>Trust</td><td>BYOC secrets in AWS SM as <code>{env}/{productId}/{credentialId}</code>, read by the controller's provider filtered on the product tag.</td><td><a href="#credentials-flow">Credentials</a></td></tr>
+      <tr><td>9-10</td><td>Trade-offs and what you would change</td><td>Non-durable background queue, no events, Terraform state in git, library rollout needs reprovision, no alerting.</td><td><a href="#interview-design">This chapter</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="interview-whiteboard">Whiteboard drawing order</h3>
+  <p>Draw in the order that data is born. Start with the system of record, because every other box is defined by what it reports to Radar or reads from it. Number the boxes as you draw them, so an interviewer can follow a story rather than a picture that appears all at once.</p>
+  <ol class="steps">
+    <li><strong>Radar in the middle top.</strong> Say "system of record and control plane". Write <code>BuildRecordID</code> under it.</li>
+    <li><strong>MSSQL and AWS Secrets Manager to its right.</strong> MSSQL holds the catalog and builds; AWS SM holds Vault values. Radar writes secrets but never caches them.</li>
+    <li><strong>Developers and GHE on the left.</strong> Two arrows: browse and promote into Radar; push and webhook toward the proxy.</li>
+    <li><strong>A Jenkins controller below Radar.</strong> Arrow down labelled "provision + configure.py" and arrow up labelled "POST BuildRecord, steps, milestones". Say "one per product".</li>
+    <li><strong>The GCE template to its right.</strong> "Packer plus Ansible, baked in svc-orbit-dev-11, copied to svc-orbit-prod-11". Arrow "clone".</li>
+    <li><strong>The proxy to its left.</strong> "OpenResty plus memcached, path /product/&lt;slug&gt;". A dashed arrow up to Radar labelled "IP lookup".</li>
+    <li><strong>Build capacity below.</strong> Kubernetes pod (clouds <code>gke</code> and <code>eks</code>) and NPS VM (CDA lease). Arrows from the controller: "pod template" and "provision-node".</li>
+    <li><strong>Shared services at the right.</strong> Artifactory, signing service, AV scan. A dashed arrow from the controller to AWS SM labelled "creds by tag" closes the picture.</li>
+  </ol>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 460" role="img" aria-label="Whiteboard end state: Radar at the top with MSSQL and AWS Secrets Manager, a per-product Jenkins controller behind the proxy, cloned from a GCE template, and ephemeral pods or NPS VMs below that reach shared services">
+      <defs><marker id="ah-interview-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="300" y="14" width="280" height="112"/>
+      <text class="t z" x="310" y="30">Radar VM (GCP)</text>
+      <rect class="zone" x="165" y="150" width="730" height="150"/>
+      <text class="t z" x="175" y="166">GCP: proxy VM and product controllers</text>
+      <rect class="zone" x="260" y="330" width="480" height="110"/>
+      <text class="t z" x="270" y="346">Ephemeral build nodes</text>
+
+      <rect class="box" x="20" y="40" width="150" height="60"/>
+      <text class="t b" x="28" y="56">3</text>
+      <text class="t" x="95" y="68" text-anchor="middle">Developers</text>
+      <text class="t s" x="95" y="88" text-anchor="middle">GHE push, Radar UI</text>
+
+      <rect class="box hot" x="330" y="40" width="220" height="70"/>
+      <text class="t b" x="338" y="56">1</text>
+      <text class="t b" x="440" y="70" text-anchor="middle">Radar</text>
+      <text class="t s" x="440" y="90" text-anchor="middle">radar-backend + client</text>
+
+      <rect class="box" x="620" y="30" width="130" height="44"/>
+      <text class="t b" x="628" y="46">2</text>
+      <text class="t" x="685" y="58" text-anchor="middle">MSSQL</text>
+
+      <rect class="box" x="780" y="30" width="160" height="44"/>
+      <text class="t" x="866" y="58" text-anchor="middle">AWS Secrets Mgr</text>
+
+      <rect class="box" x="175" y="185" width="160" height="60"/>
+      <text class="t b" x="183" y="201">6</text>
+      <text class="t" x="255" y="212" text-anchor="middle">Jenkins proxy</text>
+      <text class="t s" x="255" y="232" text-anchor="middle">OpenResty + memcached</text>
+
+      <rect class="box" x="440" y="180" width="200" height="72"/>
+      <text class="t b" x="448" y="196">4</text>
+      <text class="t" x="540" y="206" text-anchor="middle">Jenkins controller</text>
+      <text class="t s" x="540" y="225" text-anchor="middle">one VM per product</text>
+      <text class="t s" x="540" y="242" text-anchor="middle">JCasC + library orbit</text>
+
+      <rect class="box" x="710" y="185" width="170" height="60"/>
+      <text class="t b" x="718" y="201">5</text>
+      <text class="t" x="795" y="212" text-anchor="middle">GCE template</text>
+      <text class="t s" x="795" y="232" text-anchor="middle">Packer + Ansible</text>
+
+      <rect class="box" x="280" y="360" width="200" height="60"/>
+      <text class="t b" x="288" y="376">7</text>
+      <text class="t" x="380" y="387" text-anchor="middle">Kubernetes pod</text>
+      <text class="t s" x="380" y="407" text-anchor="middle">clouds gke and eks</text>
+
+      <rect class="box" x="520" y="360" width="200" height="60"/>
+      <text class="t" x="620" y="387" text-anchor="middle">NPS VM</text>
+      <text class="t s" x="620" y="407" text-anchor="middle">ePortal / CDA lease</text>
+
+      <rect class="box" x="770" y="360" width="170" height="60"/>
+      <text class="t b" x="778" y="376">8</text>
+      <text class="t" x="858" y="387" text-anchor="middle">Shared services</text>
+      <text class="t s" x="855" y="407" text-anchor="middle">Artifactory, sign, AV</text>
+
+      <line class="edge" x1="170" y1="62" x2="328" y2="62" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="249" y="56" text-anchor="middle">browse, promote</text>
+      <line class="edge" x1="95" y1="100" x2="228" y2="183" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="100" y="150">webhook</text>
+      <line class="edge" x1="550" y1="55" x2="618" y2="55" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="584" y="48" text-anchor="middle">EF Core</text>
+      <path class="edge" d="M550,100 L860,100 L860,77" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="700" y="94" text-anchor="middle">Vault write</text>
+      <line class="edge hot" x1="420" y1="110" x2="478" y2="178" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="455" y="133">provision,</text>
+      <text class="t s" x="455" y="147">configure.py</text>
+      <line class="edge" x1="600" y1="180" x2="532" y2="112" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="578" y="136">POST BuildRecord</text>
+      <text class="t s" x="578" y="150">steps, milestones</text>
+      <line class="edge dash" x1="300" y1="185" x2="345" y2="112" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="318" y="140" text-anchor="end">IP lookup</text>
+      <line class="edge" x1="335" y1="215" x2="438" y2="215" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="387" y="208" text-anchor="middle">/product/slug</text>
+      <line class="edge" x1="708" y1="215" x2="642" y2="215" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="675" y="208" text-anchor="middle">clone</text>
+      <line class="edge dash" x1="640" y1="190" x2="840" y2="77" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="745" y="172">creds by tag</text>
+      <line class="edge" x1="500" y1="252" x2="402" y2="358" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="440" y="300" text-anchor="end">pod template</text>
+      <line class="edge" x1="580" y1="252" x2="618" y2="358" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="612" y="300">provision-node</text>
+      <line class="edge" x1="720" y1="390" x2="768" y2="390" marker-end="url(#ah-interview-1)"/>
+      <text class="t s" x="744" y="383" text-anchor="middle">upload</text>
+    </svg>
+    <figcaption>The whiteboard end state, numbered in drawing order: Radar and its stores first, then the controller it provisions, the proxy that fronts it, the nodes it leases and the services they call.</figcaption>
+  </figure>
+  <aside class="note"><strong>Whiteboard habit.</strong> Label every arrow with the call or the identifier that crosses it ("POST BuildRecord", "JobGuid"), not with a verb like "talks to". Interviewers remember a candidate who can name the payload.</aside>
+
+  <h3 id="interview-flows">How information flows: the identifiers that cross each boundary</h3>
+  <p>Orbit is easiest to explain as a relay of identifiers. Each system mints one id, hands it to the next, and every later call carries it. If you can name each id, who mints it and who consumes it, you can answer almost any "what happens when" question.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Identifier</th><th>Minted by</th><th>Carried in</th><th>Consumed by</th><th>Where to read more</th></tr></thead>
+    <tbody>
+      <tr><td>Product short name / slug</td><td>A Radar admin (Product/Create)</td><td>Jenkins root folder, URL <code>/product/&lt;slug&gt;/</code>, <code>JENKINS_PREFIX</code>, segment 0 of <code>env.JOB_NAME</code></td><td>Proxy Lua, radar() payload <code>Product</code>, GCE VM name</td><td><a href="#radar-taxonomy">radar-taxonomy</a></td></tr>
+      <tr><td><code>ProductID</code></td><td>Radar (MSSQL identity)</td><td><code>payload.json</code> <code>product_id</code>, AWS SM name and tag <code>orbit:product:id</code></td><td>Controller AWS SM provider filter, Vault listing</td><td><a href="#credentials-vault">credentials-vault</a></td></tr>
+      <tr><td>Server IP</td><td>GCE, stored by <code>SetServerIpAddress</code></td><td>Product <code>Ip</code> field in <code>getProductByShortName</code></td><td>Proxy memcached (4 h TTL), Radar SSH</td><td><a href="#jenkins-proxy">jenkins-proxy</a></td></tr>
+      <tr><td>BuildSystemJob name and <code>ScmScriptPath</code></td><td>Radar (BuildSystemJob/Create)</td><td>Job XML <code>%ScriptPath%</code>, Jenkins path, <code>JOB_NAME</code> segment 2</td><td>Jenkins SCM, radar() <code>BuildSystemJobName</code></td><td><a href="#jenkins-folders">jenkins-folders</a></td></tr>
+      <tr><td><code>orbitGUID</code></td><td>Radar BuildSystemJob/Trigger</td><td>Build parameter, then BuildRecord <code>Guid</code></td><td>GetBuildByGuid (a trigger can find its build)</td><td><a href="#radar-triggers">radar-triggers</a></td></tr>
+      <tr><td><code>BuildRecordID</code></td><td>Radar Build/BuildRecord</td><td>Every later Radar POST, <code>build_record_id.txt</code> artifact, console upload parameters</td><td>Radar UI, CDA, validation runners, Test records</td><td><a href="#radar-build-recording">radar-build-recording</a></td></tr>
+      <tr><td><code>JobGuid</code> (CDA)</td><td>CDA createPod</td><td>stdout of <code>provision-node</code>, <code>nps.JobGuid</code>, Build/Node <code>jobGuid</code></td><td>getJobStatus, svcExtendLease, freeLease</td><td><a href="#nodes-pypeline">nodes-pypeline</a></td></tr>
+      <tr><td><code>NodeName</code>, <code>NodeId</code></td><td>CDA (name), Radar Build/Node (id)</td><td>Jenkins DumbSlave name, <code>orbit.buildNode()</code></td><td>Signing and AV rows, RemoveNode</td><td><a href="#nodes-two-agents">nodes-two-agents</a></td></tr>
+      <tr><td><code>ORBIT_PYPELINE_VERSION</code></td><td>Radar config (groups ORBIT_PYPELINE, JENKINS_CONFIG)</td><td>JCasC <code>env.yaml</code>, pypeline pod image tag</td><td>Version gate in <code>node()</code></td><td><a href="#nodes-pypeline">nodes-pypeline</a></td></tr>
+      <tr><td>Credential id</td><td>The team, in Radar Vault</td><td>AWS SM name suffix after the stripped prefix</td><td><code>withCredentials</code> in Jenkinsfiles</td><td><a href="#credentials-jenkins">credentials-jenkins</a></td></tr>
+      <tr><td>Milestone name and PromotionState</td><td>Radar lookup table</td><td>POST Build/BuildMilestone body</td><td>Validators, actions, CDA and pollers filtering on state</td><td><a href="#radar-milestones">radar-milestones</a></td></tr>
+    </tbody>
+  </table></div>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 480" role="img" aria-label="Sequence of one NPS build showing which identifier crosses each boundary: orbitGUID, BuildRecordID, JobGuid, NodeName and the final milestone and release calls">
+      <defs><marker id="ah-interview-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box hot" x="15" y="16" width="150" height="34"/>
+      <text class="t b" x="90" y="38" text-anchor="middle">Radar</text>
+      <rect class="box" x="205" y="16" width="150" height="34"/>
+      <text class="t" x="280" y="38" text-anchor="middle">Jenkins controller</text>
+      <rect class="box" x="395" y="16" width="150" height="34"/>
+      <text class="t" x="470" y="38" text-anchor="middle">pypeline pod</text>
+      <rect class="box" x="585" y="16" width="150" height="34"/>
+      <text class="t" x="660" y="38" text-anchor="middle">CDA / NPS</text>
+      <rect class="box" x="795" y="16" width="150" height="34"/>
+      <text class="t" x="870" y="38" text-anchor="middle">Build node</text>
+      <line class="edge dash" x1="90" y1="50" x2="90" y2="465"/>
+      <line class="edge dash" x1="280" y1="50" x2="280" y2="465"/>
+      <line class="edge dash" x1="470" y1="50" x2="470" y2="465"/>
+      <line class="edge dash" x1="660" y1="50" x2="660" y2="465"/>
+      <line class="edge dash" x1="870" y1="50" x2="870" y2="465"/>
+
+      <line class="edge" x1="90" y1="85" x2="278" y2="85" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="185" y="79" text-anchor="middle">trigger, orbitGUID</text>
+      <line class="edge hot" x1="280" y1="120" x2="92" y2="120" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="185" y="114" text-anchor="middle">POST BuildRecord</text>
+      <line class="edge hot" x1="90" y1="155" x2="278" y2="155" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="185" y="149" text-anchor="middle">BuildRecordID</text>
+      <line class="edge" x1="280" y1="190" x2="468" y2="190" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="375" y="184" text-anchor="middle">provision-node --label</text>
+      <line class="edge" x1="470" y1="225" x2="658" y2="225" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="565" y="219" text-anchor="middle">createPod Config_Id</text>
+      <line class="edge" x1="660" y1="260" x2="472" y2="260" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="565" y="254" text-anchor="middle">JobGuid, IP, NodeName</text>
+      <line class="edge" x1="280" y1="295" x2="868" y2="295" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="575" y="289" text-anchor="middle">CreateNode, then JNLP or SSH connect</text>
+      <line class="edge hot" x1="870" y1="330" x2="92" y2="330" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="480" y="324" text-anchor="middle">POST Build/Node, CodeExport, BuildStep (BuildRecordID)</text>
+      <line class="edge hot" x1="280" y1="365" x2="92" y2="365" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="185" y="359" text-anchor="middle">BUILD passed, result</text>
+      <line class="edge" x1="280" y1="400" x2="658" y2="400" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="470" y="394" text-anchor="middle">release-node: freeLease(JobGuid)</text>
+      <line class="edge dash" x1="660" y1="440" x2="92" y2="440" marker-end="url(#ah-interview-2)"/>
+      <text class="t s" x="375" y="434" text-anchor="middle">poll GetLatestPromotedBuilds after RTQA</text>
+    </svg>
+    <figcaption>One NPS build as a relay of identifiers: Radar mints orbitGUID and BuildRecordID, CDA mints JobGuid and NodeName, and every later call carries the id it was handed.</figcaption>
+  </figure>
+  <p>Three facts about this relay are worth saying unprompted. First, the build record is created on the controller (<code>master: true</code>) before any node exists, so a Radar outage fails builds before they cost a VM. Second, on the NPS path the helper pod that mints <code>JobGuid</code> disappears after provisioning, but the guid survives in the Groovy variable <code>nps</code>, so the controller can still free the lease in the outer <code>finally</code>. Third, nothing flows back from Radar to CDA by push: Radar has no events, so CDA and validation tools poll <code>GetLatestPromotedBuilds</code>.</p>
+
+  <h3 id="interview-design">System design deep-dive: seven decisions</h3>
+  <p>A senior interview usually goes from "what is it" to "why is it like that" to "what would you change". For each decision below you get the decision, the alternatives that were or could have been considered, the trade-offs, how it fails, where it stops scaling, and a concrete change you could defend. Where a decision is visible in code, the code is shown so you can quote it.</p>
+
+  <h4>Decision 1: one Jenkins controller per product</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>Each Radar product owns at most one active controller VM (a unique index on <code>(ProductId, Active)</code> allows one active and one standby). Controllers run zero executors and do no building. All of them hide behind one proxy host per environment.</dd>
+    <dt>Alternatives</dt><dd>One large shared Jenkins with folder RBAC; a commercial operations-centre product that manages many controllers; controllers on Kubernetes with persistent volumes; replacing Jenkins with a hosted CI such as GitHub Actions.</dd>
+    <dt>Why this won</dt><dd>Blast radius (a team's heap exhaustion or bad plugin only hurts that team), credential isolation (the AWS SM provider filters on the product's tag), RBAC driven from Radar membership, and independent sizing (small, medium, large mapped to n2-standard-2/4/8 with 3g, 8g and 16g heaps).</dd>
+    <dt>Costs</dt><dd>A fleet to operate: 124 PROD controllers on 2026-12-01 (106 small, 8 medium, 10 large). Template drift: on that date QA ran template 4.24.0.4 and PROD 4.23.0.9, and every PROD controller still had a 2g heap. Upgrades are reprovisions, and the new VM gets a new boot disk, so <code>JENKINS_HOME</code> history is lost; logs survive only in Artifactory.</dd>
+    <dt>Failure modes</dt><dd>Boot storms after a restart (handled by the custom Zuul admission plugin), stale memcached entries sending traffic to an old IP for up to 4 hours if the destroy-time eviction fails, heap pressure (one PROD controller at 1,824 of 2,048 MB).</dd>
+    <dt>Scaling limits</dt><dd>VM cost grows linearly with products. Radar's fleet operations are bounded: <code>Server/BulkRunScript</code> runs 16 products in parallel and background work is capped at 20 threads. One proxy VM per environment is a single point of failure.</dd>
+    <dt>What I would change</dt><dd>Automate rolling upgrades with the standby mechanism that already exists (provision <code>Active=false</code>, then Reconfigure to activate); keep build history on a separate persistent disk or accept and document its loss; add a fleet dashboard from <code>GET /api/Product/Servers</code> showing template version and heap per controller.</dd>
+  </dl>
+
+  <h4>Decision 2: ephemeral build nodes, routed by label</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>A Jenkinsfile asks for a label. If the controller's kubernetes plugin has a pod template for it, Jenkins starts a pod; otherwise NPS leases a VM from CDA. The node is released in a <code>finally</code> block.</dd>
+    <dt>Alternatives</dt><dd>Static agent pools per team; cloud-instance plugins that start GCE or EC2 agents directly from Jenkins; Kubernetes only.</dd>
+    <dt>Why this won</dt><dd>Clean state for every build and no shared "snowflake" agents. Windows and macOS builds need VMs and on-prem Mac hardware, so Kubernetes alone was never enough.</dd>
+    <dt>Costs</dt><dd>Latency: about 40 seconds for a pod and 2 to 10 minutes for an NPS VM. A hard dependency on CDA. Label names become part of every team's API, so retirements need dates and announcements.</dd>
+    <dt>Failure modes</dt><dd><code>CDA Machine not found</code> when <code>CDA_TEMPLATES</code> maps a label to a machine that does not exist in that environment (w2k16_latest on QA). HTTP 429 from CDA (retried since PDSBUIL-3842). Lease leaks when <code>KeepFailedNode</code> keeps a node, or when a build dies at the 24-hour <code>timeout</code>. Pods Pending when node selectors do not match the cluster's node labels.</dd>
+    <dt>Scaling limits</dt><dd><code>containerCap</code> per cloud, cluster capacity (on QA about 3 mlos3_latest pods ran at once), CDA polling budget (<code>CDA_POLLING_WAIT</code> times <code>CDA_POLLING_RETRIES</code>).</dd>
+    <dt>What I would change</dt><dd>A lease reaper that compares CDA leases with live Jenkins builds, per-label queue-time metrics, and a pre-flight check that every <code>CDA_TEMPLATES</code> target exists in that environment's CDA.</dd>
+  </dl>
+
+  <h4>Code: the NPS release rule in node()</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/node.groovy</span> · origin/development</p>
+  <pre class="code"><code>} finally {
+    log.debug("Finally block of provision node")
+    if (nps) {
+        log.info("CDA Node clean up actions")
+        boolean keepNode = false
+        def splitFullJobName = env.JOB_NAME.split('/')
+        //Check if node will be kept after a failed build
+        if (currentBuild.result == "FAILURE" &amp;&amp; env.KeepFailedNode == "true" &amp;&amp;
+            !radar.getProductByShortName(splitFullJobName[0].replace("_", " "))["CanKeepNodeOnFailure"]) {
+            log.info("The KeepFailedNode flag is set to true but the node will be destroyed as this product cannot keep nodes")
+        }
+        else if(currentBuild.result == "FAILURE" &amp;&amp; env.KeepFailedNode == "true"){
+            keepNode = true
+            // …
+        }
+        if(!keepNode) {
+            log.info("Freeing the lease in NPS and removing build node from Jenkins.")
+            pypeline.releaseNode(nps.JobGuid)
+            agent.RemoveNode(nps.NodeName)
+        }
+    }
+}</code></pre>
+  <p>This block runs only when <code>nps</code> is set, which means the NPS path was taken; Kubernetes pods are cleaned up by the kubernetes plugin. A node is kept only when three things are true: the build failed, the job set <code>KeepFailedNode</code>, and the product's Radar flag <code>CanKeepNodeOnFailure</code> allows it. Note the product name is recovered from <code>JOB_NAME</code> by turning underscores back into spaces, the same contract the build record relies on. <code>releaseNode</code> runs <code>orbit nps release-node</code> on the controller, which calls CDA <code>freeLease</code>. If this block itself fails, or the build is killed at the 24-hour ceiling before it runs, the lease leaks until <code>ADMIN/removeIdleNodes</code> removes the Jenkins agent; that job does not free the CDA lease.</p>
+
+  <h4>Decision 3: Radar as the system of record</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>Every build has exactly one <code>BuildRecord</code>; its integer id joins steps, BOM, artifacts, tests, scans and milestones. Radar also owns the job definitions and pushes them to Jenkins.</dd>
+    <dt>Alternatives</dt><dd>Use Jenkins build history plus Artifactory properties; a generic supply-chain metadata store; event sourcing with a message bus.</dd>
+    <dt>Why this won</dt><dd>A shared vocabulary (component version, build number, promotion state) that Jenkins does not have; a single place for CDA to find promoted builds; job definitions survive controller rebuilds.</dd>
+    <dt>Costs</dt><dd>Radar is on the critical path of every build. It runs as one container per environment (<code>--memory=6g</code>). Repositories call <code>SaveChanges()</code> per operation with no transactions. There is no <code>/health</code> endpoint, no cache, no rate limiting and no outbound events except email.</dd>
+    <dt>Failure modes</dt><dd>Radar down means <code>radar()</code> fails and no build starts. Duplicate build numbers if two backend processes served one database (the lock is static and the index is not unique). A crash in the middle of milestone actions leaves the milestone advanced with only some actions recorded. Renaming a job breaks the back-link because builds store the job by name.</dd>
+    <dt>What I would change</dt><dd>A unique index and database-side allocation for build numbers, a transactional outbox for milestone actions, a health endpoint for the proxy and monitors, and outbound webhooks for promotions so CDA can stop polling.</dd>
+  </dl>
+
+  <h4>Code: how Radar numbers a build</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Controllers/BuildController.cs</span> · origin/development</p>
+  <pre class="code"><code>private static readonly object syncLock = new object();
+// …
+int newBuildRecordId;
+lock (syncLock)
+{
+    model.CreatedBy = claimHandler.GetLoggedInUserId();
+    model.UpdatedBy = model.CreatedBy;
+    // Data is valid - commit results to database
+    newBuildRecordId = buildService.AddNewBuildRecord(model, generateBuildNumber, generatePackageNumber);
+}
+
+// Create the BOM for this build
+if (model.Bom != null)
+{
+    bomService.CreateBom(new Bom { BuildRecordId = newBuildRecordId, BomType = model.Bom.BomType,
+        BuildSystem = model.Bom.BuildSystem, BuildSystemVersion = model.Bom.BuildSystemVersion,
+        OriginalIdentifier = newBuildRecordId });
+}
+
+// Record the initial milestone
+if (model.BuildMilestone != null)
+{
+    var newBuildMilestoneId = buildService.GetBuildMilestoneId(model.BuildMilestone);
+    // …
+    buildService.CreateBuildMilestone(bmRecord, claimHandler.GetLoggedInUserId());
+}</code></pre>
+  <p>The lock is a static object, so it serialises build-number allocation only inside one process. That is safe today because each environment runs one backend container, and it is the first thing to fix before running two. The three writes (record, BOM, initial milestone) are separate <code>SaveChanges</code> calls, so a failure after the first leaves a record without a BOM, and a build without a BOM later skips every milestone validator. The inline <code>Bom</code> and <code>BuildMilestone</code> fields are why, since PDSBUIL-3669 (pipeline-common 2.40.0), one POST replaces three.</p>
+
+  <h4>Code: validators and actions are data</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Services/impl/BuildService.cs</span> · origin/development</p>
+  <pre class="code"><code>public async Task ExecuteMilestoneActions(int promotionState, int buildMilestoneRecordId, ActionModel actionModel)
+{
+    var actionConfigs = buildRepository.GetMilestoneActionConfigs(promotionState);
+    foreach (var actionConfig in actionConfigs)
+    {
+        var action = actionFactory.CreateAction(actionConfig.ClassInfo);
+        var responses = await action.Execute(actionModel);
+        buildRepository.AddActionsToBuildMilestone(buildMilestoneRecordId, responses);
+    }
+}
+
+public async Task ValidateMilestoneChange(ValidatorModel validatorModel, int nextPromotionState, string buildSystem)
+{
+    var configs = buildRepository.GetMilestoneValidatorConfigs(nextPromotionState, buildSystem);
+    foreach (var config in configs)
+    {
+        var validator = validatorFactory.CreateValidator(config.ClassInfo);
+        var response = validator.Validate(validatorModel);
+        if (!string.IsNullOrEmpty(response))
+        {
+            throw new BadRequestException(response);
+        }
+    }
+}</code></pre>
+  <p>Validators run before the milestone is written; the first non-empty message becomes a 400 and nothing changes. Actions run after the write, each one instantiated by reflection from <code>ClassInfo</code> (TriggerJob, TriggerAvScan, Notify, TagGithub, SetRetainPermanentlyFlag). Actions have no rollback: an exception in the loop stops later actions but the milestone stays advanced. Adding a gate is a database row, not a deploy, which is flexible but means the effective promotion policy is not visible in source control. That is a good "what would you change" point: export the two tables to a reviewed seed file.</p>
+
+  <h4>Decision 4: pipeline-common as an implicit library from the filesystem</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>The library is copied into the controller image at <code>/var/jenkins_config/pipeline-common</code> (read-only) and registered as the implicit global library <code>orbit</code> with a filesystem retriever.</dd>
+    <dt>Alternatives</dt><dd>A library loaded from git with <code>@Library('name@version')</code> per Jenkinsfile; a git-backed global library with a default version that teams can override.</dd>
+    <dt>Why this won</dt><dd>No git dependency at build start, one version per controller, and teams cannot drift onto old versions. The library can override core steps like <code>node</code> and <code>stage</code>, which is how every build gets Radar records without opting in.</dd>
+    <dt>Costs</dt><dd>The library version is the image version. Changing it means baking a template and reprovisioning; a reconfigure does not help. No canary per job. Overriding <code>node</code> breaks <code>agent any</code> and bare <code>node {}</code>.</dd>
+    <dt>Failure modes</dt><dd><code>Could not find any definition of libraries [pipeline-common@development]</code> when someone writes <code>@Library</code>; <code>No signature of method: node.call()</code> with a label-less node.</dd>
+    <dt>What I would change</dt><dd>Publish library versions to Artifactory and let Radar config choose the version per controller (or per component) so a release can be canaried on a few products without a reprovision.</dd>
+  </dl>
+
+  <h4>Code: what node() posts to Radar first</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/radar.groovy</span> · origin/development</p>
+  <pre class="code"><code>def splitFullJobName = env.JOB_NAME.split('/')
+def payload = [
+    Branch: branch,
+    BuildMilestone: 'Build started',
+    BuildSystemJobName: splitFullJobName[2],
+    BuildSystemNumber: env.BUILD_NUMBER,
+    Component: splitFullJobName[1],
+    ComponentVersion: env.BUILDVERSION,
+    Guid: env.orbitGUID,
+    // …
+    Parameters: params,
+    Product: splitFullJobName[0].replace("_", " "),
+    Type: env.ORBIT_JOB_TYPE ?: "Default",
+    Url: env.BUILD_URL,
+    UserInfo: user,
+    Bom: [
+        BomType: "BuildSystem Environment",
+        BuildSystem: "Orbit",
+        BuildSystemVersion: global.buildSystemVersion,
+    ],
+]
+def response = request.post(
+    url: global.radarUrl.BuildRecord,
+    error: 'Failed to create the build record in Radar.',
+    token: 'orbit_radar_cred',
+    master: true,
+    json: payload,
+)
+orbit.buildRecordId(response.BuildRecordID)</code></pre>
+  <p>Everything Radar needs is derived from <code>JOB_NAME</code>: product, component and job are path segments 0, 1 and 2. That is why the Jenkins folder layout is a contract and why Radar, not humans, creates jobs. <code>ComponentVersion</code> comes from <code>env.BUILDVERSION</code>, which must be set at the top level of the Jenkinsfile. <code>master: true</code> sends the call from the controller, and <code>token: 'orbit_radar_cred'</code> is the 10-year service-account JWT that configure.py installed. The returned <code>BuildRecordID</code> is cached in the <code>orbit</code> singleton, and its presence is how nested <code>node()</code> calls know they are not the owner of the build.</p>
+
+  <h4>Code: the decorator that closes every build</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/node.groovy</span> · origin/development</p>
+  <pre class="code"><code>private def decorator(Closure body) {
+    def status = 'started'
+    def newRecord = false
+    try {
+        if (!orbit.buildRecordId()) {
+            // Create the build record in Radar
+            radar()
+            newRecord = true
+            // …
+            notify.notifyBuild(status)
+            utils.defineBuildParameters()
+        }
+        body.call(newRecord)
+        status = (currentBuild.result == 'FAILURE') ? 'failed' : 'passed'   // condensed from an if/else
+    } catch (Throwable e) {
+        status = 'failed'
+        rethrow(e)
+    } finally {
+        if (newRecord) { // Only execute for the top-most call to `node()`
+            radar.updateBuildMileStoneInRadar(buildMilestone: "BUILD $status",
+                username: 'svcacct-orbit-build', comment: "Build has $status")
+            if (jenkins.isReplay(currentBuild)) {
+                radar.updateBuildMileStoneInRadar(buildMilestone: 'BUILD IS A THROW-AWAY', /* … */)
+            }
+            notify.notifyBuild(status)
+            radar.updateBuildResultInRadar(BuildResult: status == 'passed' ? 'SUCCESS' : 'FAILED')
+            radar.markBuildComplete()
+        }
+    }
+}</code></pre>
+  <p>The <code>newRecord</code> flag is the ownership rule: only the <code>node()</code> call that created the record closes it. This explains the classic bug: with <code>parallel</code> branches that each call <code>node()</code> and no outer <code>node()</code>, the fastest branch owns the record and closes it, and a slower branch's upload fails with <code>Can't add artifact records after the av scan has started</code>. Replays get an extra throw-away milestone so they never get promoted. <code>markBuildComplete()</code> triggers <code>ADMIN/uploadConsoleTextToArtifactory</code> with a 60-second quiet period and no wait. (The status line is condensed here; the source uses an if/else with the same effect.)</p>
+
+  <h4>Decision 5: configuration as code with JCasC and a boot-time configure.py</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>The image is product-agnostic. At first boot Radar uploads <code>payload.json</code> and runs configure.py, which fills <code>%TOKEN%</code> placeholders in JCasC YAML, renders Kubernetes pod templates and Artifactory instances from Radar data, restarts Jenkins and asks Radar to create the jobs.</dd>
+    <dt>Alternatives</dt><dd>Groovy init scripts; Ansible pushed against each controller; one baked image per product; hand configuration through the UI.</dd>
+    <dt>Why this won</dt><dd>A rebuilt controller comes back identical; a reconfigure applies new secrets, users, pod templates and Zuul knobs by JCasC hot reload without restarting Jenkins.</dd>
+    <dt>Costs</dt><dd>Secrets land in YAML files and in <code>payload.json</code>, which stays on disk. Reconfigure rewrites JVM options but does not restart, so heap changes wait for a reboot. Pod templates refresh only on reconfigure, so a new Radar Docker image row is invisible to a controller until then.</dd>
+    <dt>What I would change</dt><dd>Delete <code>payload.json</code> after use, move payload secrets into the credentials provider, and trigger a fleet reconfigure automatically when Docker image rows change.</dd>
+  </dl>
+
+  <h4>Code: configure.py's call order and the cluster split</h4>
+  <p class="code-cap"><span class="path">orbit-jenkins-master-legacy/roles/orbit/files/configure.py</span> and <span class="path">roles/orbit/files/scripts/jcasc.py</span> · origin/master</p>
+  <pre class="code"><code># configure.py: main program logic
+configureSecrets()
+fixJavaOptions()
+configureHeapSize()
+configureAuthMatrix()
+configureUrlAndUrlPrefix()
+configureOpsAgentMetricsPath()
+configureJenkins()
+restartJenkins()
+configureJobs()
+installPypeline()
+deleteAuthMatrix()
+print('Done!')
+
+# jcasc.py
+EKS_NODE_KEYS = {"arm-rh", "arm-al", "linux-arm64"}
+GKE_NODE_KEYS = {"centos", "rhel", "linux-amd64"}
+
+def _classify(nodekey):
+  if nodekey in EKS_NODE_KEYS:
+    return "eks", "linux-arm64"
+  if nodekey in GKE_NODE_KEYS:
+    return "gke", "linux-amd64"
+  print(f"WARN: unknown NodeKey {nodekey!r} … routing to GKE (amd64) by default.")
+  return "gke", "linux-amd64"
+
+def map_image(image):
+  if image["Image"] == 'orbit-slave/pypeline:latest':
+    version = getConfigurationValue("ORBIT_PYPELINE_VERSION")
+    image["Image"] = f'orbit-slave/pypeline:{version}'
+  # …</code></pre>
+  <p>Eleven calls, in a fixed order you should be able to recite: secrets first (so every later file has real values), JVM fixes, heap by size, the user list from Radar, URL prefix, Ops Agent scrape path, the JCasC render, restart, jobs, pypeline, and finally deletion of the authorization file. <code>configureJobs()</code> calls Radar <code>createJobsForProduct</code>, so a controller's jobs are always rebuilt from Radar's database. <code>_classify</code> is the whole x86-versus-ARM decision: NodeKey values pick cloud <code>gke</code> or <code>eks</code>. Both names are misnomers for self-managed kubeadm pools on the live clusters. The pypeline image tag is pinned to Radar's <code>ORBIT_PYPELINE_VERSION</code>, which ties the helper pod to the same version the build-node gate checks.</p>
+
+  <h4>Decision 6: provisioning moved inside radar-backend</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>Since PDSBUIL-3653 (merged July 2026, PROD with Orbit 4.21.0), <code>ProvisioningService</code> enqueues work on an in-process <code>IBackgroundWorker</code> that runs <code>GcpProvisioner</code>. The standalone orbit-provisioner and its RabbitMQ queues are retired and not deployed; orbit-delivery's provisioner role only stops the old units.</dd>
+    <dt>Alternatives</dt><dd>The previous design (Radar publishes ProvisionMessage to RabbitMQ, a separate service calls back to <code>/Provisioning/Success</code>); Terraform per controller; managed instance groups; a durable workflow engine or cloud task queue.</dd>
+    <dt>Why this won</dt><dd>Two fewer moving parts (broker and service), no callback endpoints, status written straight to the Servers table, and the code lives next to the data it changes.</dd>
+    <dt>Costs</dt><dd>The queue is an in-memory channel. Work shares the API's process, memory limit and thread budget.</dd>
+    <dt>Failure modes</dt><dd>A backend restart during a deploy loses queued and running jobs, leaving servers stuck in Provisioning or Configuring. Zone failover covers only VM creation, not configuration. A VM created in one zone whose later step throws is not deleted before the next zone is tried.</dd>
+    <dt>What I would change</dt><dd>Persist jobs (a database-backed queue or outbox), add a reconciler that compares Servers rows with real GCE instances on startup, pass cancellation tokens down to SSH and GCE calls, and delete a half-created VM before failing over.</dd>
+  </dl>
+
+  <h4>Code: the provision request becomes a background pipeline</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Services/impl/ProvisioningService.cs</span> · origin/development</p>
+  <pre class="code"><code>var server = productService.TryGetServer(product.ProductId);
+if (server != null &amp;&amp; model.Active)
+{
+    var status = provisioningRepository.GetServerStatus(server.ServerId);
+    // Check server status
+    if (!new List&lt;string&gt; { "ready", "error" }.Contains(status))
+    {
+        throw new InvalidServerStatusException(status);
+    }
+    // Destroy
+    tasks.Add(async sp =&gt;
+        await sp.GetRequiredService&lt;IProvisioner&gt;().DestroyAsync(server.ServerId, server.VMName, server.Zone, product)
+    );
+}
+// Schedule provisioning operation
+tasks.Add(async sp =&gt;
+    await sp.GetRequiredService&lt;IProvisioner&gt;()
+        .ProvisionAsync(product, selectedVmSize.Text.Trim(), model.TemplateName, model.TemplateVersion, user.Id, model.Active)
+);
+backgroundWorker.Enqueue(new BackgroundPipeline(tasks));
+return Task.CompletedTask;</code></pre>
+  <p>Validation happens synchronously in the request: the template and version must be listed by <code>GetTemplates()</code>, the size must exist in Enumerates domain 15 and must not exceed the product's <code>MaxVmsize</code>. The work itself is a <code>BackgroundPipeline</code>: destroy the old server (only from ready or error), then provision. The HTTP call returns immediately, so the caller polls server status. Each task resolves its services from a fresh DI scope (<code>sp</code>), which avoids using a disposed request-scoped <code>DbContext</code> on a background thread.</p>
+
+  <h4>Code: the background worker</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Libraries/impl/BackgroundWorker.cs</span> · origin/development</p>
+  <pre class="code"><code>private readonly Channel&lt;IBackgroundJob&gt; channel = Channel.CreateUnbounded&lt;IBackgroundJob&gt;();
+private readonly TimeSpan Timeout = TimeSpan.FromMinutes(configuration.BackgroundThreadTimeoutMinutes);
+
+public void Enqueue(IBackgroundJob job)
+{
+    channel.Writer.TryWrite(job);
+}
+
+protected override async Task ExecuteAsync(CancellationToken token)
+{
+    var workers = new Task[configuration.MaximumBackgroundThreads];
+    for (int i = 0; i &lt; configuration.MaximumBackgroundThreads; i++)
+    {
+        workers[i] = WorkerLoopAsync(token);
+    }
+    await Task.WhenAll(workers);
+}
+
+private async Task WorkerLoopAsync(CancellationToken token)
+{
+    var scopeFactory = serviceProvider.GetRequiredService&lt;IServiceScopeFactory&gt;();
+    await foreach (var job in channel.Reader.ReadAllAsync(token))
+    {
+        try { await job.ExecuteAsync(scopeFactory).WaitAsync(Timeout, token); }
+        catch (TimeoutException te) { logger.LogError(te, "Timed out while waiting for background task"); }
+        catch (Exception e) { logger.LogError(e, "Failed to execute background task"); }
+    }
+}</code></pre>
+  <p>Three properties matter in an interview. The channel is unbounded and in memory, so nothing survives a process restart. <code>MaximumBackgroundThreads</code> (20) workers read it concurrently. <code>WaitAsync(Timeout, token)</code> stops <em>waiting</em> after <code>BackgroundThreadTimeoutMinutes</code> (10) but does not cancel the job: the worker logs a timeout and takes the next item while the old job keeps running. Because configure.py alone may poll Jenkins for up to 10 minutes after a restart, a slow provision can outlive the timeout, and then more than 20 jobs can be running at once. The job still writes its own final status, so the Servers row stays truthful, but the timeout is a soft limit.</p>
+
+  <h4>Code: the zone loop</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Provisioner/GcpProvisioner.cs</span> · origin/development</p>
+  <pre class="code"><code>var vmName = "orbit-jenkins-"
+    + product.ProductShortName.Replace(" ", "").Replace("_", "-").ToLowerInvariant()
+    + "-" + timeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss");
+// … CreateServer(...) inserts the Servers row
+provisioningRepository.SetServerStatus(serverId, Operation.Provision, "Provisioning");
+foreach (var zone in GetZonesInProvisioningOrder())
+{
+    try
+    {
+        provisioningRepository.SetServerZone(serverId, zone);
+        var instanceTemplate = gceTemplateUtils.GetInstanceTemplate(
+            templateName + "-" + templateVersion.Replace(".", "-"), zone);
+        var instance = gceInstanceUtils.CreateInstanceResource(instanceTemplate, product, vmName, zone, vmSize);
+        await gceInstanceUtils.CreateInstance(instance, zone);
+        string ip = gceInstanceUtils.GetIpAddress(vmName, zone);
+        provisioningRepository.SetServerIpAddress(serverId, ip);
+        if (active) { await ConfigureAsync(product, serverId, vmName, zone, vmSize, "CONFIGURE"); return; }
+        else { provisioningRepository.SetServerStatus(serverId, Operation.Provision, "StandBy"); return; }
+    }
+    catch (Exception err)
+    {
+        logger.LogWarning(err, "Failed to provision virtual machine in zone {zone}.", zone);
+        exceptions.Add(err);
+    }
+}
+provisioningRepository.SetServerStatus(serverId, Operation.Provision, "Error");</code></pre>
+  <p>The template name is the version with dots turned into dashes (<code>orbit-jenkins-4-24-0-4</code>). Zones come from <code>Provisioner:GcpZoneNames</code>, optionally shuffled. Two subtleties: <code>ConfigureAsync</code> catches its own exceptions and sets Error, so a configure failure returns from the loop instead of trying the next zone; and the <code>catch</code> does not delete an instance that was created before a later line threw. Also remember the configuration gap found in orbit-delivery: it still renders <code>Provisioner__GcpZones__N</code> with zone letters, which no longer bind after PDSBUIL-3872, so deployed backends fall back to the <code>appsettings.json</code> default zones us-central1-a, b and c.</p>
+
+  <h4>Decision 7: bring your own credentials (BYOC)</h4>
+  <dl class="terms">
+    <dt>Decision</dt><dd>Teams store their own secrets in Radar Vault. Radar writes them to AWS Secrets Manager as <code>{env}/{productId}/{credentialId}</code> with tags; each controller's AWS SM credentials provider lists only secrets tagged with its product id and strips the prefix, so the Jenkinsfile sees the bare id.</dd>
+    <dt>Alternatives</dt><dd>Orbit-owned shared service accounts; a secrets manager with dynamic short-lived credentials; workload identity federation to Artifactory and GitHub so no long-lived token exists.</dd>
+    <dt>Why this won</dt><dd>Ownership and blast radius: Orbit holds no record of team secrets, and a leaked team token affects one team.</dd>
+    <dt>Costs</dt><dd>No expiry tracking (JFrog identity tokens expire yearly with no grace), deletes use <code>ForceDeleteWithoutRecovery</code>, the tag filter matches product id only (environment isolation depends on which AWS keys each environment's controllers receive), and the payload's platform secrets are shared across products.</dd>
+    <dt>What I would change</dt><dd>Record an expiry date per credential and warn from Radar; soft delete with the AWS recovery window; scope AWS keys per environment; move to short-lived federated tokens where the target supports them.</dd>
+  </dl>
+
+  <h4>Code: how a controller sees only its product's secrets</h4>
+  <p class="code-cap"><span class="path">orbit-jenkins-master-legacy/roles/orbit/files/jcasc/aws-secrets.yaml</span> · origin/master</p>
+  <pre class="code"><code>unclassified:
+  awsCredentialsProvider:
+    cache: true
+    client:
+      credentialsProvider:
+        static:
+          accessKey: "%AWS_ACCESS_KEY%"
+          secretKey: "%AWS_SECRET_KEY%"
+      region: "us-west-2"
+    listSecrets:
+      filters:
+      - key: "tag-key"
+        values:
+        - "orbit:product:id"
+        - "jenkins:credentials:type"
+      - key: "tag-value"
+        values:
+        - "%PRODUCT_ID%"
+    transformations:
+      description: "default"
+      name:
+        removePrefix:
+          prefix: "%ENVIRONMENT%/%PRODUCT_ID%/"</code></pre>
+  <p>The <code>%...%</code> tokens are filled by configure.py from <code>payload.json</code>. The filter is on tag value equal to the product id, so isolation between products is enforced by the listing, not by IAM. <code>removePrefix</code> turns <code>prod/123/artifactory_trellix_cred</code> into <code>artifactory_trellix_cred</code>, so the same Jenkinsfile works in QA and PROD. <code>cache: true</code> means a rotated secret appears after the cache refreshes, without a restart. The static AWS keys are the weakest part: any job that can run Groovy on the controller can read them, which matters because script security is set to <code>no_security</code>.</p>
+
+  <h4>Code: the proxy's lookup path</h4>
+  <p class="code-cap"><span class="path">orbit-reverse-proxy/src/lua/proxy.lua</span> · origin/master</p>
+  <pre class="code"><code>local product = string.sub(ngx.var.request_uri, 10)
+local match = string.find(product, '/')
+if match ~= nil and match &gt; 0 then
+  product = string.sub(product, 0, match - 1)
+end
+-- …redirect if not lowercase or contains %20…
+local ok, err = memc:connect('memcached.service', 11211)
+-- …
+local result, flags, err = memc:get(product)
+if not result then
+  local radar_res = ngx.location.capture('/radar')
+  if radar_res.status == 200 then
+    local json = cjson.decode(radar_res.body)
+    if json.Ip == cjson.null then
+      return oops('No Ip found for product ' .. product, 404, '/no_server')
+    else
+      result = json.Ip
+      -- store the data for 4 hours (14400 seconds)
+      local ok, err = memc:set(product, json.Ip, 14400)
+    end
+  elseif radar_res.status == 404 then
+    return oops('Product not found ' .. product, 404, '/no_product')
+  else
+    return oops('Radar error while looking up product ' .. product, 500, '/radar_error')
+  end
+end</code></pre>
+  <p>Position 10 skips <code>/product/</code>. The <code>/radar</code> subrequest calls <code>getProductByShortName</code> with the proxy's own Radar token, after <span class="path">src/lua/radar.lua</span> turns underscores back into <code>%20</code>. The proxy reaches memcached by its systemd unit name over the <code>orbit_network</code> Docker bridge. A product with no IP gives <code>no_server</code>, which is what you see during provisioning. The 4-hour TTL is the reason a failed eviction after reprovision sends traffic to a dead IP; the fix is the port-9999 per-product flush that Radar normally calls on destroy and rename.</p>
+
+  <h3 id="interview-infra">Infrastructure setup cheat sheet</h3>
+  <p>Interviewers who run platforms ask "where does it run, how is it deployed, how do I look at it". This table answers all three for each layer. Hostnames and ports are from orbit-delivery, the proxy repo and the controller image; versions are as of December 2026.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Layer</th><th>Runs where</th><th>Ports</th><th>Files on disk that matter</th><th>Version source and deploy</th><th>How to inspect (read-only)</th></tr></thead>
+    <tbody>
+      <tr><td>radar-backend</td><td>Docker container under systemd on the Radar VM (one per env), <code>--memory=6g</code>, network <code>orbit_network</code></td><td>8080 inside the bridge, fronted by radar-proxy</td><td><code>/etc/systemd/system/radar-backend.env</code> (rendered from Ansible Vault), <code>/home/orbit/.ssh/orbit.key</code> (mounted read-only for SSH to controllers), <code>kubernetes-gke.crt</code>, <code>kubernetes-eks.crt</code></td><td><code>backend_version</code> in <code>group_vars/&lt;env&gt;/radar.yml</code>: 4.44.0.1 on QA and PROD. Deploy = commit the bump, run the orbit-delivery job with a Limit such as <code>qa:&amp;radar_servers</code>; a one-off <code>migrate</code> container applies EF migrations first.</td><td><code>GET /api/Version/Version</code>, Cloud Logging log <code>docker_logs</code></td></tr>
+      <tr><td>radar-client</td><td>Container on the same VM</td><td>80 inside the bridge</td><td><code>index.html</code> carries <code>VITE_APP_VERSION</code></td><td><code>client_version</code> 4.44.0.4</td><td>View page source without logging in</td></tr>
+      <tr><td>radar-proxy (nginx)</td><td>Container on the Radar VM</td><td>80 redirect, 443 (<code>/api/</code>, <code>/mcp/</code>, <code>/</code>), 8080 legacy <code>/v1/api/</code></td><td><span class="path">orbit-delivery/roles/radar-proxy/files/proxy.conf</span></td><td>orbit-delivery</td><td><code>curl -I https://radar-qa.orbit.corp.entsec.com/api/Version/Version</code></td></tr>
+      <tr><td>MSSQL</td><td>External to the Radar VM; hosting not documented in these repos</td><td>1433 (default SQL Server port, used locally)</td><td>Connection strings <code>DefaultConnection</code>, <code>ReplicaConnection</code></td><td>Schema by EF migrations bundle</td><td>Not directly; through the API</td></tr>
+      <tr><td>Jenkins proxy</td><td>OpenResty + <code>memcached:1.6.40-alpine</code> containers on the proxy VM per env</td><td>80, 443, 9999 (cache API), memcached 11211 on the bridge</td><td><span class="path">orbit-reverse-proxy/src/lua/*.lua</span>, env <code>RADAR_URL</code>, <code>RADAR_TOKEN</code>, <code>FLUSH_TOKEN</code>, <code>WEBHOOK_TOKEN</code>, <code>DNS_RESOLVER</code></td><td><code>orbit_reverse_proxy_version</code> in <code>orbit_proxy.yml</code></td><td>Error headers <code>X-Orbit-Error</code> on failures</td></tr>
+      <tr><td>Jenkins controller</td><td>GCE VM <code>orbit-jenkins-&lt;slug&gt;-&lt;yyyyMMddHHmmss&gt;</code>, Rocky Linux 9, n2-standard-2/4/8, 200/400/600 GB, private IP only</td><td>8080 (from the proxy), 50000 agent port, 22 for Radar SSH</td><td><code>/var/jenkins_config/jcasc/*.yaml</code>, <code>/var/jenkins_config/pipeline-common</code>, <code>/home/orbit/payload.json</code>, <code>/tmp/configure.log</code>, <code>/var/log/jenkins/jenkins.log</code>, <code>/usr/local/orbit/pypeline/orbit</code></td><td>Template version (QA 4.24.0.4, PROD 4.23.0.9 on 2026-12-01). Jenkins default 2.580.3. Deploy = reprovision.</td><td><code>/product/&lt;slug&gt;/whoAmI/api/json</code>, <code>/monitoring</code>, <code>/zuul</code>, <code>/prometheus/</code></td></tr>
+      <tr><td>Controller image</td><td>Packer build VM in <code>svc-orbit-dev-11</code>, us-central1-a</td><td>IAP SSH</td><td><span class="path">orbit-jenkins-master-legacy/packer.pkr.hcl</span>, <span class="path">playbook.yml</span>, <span class="path">plugins.yml</span> (81 plugins since blueocean was removed on 2026-12-11, 82 before; no junit)</td><td><code>.orbit/PromoteTemplate</code> copies to <code>svc-orbit-prod-11</code>; daily cleanup deletes DEV templates older than 90 days</td><td>Radar <code>GET /api/Provisioning/Templates</code> (lists labelled templates)</td></tr>
+      <tr><td>Kubernetes pools</td><td>PROD: kubeadm 1.28.7 on vSphere (x86) plus EC2 t4g.xlarge ARM workers; managed GKE/EKS modules exist on an unmerged branch</td><td>6443 API, 10250 kubelet, 30000-32767 NodePorts</td><td><span class="path">orbit-k8s-clusters-terraform</span> per env <code>main.tf</code> and committed <code>terraform.tfstate</code></td><td>Operator runs shell scripts; not touched by orbit-delivery</td><td><code>kubectl get nodes --show-labels</code> (if you have access)</td></tr>
+      <tr><td>NPS and CDA</td><td>On-prem ePortal (eportal.corp.entsec.com) and vSphere</td><td>HTTPS; Windows VM agent on 9092 for connect-node</td><td>Radar config groups <code>CDA_TEMPLATES</code>, <code>CDA_*_CONFIGID</code>, <code>CDA_POLLING_*</code></td><td>Not in Orbit repos</td><td><code>orbit nps provision-node -h</code></td></tr>
+      <tr><td>orbit-pypeline</td><td>venv per version under <code>.orbit/venvs</code> on nodes and on the controller</td><td>none</td><td>Bash wrapper at <code>/usr/local/orbit/pypeline/orbit</code></td><td>Radar <code>ORBIT_PYPELINE_VERSION</code>; installed from <code>pds-pypi-virtual</code></td><td><code>python -m orbit_pypeline -h</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Code: the systemd unit that runs Radar</h4>
+  <p class="code-cap"><span class="path">orbit-delivery/roles/radar/files/radar-backend.service.j2</span> · origin/HEAD</p>
+  <pre class="code"><code>[Service]
+Restart=always
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --memory=6g \
+    --memory-swap=6g \
+    --network orbit_network \
+    --user "{{ orbit_id.stdout }}" \
+    -v "/etc/saml/certs:/app/Saml" \
+    -v "/home/orbit/.ssh:/home/orbit/.ssh:ro" \
+    -v "/home/orbit/kubernetes-gke.crt:/home/orbit/kubernetes-gke.crt:ro" \
+    -v "/home/orbit/kubernetes-eks.crt:/home/orbit/kubernetes-eks.crt:ro" \
+    --env-file /etc/systemd/system/radar-backend.env \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt mode=non-blocking \
+    {{ docker_local_repository }}/radar/backend:{{ backend_version }}</code></pre>
+  <p>There is no Kubernetes and no compose file for the control plane. <code>%n</code> is the unit name, so the container is called <code>radar-backend.service</code> and other containers reach it by that DNS name on the <code>orbit_network</code> bridge. The SSH directory is mounted read-only because the in-process provisioner needs the Orbit key to reach new controllers. The Kubernetes CA files are mounted because Radar ships them in <code>payload.json</code>. Logs are capped at 3 files of 100 MB, and <code>Restart=always</code> plus the in-memory background channel is exactly why a crash loses queued provisioning work. A rollback is a commit of the old <code>backend_version</code> and another run.</p>
+
+  <!--PART3-->
+</section>

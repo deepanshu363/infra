@@ -1,0 +1,105 @@
+- name: Ensure jenkins group exists
+  group:
+    name: jenkins
+    state: present
+
+- name: Ensure jenkins user exists
+  user:
+    name: jenkins
+    group: jenkins
+    comment: "Jenkins Automation Server"
+    shell: /bin/false
+    home: "{{ jenkins_home }}"
+    system: yes
+    create_home: yes
+    state: present
+
+- name: Create a log folder for Jenkins
+  file:
+    path: /var/log/jenkins
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: '0750'
+
+- name: Copy the log rotate settings for Jenkins
+  copy:
+    src: files/jenkins.logrotate
+    dest: /etc/logrotate.d/jenkins
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Copy the Jenkins GPG key for yum
+  copy:
+    src: files/repomd.xml.key
+    dest: /tmp/repomd.xml.key
+    mode: '0644'
+
+- name: Import the Jenkins GPG key for yum
+  rpm_key:
+    state: present
+    key: /tmp/repomd.xml.key
+
+- name: Delete the Jenkins GPG key for yum
+  file:
+    path: /tmp/repomd.xml.key
+    state: absent
+
+
+- name: Copy the Jenkins rpm file
+  copy:
+    src: "{{ item }}"
+    dest: /tmp/jenkins.rpm
+    mode: '0644'
+  with_fileglob:
+    - "files/*.rpm"
+
+- name: Install Jenkins from the packaged RPM file
+  package:
+    name: /tmp/jenkins.rpm
+    state: present
+
+- name: Delete the Jenkins rpm file
+  file:
+    path: /tmp/jenkins.rpm
+    state: absent
+
+- name: Create the Jenkins updates folder
+  file:
+    path: "{{ jenkins_home }}/updates"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: '0755'
+
+# geerlingguy.jenkins reads this file via jenkins_updates_url instead of the Internet
+- name: Copy the Jenkins update center metadata
+  copy:
+    src: files/update-center.json
+    dest: "{{ jenkins_home }}/updates/update-center.json"
+    owner: jenkins
+    group: jenkins
+    mode: '0644'
+
+- name: Install Jenkins plugins
+  synchronize:
+    src: files/plugins/
+    dest: /var/lib/jenkins/plugins/
+    rsync_opts:
+      - "--chown=jenkins:jenkins"
+      - "--chmod=D0755,F0644"
+
+- name: create config folder for jcasc
+  file:
+    path: /var/jenkins_config/jcasc/
+    state: directory
+    owner: orbit
+    group: orbit
+
+- name: create folder for admin jobs
+  file:
+    path: /var/jenkins_config/jobs/
+    state: directory
+    owner: orbit
+    group: orbit

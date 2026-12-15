@@ -1,0 +1,203 @@
+diff --git a/.gitignore b/.gitignore
+index 000d1e6e5..749179bcd 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -7,6 +7,7 @@ obj/
+ *.user
+ __Instrumented
+ api.json
++*.cobertura.xml
+ coverage.xml
+ RadarBackend.xml
+ packages/
+diff --git a/.orbit/coverage.groovy b/.orbit/coverage.groovy
+index 0d80d09fb..a0a6819b2 100644
+--- a/.orbit/coverage.groovy
++++ b/.orbit/coverage.groovy
+@@ -66,10 +66,10 @@ def runTests() {
+ @NonCPS
+ def getCoverage(String xml) {
+     def coverage = new XmlSlurper().parseText(xml.replaceAll('^\uFEFF', ''))
+-    def covered = coverage.Summary['@visitedSequencePoints'].text() as Float
+-    def total = coverage.Summary['@numSequencePoints'].text() as Float
+-    def value = (covered / total * 100)
+-    return value.round(2)
++    def covered = (coverage.'@lines-covered'.text() as Float) + (coverage.'@branches-covered'.text() as Float)
++    def total = (coverage.'@lines-valid'.text() as Float) + (coverage.'@branches-valid'.text() as Float)
++    println "DEBUG: Backend calculated Covered: ${covered}, Total: ${total} (Ratio: ${total > 0 ? (covered/total)*100 : 0}%)"
++    return (covered / total * 100).round(2)
+ }
+ 
+ /**
+diff --git a/.orbit/standard.groovy b/.orbit/standard.groovy
+index c14012b6d..9c41ea5fa 100644
+--- a/.orbit/standard.groovy
++++ b/.orbit/standard.groovy
+@@ -58,7 +58,7 @@ buildnode('orbit-image-builder') {
+                 " -token=" + env.ORBIT_TOKEN
+             // Upload coverage results
+             sh "./radar-uploader coverage" +
+-                " -xml=nunit" +
++                " -xml=cobertura" +
+                 " -env=prd" +
+                 " -file=\"coverage.xml\"" +
+                 " -id=" + env.BUILD_RECORD_ID +
+diff --git a/.runsettings b/.runsettings
+new file mode 100644
+index 000000000..810fd8792
+--- /dev/null
++++ b/.runsettings
+@@ -0,0 +1,29 @@
++<?xml version="1.0" encoding="utf-8"?>
++<RunSettings>
++  <RunConfiguration>
++    <ResultsDirectory>./TestResults</ResultsDirectory>
++  </RunConfiguration>
++  <DataCollectionRunSettings>
++    <DataCollectors>
++      <DataCollector friendlyName="Code Coverage">
++        <Configuration>
++          <CodeCoverage>
++            <ModulePaths>
++              <Include>
++                <ModulePath>.*RadarBackend\.dll$</ModulePath>
++              </Include>
++              <Exclude>
++                <ModulePath>.*RadarTests\.dll$</ModulePath>
++              </Exclude>
++            </ModulePaths>
++            <Sources>
++              <Exclude>
++                <Source>.*\\Migrations\\.*</Source>
++              </Exclude>
++            </Sources>
++          </CodeCoverage>
++        </Configuration>
++      </DataCollector>
++    </DataCollectors>
++  </DataCollectionRunSettings>
++</RunSettings>
+\ No newline at end of file
+diff --git a/Dockerfile b/Dockerfile
+index 9ef4e2425..421d24740 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,4 +1,4 @@
+-# See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
++?# See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
+ 
+ # This stage is used when running from VS in fast mode (Default for Debug configuration)
+ FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+@@ -11,17 +11,32 @@ EXPOSE 8081
+ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ ARG BUILD_CONFIGURATION=Release
+ WORKDIR /src
++
++# Copy projects and restore
+ COPY ["RadarBackend/RadarBackend.csproj", "RadarBackend/"]
+-RUN dotnet restore "./RadarBackend/RadarBackend.csproj"
++COPY ["RadarTests/RadarTests.csproj", "RadarTests/"]
++RUN dotnet restore "RadarBackend/RadarBackend.csproj"
++RUN dotnet restore "RadarTests/RadarTests.csproj"
++
++# Copy everything else and build
+ COPY . .
+ WORKDIR /src/RadarBackend
+-RUN dotnet build "./RadarBackend.csproj" -c $BUILD_CONFIGURATION -o /app/build
+-RUN dotnet add package altcover --version 9.0.1
+-RUN dotnet add package JUnitTestLogger --version 1.1.0
+-WORKDIR /src
+-RUN dotnet test --logger junit /p:AltCover=true \
+-    /p:AltCoverAssemblyExcludeFilter="RadarTests.*|Microsoft.*|NUnit3.*|AltCover.*|testhost" \
+-    /p:AltCoverPathFilter=".*Migrations.*"
++RUN dotnet build "RadarBackend.csproj" -c $BUILD_CONFIGURATION -o /app/build
++
++WORKDIR /src/RadarTests
++RUN dotnet add package coverlet.collector
++RUN dotnet add package JUnitTestLogger
++
++RUN dotnet test "RadarTests.csproj" \
++    -c Release \
++    --logger "junit;LogFileName=TestResults.xml" \
++    --results-directory ./TestResults \
++    /p:CollectCoverage=true \
++    /p:CoverletOutputFormat=cobertura \
++    /p:CoverletOutput="./coverage.cobertura.xml" \
++    /p:VSTestUseMSBuildOutput=false \
++    /p:Exclude="[*]*.Migrations.*" \
++    /p:ExcludeByAttribute="ExcludeFromCodeCoverage"
+ 
+ # This stage is used to publish the service project to be copied to the final stage
+ FROM build AS publish
+@@ -38,7 +53,7 @@ RUN echo 'Acquire::http::Proxy "http://proxy.ess.gslb.entsec.com:9090";' > /etc/
+     apt install -y libldap-2.5-0;
+ WORKDIR /build
+ COPY --from=publish /src/api.json .
+-COPY --from=build /src/RadarTests/coverage.xml .
++COPY --from=build /src/RadarTests/coverage.cobertura.xml ./coverage.xml
+ COPY --from=build /src/RadarTests/TestResults/TestResults.xml .
+ WORKDIR /app
+ COPY --from=publish /app/publish .
+diff --git a/RadarBackend/RadarBackend.csproj b/RadarBackend/RadarBackend.csproj
+index a81f657cb..789f485fa 100644
+--- a/RadarBackend/RadarBackend.csproj
++++ b/RadarBackend/RadarBackend.csproj
+@@ -78,17 +78,10 @@
+ 
+     <Target Name="Generage swagger json" AfterTargets="AfterPublish">
+         <Exec Command="dotnet tool restore"></Exec>
+-        <Exec
+-            Command="dotnet swagger tofile --output ../api.json $(OutputPath)$(AssemblyName).dll v1"
+-            EnvironmentVariables="JWT_SECRET=wQ+nEXBri8jZWWHN2Bk0U/3MI8H0N3WWLK88ez5aDLQ="
+-        ></Exec>
++        <Exec Command="dotnet swagger tofile --output ../api.json $(OutputPath)$(AssemblyName).dll v1" EnvironmentVariables="JWT_SECRET=wQ+nEXBri8jZWWHN2Bk0U/3MI8H0N3WWLK88ez5aDLQ="></Exec>
+     </Target>
+ 
+-    <Target
+-        Name="Auto Husky Setup"
+-        BeforeTargets="Restore;CollectPackageReferences"
+-        Condition="'$(DOTNET_RUNNING_IN_CONTAINER)' != 'true' And !Exists('$(MSBuildProjectDirectory)\..\.husky\_\husky.sh')"
+-    >
++    <Target Name="Auto Husky Setup" BeforeTargets="Restore;CollectPackageReferences" Condition="'$(DOTNET_RUNNING_IN_CONTAINER)' != 'true' And !Exists('$(MSBuildProjectDirectory)\..\.husky\_\husky.sh')">
+         <Exec Command="dotnet tool restore"></Exec>
+         <Exec Command="dotnet husky install" WorkingDirectory="$(MSBuildProjectDirectory)\.."></Exec>
+     </Target>
+diff --git a/RadarTests/RadarTests.csproj b/RadarTests/RadarTests.csproj
+index c8969ed5c..62c2374a7 100644
+--- a/RadarTests/RadarTests.csproj
++++ b/RadarTests/RadarTests.csproj
+@@ -1,16 +1,16 @@
+-<Project Sdk="Microsoft.NET.Sdk">
++?<Project Sdk="Microsoft.NET.Sdk">
+     <PropertyGroup>
+         <TargetFramework>net8.0</TargetFramework>
+         <ImplicitUsings>enable</ImplicitUsings>
+         <Nullable>enable</Nullable>
+-
+         <IsPackable>false</IsPackable>
+         <IsTestProject>true</IsTestProject>
++        <IncludeTestAssembly>false</IncludeTestAssembly>
+     </PropertyGroup>
+ 
+     <ItemGroup>
+-        <PackageReference Include="altcover" Version="9.0.1" />
+         <PackageReference Include="coverlet.collector" Version="6.0.0" />
++        <PackageReference Include="coverlet.msbuild" Version="6.0.2" />
+         <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.4.0" />
+         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+         <PackageReference Include="NSubstitute" Version="5.3.0" />
+diff --git a/fccsettings.json b/fccsettings.json
+new file mode 100644
+index 000000000..b98aa1d32
+--- /dev/null
++++ b/fccsettings.json
+@@ -0,0 +1,7 @@
++{
++  "fineCodeCoverage": {
++    "runMsCodeCoverage": "Yes",
++    "enabled": true,
++    "thresholdForMainProgressBar": 0
++  }
++}
+\ No newline at end of file
+

@@ -1,0 +1,1109 @@
+#!Groovy
+
+/* *************************************************************************************************
+   Basic Orbit Jenkinsfile Template
+   Job Type: Default
+   *************************************************************************************************
+*/
+
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true   //should be false so remove it.
+env.DEBUGLEVEL = '4'
+
+// Create Job properties. See examples: https://jenkins.io/doc/book/pipeline/syntax/
+properties(
+    [
+        // Parameters block - Handles the user defined parameters in the Jenkins UI.
+        parameters([
+		choice(
+              		choices: ['6.0.3', '6.0.0'].join("\n"),
+                        description: 'Build Version',
+                        name: 'buildVersion'
+            		),
+		string(
+              		defaultValue : "release-6.0.x", 
+               		description : "Git Branch", 
+               		name : "gitBranch"
+            ),
+			string(
+               defaultValue : "5.9.0", 
+               description : "EPO Version", 
+               name : "EPOVER"
+            ),
+			string(
+               defaultValue : "646", 
+               description : "EPO Build", 
+               name : "EPOBLD"
+            ),
+			string(
+               defaultValue : "6.0.3", 
+               description : "DXLTOOLS Version", 
+               name : "DXLTOOLSVER"
+            ),
+			string(
+               defaultValue : "153", 
+               description : "DXLTOOLS Build", 
+               name : "DXLTOOLSBLD"
+            ),
+			string(
+               defaultValue : "6.0.0", 
+               description : "MATOOLS Version", 
+               name : "MATOOLSVER"
+            ),
+			string(
+               defaultValue : "102", 
+               description : "MATOOLS Build", 
+               name : "MATOOLSBLD"
+            ),
+			string(
+               defaultValue : "1.4.8", 
+               description : "BOOST Version", 
+               name : "BOOSTVER"
+            ),
+			string(
+               defaultValue : "222", 
+               description : "BOOST Build", 
+               name : "BOOSTBLD"
+            ),
+			string(
+               defaultValue : "1.0.0", 
+               description : "CLOUDLINK Version", 
+               name : "CLOUDLINKVER"
+            ),
+			string(
+               defaultValue : "149", 
+               description : "CLOUDLINK Build", 
+               name : "CLOUDLINKBLD"
+            ),
+			string(
+               defaultValue : "19.7.0", 
+               description : "VSCORE Version", 
+               name : "VSCOREVER"
+            ),
+			string(
+               defaultValue : "177", 
+               description : "VSCORE Build", 
+               name : "VSCOREBLD"
+            ),
+			string(
+               defaultValue : "4", 
+               description : "VSCORE PACKAGE", 
+               name : "VSCOREPKG"
+            ),
+			string(
+               defaultValue : "GIT", 
+               description : "MA Release Type", 
+               name : "MA_RELTYPE"
+            ),
+			string(
+               defaultValue : "6.0.0", 
+               description : "MA Version", 
+               name : "MAVER"
+            ),
+			string(
+               defaultValue : "351", 
+               description : "MA Build", 
+               name : "MABLD"
+            ),
+			string(
+               defaultValue : "4", 
+               description : "MA PACKAGE", 
+               name : "MAPKG"
+            ),
+			string(
+               defaultValue : "MAIN", 
+               description : "MAMLOS Release Type", 
+               name : "MAMLOS_RELTYPE"
+            ),
+			string(
+               defaultValue : "5.7.5", 
+               description : "MAMLOS Version", 
+               name : "MAMLOSVER"
+            ),
+			string(
+               defaultValue : "25", 
+               description : "MAMLOS Build", 
+               name : "MAMLOSBLD"
+            ),
+			string(
+               defaultValue : "3", 
+               description : "MAMLOS PACKAGE", 
+               name : "MAMLOSPKG"
+            ),
+			string(
+               defaultValue : "2.1.1", 
+               description : "MCTRAY Version", 
+               name : "MCTRAYVER"
+            ),
+			string(
+               defaultValue : "1248", 
+               description : "MCTRAY Build", 
+               name : "MCTRAYBLD"
+            ),
+			string(
+               defaultValue : "1", 
+               description : "MCTRAY PACKAGE", 
+               name : "MCTRAYPKG"
+            ),
+			string(
+               defaultValue : "", 
+               description : "EPO Override", 
+               name : "EPOOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "DXLTOOLS Override", 
+               name : "DXLTOOLSOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "MATOOLS Override", 
+               name : "MATOOLSOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "BOOST Override", 
+               name : "BOOSTOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "CLOUDLINK Override", 
+               name : "CLOUDLINKOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "VSCORE Override", 
+               name : "VSCOREOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "MA Override", 
+               name : "MAOVERRIDE"
+            ),
+			string(
+               defaultValue : "5.7.5,504,3", 
+               description : "MAMLOS Override", 
+               name : "MAMLOSOVERRIDE"
+            ),
+			string(
+               defaultValue : "", 
+               description : "MCTRAY Override", 
+               name : "MCTRAYOVERRIDE"
+            ),
+		choice(
+                        choices: ['release', 'debug', 'all'].join("\n"),
+                        description: 'Configuration ?',
+                        name: 'configType'
+            		),
+			choice(
+                        choices: [ 'w2k12-latest'].join("\n"),
+                        description: 'Helper Node lable',
+                        name: 'helperNodeLabel'
+           		 ),
+		string(
+			defaultValue: 'w2k12-latest',
+			description: 'Orbit Build Node Label for windows build',
+			name: 'winNodeLabel'
+			),
+		string(
+			defaultValue: 'dxl_mlos3',
+			description: 'Orbit MLOS Build Node Label',
+			name: 'mlosNodeLabel'
+			),
+				string(
+			defaultValue: 'centos7_latest',
+			description: 'Orbit linux Build Node Label',
+			name: 'linuxNodeLabel'
+			),
+			string(
+			defaultValue: 'linux-ubuntu16-orbit',
+			description: 'Orbit Debian Ubuntu Build Node Label',
+			name: 'ubuntuNodeLabel'
+			),
+		string(
+			defaultValue: 'debian7_latest',
+			description: 'Orbit Debian Linux Build Node Label',
+			name: 'debianNodeLabel'
+			),
+		string(
+			defaultValue: 'osx11p23-x11-orbit',
+			description: 'Orbit OSX Build Node Label',
+			name: 'osxNodeLabel'
+			),
+	    booleanParam(
+                            defaultValue: false,
+                            description: "Build for Windows?",
+                            name: "BUILD_WINDOWS"
+                        ),
+            booleanParam(
+                            defaultValue: false,
+                            description: "Build for MLOS2?",
+                            name: "BUILD_MLOS"
+                        ),                        
+            booleanParam(
+                            defaultValue: false,
+                            description: "Build for MAC OSX?",
+                            name: "BUILD_OSX"
+                        ),
+			 booleanParam(
+                            defaultValue: false,
+                            description: "Build for Linux?",
+                            name: "BUILD_LNX"
+                        ),
+			booleanParam(
+                            defaultValue: false,
+                            description: "Build for Debian Linux?",
+                            name: "BUILD_LNX_DEB"
+                        ),
+			booleanParam(
+                            defaultValue: false,
+                            description: "Build for Ubuntu?",
+                            name: "BUILD_UBU16"
+                        )
+                       
+        ]),
+    ]
+)
+
+buildnode(params.helperNodeLabel) {
+   
+    prebuild() {
+        // User can add build dependencies here, preparing the build environment,
+        // copying and unzipping files where necessary
+	}
+
+  
+	if(env.ORBIT_JOB_TYPE == "Package"){
+            println "INFO: Skipping compile() as it is a packaging job."
+            skipStage("Compile")
+        }
+        else
+        {        
+    	compile() {
+        // User can run Standard/Coverity/Bullseye builds here
+	      parallel(
+                'Windows': {
+                    if(params.BUILD_WINDOWS == true) {
+					//utils.silentCmdWithStatus("del C:\Tools\BullseyeCoverage\bin\CL.exe")
+					utils.silentCmdWithStatus("del C:\\Tools\\BullseyeCoverage\\bin\\CL.exe")
+
+
+			createworkspace()
+			EPODIR = "ePO";	
+			EPOEXTFILES = "${env.WORKSPACE}\\${EPODIR}\\Server\\extensions\\installed";
+			def filesToUnzip = [[fileName:"${env.WORKSPACE}\\dependencies\\CommonEvents.zip", targetDir: "${EPOEXTFILES}\\CommonEvents\\1.0"]]
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\ComputerMgmt.zip", targetDir: "${EPOEXTFILES}\\ComputerMgmt\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\EPOCore.zip", targetDir: "${EPOEXTFILES}\\EPOCore\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\Notifications.zip", targetDir: "${EPOEXTFILES}\\Notifications\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\PolicyMgmt.zip", targetDir: "${EPOEXTFILES}\\PolicyMgmt\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\RepositoryMgmt.zip", targetDir: "${EPOEXTFILES}\\RepositoryMgmt\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\DataChannel.zip", targetDir: "${EPOEXTFILES}\\DataChannel\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\CertificateManager.zip", targetDir: "${EPOEXTFILES}\\CertificateManager\\${EPOVER}.${EPOBLD}"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\console.zip", targetDir:"${EPOEXTFILES}\\console\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\scheduler.zip", targetDir:"${EPOEXTFILES}\\scheduler\\1.0"])
+			filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\response.zip", targetDir:"${EPOEXTFILES}\\response\\${EPOVER}.${EPOBLD}"])
+			    
+			def todaysDate = new Date()
+			String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+			String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+			String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+			splitVersion = params.buildVersion.split('\\.');
+			string MAJORVER=splitVersion[0];
+			string MINORVER=splitVersion[1];
+			string PATCHNUM=splitVersion[2];
+			string workspace = env.WORKSPACE.replace("\\", "\\\\\\\\");
+			dir(env.WORKSPACE){
+				utils.searchAndReplace([fileToReplace: "\\DXL\\build.properties.cm",
+				replacementFile: "\\DXL\\build.properties",
+				input: [
+						"_MAJORVER_" : "${MAJORVER}",
+						"_MINORVER_": "${MINORVER}",
+						"_PATCHNUM_": "${PATCHNUM}",
+						"_BUILDNUM_" :"${env.ORBIT_BUILD_NUMBER}",
+						"_MAJORVER_._MINORVER_":"${MAJORVER}"+"."+"${MINORVER}",
+						"_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${MAJORVER}"+"."+"${MINORVER}"+"."+"${PATCHNUM}"+"."+"${env.ORBIT_BUILD_NUMBER}",
+						"_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+						"_ORION_HOME_": "${workspace}\\\\\\\\ePO",
+						"_EPOBUILD_": "${workspace}\\\\\\\\ePO",
+						"_MAVER_": "${MAVER}",
+						"_MABLD_": "${MABLD}",
+						"_MAPKG_": "${MAPKG}",
+						"_MAMLOSVER_": "${MAMLOSVER}",
+						"_MAMLOSBLD_": "${MAMLOSBLD}",
+						"_MAMLOSPKG_": "${MAMLOSPKG}",
+						"_LWSDIR_" : "E:\\\\\\\\tools\\\\\\\\LWS21",
+				    	]
+				   ])
+					
+				}
+			 List DXL_WIN_VARS = [
+				    "JDK_18=E:\\tools\\jdk1.8.0_131-x64",
+                                    "JAVA_HOME=E:\\tools\\jdk1.8.0_131-x64",
+				    "ANT_HOME=E:\\Tools\\ANT_194",
+				    "WIX_HOME=E:\\Tools\\wix311",
+					"VS2012ENVDIR=C:\\Program Files (x86)\\Microsoft Visual Studio 11.0\\Common7\\IDE\\" ,
+                    "BULLSEYE=C:\\Program Files (x86)\\Microsoft Visual Studio 11.0VC\\BIN\\amd64\\CL.exe"
+				    
+                            ]
+
+                        withEnv(DXL_WIN_VARS) {
+				String VS2012ENVDIR="E:\\Tools\\MICROS~2.0\\Common7\\IDE\\";	
+				//String VS2015ENVDIR="E:\\Tools\\MI0E91~1.0\\Common7\\IDE\\";				
+				String ANT_PARAMS="-Dsdk.dir=${env.WORKSPACE}\\DXL\\WIN_SDK -Dtools.vs2010.dir=${VS2012ENVDIR} -Dtools.vs2010.bin=devenv.com -Dtools.vs2012.dir=${VS2012ENVDIR} -Dtools.vs2012.bin=devenv.com"
+				buildKPIs([
+					       buildCommand           : "E:\\Tools\\ANT_194\\bin\\ant.bat ${ANT_PARAMS} compile-one",
+					       buildDir               : env.WORKSPACE+"\\DXL",
+					       enableCoverity	      : false,
+					       buildLog               : "compile-one.log",
+					       errorString            : "BUILD FAIL"
+					   ])
+				def list =manifest.processManifestList("${env.WORKSPACE}\\DXL\\BuildScripts\\signing_manifest_win_openssl.pl",env.WORKSPACE + "\\DXL")
+				log.info(list)
+
+				for (String element : list) {
+					bat "echo ${element}"
+					signBinaryFilesManifest("${element}")
+					
+				   }
+				buildKPIs([
+					       buildCommand           : "E:\\Tools\\ANT_194\\bin\\ant.bat ${ANT_PARAMS} compile-two",
+					       buildDir               : env.WORKSPACE+"\\DXL",
+					       enableCoverity	      : false,
+					       buildLog               : "ant1-compile-two.log",
+					       errorString            : "BUILD FAIL"
+					   ])
+				list=manifest.processManifestList("${env.WORKSPACE}\\DXL\\BuildScripts\\signing_manifest_win_paho.pl",env.WORKSPACE + "\\DXL")
+				for (String element : list) {
+					bat "echo ${element}"
+					signBinaryFilesManifest("${element}")
+					
+				   }
+
+				buildKPIs([
+					       buildCommand           : "E:\\Tools\\ANT_194\\bin\\ant.bat ${ANT_PARAMS} compile-three",
+					       buildDir               : env.WORKSPACE+"\\DXL",
+					       enableCoverity	      : false,
+						   //enableBullseye		  : false,
+					       buildLog               : "ant1-compile-three.log",
+					       errorString            : "BUILD FAIL"
+					   ])
+
+
+				buildKPIs([
+					       buildCommand           : "E:\\Tools\\ANT_194\\bin\\ant.bat ${ANT_PARAMS} package",
+					       buildDir               : env.WORKSPACE+"\\DXL",
+					       enableCoverity	      : false,
+						   	enableBullseye		  : false,
+					       buildLog               : "ant1-package.log",
+					       errorString            : "BUILD FAIL"
+					   ])	   
+
+                }
+			}
+            else{
+                log.info("Win not selected for this build")
+            }
+				},
+                'MLOS': {
+                    if(params.BUILD_MLOS == true) {
+                        buildnode(params.mlosNodeLabel) {
+                            //Linux Build Commands
+				createworkspace_mac()
+				mlos_build()
+                        }
+                    } else {
+                        log.info("MLOS platform not selected for this build")
+                    }
+                },
+				     'Linux': {
+                    if(params.BUILD_LNX == true) {
+                        buildnode(params.linuxNodeLabel) {
+                            //Linux Build Commands
+				createworkspace_mac()
+				linux_build()
+                        }
+                    } else {
+                        log.info("Linux platform not selected for this build")
+                    }
+                },
+		'Debian': {
+                    if(params.BUILD_LNX_DEB == true) {
+                        buildnode(params.debianNodeLabel) {
+                            //Linux Build Commands
+				createworkspace_mac()
+				debian_build()
+                        }
+                    } else {
+                        log.info("Debian Linux platform not selected for this build")
+                    }
+                },
+		'Ubuntu': {
+                    if(params.BUILD_UBU16 == true) {
+                        buildnode(params.ubuntuNodeLabel) {
+                            //Linux Build Commands
+				createworkspace_mac()
+				ubuntu_build()
+                        }
+                    } else {
+                        log.info("Ubuntu platform not selected for this build")
+                    }
+                },
+                'OSX': {
+                    if(params.BUILD_OSX == true) {
+                        buildnode(params.osxNodeLabel) {
+                            //OSX Build Commands
+			        createworkspace_mac()
+				def todaysDate = new Date()
+				String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+				String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+				String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+				splitVersion = params.buildVersion.split('\\.');
+				string MAJORVER=splitVersion[0];
+				string MINORVER=splitVersion[1];
+				string PATCHNUM=splitVersion[2];
+				string workspace = env.WORKSPACE.replace("//", "////////");
+				
+                dir(env.WORKSPACE){
+				utils.searchAndReplace([fileToReplace: "\\DXL\\build.properties.cm",
+				replacementFile: "\\DXL\\build.properties",
+				input: [
+						"_MAJORVER_" : "${MAJORVER}",
+						"_MINORVER_": "${MINORVER}",
+						"_PATCHNUM_": "${PATCHNUM}",
+						"_BUILDNUM_" :"${env.ORBIT_BUILD_NUMBER}",
+						"_MAJORVER_._MINORVER_":"${MAJORVER}"+"."+"${MINORVER}",
+						"_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${MAJORVER}"+"."+"${MINORVER}"+"."+"${PATCHNUM}"+"."+"${env.ORBIT_BUILD_NUMBER}",
+						"_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+						"_ORION_HOME_": "${workspace}\\\\\\\\ePO",
+						"_EPOBUILD_": "${workspace}\\\\\\\\ePO",
+						"_MAVER_": "${MAVER}",
+						"_MABLD_": "${MABLD}",
+						"_MAPKG_": "${MAPKG}",
+						"_MAMLOSVER_": "${MAMLOSVER}",
+						"_MAMLOSBLD_": "${MAMLOSBLD}",
+						"_MAMLOSPKG_": "${MAMLOSPKG}",
+						"_LWSDIR_" : "E:\\\\\\\\tools\\\\\\\\LWS21",
+				    	]
+				   ])
+					
+				}
+				 List DXL_MAC_VARS = [
+					   "ANT_HOME=//usr//local//apache-ant-1.10.12",
+					   "JAVA_HOME=//Library//Java//JavaVirtualMachines//temurin-8.jdk//Contents//Home",
+					   "JDK_18=//Library//Java//JavaVirtualMachines//temurin-8.jdk//Contents//Home"
+
+				    ]
+				
+             String ANT_PARAMS="-Dcm.build=true -Dsdk.dir=${env.WORKSPACE}//DXL//mac_sdk"
+
+				withEnv(DXL_MAC_VARS) {	
+                     try{
+					buildKPIs([
+						       buildCommand           : "//usr//local//apache-ant-1.10.12//bin//ant ${ANT_PARAMS} compile-one",
+						       buildDir               : env.WORKSPACE+"//DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "osx-ant1-compile-one.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+                    
+                }			
+					catch(Exception e){
+
+                        log.info(e+"anurag")
+                        sleep(5000)
+                    }
+
+                utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/DXL/build_output/osx_sign_request_inbox")
+					utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/DXL/build_output/osx_sign_request_outbox")
+					def inboxDir = "${env.WORKSPACE}/DXL/build_output/osx_sign_request_inbox";
+					def outboxDir = "${env.WORKSPACE}/DXL/build_output/osx_sign_request_outbox";
+					def signRequestCmd = "${env.WORKSPACE}/signing_automation/scripts/osx_sign_request.bash";
+					//def signRequestCmd ="${env.WORKSPACE}/In_Progress/ENDP_AM_EX/signOsx.bash"
+					List pkgFileList = []
+                  			List exeFileList = []
+					def filesToSign = ["${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libcrypto.1.0.0.dylib",
+							    "${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libssl.1.0.0.dylib"						                ]
+					// def pkgPattern = /(?i).*\.pkg$/
+					// def singleSignPattern = /(?i).*\.dat$|.*\.bin$|.*\.xml$/
+					// for (int i = 0; i < filesToSign.size(); i++) {
+					// 	if (filesToSign[i] ==~ pkgPattern) {
+					// 		pkgFileList.add(filesToSign[i])
+					// 	} else  {
+					// 		exeFileList.add(filesToSign[i])
+					// 	}
+					// }
+					// if (exeFileList.isEmpty()==false) {
+					 	def signArg = ""
+					 	for (int i = 0; i < filesToSign.size(); i++) {
+					 		utils.silentCmd("cp ${filesToSign[i]} ${inboxDir}") 
+					 		}
+
+					 	def signRequest = "bash ${signRequestCmd} DXL ${inboxDir} ${outboxDir} ${signArg}";
+					 	utils.silentCmdWithStatus("${signRequest}")
+
+
+                        del_files1="rm ${filesToSign[0]}"
+                        del_files2="rm ${filesToSign[1]}"
+                        utils.silentCmdWithStatus("${del_files1}")
+                        utils.silentCmdWithStatus("${del_files2}")
+
+                        def verifypkgsign = "pkgutil --check-signature"
+						      for (int i = 0; i < 2; i++) {
+						       utils.silentCmd("${verifypkgsign} ${filesToSign[i]}") 
+						       }
+                        mv_files1="mv ${outboxDir}/libcrypto.1.0.0.dylib ${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libcrypto.1.0.0.dylib"
+                        mv_files2="mv ${outboxDir}/libssl.1.0.0.dylib ${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libssl.1.0.0.dylib"
+                        utils.silentCmdWithStatus("${mv_files1}")
+                        utils.silentCmdWithStatus("${mv_files2}")
+
+
+					// // 	def  FILES_LIST = sh (script: "ls   '${outboxDir}'", returnStdout: true).trim()
+					// 		   for (int i = 0; i < filesToSign.size(); i++) {
+					// 			def filename = filesToSign[i]	
+					// 			File f = new File(filename);
+					// 			def fname = f.getName();
+					// 				def fpath = f.getParent()
+					// 				try{
+					// 					println "execute cp ${outboxDir}/${fname} ${fpath}"
+					// 					utils.silentCmdWithStatus("cp ${outboxDir}/${fname} ${fpath}")
+					// 				} catch(err) {
+					// 					log.info("error executing cp ${outboxDir}/${fname} ${fpath}")
+					// 				} 
+					// 		} 
+						// def verifyexesign =  "codesign --verify --deep --verbose"
+						// for (int i = 0; i < filesToSign.size(); i++) {
+						// 	println "verifyexesign ${filesToSign[i]}"
+						// 	utils.silentCmdWithStatus("${verifyexesign} ${filesToSign[i]}") 
+						// }
+					// }
+					// if (pkgFileList.isEmpty()==false) {
+					//     def signArg = "installersign"
+					//     for (int i = 0; i < pkgFileList.size(); i++) {
+					// 	  utils.silentCmd("cp ${pkgFileList[i]} ${inboxDir}") 
+					// 	    }
+					//     def signRequest = "bash ${signRequestCmd} DXL ${inboxDir} ${outboxDir} ${signArg}"
+					//     utils.silentCmdWithStatus("${signRequest}")
+					//     def  FILES_LIST = sh (script: "ls   '${outboxDir}'", returnStdout: true).trim()
+					// 	for(String fileStr :  FILES_LIST.split("\\r?\\n")) {
+					// 	    for (int i = 0; i < pkgFileList.size(); i++) {
+					// 			def filename = pkgFileList[i]
+					// 			println "replacing signed ${filename}"
+
+					// 			File f = new File(filename);
+					// 			def fname = f.getName();
+
+					// 			if (fname == fileStr) {
+					// 					def fpath = f.getParent()
+					// 				try{
+					// 					utils.silentCmdWithStatus("cp ${outboxDir}/${fname} ${fpath}")
+					// 				} catch(err) {
+					// 					log.info("error executing cp ${outboxDir}/${fname} ${fpath}")
+					// 				}
+					// 			}
+					// 	    }
+					// 	    } 
+
+					// 	    def verifypkgsign = "pkgutil --check-signature"
+					// 	      for (int i = 0; i < pkgFileList.size(); i++) {
+					// 	       utils.silentCmd("${verifypkgsign} ${pkgFileList[i]}") 
+					// 	       }
+					//   } 
+
+			// def list =manifest.processManifestList("${env.WORKSPACE}//DXL//BuildScripts//signing_manifest_mac_openssl.pl",env.WORKSPACE + "//DXL")
+			// 		signing.MASigning([
+			// 			files: list
+			// 			 ])					
+					
+                                //String ANT_PARAMS="-Dcm.build=true -Dsdk.dir=${env.WORKSPACE}//DXL//mac_sdk"
+
+                    // osxCodeSign([
+                    //         filesToSign: ['${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libcrypto.1.0.0.dylib','${env.WORKSPACE}/DXL/builds/openssl_install/debug/64/lib/libssl.1.0.0.dylib'],
+                    //         options: ['runtime'],
+                    //         timestamp: true,
+                    //         deep: true,
+                    //     ])
+
+
+
+					buildKPIs([
+						       buildCommand           : "//usr//local//apache-ant-1.10.12//bin//ant ${ANT_PARAMS} compile-two",
+						       buildDir               : env.WORKSPACE+"//DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "osx-ant1-compile-two.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+			list =manifest.processManifestList("${env.WORKSPACE}//DXL//BuildScripts//signing_manifest_mac_paho.pl",env.WORKSPACE + "//DXL")
+					signing.MASigning([
+						files: list
+						 ])			 
+
+					buildKPIs([
+                                //String ANT_PARAMS="-Dcm.build=true -Dsdk.dir=${env.WORKSPACE}//DXL//mac_sdk"
+						       buildCommand           : "//usr//local//apache-ant-1.10.12//bin//ant ${ANT_PARAMS} compile-three",
+						       buildDir               : env.WORKSPACE+"//DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "osx-ant1-compile-three-xml.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+					buildKPIs([
+                                //String ANT_PARAMS="-Dcm.build=true -Dsdk.dir=${env.WORKSPACE}//DXL//mac_sdk"
+						       buildCommand           : "//usr//local//apache-ant-1.10.12//bin//ant ${ANT_PARAMS} package",
+						       buildDir               : env.WORKSPACE+"//DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "osx-ant1-package-xml.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+					
+					}
+					   
+				 }
+                    } else {
+                        log.info("OSX platform not selected for this build")
+                    }
+                }, failFast: true
+        )
+    }
+	}
+
+    prepackage() {
+        // User will run signing & verdir here & execute post compilation steps
+    }
+
+    
+	if(env.ORBIT_JOB_TYPE == "Build"){
+            println "INFO: Skipping packaging() as it is a build job."
+        }
+	else {
+    packaging() {
+        // User can copy & zip necessary files into package(s)
+    }
+	}
+
+   
+    delivery() {
+        // User can upload stashed artifacts to Artifactory & call Radar to publish build info
+    }
+}
+def createworkspace()
+{
+	 buildProfile.addGIT([
+		  project: "/newco/dxl-messaging-dxl-tools",
+		  branch : params.gitBranch,
+		  server : "ssh://git@github-lvs.corpzone.internalzone.com",
+		  target : "${env.WORKSPACE}\\DXL",
+		  lfsRepo: "dxl-git-lfs-local" 
+        ])
+         buildProfile.addECM([
+                              buildOverride: params.EPOOVERRIDE,
+                              project      : 'EPO',
+                              version      : params.EPOVER,
+                	      //promotionStateNumber : "500",
+                              buildNumber  : params.EPOBLD,
+			      files : [
+						("\\Release\\naepodal.dll") : "ePO\\",
+						("\\Release\\server\\**") : "ePO\\server\\",
+						("\\Release\\extensions\\core\\ComputerMgmt.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\EPOCore.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\PolicyMgmt.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\RepositoryMgmt.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\DataChannel.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\Notifications.zip") : "dependencies",
+				      		("\\Release\\extensions\\core\\CommonEvents.zip") : "dependencies",
+				      		("\\Release\\mfs-installer\\extensions\\console.zip") : "dependencies",
+				      		("\\Release\\mfs-installer\\extensions\\scheduler.zip") : "dependencies",
+				      		("\\Release\\mfs-installer\\extensions\\CertificateManager.zip") : "dependencies",
+				      		("\\Release\\mfs-installer\\extensions\\response.zip") : "dependencies"
+						
+					]
+		       ])
+
+        buildProfile.addECM([
+			    buildOverride   : params.DXLTOOLSOVERRIDE,
+			    project         : 'DXL_Tools',
+			    version         : params.DXLTOOLSVER,
+			    buildNumber     : params.DXLTOOLSBLD,
+			    language        : 'English',
+			    //promotionStateNumber : "100",
+			    releaseType         : "Main",
+			    files : [
+				      ("\\Release\\**") : "DXL_Tools\\",
+				]
+		  ])
+
+        buildProfile.addECM(
+          [
+            buildOverride   : params.VSCOREOVERRIDE,
+            project         : 'VSCORE',
+            version         : params.VSCOREVER,
+            buildNumber     : params.VSCOREBLD,
+            packageNumber   : params.VSCOREPKG,
+            language        : 'English',
+              promotionStateNumber : "100",
+            files : [
+		    ("VSCore SDK.${VSCOREVER}.zip") : "VSCORE\\",
+                ]
+
+          ]
+        )	
+}
+def signBinaryFilesManifest(String filename) {
+	
+		// signing.SignLssMcAfeeSHA1([
+		// 	 files: ["${filename}"]
+		// ])
+		//Sha1 signing has been deprecated
+
+		signing.SignLssMcAfeeSHA2([
+			 files: ["${filename}"]
+		])
+}		      
+def digitalMaSignAFileThreaded (String directory,String filename){	
+	dir("${directory}")
+	{
+		signing.MASigning([
+			files:["${filename}"],
+			serverSign: true
+			 ])
+	}
+}
+
+def createworkspace_mac()
+{
+	
+	 buildProfile.addGIT([
+		  project: "/newco/dxl-messaging-dxl-tools",
+		  branch : params.gitBranch,
+		  server : "ssh://git@github-lvs.corpzone.internalzone.com",
+		  target : "${env.WORKSPACE}\\DXL",
+		  lfsRepo: "dxl-git-lfs-local" 
+        ])
+	/*buildProfile.addGIT([
+		  project: "/newco/ecm_to_orbit_migration.git",
+		  branch : "PDSX-74",
+		  server : "ssh://git@github-lvs.corpzone.internalzone.com",
+		  target : "${env.WORKSPACE}//signing_automation",
+        ])*/
+	buildProfile.addGIT([
+		  project: "/mcafee/signing_automation.git",
+		  branch : "egc-master-mac-sign-server",
+		  server : "ssh://git@github-lvs.corpzone.internalzone.com",
+		  target : "${env.WORKSPACE}//signing_automation",
+        ])
+        buildProfile.addECM([
+			    buildOverride   : params.DXLTOOLSOVERRIDE,
+			    project         : 'DXL_Tools',
+			    version         : params.DXLTOOLSVER,
+			    buildNumber     : "147",
+			    //language        : 'English',
+			    //promotionStateNumber : "100",
+			    //releaseType         : "Main",
+			    files : [
+				      ("\\Release\\**") : "DXL_Tools//",
+				]
+		  ])
+        buildProfile.addOrbit(
+            [
+		buildOverride   : params.MAMLOSOVERRIDE,
+		project : "MA",
+                component : "MA",
+                componentVersion:params.MAMLOSVER,
+		buildNumber :" ${MAMLOSBLD}.${MAMLOSPKG}",
+                //packageNumber : params.MAMLOSPKG,
+                files : "**",
+		targetLocation  : "MAMLOS"
+            ])
+}
+def mlos_build()
+	{
+
+        String mlos_SDK = "mkdir -p ${env.WORKSPACE}/DXL/mlos_sdk";
+				utils.silentCmdWithStatus(mlos_SDK)
+				string workspace = env.WORKSPACE.replace("//", "////////");
+				Map info= [
+							"_ORION_HOME_": "${workspace}////////ePO",
+							"_EPOBUILD_": "${workspace}////////ePO",
+							"_MAVER_": "${MAVER}",
+							"_MABLD_": "${MABLD}",
+							"_MAPKG_": "${MAPKG}",
+							"_MAMLOSVER_": "${MAMLOSVER}",
+							"_MAMLOSBLD_": "${MAMLOSBLD}",
+							"_MAMLOSPKG_": "${MAMLOSPKG}"
+						]
+				  utils.searchAndReplace([
+						fileToReplace:"${env.WORKSPACE}//DXL//build.properties.cm",
+						replacementFile:"${env.WORKSPACE}//DXL//build.properties",
+						input: info
+					])
+				List DXL_MLOS_VARS = [	
+					    "ANT_HOME = /opt/ant-1.9.4",
+                            "JAVA_HOME = /opt/jdk1.7.0_51",
+
+,
+					    //"JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "JDK_18=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "PATH=$PATH:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre/bin:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include/linux"
+                        
+                        ]
+				 withEnv(DXL_MLOS_VARS) {
+					splitVersion = params.buildVersion.split('\\.');
+					string MAJORVER=splitVersion[0];
+					string MINORVER=splitVersion[1];
+					string PATCHNUM=splitVersion[2];
+                    String ANT_HOME = "/opt/ant-1.9.4"
+                    String JAVA_HOME = "/opt/jdk1.7.0_51"
+					String ANT_PARAMS = "-Dcm.build=true -Dbuild.type=release -Dsdk.dir=${env.WORKSPACE}/DXL/mlos_sdk"
+					buildKPIs([
+						       buildCommand           : "export ANT_HOME=${ANT_HOME} PATH=${ANT_HOME}/bin:/opt/scons-2.3.0/bin:\$PATH && ant ${ANT_PARAMS} dist",
+						       buildDir               : env.WORKSPACE+"/DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "mlos-ant1-dist.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+					// signing.MASigning([
+					// 	files:["${env.WORKSPACE}/DXL/broker/build/mosquitto_debug/ma_msgbus_auth.xml"]
+					// 	 ])
+					// signing.MASigning([
+					// 	files:["${env.WORKSPACE}/DXL/broker/build/mosquitto_release/ma_msgbus_auth.xml"]
+					// 	 ])
+
+}
+}
+def debian_build(){
+	String DEBIAN_SDK = "mkdir -p ${env.WORKSPACE}/DXL/debian_sdk";
+				utils.silentCmdWithStatus(DEBIAN_SDK)
+
+
+	def todaysDate = new Date()
+				String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+				String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+				String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+				splitVersion = params.buildVersion.split('\\.');
+				string MAJORVER=splitVersion[0];
+				string MINORVER=splitVersion[1];
+				string PATCHNUM=splitVersion[2];
+				string workspace = env.WORKSPACE.replace("//", "////////");
+				Map info= [
+							"_MAJORVER_" : "${MAJORVER}",
+							"_MINORVER_": "${MINORVER}",
+							"_PATCHNUM_": "${PATCHNUM}",
+							"_BUILDNUM_" :"${env.ORBIT_BUILD_NUMBER}",
+							"_MAJORVER_._MINORVER_":"${MAJORVER}"+"."+"${MINORVER}",
+							"_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${MAJORVER}"+"."+"${MINORVER}"+"."+"${PATCHNUM}"+"."+"${env.ORBIT_BUILD_NUMBER}",
+							"_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+							"_ORION_HOME_": "${workspace}////////ePO",
+							"_EPOBUILD_": "${workspace}////////ePO",
+							"_MAVER_": "${MAVER}",
+							"_MABLD_": "${MABLD}",
+							"_MAPKG_": "${MAPKG}",
+							"_MAMLOSVER_": "${MAMLOSVER}",
+							"_MAMLOSBLD_": "${MAMLOSBLD}",
+							"_MAMLOSPKG_": "${MAMLOSPKG}"
+						]
+				  utils.searchAndReplace([
+						fileToReplace:"${env.WORKSPACE}//DXL//build.properties.cm",
+						replacementFile:"${env.WORKSPACE}//DXL//build.properties",
+						input: info
+					])
+				List DXL_DEBIAN_VARS = [	
+					    "ANT_HOME = /opt/ant-1.9.4",
+                            "JAVA_HOME = /opt/jdk1.7.0_75",
+
+,
+					    //"JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "JDK_18=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "PATH=$PATH:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre/bin:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include/linux"
+                        
+                        ]
+				 withEnv(DXL_DEBIAN_VARS) {
+					splitVersion = params.buildVersion.split('\\.');
+					string MAJORVER=splitVersion[0];
+					string MINORVER=splitVersion[1];
+					string PATCHNUM=splitVersion[2];
+                    String ANT_HOME = "/opt/ant-1.9.4"
+                    String JAVA_HOME = "/opt/jdk1.7.0_51"
+					String ANT_PARAMS = "-Dcm.build=true -Dbuild.type=release -Dsdk.dir=${env.WORKSPACE}/DXL/debian_sdk"
+					buildKPIs([
+						       buildCommand           : "export ANT_HOME=${ANT_HOME} PATH=${ANT_HOME}/bin:/opt/scons-2.3.0/bin:\$PATH && ant ${ANT_PARAMS} dist",
+						       buildDir               : env.WORKSPACE+"/DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "debian-ant1-dist.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+                 }
+
+}
+
+def linux_build(){
+String RHEL6_SDK = "mkdir -p ${env.WORKSPACE}/DXL/rhel_sdk";
+				utils.silentCmdWithStatus(RHEL6_SDK)
+
+def todaysDate = new Date()
+				String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+				String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+				String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+				splitVersion = params.buildVersion.split('\\.');
+				string MAJORVER=splitVersion[0];
+				string MINORVER=splitVersion[1];
+				string PATCHNUM=splitVersion[2];
+				string workspace = env.WORKSPACE.replace("//", "////////");
+				Map info= [
+							"_MAJORVER_" : "${MAJORVER}",
+							"_MINORVER_": "${MINORVER}",
+							"_PATCHNUM_": "${PATCHNUM}",
+							"_BUILDNUM_" :"${env.ORBIT_BUILD_NUMBER}",
+							"_MAJORVER_._MINORVER_":"${MAJORVER}"+"."+"${MINORVER}",
+							"_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${MAJORVER}"+"."+"${MINORVER}"+"."+"${PATCHNUM}"+"."+"${env.ORBIT_BUILD_NUMBER}",
+							"_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+							"_ORION_HOME_": "${workspace}////////ePO",
+							"_EPOBUILD_": "${workspace}////////ePO",
+							"_MAVER_": "${MAVER}",
+							"_MABLD_": "${MABLD}",
+							"_MAPKG_": "${MAPKG}",
+							"_MAMLOSVER_": "${MAMLOSVER}",
+							"_MAMLOSBLD_": "${MAMLOSBLD}",
+							"_MAMLOSPKG_": "${MAMLOSPKG}"
+						]
+				  utils.searchAndReplace([
+						fileToReplace:"${env.WORKSPACE}//DXL//build.properties.cm",
+						replacementFile:"${env.WORKSPACE}//DXL//build.properties",
+						input: info
+					])
+				List DXL_LINUX_VARS = [	
+					    	"ANT_HOME = /opt/ant-1.9.4",
+                            "JAVA_HOME = /opt/jdk1.7.0_51",
+
+,
+					    //"JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "JDK_18=/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre",
+					    "PATH=$PATH:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/jre/bin:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include:/usr/lib/jvm/java-1.8.0-openjdk-1.8.0.275.b01-0.el7_9.x86_64/include/linux"
+				    ]
+				 withEnv(DXL_LINUX_VARS) {
+					//utils.silentCmdWithStatus("export PATH=$PATH:/usr/lib/jvm/jre-1.8.0-openjdk.x86_64/bin")
+					splitVersion = params.buildVersion.split('\\.');
+					string MAJORVER=splitVersion[0];
+					string MINORVER=splitVersion[1];
+					string PATCHNUM=splitVersion[2];
+					String ANT_PARAMS = "-Dcm.build=true -Dbuild.type=release -Dsdk.dir=${env.WORKSPACE}/DXL/rhel_sdk"
+                    String ANT_HOME = "/opt/ant-1.9.4"
+                    String JAVA_HOME = "/opt/jdk1.7.0_51"
+
+					buildKPIs([
+						       buildCommand           : "export ANT_HOME=${ANT_HOME} PATH=${ANT_HOME}/bin:${JAVA_HOME}/bin:/opt/scons-2.3.0/bin:\$PATH && ant ${ANT_PARAMS} dist",
+						       buildDir               : env.WORKSPACE+"/DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "rhel-ant1-dist.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+
+				 }				   
+
+}
+def ubuntu_build()
+{
+	String UBUNTU_SDK = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk";
+				utils.silentCmdWithStatus(UBUNTU_SDK)
+
+
+	String UBUNTU_SDK_BOOST = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk/boost";
+				utils.silentCmdWithStatus(UBUNTU_SDK_BOOST)
+				String UBUNTU_SDK_POCO = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk/poco";
+				utils.silentCmdWithStatus(UBUNTU_SDK_POCO)
+				String UBUNTU_SDK_LIBJSON = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk/json";
+				utils.silentCmdWithStatus(UBUNTU_SDK_LIBJSON)
+				String UBUNTU_SDK_MSGPACK = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk/msgpack";
+				utils.silentCmdWithStatus(UBUNTU_SDK_MSGPACK)
+				String UBUNTU_SDK_MASDK = "mkdir -p ${env.WORKSPACE}/DXL/ubuntu_sdk/masdk";
+				utils.silentCmdWithStatus(UBUNTU_SDK_MASDK)
+				String copysdk3="cp ${env.WORKSPACE}/BoostLFU/SUSE82.tar.gz ${env.WORKSPACE}/DXL/ubuntu_sdk/boost";
+				utils.silentCmdWithStatus(copysdk3)
+				dir("${env.WORKSPACE}/DXL/ubuntu_sdk/boost")
+					{
+						String boostzip="tar -zxf SUSE82.tar.gz"
+						utils.silentCmdWithStatus(boostzip)
+					}
+				String copysdk5="cp ${env.WORKSPACE}/DXL_Tools/ubuntu/poco-uefi.tar.gz ${env.WORKSPACE}/DXL/ubuntu_sdk/poco";
+				utils.silentCmdWithStatus(copysdk5)
+				dir("${env.WORKSPACE}/DXL/ubuntu_sdk/poco")
+					{
+						String pocozip="tar -zxf poco-uefi.tar.gz"
+						utils.silentCmdWithStatus(pocozip)
+					}
+				String copysdk7="cp ${env.WORKSPACE}/DXL_Tools/ubuntu/jsoncpp-uefi.tar.gz ${env.WORKSPACE}/DXL/ubuntu_sdk/json";
+				utils.silentCmdWithStatus(copysdk7)
+				dir("${env.WORKSPACE}/DXL/ubuntu_sdk/json")
+					{
+						String jsonzip="tar -zxf jsoncpp-uefi.tar.gz"
+						utils.silentCmdWithStatus(jsonzip)
+					}
+				String copysdk10="cp ${env.WORKSPACE}/DXL_Tools/ubuntu/msgpack-uefi.tar.gz ${env.WORKSPACE}/DXL/ubuntu_sdk/msgpack";
+				utils.silentCmdWithStatus(copysdk10)
+				dir("${env.WORKSPACE}/DXL/ubuntu_sdk/msgpack")
+					{
+						String msgpackzip="tar -zxf msgpack-uefi.tar.gz"
+						utils.silentCmdWithStatus(msgpackzip)
+					}
+				String copysdk12="cp ${env.WORKSPACE}/MAMLOS/ma_sdk500_GenLinux.tar ${env.WORKSPACE}/DXL/ubuntu_sdk/masdk";
+				utils.silentCmdWithStatus(copysdk12)
+				dir("${env.WORKSPACE}/DXL/ubuntu_sdk/masdk")
+					{
+						String mazip="tar -xf ma_sdk500_GenLinux.tar"
+						utils.silentCmdWithStatus(mazip)
+					}
+				String copysdk13="cp ${env.WORKSPACE}/DXL_Tools/ubuntu/uefi-dep.properties ${env.WORKSPACE}/DXL/ubuntu_sdk";
+				utils.silentCmdWithStatus(copysdk13)			
+
+	def todaysDate = new Date()
+				String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+				String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+				String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+				splitVersion = params.buildVersion.split('\\.');
+				string MAJORVER=splitVersion[0];
+				string MINORVER=splitVersion[1];
+				string PATCHNUM=splitVersion[2];
+				string workspace = env.WORKSPACE.replace("//", "////////");
+				Map info= [
+							"_MAJORVER_" : "${MAJORVER}",
+							"_MINORVER_": "${MINORVER}",
+							"_PATCHNUM_": "${PATCHNUM}",
+							"_BUILDNUM_" :"${env.ORBIT_BUILD_NUMBER}",
+							"_MAJORVER_._MINORVER_":"${MAJORVER}"+"."+"${MINORVER}",
+							"_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${MAJORVER}"+"."+"${MINORVER}"+"."+"${PATCHNUM}"+"."+"${env.ORBIT_BUILD_NUMBER}",
+							"_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+							"_ORION_HOME_": "${workspace}////////ePO",
+							"_EPOBUILD_": "${workspace}////////ePO",
+							"_MAVER_": "${MAVER}",
+							"_MABLD_": "${MABLD}",
+							"_MAPKG_": "${MAPKG}",
+							"_MAMLOSVER_": "${MAMLOSVER}",
+							"_MAMLOSBLD_": "${MAMLOSBLD}",
+							"_MAMLOSPKG_": "${MAMLOSPKG}"
+						]
+				  utils.searchAndReplace([
+						fileToReplace:"${env.WORKSPACE}//DXL//build.properties.cm",
+						replacementFile:"${env.WORKSPACE}//DXL//build.properties",
+						input: info
+					])
+				List DXL_UBU_VARS = [	
+					    "ANT_HOME=/usr/share/ant/bin/ant",
+					    "JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64",
+					    "JDK_18=/usr/lib/jvm/java-8-openjdk-amd64",
+					    "PATH=$PATH:/usr/lib/jvm/java-8-openjdk-amd64/include:/usr/lib/jvm/java-8-openjdk-amd64/include/linux:/usr/lib/jvm/java-8-openjdk-amd64/bin:/opt/cmake-3.13.2-Linux-x86_64/bin"
+				    ]
+				 withEnv(DXL_UBU_VARS) {
+					splitVersion = params.buildVersion.split('\\.');
+					string MAJORVER=splitVersion[0];
+					string MINORVER=splitVersion[1];
+					string PATCHNUM=splitVersion[2];
+					String ANT_PARAMS = "-Dcm.build=true -Dbuild.type=release -Dsdk.dir=${env.WORKSPACE}/DXL/ubuntu_sdk"
+					buildKPIs([
+						       buildCommand           : "/usr/share/ant/bin/ant ${ANT_PARAMS} dist",
+						       buildDir               : env.WORKSPACE+"/DXL",
+						       enableCoverity	      : false,
+						       buildLog               : "ubuntu-ant1-dist.log",
+						       errorString            : "BUILD FAIL"
+						   ])
+				 
+				 }		    
+
+}

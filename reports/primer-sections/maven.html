@@ -1,0 +1,280 @@
+﻿<h2 id="maven">Maven â€” the Java build tool that fixed the JAR-hell problem</h2>
+
+<div class="story">
+<strong>&#9656; THE STORY.</strong> Picture Java in 2003. You clone a project from a coworker. There is a folder called <code>lib/</code> with 47 jar files in it, most named things like <code>commons-lang.jar</code> with no version in the filename. There is a 800-line <code>build.xml</code> file that uses Apache Ant, a build tool that is basically "make, but written in XML". The build.xml has hand-written <code>&lt;javac&gt;</code>, <code>&lt;copy&gt;</code>, <code>&lt;jar&gt;</code>, <code>&lt;junit&gt;</code> tasks that spell out every step procedurally. Every Java shop had its own dialect. Moving between projects meant learning a new build script every time. Upgrading a library meant hunting the internet for a jar, downloading it, dropping it in <code>lib/</code>, praying it didn't conflict with something else, checking it into git. The <code>lib/</code> folder was 200MB. Nobody knew which jars were actually needed and which had been abandoned three refactors ago.<br><br>
+Then in 2004 the Apache Maven project shipped a radical idea: <em>convention over configuration</em>. You don't tell Maven <em>how</em> to build your project. You just describe <em>what your project is</em> in a file called <code>pom.xml</code> â€” its name, its version, its dependencies â€” and Maven, which already knows how a "standard Java project" is laid out, figures out the rest. Source in <code>src/main/java</code>, tests in <code>src/test/java</code>, output in <code>target/</code>, dependencies fetched automatically from a central internet repository indexed by <code>groupId:artifactId:version</code>. No more jars in git. No more 800-line build files. Two decades later, essentially every enterprise Java shop on the planet either uses Maven directly or uses Gradle (Maven's less-XML successor) with Maven-compatible coordinates. Trellix included.
+</div>
+
+<h3>The pom.xml â€” a minimal but real example</h3>
+
+<p>The Project Object Model file. It sits at the root of every Maven project and describes it. Here is a working <code>pom.xml</code> for a small library called <code>orbit-report-parser</code>:</p>
+
+<pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;project xmlns="http://maven.apache.org/POM/4.0.0"&gt;
+    &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;
+
+    &lt;groupId&gt;com.trellix.orbit&lt;/groupId&gt;
+    &lt;artifactId&gt;orbit-report-parser&lt;/artifactId&gt;
+    &lt;version&gt;1.2.0&lt;/version&gt;
+    &lt;packaging&gt;jar&lt;/packaging&gt;
+
+    &lt;properties&gt;
+        &lt;maven.compiler.source&gt;17&lt;/maven.compiler.source&gt;
+        &lt;maven.compiler.target&gt;17&lt;/maven.compiler.target&gt;
+        &lt;project.build.sourceEncoding&gt;UTF-8&lt;/project.build.sourceEncoding&gt;
+    &lt;/properties&gt;
+
+    &lt;dependencies&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.apache.commons&lt;/groupId&gt;
+            &lt;artifactId&gt;commons-lang3&lt;/artifactId&gt;
+            &lt;version&gt;3.14.0&lt;/version&gt;
+        &lt;/dependency&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;com.fasterxml.jackson.core&lt;/groupId&gt;
+            &lt;artifactId&gt;jackson-databind&lt;/artifactId&gt;
+            &lt;version&gt;2.17.1&lt;/version&gt;
+        &lt;/dependency&gt;
+        &lt;dependency&gt;
+            &lt;groupId&gt;org.junit.jupiter&lt;/groupId&gt;
+            &lt;artifactId&gt;junit-jupiter&lt;/artifactId&gt;
+            &lt;version&gt;5.10.2&lt;/version&gt;
+            &lt;scope&gt;test&lt;/scope&gt;
+        &lt;/dependency&gt;
+    &lt;/dependencies&gt;
+
+    &lt;build&gt;
+        &lt;plugins&gt;
+            &lt;plugin&gt;
+                &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+                &lt;artifactId&gt;maven-surefire-plugin&lt;/artifactId&gt;
+                &lt;version&gt;3.2.5&lt;/version&gt;
+            &lt;/plugin&gt;
+        &lt;/plugins&gt;
+    &lt;/build&gt;
+&lt;/project&gt;
+</code></pre>
+
+<p>Field by field:</p>
+
+<ul>
+<li><code>modelVersion</code> â€” always <code>4.0.0</code>. This is the POM schema version and hasn't changed in twenty years.</li>
+<li><code>groupId</code> â€” the organization or team. Convention is reverse-DNS: <code>com.trellix.orbit</code>, <code>org.apache.commons</code>, <code>io.jsonwebtoken</code>. Guarantees global uniqueness.</li>
+<li><code>artifactId</code> â€” the name of this specific project. Combined with groupId it identifies the library.</li>
+<li><code>version</code> â€” semantic version, usually <code>MAJOR.MINOR.PATCH</code>. A trailing <code>-SNAPSHOT</code> (see gotchas) means "this is a development version, expect it to change".</li>
+<li><code>packaging</code> â€” <code>jar</code>, <code>war</code>, <code>pom</code>, or <code>ear</code>. Tells Maven what artifact to produce. Defaults to <code>jar</code> if omitted.</li>
+<li><code>properties</code> â€” free-form key/value pairs. Common ones set the Java source/target level and file encoding.</li>
+<li><code>dependencies</code> â€” the libraries this project needs. Each is a coordinate tuple.</li>
+<li><code>build/plugins</code> â€” Maven plugins that customize the build. Even without listing any, Maven applies a default set behind the scenes (compiler, surefire for tests, jar packager, install, deploy).</li>
+</ul>
+
+<h3>Coordinates â€” the address of every jar in the JVM universe</h3>
+
+<p>Every jar Maven has ever seen is identified by a triple <code>groupId:artifactId:version</code>, sometimes called its GAV. Some examples you will run into:</p>
+
+<ul>
+<li><code>org.apache.commons:commons-lang3:3.14.0</code> â€” string utilities everyone uses</li>
+<li><code>com.fasterxml.jackson.core:jackson-databind:2.17.1</code> â€” JSON parser</li>
+<li><code>org.springframework.boot:spring-boot-starter-web:3.2.5</code> â€” Spring Boot web bundle</li>
+<li><code>org.junit.jupiter:junit-jupiter:5.10.2</code> â€” JUnit 5</li>
+<li><code>ch.qos.logback:logback-classic:1.5.6</code> â€” logging</li>
+</ul>
+
+<p>When you write a dependency in <code>pom.xml</code>, Maven takes that triple, translates it to a URL path â€” <code>org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar</code> â€” and downloads it. This convention is why the whole ecosystem works. You never have to hunt for a jar on a random SourceForge page again.</p>
+
+<h3>The Maven Central Repository</h3>
+
+<p>Maven Central is the giant public catalog of open-source JVM artifacts, hosted by Sonatype and mirrored globally. It contains millions of jars going back to 2002 and is <strong>the</strong> package registry for Java, the way PyPI is for Python or npm is for JavaScript. When you type a coordinate in a pom.xml and run <code>mvn compile</code>, Maven downloads from <code>repo.maven.apache.org/maven2/</code> unless configured otherwise.</p>
+
+<p>For internal or licensed artifacts you need private repositories. The two dominant products:</p>
+<ul>
+<li><strong>Sonatype Nexus</strong> â€” free community edition, widely used.</li>
+<li><strong>JFrog Artifactory</strong> â€” the enterprise standard. Trellix uses Artifactory. Every internal jar Orbit publishes lands there, and every external jar Orbit consumes comes through it (Artifactory acts as a proxy/cache in front of Maven Central so builds work even when the corp firewall blocks direct internet access, and so security scans can gate what gets pulled).</li>
+</ul>
+
+<h3>Standard directory layout</h3>
+
+<p>The convention half of "convention over configuration". A Maven project looks like this and Maven finds everything by position:</p>
+
+<div class="diagram">
+orbit-report-parser/
+â”œâ”€â”€ <span class="b">pom.xml</span>
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ main/
+â”‚   â”‚   â”œâ”€â”€ java/                 <span class="g">&lt;-- production source</span>
+â”‚   â”‚   â”‚   â””â”€â”€ com/trellix/orbit/
+â”‚   â”‚   â”‚       â””â”€â”€ ReportParser.java
+â”‚   â”‚   â””â”€â”€ resources/            <span class="g">&lt;-- config files, packaged into jar</span>
+â”‚   â”‚       â””â”€â”€ application.properties
+â”‚   â””â”€â”€ test/
+â”‚       â”œâ”€â”€ java/                 <span class="g">&lt;-- test source (NOT packaged)</span>
+â”‚       â”‚   â””â”€â”€ com/trellix/orbit/
+â”‚       â”‚       â””â”€â”€ ReportParserTest.java
+â”‚       â””â”€â”€ resources/            <span class="g">&lt;-- test-only config</span>
+â”‚           â””â”€â”€ sample-report.xml
+â””â”€â”€ <span class="p">target/</span>                       <span class="g">&lt;-- build output; gitignored</span>
+    â”œâ”€â”€ classes/
+    â”œâ”€â”€ test-classes/
+    â””â”€â”€ orbit-report-parser-1.2.0.jar
+</div>
+
+<p>Put a <code>.java</code> file in <code>src/main/java</code> and Maven compiles it. Put one in <code>src/test/java</code> and Maven compiles it for the test classpath but not for the shipped jar. Put a config file in <code>src/main/resources</code> and it lands inside the jar. No configuration required â€” that's the point.</p>
+
+<h3>The build lifecycle â€” a phased pipeline</h3>
+
+<p>Maven models a build as a fixed pipeline of <em>phases</em>. When you type <code>mvn &lt;phase&gt;</code>, Maven runs that phase <em>and every phase before it</em>. The default lifecycle has these phases (simplified):</p>
+
+<table>
+<tr><th>Phase</th><th>What it does</th></tr>
+<tr><td><code>validate</code></td><td>Check the project is well-formed (pom.xml parses, coordinates present).</td></tr>
+<tr><td><code>compile</code></td><td>Compile <code>src/main/java</code> to <code>target/classes/</code>.</td></tr>
+<tr><td><code>test-compile</code></td><td>Compile <code>src/test/java</code> to <code>target/test-classes/</code>.</td></tr>
+<tr><td><code>test</code></td><td>Run unit tests (via Surefire plugin).</td></tr>
+<tr><td><code>package</code></td><td>Bundle into the artifact declared by <code>&lt;packaging&gt;</code> (jar/war/etc), in <code>target/</code>.</td></tr>
+<tr><td><code>verify</code></td><td>Run integration tests (via Failsafe plugin) and any quality gates.</td></tr>
+<tr><td><code>install</code></td><td>Copy the artifact into the local <code>~/.m2/repository</code> cache so other local projects can depend on it.</td></tr>
+<tr><td><code>deploy</code></td><td>Upload the artifact to the remote repository (Artifactory, Nexus, Maven Central).</td></tr>
+</table>
+
+<p>So <code>mvn package</code> runs validate + compile + test-compile + test + package. <code>mvn install</code> also runs package first. This makes the CLI feel predictable â€” you rarely need to remember more than four or five commands.</p>
+
+<h3>Common commands with realistic output</h3>
+
+<pre><code>$ mvn clean
+[INFO] Deleting C:\src\orbit-report-parser\target
+[INFO] BUILD SUCCESS
+[INFO] Total time:  0.412 s
+
+$ mvn compile
+[INFO] --- maven-compiler-plugin:3.11.0:compile ---
+[INFO] Compiling 14 source files to C:\src\orbit-report-parser\target\classes
+[INFO] BUILD SUCCESS
+
+$ mvn test
+[INFO] --- maven-surefire-plugin:3.2.5:test ---
+[INFO] Running com.trellix.orbit.ReportParserTest
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+$ mvn package
+[INFO] --- maven-jar-plugin:3.3.0:jar ---
+[INFO] Building jar: C:\src\orbit-report-parser\target\orbit-report-parser-1.2.0.jar
+[INFO] BUILD SUCCESS
+
+$ mvn install
+[INFO] Installing .../orbit-report-parser-1.2.0.jar to
+       C:\Users\DeepanshuAggarwal\.m2\repository\com\trellix\orbit\orbit-report-parser\1.2.0\orbit-report-parser-1.2.0.jar
+[INFO] BUILD SUCCESS
+
+$ mvn deploy
+[INFO] Uploading to trellix-artifactory: https://artifactory.trellix.com/artifactory/libs-release-local/
+       com/trellix/orbit/orbit-report-parser/1.2.0/orbit-report-parser-1.2.0.jar
+[INFO] BUILD SUCCESS
+
+$ mvn dependency:tree
+[INFO] com.trellix.orbit:orbit-report-parser:jar:1.2.0
+[INFO] +- org.apache.commons:commons-lang3:jar:3.14.0:compile
+[INFO] +- com.fasterxml.jackson.core:jackson-databind:jar:2.17.1:compile
+[INFO] |  +- com.fasterxml.jackson.core:jackson-annotations:jar:2.17.1:compile
+[INFO] |  \- com.fasterxml.jackson.core:jackson-core:jar:2.17.1:compile
+[INFO] \- org.junit.jupiter:junit-jupiter:jar:5.10.2:test
+[INFO]    +- org.junit.jupiter:junit-jupiter-api:jar:5.10.2:test
+[INFO]    +- org.junit.jupiter:junit-jupiter-params:jar:5.10.2:test
+[INFO]    \- org.junit.jupiter:junit-jupiter-engine:jar:5.10.2:test
+
+$ mvn versions:display-dependency-updates
+[INFO] The following dependencies in Dependencies have newer versions:
+[INFO]   org.apache.commons:commons-lang3 ........... 3.14.0 -&gt; 3.15.0
+[INFO]   com.fasterxml.jackson.core:jackson-databind  2.17.1 -&gt; 2.17.2
+</code></pre>
+
+<div class="remember">
+<strong>&#9733; REMEMBER.</strong> The daily Maven kit is small: <code>mvn clean</code>, <code>mvn compile</code>, <code>mvn test</code>, <code>mvn package</code>, <code>mvn install</code>, <code>mvn dependency:tree</code>. Almost every Java build problem you will see in a Jenkins log starts by running one of these.
+</div>
+
+<h3>Transitive dependencies â€” the big win</h3>
+
+<p>You declare "I need Spring Boot Web". Spring Boot Web depends on Spring MVC, Spring Core, embedded Tomcat, Jackson, SLF4J, Logback, and dozens more. Maven pulls them all, and pulls <em>their</em> dependencies, recursively, until the graph closes. In the old Ant/lib-folder world you had to know all of that and gather every jar yourself. In Maven you write six lines of XML and get 40 jars on the classpath, correctly versioned.</p>
+
+<p><code>mvn dependency:tree</code> shows you the whole graph. This becomes your primary debugging tool the moment anything goes wrong at classpath level.</p>
+
+<h3>Dependency scopes</h3>
+
+<table>
+<tr><th>Scope</th><th>Available at compile</th><th>Available at test</th><th>Packaged in jar</th><th>Typical use</th></tr>
+<tr><td><code>compile</code> (default)</td><td>yes</td><td>yes</td><td>yes (well, on classpath)</td><td>Normal library dependency.</td></tr>
+<tr><td><code>provided</code></td><td>yes</td><td>yes</td><td>no</td><td>Servlet API â€” the container provides it. Would double-load otherwise.</td></tr>
+<tr><td><code>runtime</code></td><td>no</td><td>yes</td><td>yes (on classpath)</td><td>JDBC drivers â€” you code to the JDBC interface, driver is only needed when running.</td></tr>
+<tr><td><code>test</code></td><td>no</td><td>yes</td><td>no</td><td>JUnit, Mockito, AssertJ. Not shipped.</td></tr>
+<tr><td><code>system</code></td><td>yes</td><td>yes</td><td>no</td><td>Local jar on disk. Discouraged â€” breaks portability.</td></tr>
+</table>
+
+<h3>Plugins â€” where the actual work happens</h3>
+
+<p>Maven itself is a very small engine. Every real task is done by a plugin. The ones you meet constantly:</p>
+
+<ul>
+<li><code>maven-compiler-plugin</code> â€” invokes <code>javac</code>. Controls Java source/target level.</li>
+<li><code>maven-surefire-plugin</code> â€” runs unit tests (JUnit, TestNG). Prints those <code>Tests run: N</code> lines.</li>
+<li><code>maven-failsafe-plugin</code> â€” same, for integration tests bound to the <code>verify</code> phase.</li>
+<li><code>maven-jar-plugin</code> â€” builds the plain jar.</li>
+<li><code>spring-boot-maven-plugin</code> â€” builds an <em>executable</em> "fat jar" for Spring Boot apps: your code plus every dependency, runnable with <code>java -jar app.jar</code>. Also gives you <code>mvn spring-boot:run</code>.</li>
+<li><code>maven-shade-plugin</code> â€” the older way to build fat jars for non-Spring projects. Merges every dep into one uber-jar and can rename packages to avoid conflicts.</li>
+<li><code>maven-dependency-plugin</code> â€” provides <code>dependency:tree</code>, <code>dependency:analyze</code>, <code>dependency:copy</code>.</li>
+<li><code>versions-maven-plugin</code> â€” <code>versions:display-dependency-updates</code>, <code>versions:set</code> for bumping the project version.</li>
+</ul>
+
+<h3>Industry use cases</h3>
+
+<ul>
+<li>Essentially every Spring and Spring Boot project on the planet.</li>
+<li>Almost all Apache Foundation JVM projects â€” Hadoop, Kafka, Tomcat, Cassandra, Camel, Maven itself.</li>
+<li>Enterprise Java at banks (JPMorgan, Goldman, Barclays), insurance (Allianz, AIG), healthcare (Epic, Cerner) â€” Java is the lingua franca of back-office systems and it is built with Maven.</li>
+<li>Any library author publishing to Maven Central goes through Maven (or Gradle, which produces Maven-compatible artifacts).</li>
+<li>Android used Maven-style coordinates for years; Gradle Android builds still resolve dependencies via Maven repos.</li>
+<li>Inside Trellix, Java services that produce jars are built by Maven, published to internal Artifactory, and consumed by other services with a coordinate in their <code>pom.xml</code>.</li>
+</ul>
+
+<h3>Maven vs Gradle</h3>
+
+<table>
+<tr><th></th><th>Maven</th><th>Gradle</th></tr>
+<tr><td>Build file</td><td><code>pom.xml</code> (XML)</td><td><code>build.gradle</code> (Groovy) or <code>build.gradle.kts</code> (Kotlin)</td></tr>
+<tr><td>Philosophy</td><td>Declarative, convention-driven</td><td>Programmable DSL â€” you can write logic</td></tr>
+<tr><td>Speed</td><td>Slower; re-runs phases each time</td><td>Faster; aggressive caching and incremental builds</td></tr>
+<tr><td>Learning curve</td><td>Shallow â€” few concepts to memorize</td><td>Steeper â€” Groovy/Kotlin syntax on top of DSL</td></tr>
+<tr><td>Flexibility</td><td>Fight the framework if you want unusual behavior</td><td>Write whatever you want</td></tr>
+<tr><td>Dependency coordinates</td><td>groupId:artifactId:version</td><td>Same â€” reads Maven repos</td></tr>
+<tr><td>Dominant in</td><td>Traditional enterprise Java, Spring, Apache</td><td>Android (mandatory), newer OSS libraries, JetBrains stack</td></tr>
+<tr><td>Debuggability</td><td>Predictable â€” same input, same output</td><td>Sometimes surprising because the build itself is code</td></tr>
+</table>
+
+<p>Rule of thumb: if the project has a <code>pom.xml</code>, use <code>mvn</code>. If it has <code>build.gradle</code>, use <code>./gradlew</code>. Both resolve the same jars from the same repositories.</p>
+
+<div class="warn">
+<strong>&#9888; GOTCHA: version convergence hell.</strong> Library A pulls Jackson 2.15. Library B pulls Jackson 2.17. Maven picks one (the "nearest" version in the tree by default) and both A and B end up running against it. If that version is binary-incompatible, you get <code>NoSuchMethodError</code> at runtime â€” a failure Maven's static resolution cannot catch. Run <code>mvn dependency:tree -Dverbose</code> to see conflicts. The fix is <code>&lt;dependencyManagement&gt;</code> at the top of your pom, which pins a version for every transitive occurrence. Spring Boot's <code>spring-boot-dependencies</code> BOM is a huge pre-built dependencyManagement block that solves this for the Spring ecosystem â€” one of the main reasons Boot exists.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA: SNAPSHOT versions.</strong> A version ending in <code>-SNAPSHOT</code> (like <code>1.3.0-SNAPSHOT</code>) means "this is a work-in-progress build, the content behind this coordinate can change under your feet". Maven re-checks SNAPSHOT deps every 24 hours by default and re-downloads if they changed. Never deploy a SNAPSHOT jar to production â€” the byte contents are not stable, and rebuilding the same commit tomorrow may pull a different jar. Release versions (no <code>-SNAPSHOT</code>) are immutable by convention: once published, that coordinate never changes.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA: poisoned <code>~/.m2</code> cache.</strong> Maven caches every jar it ever downloads in <code>~/.m2/repository/</code> (on Windows: <code>C:\Users\DeepanshuAggarwal\.m2\repository\</code>). If a download was interrupted or the wrong artifact got cached, subsequent builds keep using the broken copy and fail mysteriously. Force a refresh with <code>mvn -U clean package</code>. Nuclear option: <code>rm -rf ~/.m2/repository/com/trellix/orbit/</code> to wipe just the offending subtree. Nukier option: delete <code>~/.m2/repository</code> entirely and let Maven redownload â€” costs bandwidth and a few minutes, fixes 90% of "it works on my machine" jar bugs.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA: plaintext credentials in <code>settings.xml</code>.</strong> Your <code>~/.m2/settings.xml</code> holds credentials for Artifactory and other private repos. By default they are plaintext. Anyone with read access to your home directory has your Artifactory password. Use <code>mvn --encrypt-master-password</code> and <code>mvn --encrypt-password</code> to encrypt them (the master password goes in <code>~/.m2/settings-security.xml</code>). It is still symmetric encryption gated by a file on the same disk, so it is protection against casual snooping, not a hardened secret store â€” but it beats plaintext by a lot.
+</div>
+
+<div class="deep">
+<strong>&#9670; GOING DEEPER: effective POM and lifecycle bindings.</strong><br><br>
+Your <code>pom.xml</code> is only part of the story. Every pom inherits from the Super POM (Maven's built-in defaults) and, if declared, from a parent POM. Configuration merges, properties resolve, plugin defaults apply. To see the fully-resolved result â€” every plugin version, every property, every repository, exactly as Maven will use it â€” run <code>mvn help:effective-pom</code>. This is invaluable when a build behaves in a way you can't explain from reading your own pom, because the answer is often "the parent POM added it". Similarly, <code>mvn help:effective-settings</code> shows the merged <code>settings.xml</code> and <code>mvn help:describe -Dplugin=surefire</code> dumps a plugin's goals and parameters.<br><br>
+Plugins bind to lifecycle phases. The default binding for <code>packaging=jar</code> attaches <code>maven-compiler-plugin:compile</code> to the <code>compile</code> phase, <code>maven-surefire-plugin:test</code> to <code>test</code>, <code>maven-jar-plugin:jar</code> to <code>package</code>, and so on. You never wrote those bindings â€” they came from the Super POM. When you add a plugin like <code>spring-boot-maven-plugin</code>, it declares that its <code>repackage</code> goal should attach to the <code>package</code> phase, so <code>mvn package</code> automatically produces the executable fat jar without any extra config. This is how a completely empty <code>&lt;build&gt;</code> section still produces a working build â€” Maven is running a fully-populated pipeline you never had to write down. It is also why <code>mvn help:effective-pom</code> is much longer than the pom you wrote.<br><br>
+You can also invoke a plugin goal directly, bypassing lifecycle: <code>mvn surefire:test</code>, <code>mvn dependency:tree</code>, <code>mvn spring-boot:run</code>. The syntax is <code>&lt;plugin-prefix&gt;:&lt;goal&gt;</code>. This is what you're really doing when you type <code>mvn dependency:tree</code> â€” it's the <code>tree</code> goal of the <code>maven-dependency-plugin</code>, invoked directly, no phase involved.
+</div>
+
+<div class="remember">
+<strong>&#9733; REMEMBER.</strong> Maven's core deal: <em>describe the project, not the build</em>. Coordinates <code>(groupId, artifactId, version)</code> address every jar. The <code>pom.xml</code> declares dependencies; Maven fetches them from Central/Artifactory transitively. A fixed lifecycle (<code>validate &rarr; compile &rarr; test &rarr; package &rarr; install &rarr; deploy</code>) means <code>mvn &lt;phase&gt;</code> is predictable across every Java project you'll ever see. When things break, reach first for <code>mvn dependency:tree</code>, <code>mvn -U</code>, or a nuked <code>~/.m2</code> subfolder.
+</div>
+

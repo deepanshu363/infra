@@ -1,0 +1,111 @@
+{
+    "AllowedHosts": "*",
+    "ConnectionStrings": {
+        "DefaultConnection": "Server=.\\SQLEXPRESS;Database=Radar;Trusted_Connection=True;MultipleActiveResultSets=true;Encrypt=False;",
+        "ReplicaConnection": "Server=.\\SQLEXPRESS;Database=Radar;Trusted_Connection=True;MultipleActiveResultSets=true;Encrypt=False;"
+    },
+    "Logging": {
+        "LogLevel": {
+            "Default": "Information",
+            "Microsoft.AspNetCore": "Warning"
+        }
+    },
+    "Authentication": {
+        "CookieDomain": ".radar-dev.orbit.corp.entsec.com",
+        "EntityId": "www.okta.com",
+        "EntsecLdapCredential": "USERNAME|PASSWORD",
+        "IsSignupEnabled": false,
+        "OktaLdapCredential": "USERNAME|PASSWORD",
+        "OrbitServiceAccountName": "svc-orbit-radar",
+        "OrbitServiceAccountPassword": "",
+        "SSOLoginUrl": "trellix.okta.com",
+        "SSORadarCallback": "radar-dev.orbit.corp.entsec.com",
+    },
+    "Aws": {
+        "AccessKey": "",
+        "AvScanJobDefinition": "",
+        "AvScanJobQueue": "",
+        "BatchJobAccessKey": "",
+        "BatchJobSecretKey": "",
+        "RadarEnvironment": "dev",
+        "SecretKey": ""
+    },
+    "Ecm": {
+        "ApiPassword": "",
+        "ApiUrl": "",
+        "ApiUsername": "",
+        "Url": "http://ecm.corp.entsec.com/"
+    },
+    "General": {
+        "MaximumBackgroundThreads": 20,
+        "BackgroundThreadTimeoutMinutes": 10
+    },
+    "Integrations": {
+        "JenkinsReverseProxy": "jenkins-dev.orbit.corp.entsec.com",
+        "JenkinsReverseProxyAuth": "",
+        "OrbitTeamEmail": "_232643@trellix.com",
+        "TagGithubStatus": "on"
+    },
+    "Network": {
+        "ProxyHost": "proxy.ess.gslb.entsec.com",
+        "ProxyPort": "9090"
+    },
+    "Provisioner": {
+        "AwsAccessKey": "",
+        "AwsSecretKey": "",
+        "BmpmServiceAccPassword": "",
+        "BmpmServiceAccUsername": "",
+        "CdaPassword": "",
+        "CdaUsername": "",
+        "EcmLocalCred": "",
+        "FastsignPassword": "",
+        "FastsignUsername": "",
+        "GcpProjectId": "svc-orbit-dev-11",
+        "GcpShuffleZones": false,
+        "GcpZoneNames": [ "us-central1-a", "us-central1-b", "us-central1-c" ],
+        "JcascReloadToken": "",
+        "KubernetesTokenGke": "",
+        "KubernetesTokenEks": "",
+        "LdapBindPassword": "",
+        "LdapBindUsername": "",
+        "MaxRetries": 12,
+        "OrbitEnvironment": "dev",
+        "PypelineArtifactoryToken": "",
+        "PypelineArtifactoryUsername": "",
+        "RadarToken": "",
+        "RadarUrl": "http://radar-dev.orbit.corp.entsec.com/api/",
+        "SendgridApiToken": "",
+        "SendgridFromEmail": "",
+        "ServiceAccountEmail": "orbit-jenkins-dev-sa@svc-orbit-dev-11.iam.gserviceaccount.com",
+        "SigningServiceSecret": "",
+        "SshDelaySeconds": 10,
+        "SshTimeout": 120,
+        "SshKeyPath": "/home/orbit/.ssh/id_rsa"
+    },
+    "Radar": {
+        "AVScanStatusDomain": "14",
+        "BuildConfigurationRegEx": "^[A-Za-z0-9_]*$",
+        "BuildSystemsListRetainPermanentlyFlag": "orbit",
+        "Environment": "dev",
+        "RadarClientUrl": "radar-dev.orbit.corp.entsec.com",
+        "SCMValuesRegEx": "^[a-zA-Z0-9 @\\t\\r\\n\\-_:\\/.]*$",
+        "TokenExpirationTime": 1440,
+        "TotalNumberOfQuarters": "5",
+        "ValidBuildTypeValuesDomain": "11",
+        "ValidOSPlatformValuesDomain": "10",
+        "ValidVmSizeValuesDomain": "15"
+    },
+    "Smtp": {
+        "EmailApiToken":  "",
+        "EmailFrom": "notifications@radar-dev.orbit.corp.trellix.com",
+        "EmailServer": "",
+        "ValidEmailDomains": "mcafee.com,trellix.com"
+    },
+    "Taxonomy": {
+        "JobNameRegEx": "^[a-zA-Z0-9._-]*$",
+        "Mappers": "ecm,EcmMapper",
+        "NamesRegEx": "^[a-zA-Z0-9 _-]*$",
+        "OwnersNamesRegEx": "^[a-zA-Z0-9 -]*$",
+        "VersionsRegEx": "^[a-zA-Z0-9 ._-]*$"
+    }
+}

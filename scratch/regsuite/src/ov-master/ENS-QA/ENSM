@@ -1,0 +1,582 @@
+#!Groovy
+//Copyright (C) 2024 Musarubra US LLC. All Rights Reserved.
+
+// Log debug level (in decresing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+env.DEBUGLEVEL = '4'
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+
+// Job notifications email address (comma separated)
+// env.EMAILONLYONFAILURE = 'true'
+// env.EMAIL_DL = "sunitax.pandey@trellix.com"
+
+// Create an Orbit build object
+buildProfile = new org.mcafee.orbitbuild()
+
+//env.OrbitUseProdDependencies=true
+
+//def gitBranch = "devtask/ENSM-ECM-Orbit-Migration"
+def projNodeDesc = "Project Build Node Label"
+def gitProjRepo = "/trellix-products/ensm"
+def notarizationJobNo = "Please provide the build number of the Orbit job triggered for the notarization of the build on which package is triggered"
+def OverrideStringFMP = "Enter the build number of FMP to be consumed in the format ... Ex: 1.0.0.106"
+def OverrideStringUI = "Enter the build number of UIFramework to be consumed in the format ... Ex: 1.0.0.106"
+def OverrideStringVsMac = "Enter the build number of Antimalware to be consumed in the format ... Ex: 1.0.0.106"
+def OverrideStringWebProtection = "Enter the build number of Webprotection to be consumed in the format ... Ex: 1.0.0.106"
+def OverrideStringATP = "Provide the override in version.build.package"
+def OverrideStringFirewall = "Enter the build number of StatefulFirewall to be consumed in the format ... Ex: 1.0.0.106"
+def BuildToPackage = "Enter the build to be packaged"
+
+// Job properties
+properties(
+    [
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '5', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+        parameters(
+            [
+		// ENSM Version
+        choice(choices: ['10.7.10', '10.7.9', '10.7.8'].join("\n"), description: 'Version ?', name: 'Version'),
+
+        // Job Type
+		choice(choices: ['Build', 'Package'].join("\n"), description: 'Job Type ?', name: 'JOB_TYPE'),
+        string(defaultValue: "", description: BuildToPackage, name:"Build_To_Package"),
+
+		// FMP-Entr build override
+        string(defaultValue: "10.7.9,25,2", description: OverrideStringFMP, name:"FMP_BUILD_OVERRIDE"),
+
+        //UIFramework-Entr build override
+        string(defaultValue: "10.7.9,3,1", description: OverrideStringUI, name:"UI_BUILD_OVERRIDE"),
+
+        //VSMAC-Entr build override
+        string(defaultValue: "10.7.9,7,1", description: OverrideStringVsMac, name:"VSMAC_BUILD_OVERRIDE"),
+
+        //Webprotection-Entr build override
+        string(defaultValue: "10.7.9,1,1", description: OverrideStringWebProtection, name:"WEBPROTECTION_BUILD_OVERRIDE"),
+
+        //StatefulFirewall-Entr build override
+        string(defaultValue: "10.7.9,1,1", description: OverrideStringFirewall, name:"FIREWALL_BUILD_OVERRIDE"),
+
+        //ATP-Entr build override
+        string(defaultValue: "10.7.9,2,1", description: OverrideStringATP, name:"ATP_BUILD_OVERRIDE"),
+
+        // Notarization Job Number
+        string(defaultValue: "", description: notarizationJobNo, name: "NOTARIZATION_JOB_NUMBER"),
+		string( defaultValue: "", description: "MSC Notarized files path", name: "Notarized_files_path"), 
+		string( defaultValue: "", description: "ATP Notarized files path", name: "Notarized_files_path_atp"),
+
+		// Git Source Branch Override
+        string(defaultValue: "devtask/v10.7.9_Orbit_Migration", description: "gitSourceBranchOverride", name: "GIT_SOURCE_BRANCH_OVERRIDE"),
+	    ]
+	)
+    ]
+) 
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+env.BUILDVERSION = params.Version
+env.buildToPackage = params.Build_To_Package
+
+String jobType = params.JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+println "Setting jobType as: ${jobType}"
+
+String atp_pkg_no = params.ATP_BUILD_OVERRIDE.split(",")[1]
+println "atp_pkg_no as: ${atp_pkg_no}"
+
+String version = params.Version
+def gitBranch = params.GIT_SOURCE_BRANCH_OVERRIDE
+
+String buildMachine = ""
+if ( version == "10.7.8"){
+   buildMachine = "osx10p15-x12-orbit"
+}
+else if ( version == "10.7.9"){
+   buildMachine = "osx11p65-x12-trellix-orbit"
+}
+else
+{
+   buildMachine = "osx12p66-x14-trellix-orbit"
+}
+
+try{
+    buildnode(buildMachine)
+	{
+		CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath
+        global()
+        prebuild() 
+		{
+            println "INFO: Entered prebuild()."
+
+            println "Cloning scource repo"
+            buildProfile.addGIT([
+		instance: "trellix",
+                project: gitProjRepo,
+                branch : gitBranch,
+            ]) 
+
+            if (version == "10.7.8") {
+                utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.66.tar.gz /usr/local/")
+                utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.66.tar.gz -C /usr/local")
+            }
+            else if(version == "10.7.9") {
+                utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.76.tar.gz /usr/local/")
+                utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.76.tar.gz -C /usr/local")
+            }
+            else {
+                utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.76.tar.gz /usr/local/")
+                utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.76.tar.gz -C /usr/local")
+            }
+
+           	if(env.ORBIT_JOB_TYPE == "Build")
+			{
+	                dir ("${env.WORKSPACE}")
+					{
+	                    utils.silentCmdWithStatus("mkdir -p pkg")
+	                }
+					println "Downloading FMP build artifacts for the package. BuildNo: " + params.FMP_BUILD_OVERRIDE
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+					addOrbit1=[
+                    	project          : 'ENSM',
+		    			milestone	     : 'BUILD IS A THROW-AWAY',
+                    	component        : 'FMP-Entr',
+                    	componentVersion : env.BUILDVERSION,
+		    			buildOverride    : params.FMP_BUILD_OVERRIDE,
+                    	files            : 'Package/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+
+                	]
+					soak_common.download_artifact(addOrbit1)
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+
+					println "Downloading UIFramework build artifacts. BuildNo: " + params.UI_BUILD_OVERRIDE
+                	addOrbit2=[
+                    	project          : "ENSM",
+                    	component        : "UIFramework-Entr",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride    : params.UI_BUILD_OVERRIDE,
+                    	files            : 'Package/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	]
+										soak_common.download_artifact(addOrbit2)
+
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+
+					println "Downloading AntiMalware build artifacts. BuildNo: " + params.VSMAC_BUILD_OVERRIDE
+                	addOrbit3=[
+                    	project          : "ENSM",
+                    	component        : "VSMac-Entr",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride     :params.VSMAC_BUILD_OVERRIDE,
+                    	files            : 'Package/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	]
+										soak_common.download_artifact(addOrbit3)
+
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+
+					println "Downloading StatefullFirewall build artifacts. BuildNo: " + params.FIREWALL_BUILD_OVERRIDE
+                	addOrbit4=[
+                    	project          : "ENSM",
+                    	component        : "MacSF-Entr",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride    : params.FIREWALL_BUILD_OVERRIDE,
+                    	files            : 'Package/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	]
+										soak_common.download_artifact(addOrbit4)
+
+
+					println "Downloading ATP build artifacts. BuildNo: " + params.ATP_BUILD_OVERRIDE
+                	addOrbit5=[
+                    	project          : "ENSM",
+                    	component        : "ATP",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride    : params.ATP_BUILD_OVERRIDE,
+                    	files            : 'Package/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	]
+										soak_common.download_artifact(addOrbit5)
+
+					/*
+					println "After Downloading ATP build artifacts."
+                	utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/; sudo rm ${env.WORKSPACE}/pkg/ATP.pkg")
+                	utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+                	addOrbit[
+                    	project          : "ENSM",
+                    	component        : "ATP",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride    : params.ATP_BUILD_OVERRIDE,
+                    	files            : "${params.Notarized_files_path_atp}/*",
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	] 
+					println "After Downloading ATP Notorized artifacts."
+					*/
+                	utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+
+					println "Downloading WEBPROTECTION build artifacts. BuildNo: " + params.WEBPROTECTION_BUILD_OVERRIDE
+                	addOrbit6=[
+                    	project          : "ENSM",
+                    	component        : "WebProtection-Entr",
+                    	componentVersion : env.BUILDVERSION,
+                    	buildOverride      : params.WEBPROTECTION_BUILD_OVERRIDE,
+                    	files            : 'Package/*,Build/*',
+                    	targetLocation   : "${env.WORKSPACE}/pkg/",
+                    	jobType          : "Package"
+                	]
+										soak_common.download_artifact(addOrbit6)
+
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+            	}
+        	}
+        	if(env.ORBIT_JOB_TYPE == "Package"){
+            	println "INFO: Skipping compile() as it is a packaging job."
+            	skipStage("Compile")
+        	}
+        	else
+        	{        
+				compile() 
+				{
+            		global()
+	    			dir("${env.workspace}/pkg"){
+					List firewallBuild = params.FIREWALL_BUILD_OVERRIDE.split("\\,")
+					List webProtectionBuild = params.WEBPROTECTION_BUILD_OVERRIDE.split("\\,")
+					utils.silentCmdWithStatus("mv built.tar.gz FMP.tar.gz")
+					utils.silentCmdWithStatus("mv SFBuilt.tar.gz StatefulFirewall.tar.gz")
+					utils.silentCmdWithStatus("mv WPBuilt.tar.gz WebProtection.tar.gz")
+					println "List of all builts"
+					utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+	    			}
+            		println "INFO: -----  Entered compile() -----"
+	    			println 'Building MSC-Entr Project'
+					def compileLog = "ensm-MSC-compile.log"
+	    			String buildCommand_stage_1 = "sh ./Build/mac/creatMetaPackage.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 1" 
+	    			String buildCommand_stage_2 = "sh ${env.WORKSPACE}/Build/mac/creatMetaPackage.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 2" 
+					String buildCommand_stage_3 = "sh ${env.WORKSPACE}/Build/mac/creatMetaPackage.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 3" 
+					println 'Build command: ' + buildCommand_stage_1
+            		//sleep(20000)
+					//Build Phase 1
+            		try
+					{
+						println 'Build command: ' + buildCommand_stage_1
+                            buildKPIs([
+                                buildCommand : buildCommand_stage_1,
+                                enableCoverity : false,
+                                enableBullseye : false,
+                                buildLog : compileLog
+                            ])
+                		//utils.silentCmdWithStatus(buildCommand_stage_1)
+						//sleep(20000)
+            		}
+            		catch(err){
+                		error "buildKPI for ${buildCommand_stage_1} did not complete. Error: " + err
+            		}
+					// -------------- SIGN pkg ----------------
+                    dir("${env.WORKSPACE}/trellix_osx_sign/packagesign")
+                    {
+                        String copy_pkg_to_signing_folder = "cp -rvf ${env.WORKSPACE}/Build/mac/build/*.pkg ${env.WORKSPACE}/trellix_osx_sign/packagesign/"
+                        utils.silentCmdWithStatus(copy_pkg_to_signing_folder)
+						println "copied to packagesign folder"
+                        pypeline.signing("fireeye", "mac_osx_pkg_sign", ["EPMDF-EPO.pkg","EPMTP-EPO.pkg","EPMWC-EPO.pkg"])
+                        println "Validating Signing"
+                        utils.silentCmdWithStatus("pkgutil --check-signature *.pkg")
+                        println "copying back signed pkg"
+                        String copy_pkg_after_signing = "cp -rvf ${env.WORKSPACE}/trellix_osx_sign/packagesign/*.pkg ${env.WORKSPACE}/Build/mac/build/"
+                        utils.silentCmdWithStatus(copy_pkg_after_signing)
+                    }
+					
+                    // -----------------------------------------------------
+					utils.silentCmdWithStatus("ls -lrta ${env.WORKSPACE}/Build/mac/build/")
+					//utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/Build/mac/build/*.pkg ${env.WORKSPACE}/output/")
+					//utils.silentCmdWithStatus("ls -lrta ${env.WORKSPACE}/output/")
+					//Build Phase 2
+				
+                try
+                {
+                        println 'Build command: ' + buildCommand_stage_2
+						utils.silentCmdWithStatus(buildCommand_stage_2)
+                }
+                catch(err)
+                {
+                    error "buildKPI for ${buildCommand_stage_2} did not complete. Error: " + err
+                }
+				// -------------- SIGN MSM pkg ----------------
+                    dir("${env.WORKSPACE}/trellix_osx_sign/packagesign")
+                    {
+						String copy_pkg_to_signing_folder = "cp -rvf ${env.WORKSPACE}/Build/mac/build/MSM.pkg ${env.WORKSPACE}/trellix_osx_sign/packagesign/"
+                        utils.silentCmdWithStatus(copy_pkg_to_signing_folder)
+                        pypeline.signing("fireeye", "mac_osx_pkg_sign", ["MSM.pkg"])
+                        println "Validating Signing"
+                        utils.silentCmdWithStatus("pkgutil --check-signature MSM.pkg")
+                        println "copying back signed pkg"
+                        String copy_pkg_after_signing = "cp -rvf ${env.WORKSPACE}/trellix_osx_sign/packagesign/MSM.pkg ${env.WORKSPACE}/Build/mac/build/"
+                        utils.silentCmdWithStatus(copy_pkg_after_signing)
+                    }					
+                    // -----------------------------------------------------
+				//utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/Build/mac/build/MSM.pkg ${env.WORKSPACE}/output/")
+				//utils.silentCmdWithStatus("rm -rf ${env.WORKSPACE}/Build/mac/build/")
+
+				// Build Phase 3
+				try
+                {
+                            println 'Build command: ' + buildCommand_stage_3
+							utils.silentCmdWithStatus(buildCommand_stage_3)
+                        println "Stashing output files for upload.....!!!"
+                        buildProfile.stashForUpload([includes:"output/**"])
+                }
+                catch(err)
+                {
+                    error "buildKPI for ${buildCommand_stage_2} did not complete. Error: " + err
+                }
+        	}
+		}
+
+        if(env.ORBIT_JOB_TYPE == "Build"){
+            println "INFO: Skipping prepackage() as it is a build job."
+        }
+        else {
+             prepackage() {
+                 println "INFO: Entered prepackage()."
+             }
+		}
+
+        if(env.ORBIT_JOB_TYPE == "Build"){
+            println "INFO: Skipping packaging() as it is a build job."
+        }
+        else 
+		{
+            packaging() 
+			{
+            	println("Getting into packaging")
+                println "INFO: Entered packaging()."
+				utils.silentCmdWithStatus("mkdir ${env.workspace}/output")
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+ 				addOrbit7=[
+                    project          : "ENSM",
+                    component        : "MSC-Entr",
+                    componentVersion : env.BUILDVERSION,
+                    buildNumber      : params.Build_To_Package,
+                    files            : params.Notarized_files_path,
+                    targetLocation   : "${env.WORKSPACE}/output/",
+                ]
+									soak_common.download_artifact(addOrbit7)
+
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+                println "INFO: Entered  MSC-Entr packaging()."
+				addOrbit8=[
+                    project          : "ENSM",
+                    component        : "ATP",
+                    componentVersion : env.BUILDVERSION,
+                    buildOverride    : params.ATP_BUILD_OVERRIDE,
+                    files            : 'Package/*',
+                    targetLocation   : "${env.WORKSPACE}/pkg/",
+                    jobType          : "Package"
+                ]
+									soak_common.download_artifact(addOrbit8)
+
+            	//println("After Downloading ATP Package")
+                println "INFO: Entered ATP Download packaging()."
+                utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/; sudo rm ${env.WORKSPACE}/pkg/ATP.pkg")
+	        	utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+				addOrbit9=[
+                    project          : "ENSM",
+                    component        : "ATP",
+                    componentVersion : env.BUILDVERSION,
+                    buildOverride    : params.ATP_BUILD_OVERRIDE,
+                    files            : "${params.Notarized_files_path_atp}/*",
+                    targetLocation   : "${env.WORKSPACE}/pkg/",
+                    jobType          : "Package"
+                ]
+									soak_common.download_artifact(addOrbit9)
+
+                println "INFO: Entered ATP Downloaded packaging()."
+				//println “After Downloading ATP Notorized”
+				utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/pkg/")
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+				utils.silentCmdWithStatus("sudo cp ${env.WORKSPACE}/pkg/ATP.pkg  ${env.workspace}/output")
+				
+				println "INFO: calling createEpoPackages.sh"
+				String packageCommand = "bash ${env.WORKSPACE}/Build/mac/createEpoPackages.sh " + env.WORKSPACE + " " + env.ORBIT_BUILD_NUMBER_ONLY + " " + env.ORBIT_PACKAGE_NUMBER + " " + atp_pkg_no
+				println "Package command: " + packageCommand
+
+                try{
+	            	utils.silentCmdWithStatus(packageCommand)
+                }
+                catch(err){
+                    error "buildKPI for ${packageCommand} did not complete. Error: " + err
+                }
+
+				println "INFO: After createEpoPackages.sh call"
+				webControlLocation="${env.workspace}/WebControl/"
+				utils.silentCmdWithStatus("mkdir ${webControlLocation}")
+				List webControlBuildNo = params.WEBPROTECTION_BUILD_OVERRIDE.split(",");
+				List webControlBuildNo1 = webControlBuildNo[1].split("\\,");
+
+				atpLocation="${env.workspace}/ATPLocation/"
+				utils.silentCmdWithStatus("mkdir ${atpLocation}")
+				List atpBuildNo = params.ATP_BUILD_OVERRIDE.split(",");
+				List atpBuildNo1 = atpBuildNo[1].split("\\,");
+
+				firewallLocation="${env.workspace}/firewallLocation/"
+				utils.silentCmdWithStatus("mkdir ${firewallLocation}")
+				List firewallBuildNo = params.FIREWALL_BUILD_OVERRIDE.split(",");
+				List firewallBuildNo1 = firewallBuildNo[1].split("\\,");
+
+				tpLocation="${env.workspace}/tpLocation/"
+				utils.silentCmdWithStatus("mkdir ${tpLocation}")
+				List tpLocationBuildNo = params.VSMAC_BUILD_OVERRIDE.split(",");
+				List tpLocationBuildNo1 = tpLocationBuildNo[1].split("\\,");
+
+				utils.silentCmdWithStatus("ls -lrta ${env.WORKSPACE}/output")
+				dir("${env.WORKSPACE}/output/"){
+					println "INFO: Entered output directory"
+					webControlName="Trellix-Web-Control-for-Mac-"+env.BUILDVERSION+"-ePO-client-package-RTW-"+webControlBuildNo1[0]+".pkg"
+					utils.silentCmdWithStatus("sudo cp ${webControlName} ${webControlLocation}")
+
+					atpName="Trellix-Adaptive-Threat-Protection-for-Mac-"+env.BUILDVERSION+"-Release-ePO-client-package-"+atpBuildNo1[0]+".pkg"
+                    utils.silentCmdWithStatus("sudo cp ${atpName} ${atpLocation}")
+
+					firewallName="Trellix-Firewall-for-Mac-"+env.BUILDVERSION+"-ePO-client-package-RTW-"+firewallBuildNo1[0]+".pkg"
+					utils.silentCmdWithStatus("sudo cp ${firewallName} ${firewallLocation}")
+
+					tpName="Trellix-Threat-Prevention-for-Mac-"+env.BUILDVERSION+"-ePO-client-package-RTW-"+tpLocationBuildNo1[0]+".pkg"
+					utils.silentCmdWithStatus("sudo cp ${tpName} ${tpLocation}")
+				}
+
+				println "INFO: Copying WP specific files"
+
+				dir("${webControlLocation}"){
+					utils.silentCmdWithStatus("cp ${env.workspace}/Build/mac/pkg/PkgCatalog.xml ${webControlLocation}")
+					utils.silentCmdWithStatus("cp ${env.workspace}/Build/mac/pkg/PkgDetection.McS ${webControlLocation}")
+					utils.silentCmdWithStatus("cp ${env.workspace}/Build/mac/pkg/PkgInstallScript ${env.workspace}")
+					utils.silentCmdWithStatus("cp ${env.workspace}/Build/mac/pkg/PkgInstallation.McS ${webControlLocation}")
+				}
+
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+				utils.silentCmdWithStatus("sudo ls -latr ${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Adaptive-Threat-Protection-for-Mac/raw")
+				println "INFO: ePO signing for ATP"
+				dir("${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Adaptive-Threat-Protection-for-Mac/raw")
+				{
+                	signing.epoSign46 ([
+                        signType: "autopackage",
+                        fileToEncrypt:".McS",
+                        xmlName:"PkgCatalog.xml",
+                        licenseType:"LICENSED"
+                	])
+
+                    ziputils.createZip([
+                       	fileName: "Trellix-Adaptive-Threat-Protection-for-Mac"+ env.BUILDVERSION+"-RTW-ePO-client-package-" + atpBuildNo1[0] + ".zip",
+                        input: "**"
+                    ])
+                    utils.silentCmdWithStatus("sudo cp *.* ${env.WORKSPACE}/output")
+                }
+
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+				utils.silentCmdWithStatus("sudo ls -latr ${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Firewall-for-Mac/raw")
+				
+				println "INFO: ePO signing for FW"
+				dir("${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Firewall-for-Mac/raw")
+				{
+                	signing.epoSign46 ([
+                        signType: "autopackage",
+                        fileToEncrypt:".McS",
+                        xmlName:"PkgCatalog.xml",
+                        licenseType:"LICENSED"
+                	])
+
+                    ziputils.createZip([
+                        fileName: "Trellix-Firewall-for-Mac"+ env.BUILDVERSION+"-RTW-ePO-client-package-" + firewallBuildNo1[0] + ".zip",
+                        input: "**"
+                    ])
+                    utils.silentCmdWithStatus("sudo cp *.* ${env.WORKSPACE}/output")
+                }
+
+                utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+                utils.silentCmdWithStatus("sudo ls -latr ${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Web-Control-for-Mac/raw")
+
+				println "INFO: ePO signing for WP"
+                dir("${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Web-Control-for-Mac/raw")
+				{
+                	signing.epoSign46 ([
+                        signType: "autopackage",
+                        fileToEncrypt:".McS",
+                        xmlName:"PkgCatalog.xml",
+                        licenseType:"LICENSED"
+                	])
+
+                    //utils.silentCmdWithStatus("sudo rm ${tpName}")
+                                        //sleep(300)
+                    ziputils.createZip([
+                        fileName: "Trellix-Web-Control-for-Mac"+ env.BUILDVERSION+"-RTW-ePO-client-package-" + webControlBuildNo1[0] + ".zip",
+                        input: "**"
+                    ])
+                    utils.silentCmdWithStatus("sudo cp *.* ${env.WORKSPACE}/output")
+                }
+
+				utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+				utils.silentCmdWithStatus("sudo ls -latr ${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Threat-Prevention-for-Mac/raw") 
+				println "INFO: ePO signing for TP"
+	        	dir("${env.workspace}/Generated/PackageBuild/epo_pkgTrellix-Threat-Prevention-for-Mac/raw")
+				{
+					signing.epoSign46 ([
+						signType: "autopackage",
+						fileToEncrypt:".McS",
+						xmlName:"PkgCatalog.xml",
+						licenseType:"LICENSED"
+					])
+		  
+                    //utils.silentCmdWithStatus("sudo rm ${tpName}")
+					//sleep(300)
+		    		ziputils.createZip([
+						fileName: "Trellix-Threat-Prevention-for-Mac-"+ env.BUILDVERSION+"-RTW-ePO-client-package-" + tpLocationBuildNo1[0] + ".zip",
+						input: "**"
+ 					])
+					utils.silentCmdWithStatus("sudo cp *.* ${env.WORKSPACE}/output")
+				}
+				dir ("${env.WORKSPACE}/output/")
+				{			
+					//sleep(20000)
+					buildProfile.stashForUpload([includes: "*.zip", target: "Package"])
+				}
+                dir ("output/")
+				{
+                     buildProfile.stashForUpload([includes:"Trellix-Threat-Prevention-for-Mac-"+env.BUILDVERSION+"-RTW-standalone-*.dmg", target: "Package"])
+		     		buildProfile.stashForUpload([includes:"Trellix-Endpoint-Security-for-Mac-"+env.BUILDVERSION+"-RTW-standalone-*.dmg", target: "Package"])
+                }
+           	}
+		}
+
+		println "INFO: ePO signing completed"
+        delivery() {
+            println "INFO: Entered delivery()."
+            println 'Upload for artifactory'
+            buildProfile.uploadToArtifactory()
+            buildProfile.publishBuildInfo()
+        }
+    }
+}
+catch (err) {
+    rethrow(err)
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}

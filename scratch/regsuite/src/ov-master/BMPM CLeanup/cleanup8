@@ -1,0 +1,87 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+//         buildProfile.addECM(
+//     project: 'MgmtSDK',
+//     buildNumber: '168',
+//     version: '3.6.0',
+//     files: ["**":"${env.WORKSPACE}\\"]
+// )
+buildProfile.addECM(
+    project: 'ApiScanner',
+    buildNumber: '265',
+    version: '4.6.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'ePOApache',
+    buildNumber: '221',
+    packageNumber: '1',
+    version: '2.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'TEF',
+    buildNumber: '127',
+    packageNumber: '1',
+    version: '5.3.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'systemsortapi',
+    buildNumber: '139',
+    version: '1.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '3923',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '4280',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '2768',
+    version: '5.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'MATools',
+    buildNumber: '102',
+    version: '6.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'MA',
+    buildNumber: '351',
+    packageNumber: '4',
+    version: '6.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

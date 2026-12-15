@@ -1,0 +1,117 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "notarization"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+env.ORBIT_JOB_TYPE = "default"
+
+properties([
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: 'Trigger Notarziation Job',
+                        name: 'triggerAutomatedNotarization'
+                )
+        ])
+])
+env.DEBUGLEVEL = '4'
+
+buildnode(params.buildNodeLabel) {
+    prebuild(){
+        sh 'env'
+        println "Getting files from artifactory"
+        buildProfile.addArtifactory([
+                files : ["McAfee-MacInstaller-3.3-700.dmg", "DynamicBranding.pkg"],
+                root : "isecg-test-appbuild-local/epoExtSigning/"
+        ])
+        log.info("Debugging: Directroy Content after downloading from artifactory")
+        if(isUnix()){
+            sh 'pwd'
+            sh 'ls'
+        } else {
+            bat 'dir'
+        }
+        log.info("Copying DynamicBranding.pkg")
+        dir("${env.WORKSPACE}/files/toNotarize") {
+            utils.silentCmdWithStatus("cp ${env.WORKSPACE}/DynamicBranding.pkg ./")
+            sh 'pwd'
+            sh 'ls'
+        }
+
+    }
+    buildProfile.skipStage("Compile")
+    prepackage() {
+        log.info("Inside prepackage")
+    }
+    delivery() {
+        println "Inside delivery"
+        // Archiving dmg and pkg file for testing purpose
+        if(params.triggerAutomatedNotarization){
+            log.info("Notarizing the file (calling Notarization_Job branch PDSBUIL-1234 directly)")
+
+            // ─── Direct orbit.triggerBuild call ───────────────────────────────
+            // Bypasses signing.notarizeFiles() so we can target a specific
+            // Notarization_Job branch (PDSBUIL-1234) instead of the default
+            // "master" branch that signing.notarizeFiles hardcodes.
+            //
+            // The body below mirrors signing.notarizeFiles() (pipeline-common
+            // vars/signing.groovy:737) — the ONLY intentional change is the
+            // branch argument passed to orbit.triggerBuild.
+
+            String filesToNotarize = "McAfee-MacInstaller-3.3-700.dmg,files/toNotarize/DynamicBranding.pkg"
+            String mailDL          = "deepanshu.aggarwal@trellix.com"
+            String targetBranch    = "PDSBUIL-1234"
+
+            // Compute the same param values signing.notarizeFiles derives so
+            // Notarization_Job (jobType=ORBIT) receives identical inputs.
+            def splitJobName             = utils.splitJenkinsJobName(env.JOB_NAME)
+            String _componentName        = splitJobName.component
+            String _orbitBuildOverrride  = "${env.BUILDVERSION},${orbit.buildNumber()}"
+            String repositoryFullName    = artifacts.getRepositoryNameFromComponent(_componentName)
+            String artifactoryRepoPath   = repositoryFullName + "/" + _componentName + "_" + env.BUILDVERSION
+            String _artifactoryOverride  = utils.isNullOrEmptyString(env.ARTIFACTORY_REPOSITORY_OVERRIDE) ?
+                                              artifactoryRepoPath : env.ARTIFACTORY_REPOSITORY_OVERRIDE
+
+            // Upload the files so Notarization_Job (on any branch) can pull
+            // them from artifactory during its "Notarization: File-N" stage.
+            // Same call signing.notarizeFiles makes before triggering.
+            artifacts.upload([
+                    files     : filesToNotarize,
+                    flat      : "false",
+                    recursive : "true"
+            ])
+
+            // Trigger the branch-scoped Notarization_Job and wait for it.
+            //   URL that gets triggered:
+            //   .../product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/
+            orbit.triggerBuild(
+                    "Notarization",                    // productName
+                    "MAC_Notarization",                // componentName
+                    "Notarization_Job",                // jobName
+                    targetBranch,                      // branch  (was "master" in signing.notarizeFiles)
+                    [
+                            execute              : true,
+                            orbitComponentName   : _componentName,
+                            orbitBuildOverrride  : _orbitBuildOverrride,
+                            files                : filesToNotarize,
+                            devEmailDL           : mailDL,
+                            artifactoryRepository: _artifactoryOverride,
+                    ],
+                    true                               // wait for completion (set false to fire-and-forget)
+            )
+            // ──────────────────────────────────────────────────────────────────
+        } else {
+            log.info("Skipping to trigger notarization")
+        }
+    }
+}

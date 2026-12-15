@@ -1,0 +1,78 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("rhel81_latest") {
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+    prebuild() {
+        println "Testing from inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing from inside of prepackage()"
+    }
+
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        def zipFiles = ["testfile1.zip"]
+
+        def generateFileNames = { baseFile, suffix ->
+            (1..copiesPerFile).collect { "${baseFile.split('\\.')[0]}_sia_${suffix}_${it}.${baseFile.split('\\.')[1]}" }
+        }
+
+        def currentFiles = zipFiles.collect { generateFileNames(it, "current") }.flatten()
+        def nextFiles = zipFiles.collect { generateFileNames(it, "next") }.flatten()
+        def previousFiles = zipFiles.collect { generateFileNames(it, "previous") }.flatten()
+
+        [currentFiles, nextFiles, previousFiles].flatten().each { fileName ->
+            sh "cp testfile1.zip ${fileName}"
+        }
+
+        // Sign files with different configurations
+        signing(type: 'sia_ext_sign', configuration: 'CURRENT', files: currentFiles)
+        signing(type: 'sia_ext_sign', configuration: 'NEXT', files: nextFiles)
+        signing(type: 'sia_ext_sign', configuration: 'PREVIOUS', files: previousFiles)
+
+        [currentFiles, nextFiles, previousFiles].flatten().each { fileName ->
+            archive fileName
+        }
+
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        println "Artifactory upload"
+    }
+}

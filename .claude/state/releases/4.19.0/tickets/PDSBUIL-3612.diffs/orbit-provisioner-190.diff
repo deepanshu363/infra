@@ -1,0 +1,1502 @@
+diff --git a/.gitignore b/.gitignore
+index 5a5af957..7fbc4276 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -12,6 +12,7 @@ packages/
+ # Test Results
+ TestResults/
+ **/TestResults/
++coveragereport/
+ 
+ # Other generated files
+-*.lock.json
+\ No newline at end of file
++*.lock.json
+diff --git a/.husky/pre-commit b/.husky/pre-commit
+old mode 100644
+new mode 100755
+diff --git a/Dockerfile b/Dockerfile
+index 40ee75d3..5050fea9 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -15,6 +15,7 @@ WORKDIR /src/Provisioner
+ RUN dotnet build "./Provisioner.csproj" -c $BUILD_CONFIGURATION -o /app/build
+ 
+ # Test stage
++FROM build AS test
+ WORKDIR /src/ProvisionerTests
+ RUN dotnet test "ProvisionerTests.csproj"
+ 
+diff --git a/Provisioner/Api/ProvisionerController.cs b/Provisioner/Api/ProvisionerController.cs
+index 7bffd9bd..d30de92e 100644
+--- a/Provisioner/Api/ProvisionerController.cs
++++ b/Provisioner/Api/ProvisionerController.cs
+@@ -1,31 +1,34 @@
++using System.Text.Json;
+ using Microsoft.AspNetCore.Mvc;
+ using Provisioner.Config;
++using Provisioner.Exceptions.impl;
+ using Provisioner.Gcp;
+-using Provisioner.Models;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.Gce;
+-using System.Text.Json;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Api
+ {
+     [ApiController]
+-    public class ProvisionerController(IAmqpWrapper amqp, IGceTemplateUtils gceTemplateUtils, IValidator validator, ILogger<ProvisionerController> logger) : ControllerBase
++    public class ProvisionerController(
++        IAmqpWrapper amqp,
++        IGceTemplateUtils gceTemplateUtils,
++        IValidator validator,
++        ILogger<ProvisionerController> logger
++    ) : ControllerBase
+     {
+         [HttpGet("/")]
+-        public IActionResult HomeLink()
+-        {
+-            logger.LogInformation("HomeLink called");
+-            return Ok("Welcome to the Provisioner API!");
+-        }
++        public ActionResult<string> HomeLink() =>
++            "Unauthorized access to this system is prohibited.";
+ 
+         [HttpPost("/image/provision")]
+-        public IActionResult ProvisionVM([FromBody] TemplateProvision template)
++        public ActionResult Provision([FromBody] TemplateProvision template)
+         {
+             var err = validator.ValidateProvision(template);
+-            if (err != null)
++            if (!string.IsNullOrEmpty(err))
+             {
+-                logger.LogInformation("Validation failed for ProvisionVM: " + err);
+-                return HttpRequestError(err, 400);
++                logger.LogInformation("Validation failed for provision '{Error}'.", err);
++                throw new BadRequestException($"Validation failed: '{err}'.");
+             }
+             var msg = JsonSerializer.SerializeToUtf8Bytes(template);
+             logger.LogInformation("Publishing message to the provision queue.");
+@@ -34,13 +37,13 @@ public IActionResult ProvisionVM([FromBody] TemplateProvision template)
+         }
+ 
+         [HttpPost("/image/destroy")]
+-        public IActionResult DestroyVM([FromBody] VMDestroy vm)
++        public ActionResult Destroy([FromBody] VMDestroy vm)
+         {
+             var err = validator.ValidateDestroy(vm);
+-            if (err != null)
++            if (!string.IsNullOrEmpty(err))
+             {
+-                logger.LogInformation("Validation failed for DestroyVM: " + err);
+-                return HttpRequestError(err, 400);
++                logger.LogInformation("Validation failed for destroy '{Error}'.", err);
++                throw new BadRequestException($"Validation failed: '{err}'.");
+             }
+             var msg = JsonSerializer.SerializeToUtf8Bytes(vm);
+             logger.LogInformation("Publishing message to the destroy queue.");
+@@ -49,13 +52,13 @@ public IActionResult DestroyVM([FromBody] VMDestroy vm)
+         }
+ 
+         [HttpPost("/image/configure")]
+-        public IActionResult ConfigureVM([FromBody] TemplateProvision template)
++        public ActionResult Configure([FromBody] TemplateProvision template)
+         {
+             var err = validator.ValidateConfigure(template);
+-            if (err != null)
++            if (!string.IsNullOrEmpty(err))
+             {
+-                logger.LogInformation("Validation failed for ConfigureVM: " + err);
+-                return HttpRequestError(err, 400);
++                logger.LogInformation("Validation failed for configure '{Error}'.", err);
++                throw new BadRequestException($"Validation failed: '{err}'.");
+             }
+             var msg = JsonSerializer.SerializeToUtf8Bytes(template);
+             logger.LogInformation("Publishing message to the configure queue.");
+@@ -64,13 +67,13 @@ public IActionResult ConfigureVM([FromBody] TemplateProvision template)
+         }
+ 
+         [HttpPost("/image/reboot")]
+-        public IActionResult RebootVM([FromBody] TemplateProvision template)
++        public ActionResult Reboot([FromBody] TemplateProvision template)
+         {
+             var err = validator.ValidateRestart(template);
+-            if (err != null)
++            if (!string.IsNullOrEmpty(err))
+             {
+-                logger.LogInformation("Validation failed for RebootVM: " + err);
+-                return HttpRequestError(err, 400);
++                logger.LogInformation("Validation failed for reboot '{Error}'.", err);
++                throw new BadRequestException($"Validation failed: '{err}'.");
+             }
+             var msg = JsonSerializer.SerializeToUtf8Bytes(template);
+             logger.LogInformation("Publishing message to the restart queue.");
+@@ -79,23 +82,10 @@ public IActionResult RebootVM([FromBody] TemplateProvision template)
+         }
+ 
+         [HttpGet("/image/all")]
+-        public IActionResult vmTemplates()
+-        {
+-            try
+-            {
+-                var templates = gceTemplateUtils.GetOrbitTemplate();
+-                return Ok(templates);
+-            }
+-            catch (Exception ex)
+-            {
+-                logger.LogError(ex, "An error occurred while listing the orbit templates.");
+-                return HttpRequestError("An error occurred while listing the orbit templates.", 500);
+-            }
+-        }
+-
+-        private IActionResult HttpRequestError(string message, int statusCode)
++        public IEnumerable<OrbitTemplate> Templates()
+         {
+-            return StatusCode(statusCode, new ProvisionerError { Message = message });
++            var templates = gceTemplateUtils.GetOrbitTemplate();
++            return templates;
+         }
+     }
+ }
+diff --git a/Provisioner/Config/PollSettings.cs b/Provisioner/Config/PollSettings.cs
+index 9a541ecf..cebc8337 100644
+--- a/Provisioner/Config/PollSettings.cs
++++ b/Provisioner/Config/PollSettings.cs
+@@ -1,4 +1,3 @@
+-
+ using Google.Api.Gax;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+@@ -6,7 +5,11 @@
+ 
+ namespace Provisioner.Config
+ {
+-    public class Polling {
+-        public static PollSettings TEN_MINUTES = new(Expiration.FromTimeout(TimeSpan.FromSeconds(600)), TimeSpan.FromSeconds(10));
++    public class Polling
++    {
++        public static PollSettings TEN_MINUTES = new(
++            Expiration.FromTimeout(TimeSpan.FromSeconds(600)),
++            TimeSpan.FromSeconds(10)
++        );
+     }
+ }
+diff --git a/Provisioner/Config/VmConfiguration.cs b/Provisioner/Config/VmConfiguration.cs
+index dd3f968e..8e48437f 100644
+--- a/Provisioner/Config/VmConfiguration.cs
++++ b/Provisioner/Config/VmConfiguration.cs
+@@ -11,27 +11,28 @@ public override string ToString()
+             return $"Size: {Size}, HDD: {HddGB} GB, Machine Type: {MachineType}";
+         }
+ 
+-        public static VmConfiguration Get(string vmSize) => vmSize.ToLowerInvariant() switch
+-        {
+-            "small" => new VmConfiguration
+-            {
+-                Size = "Small",
+-                HddGB = 200,
+-                MachineType = "n2-standard-2",
+-            },
+-            "medium" => new VmConfiguration
+-            {
+-                Size = "Medium",
+-                HddGB = 400,
+-                MachineType = "n2-standard-4",
+-            },
+-            "large" => new VmConfiguration
++        public static VmConfiguration Get(string vmSize) =>
++            vmSize.ToLowerInvariant() switch
+             {
+-                Size = "Large",
+-                HddGB = 600,
+-                MachineType = "n2-standard-8",
+-            },
+-            _ => throw new ArgumentException("virtual machine size"),
+-        };
++                "small" => new VmConfiguration
++                {
++                    Size = "Small",
++                    HddGB = 200,
++                    MachineType = "n2-standard-2",
++                },
++                "medium" => new VmConfiguration
++                {
++                    Size = "Medium",
++                    HddGB = 400,
++                    MachineType = "n2-standard-4",
++                },
++                "large" => new VmConfiguration
++                {
++                    Size = "Large",
++                    HddGB = 600,
++                    MachineType = "n2-standard-8",
++                },
++                _ => throw new ArgumentException("virtual machine size"),
++            };
+     }
+ }
+diff --git a/Provisioner/Exceptions/IProvisionerException.cs b/Provisioner/Exceptions/IProvisionerException.cs
+new file mode 100644
+index 00000000..170b155f
+--- /dev/null
++++ b/Provisioner/Exceptions/IProvisionerException.cs
+@@ -0,0 +1,10 @@
++?using System.Net;
++
++namespace Provisioner.Exceptions
++{
++    public interface IProvisionerException
++    {
++        LogLevel Severity { get; }
++        HttpStatusCode StatusCode { get; }
++    }
++}
+diff --git a/Provisioner/Exceptions/impl/BadRequestException.cs b/Provisioner/Exceptions/impl/BadRequestException.cs
+new file mode 100644
+index 00000000..21380c5b
+--- /dev/null
++++ b/Provisioner/Exceptions/impl/BadRequestException.cs
+@@ -0,0 +1,16 @@
++?using System.Net;
++
++namespace Provisioner.Exceptions.impl
++{
++    public class BadRequestException : Exception, IProvisionerException
++    {
++        public LogLevel Severity => LogLevel.Information;
++        public HttpStatusCode StatusCode => HttpStatusCode.BadRequest;
++
++        public BadRequestException()
++            : base("Bad request") { }
++
++        public BadRequestException(string message)
++            : base(message) { }
++    }
++}
+diff --git a/Provisioner/Exceptions/impl/NotFoundException.cs b/Provisioner/Exceptions/impl/NotFoundException.cs
+new file mode 100644
+index 00000000..82793b5f
+--- /dev/null
++++ b/Provisioner/Exceptions/impl/NotFoundException.cs
+@@ -0,0 +1,22 @@
++?using System.Net;
++
++namespace Provisioner.Exceptions.impl
++{
++    public class NotFoundException : Exception, IProvisionerException
++    {
++        public LogLevel Severity => LogLevel.Information;
++        public HttpStatusCode StatusCode => HttpStatusCode.NotFound;
++
++        public NotFoundException()
++            : base("Not found") { }
++
++        public NotFoundException(string message)
++            : base(message) { }
++
++        public NotFoundException(string item, int id)
++            : base($"The {item} with id '{id}' was not found.") { }
++
++        public NotFoundException(string item, string name, string property = "name")
++            : base($"The {item} with {property} '{name}' was not found.") { }
++    }
++}
+diff --git a/Provisioner/Factories/ISshFactory.cs b/Provisioner/Factories/ISshFactory.cs
+new file mode 100644
+index 00000000..9f834b58
+--- /dev/null
++++ b/Provisioner/Factories/ISshFactory.cs
+@@ -0,0 +1,9 @@
++using Renci.SshNet;
++
++namespace Provisioner.Factories
++{
++    public interface ISshFactory
++    {
++        ISshClient CreateSshClient(string ip, string username, string keyPath);
++    }
++}
+diff --git a/Provisioner/Factories/impl/SshFactory.cs b/Provisioner/Factories/impl/SshFactory.cs
+new file mode 100644
+index 00000000..e6ffbacb
+--- /dev/null
++++ b/Provisioner/Factories/impl/SshFactory.cs
+@@ -0,0 +1,18 @@
++using Renci.SshNet;
++
++namespace Provisioner.Factories.impl
++{
++    public class SshFactory : ISshFactory
++    {
++        public ISshClient CreateSshClient(string ip, string username, string keyPath)
++        {
++            return new SshClient(
++                new Renci.SshNet.ConnectionInfo(
++                    ip,
++                    username,
++                    new PrivateKeyAuthenticationMethod(username, new PrivateKeyFile(keyPath))
++                )
++            );
++        }
++    }
++}
+diff --git a/Provisioner/GCP/GcpProvisioner.cs b/Provisioner/GCP/GcpProvisioner.cs
+index baf98cd9..9e871be9 100644
+--- a/Provisioner/GCP/GcpProvisioner.cs
++++ b/Provisioner/GCP/GcpProvisioner.cs
+@@ -1,12 +1,22 @@
++using System.Text.Json;
+ using Provisioner.Config;
+-using Provisioner.Models;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.Gce;
+-using System.Text.Json;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Gcp
+ {
+-    public class GcpProvisioner(IAmqpWrapper amqp, IGceTemplateUtils gceTemplateUtils, IGceInstanceUtils gceInstanceUtils, IGceAddressUtils gceAddressUtils, ISsh ssh, IRadar radar, ISettings settings, ILogger<GcpProvisioner> logger) : IProvisioner
++    public class GcpProvisioner(
++        IAmqpWrapper amqp,
++        IGceTemplateUtils gceTemplateUtils,
++        IGceInstanceUtils gceInstanceUtils,
++        IGceAddressUtils gceAddressUtils,
++        ISsh ssh,
++        IRadar radar,
++        ISettings settings,
++        TimeProvider timeProvider,
++        ILogger<GcpProvisioner> logger
++    ) : IProvisioner
+     {
+         public async Task ProvisionVM(TemplateProvision vm)
+         {
+@@ -14,9 +24,14 @@ public async Task ProvisionVM(TemplateProvision vm)
+             {
+                 logger.LogDebug("Started virtual machine provisioning.");
+                 await radar.ReportSuccessAsync(vm.Id, "Provisioning", "", "", "provisioning");
+-                var instanceTemplate = gceTemplateUtils.GetInstanceTemplate(vm.Name + "-" + vm.Version);
++                var instanceTemplate = gceTemplateUtils.GetInstanceTemplate(
++                    vm.Name + "-" + vm.Version
++                );
+                 var vmName = (
+-                    settings.VmNamePrefix + vm.ProductName + "-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss")
++                    settings.VmNamePrefix
++                    + vm.ProductName
++                    + "-"
++                    + timeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss")
+                 ).ToLower();
+                 var address = gceAddressUtils.GetAddressDetails(vmName);
+                 if (address != null && address.Status == "IN_USE")
+@@ -29,11 +44,20 @@ public async Task ProvisionVM(TemplateProvision vm)
+                     address = await gceAddressUtils.InsertAddressDetails(vm, instanceTemplate);
+                 }
+                 await gceInstanceUtils.CreateInstanceFromTemplate(vm, instanceTemplate, address);
+-                await radar.ReportSuccessAsync(vm.Id, "Provisioning", vm.VMName, vm.IP, "provisioning");
++                await radar.ReportSuccessAsync(
++                    vm.Id,
++                    "Provisioning",
++                    vm.VMName,
++                    vm.IP,
++                    "provisioning"
++                );
+                 var msg = JsonSerializer.SerializeToUtf8Bytes(vm);
+                 Thread.Sleep(10000); // FIXME: Are we really doing it this way?
+                 var instance = gceInstanceUtils.GetInstance(vm.VMName);
+-                if (instance != null && string.Equals(instance.Status, "RUNNING", StringComparison.OrdinalIgnoreCase))
++                if (
++                    instance != null
++                    && string.Equals(instance.Status, "RUNNING", StringComparison.OrdinalIgnoreCase)
++                )
+                 {
+                     logger.LogDebug("Done provisioning, calling configure service.");
+                     amqp.SendMessage(Queues.CONFIGURE, msg);
+@@ -42,13 +66,23 @@ public async Task ProvisionVM(TemplateProvision vm)
+                 {
+                     // We shouldn't be getting into this state. Could we perhaps poll above?
+                     logger.LogDebug("Done provisioning. Server status setting to inactive");
+-                    await radar.ReportSuccessAsync(vm.Id, "StandBy", vm.VMName, vm.IP, "provisioning");
++                    await radar.ReportSuccessAsync(
++                        vm.Id,
++                        "StandBy",
++                        vm.VMName,
++                        vm.IP,
++                        "provisioning"
++                    );
+                 }
+             }
+             catch (Exception err)
+             {
+                 logger.LogError(err, "Failed to provision virtual machine.");
+-                await radar.ReportErrorAsync(vm.Id, "Failed to provision virtual machine.", "provisioning");
++                await radar.ReportErrorAsync(
++                    vm.Id,
++                    "Failed to provision virtual machine.",
++                    "provisioning"
++                );
+             }
+         }
+ 
+@@ -64,7 +98,11 @@ public async Task DestroyVM(VMDestroy vm)
+             catch (Exception err)
+             {
+                 logger.LogError(err, "Failed to destroy virtual machine.");
+-                await radar.ReportErrorAsync(vm.Id, "Failed to destroy virtual machine.", "destroying");
++                await radar.ReportErrorAsync(
++                    vm.Id,
++                    "Failed to destroy virtual machine.",
++                    "destroying"
++                );
+             }
+         }
+ 
+@@ -75,18 +113,23 @@ public async Task ConfigureVM(TemplateProvision vm)
+                 logger.LogDebug("Started virtual machine configuration.");
+                 await radar.ReportSuccessAsync(vm.Id, "Configuring", vm.VMName, "", "configuring");
+                 using var client = ssh.Connect(vm.Id, vm.ProductName, vm.IP);
+-                if (!client.IsConnected) {
++                if (!client.IsConnected)
++                {
+                     throw new InvalidOperationException("SSH client must be connected.");
+                 }
+                 await ssh.UploadAsync(client, vm);
+-                ssh.Execute(client, vm, "cd /home/orbit && ./configure.py");
++                ssh.Execute(client, "cd /home/orbit && ./configure.py");
+                 await radar.ReportSuccessAsync(vm.Id, "Ready", vm.VMName, vm.IP, "configuring");
+                 logger.LogDebug("Completed virtual machine configuration.");
+             }
+             catch (Exception err)
+             {
+                 logger.LogError(err, "Failed to configure virtual machine.");
+-                await radar.ReportErrorAsync(vm.Id, "Failed to destroy virtual machine.", "configuring");
++                await radar.ReportErrorAsync(
++                    vm.Id,
++                    "Failed to configure virtual machine.",
++                    "configuring"
++                );
+             }
+         }
+ 
+@@ -104,7 +147,11 @@ public async Task RebootVM(TemplateProvision vm)
+             catch (Exception err)
+             {
+                 logger.LogError(err, "Failed to restart virtual machine.");
+-                await radar.ReportErrorAsync(vm.Id, "Failed to restart virtual machine.", "restarting");
++                await radar.ReportErrorAsync(
++                    vm.Id,
++                    "Failed to restart virtual machine.",
++                    "restarting"
++                );
+             }
+         }
+     }
+diff --git a/Provisioner/Helpers/GcpLogFormatter.cs b/Provisioner/Helpers/GcpLogFormatter.cs
+index 1b45c606..420d8acc 100644
+--- a/Provisioner/Helpers/GcpLogFormatter.cs
++++ b/Provisioner/Helpers/GcpLogFormatter.cs
+@@ -92,7 +92,11 @@ private static string GetScalarString(LogEvent logEvent, string key)
+     /// <returns>The string value or an empty string if not found.</returns>
+     private static double GetScalarDouble(LogEvent logEvent, string key)
+     {
+-        if (logEvent.Properties.TryGetValue(key, out var value) && value is ScalarValue scalar && scalar.Value is double d)
++        if (
++            logEvent.Properties.TryGetValue(key, out var value)
++            && value is ScalarValue scalar
++            && scalar.Value is double d
++        )
+             return d;
+         return 0;
+     }
+diff --git a/Provisioner/Libraries/Gce/IGceAddressUtils.cs b/Provisioner/Libraries/Gce/IGceAddressUtils.cs
+index d3cb3bc1..40ebe8c2 100644
+--- a/Provisioner/Libraries/Gce/IGceAddressUtils.cs
++++ b/Provisioner/Libraries/Gce/IGceAddressUtils.cs
+@@ -1,9 +1,9 @@
++using System.Collections.Generic;
+ using System.Text.Json;
+ using Google.Api.Gax;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+ using Provisioner.Models;
+-using System.Collections.Generic;
+ 
+ namespace Provisioner.Libraries.Gce
+ {
+diff --git a/Provisioner/Libraries/Gce/IGceInstanceUtils.cs b/Provisioner/Libraries/Gce/IGceInstanceUtils.cs
+index f359f40b..7ca4f80d 100644
+--- a/Provisioner/Libraries/Gce/IGceInstanceUtils.cs
++++ b/Provisioner/Libraries/Gce/IGceInstanceUtils.cs
+@@ -8,12 +8,12 @@ namespace Provisioner.Libraries.Gce
+ {
+     public interface IGceInstanceUtils
+     {
+-        Google.Cloud.Compute.V1.Instance GetInstance(string instanceName);
++        Instance GetInstance(string instanceName);
+         Task DeleteInstance(string instanceName);
+         Task CreateInstanceFromTemplate(
+             TemplateProvision vm,
+             InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address
++            Address address
+         );
+         Task StopInstance(string instanceName);
+         Task StartInstance(string instanceName);
+diff --git a/Provisioner/Libraries/Gce/IGceTemplateUtils.cs b/Provisioner/Libraries/Gce/IGceTemplateUtils.cs
+index 8678edbd..c7b7ef15 100644
+--- a/Provisioner/Libraries/Gce/IGceTemplateUtils.cs
++++ b/Provisioner/Libraries/Gce/IGceTemplateUtils.cs
+@@ -1,9 +1,9 @@
++using System.Collections.Generic;
+ using System.Text.Json;
+ using Google.Api.Gax;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+ using Provisioner.Models;
+-using System.Collections.Generic;
+ 
+ namespace Provisioner.Libraries.Gce
+ {
+diff --git a/Provisioner/Libraries/Gce/impl/GceAddressUtils.cs b/Provisioner/Libraries/Gce/impl/GceAddressUtils.cs
+index 2369924e..95051dcf 100644
+--- a/Provisioner/Libraries/Gce/impl/GceAddressUtils.cs
++++ b/Provisioner/Libraries/Gce/impl/GceAddressUtils.cs
+@@ -1,12 +1,16 @@
+ using System.Text.Json;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+-using Provisioner.Models;
+ using Provisioner.Config;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Libraries.Gce.impl
+ {
+-    public class GceAddressUtils(AddressesClient client, ISettings settings, ILogger<GceAddressUtils> logger) : IGceAddressUtils
++    public class GceAddressUtils(
++        AddressesClient client,
++        ISettings settings,
++        ILogger<GceAddressUtils> logger
++    ) : IGceAddressUtils
+     {
+         public async Task DeleteAddress(string addressName)
+         {
+diff --git a/Provisioner/Libraries/Gce/impl/GceInstanceUtils.cs b/Provisioner/Libraries/Gce/impl/GceInstanceUtils.cs
+index 7eeda144..959b1809 100644
+--- a/Provisioner/Libraries/Gce/impl/GceInstanceUtils.cs
++++ b/Provisioner/Libraries/Gce/impl/GceInstanceUtils.cs
+@@ -1,14 +1,19 @@
+ using System.Text.Json;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+-using Provisioner.Models;
+ using Provisioner.Config;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Libraries.Gce.impl
+ {
+-    public class GceInstanceUtils(InstancesClient client, ISettings settings, ITemplateUtils templateUtils, ILogger<IGceInstanceUtils> logger) : IGceInstanceUtils
++    public class GceInstanceUtils(
++        InstancesClient client,
++        ISettings settings,
++        ITemplateUtils templateUtils,
++        ILogger<IGceInstanceUtils> logger
++    ) : IGceInstanceUtils
+     {
+-        public Google.Cloud.Compute.V1.Instance GetInstance(string instanceName)
++        public Instance GetInstance(string instanceName)
+         {
+             logger.LogDebug("Getting instance.");
+             GetInstanceRequest request = new()
+@@ -63,7 +68,10 @@ Google.Cloud.Compute.V1.Address address
+             var response = await operation.PollUntilCompletedAsync(Polling.TEN_MINUTES);
+             if (response.IsFaulted)
+             {
+-                throw new ApplicationException("Failed to create instance from template.", response.Exception);
++                throw new ApplicationException(
++                    "Failed to create instance from template.",
++                    response.Exception
++                );
+             }
+             logger.LogDebug("Created instance from template.");
+         }
+diff --git a/Provisioner/Libraries/Gce/impl/GceTemplateUtils.cs b/Provisioner/Libraries/Gce/impl/GceTemplateUtils.cs
+index 09780201..027bbda5 100644
+--- a/Provisioner/Libraries/Gce/impl/GceTemplateUtils.cs
++++ b/Provisioner/Libraries/Gce/impl/GceTemplateUtils.cs
+@@ -1,12 +1,16 @@
+ using System.Text.Json;
+ using Google.Cloud.Compute.V1;
+ using Grpc.Core;
+-using Provisioner.Models;
+ using Provisioner.Config;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Libraries.Gce.impl
+ {
+-    public class GceTemplateUtils(RegionInstanceTemplatesClient client, ISettings settings, ILogger<GceTemplateUtils> logger) : IGceTemplateUtils
++    public class GceTemplateUtils(
++        RegionInstanceTemplatesClient client,
++        ISettings settings,
++        ILogger<GceTemplateUtils> logger
++    ) : IGceTemplateUtils
+     {
+         public InstanceTemplate GetInstanceTemplate(string templateName)
+         {
+diff --git a/Provisioner/Libraries/IFileUtils.cs b/Provisioner/Libraries/IFileUtils.cs
+new file mode 100644
+index 00000000..2ce32113
+--- /dev/null
++++ b/Provisioner/Libraries/IFileUtils.cs
+@@ -0,0 +1,7 @@
++namespace Provisioner.Libraries
++{
++    public interface IFileUtils
++    {
++        bool Exists(string path);
++    }
++}
+diff --git a/Provisioner/Libraries/IRadar.cs b/Provisioner/Libraries/IRadar.cs
+index 11af5690..69a419ae 100644
+--- a/Provisioner/Libraries/IRadar.cs
++++ b/Provisioner/Libraries/IRadar.cs
+@@ -10,4 +10,3 @@ public interface IRadar
+         Task RemoveIpFromServerAsync(int id);
+     }
+ }
+-
+diff --git a/Provisioner/Libraries/ISettings.cs b/Provisioner/Libraries/ISettings.cs
+index 438529ba..d0678da7 100644
+--- a/Provisioner/Libraries/ISettings.cs
++++ b/Provisioner/Libraries/ISettings.cs
+@@ -20,6 +20,7 @@ public interface ISettings
+         string KubernetesToken { get; }
+         string LdapBindPassword { get; }
+         string LdapBindUsername { get; }
++        int MaxRetries { get; }
+         string OrbitEnvironment { get; }
+         string RadarToken { get; }
+         string RadarUrl { get; }
+diff --git a/Provisioner/Libraries/ISsh.cs b/Provisioner/Libraries/ISsh.cs
+index 37297275..7dc235a8 100644
+--- a/Provisioner/Libraries/ISsh.cs
++++ b/Provisioner/Libraries/ISsh.cs
+@@ -6,7 +6,7 @@ namespace Provisioner.Libraries
+     public interface ISsh
+     {
+         ISshClient Connect(int id, string product, string ip);
+-        string Execute(ISshClient client, TemplateProvision vm, string command);
++        string Execute(ISshClient client, string command);
+         Task UploadAsync(ISshClient client, TemplateProvision vmConfigure);
+     }
+ }
+diff --git a/Provisioner/Libraries/impl/AmqpWrapper.cs b/Provisioner/Libraries/impl/AmqpWrapper.cs
+index 365b164a..68a1dbb3 100644
+--- a/Provisioner/Libraries/impl/AmqpWrapper.cs
++++ b/Provisioner/Libraries/impl/AmqpWrapper.cs
+@@ -11,7 +11,9 @@ public void SendMessage(string queueName, byte[] body)
+             if (string.IsNullOrEmpty(settings.AmqpUrl))
+             {
+                 logger.LogError("Failed to connect to RabbitMQ. Amqp url is not set.");
+-                throw new ApplicationException("Failed to connect to RabbitMQ. Amqp url is not set.");
++                throw new ApplicationException(
++                    "Failed to connect to RabbitMQ. Amqp url is not set."
++                );
+             }
+ 
+             var factory = new ConnectionFactory { Uri = new Uri(settings.AmqpUrl) };
+@@ -41,7 +43,9 @@ public void SendMessage(string queueName, byte[] body)
+             if (string.IsNullOrEmpty(settings.AmqpUrl))
+             {
+                 logger.LogError("Failed to connect to RabbitMQ. Amqp url is not set.");
+-                throw new ApplicationException("Failed to connect to RabbitMQ. Amqp url is not set.");
++                throw new ApplicationException(
++                    "Failed to connect to RabbitMQ. Amqp url is not set."
++                );
+             }
+ 
+             var factory = new ConnectionFactory { Uri = new Uri(settings.AmqpUrl) };
+diff --git a/Provisioner/Libraries/impl/Cda.cs b/Provisioner/Libraries/impl/Cda.cs
+index 34af0f3e..05c14d2d 100644
+--- a/Provisioner/Libraries/impl/Cda.cs
++++ b/Provisioner/Libraries/impl/Cda.cs
+@@ -20,7 +20,9 @@ public async Task<Credential> GetTokenAsync(int id, string productName)
+             client.Timeout = TimeSpan.FromSeconds(30);
+ 
+             var credentialsUrl = $"{cdaUrl}/Services/CDA/Users/CreateForOrbit";
+-            var desiredUsername = HttpUtility.UrlEncode($"{settings.OrbitEnvironment}_{productName}_Orbit");
++            var desiredUsername = HttpUtility.UrlEncode(
++                $"{settings.OrbitEnvironment}_{productName}_Orbit"
++            );
+ 
+             var formData = new List<KeyValuePair<string, string>>
+             {
+@@ -45,7 +47,8 @@ public async Task<Credential> GetTokenAsync(int id, string productName)
+ 
+             var json = response.Content.ReadAsStringAsync().Result;
+             var credData = JsonSerializer.Deserialize<CredentialsResponsePayload>(json);
+-            return new Credential {
++            return new Credential
++            {
+                 User = credData?.DomainName + "\\\\" + credData?.UserName,
+                 Token = credData?.Token ?? "",
+             };
+diff --git a/Provisioner/Libraries/impl/FileUtils.cs b/Provisioner/Libraries/impl/FileUtils.cs
+new file mode 100644
+index 00000000..cfc36559
+--- /dev/null
++++ b/Provisioner/Libraries/impl/FileUtils.cs
+@@ -0,0 +1,10 @@
++namespace Provisioner.Libraries
++{
++    public class FileUtils : IFileUtils
++    {
++        public bool Exists(string path)
++        {
++            return File.Exists(path);
++        }
++    }
++}
+diff --git a/Provisioner/Libraries/impl/Settings.cs b/Provisioner/Libraries/impl/Settings.cs
+index 870905d5..7d5cc9f9 100644
+--- a/Provisioner/Libraries/impl/Settings.cs
++++ b/Provisioner/Libraries/impl/Settings.cs
+@@ -20,6 +20,7 @@ public class Settings : ISettings
+         public required string KubernetesToken { get; set; }
+         public required string LdapBindPassword { get; set; }
+         public required string LdapBindUsername { get; set; }
++        public required int MaxRetries { get; set; }
+         public required string OrbitEnvironment { get; set; }
+         public required string RadarToken { get; set; }
+         public required string RadarUrl { get; set; }
+diff --git a/Provisioner/Libraries/impl/Signing.cs b/Provisioner/Libraries/impl/Signing.cs
+index 20f8acb2..5a84706f 100644
+--- a/Provisioner/Libraries/impl/Signing.cs
++++ b/Provisioner/Libraries/impl/Signing.cs
+@@ -70,13 +70,13 @@ public async Task<Credential> GetSigningServerCredential(int id, string productN
+ 
+             var credJson = credResp.Content.ReadAsStringAsync().Result;
+             var credData = JsonSerializer.Deserialize<CredentialsResponse>(credJson);
+-            if (credData == null) {
+-                throw new ApplicationException("[fast sign cred] Failed to parse token from server response.");
++            if (credData == null)
++            {
++                throw new ApplicationException(
++                    "[fast sign cred] Failed to parse token from server response."
++                );
+             }
+-            return new Credential {
+-                User = credData.Username,
+-                Token = credData.Password,
+-            };
++            return new Credential { User = credData.Username, Token = credData.Password };
+         }
+ 
+         public string GenerateSigningServiceToken(string username)
+diff --git a/Provisioner/Libraries/impl/Ssh.cs b/Provisioner/Libraries/impl/Ssh.cs
+index 7be76a9d..8da0875f 100644
+--- a/Provisioner/Libraries/impl/Ssh.cs
++++ b/Provisioner/Libraries/impl/Ssh.cs
+@@ -1,34 +1,35 @@
+ using System.Text;
+ using System.Text.Json;
++using Provisioner.Factories;
+ using Provisioner.Models;
+ using Renci.SshNet;
+ 
+ namespace Provisioner.Libraries.impl
+ {
+-    public class Ssh(ICda cda, IKubernetes kubernetes, ISigning signing, ISettings settings, ILogger<Ssh> logger) : ISsh
++    public class Ssh(
++        ICda cda,
++        IKubernetes kubernetes,
++        ISigning signing,
++        ISettings settings,
++        ISshFactory factory,
++        IFileUtils file,
++        ILogger<Ssh> logger
++    ) : ISsh
+     {
+         public ISshClient Connect(int id, string product, string ip)
+         {
+             var keyPath = settings.SshKeyPath;
+-            if (string.IsNullOrEmpty(keyPath) || !File.Exists(keyPath))
++            if (string.IsNullOrEmpty(keyPath) || !file.Exists(keyPath))
+             {
+                 logger.LogError("SSH Key file not found at '{Path}'.", settings.SshKeyPath);
+                 throw new FileNotFoundException("SSH Key file not found.", settings.SshKeyPath);
+             }
+-
+             try
+             {
+-                var username = "root";
+-                var keyFile = new PrivateKeyFile(keyPath);
+-                var connectionInfo = new Renci.SshNet.ConnectionInfo(
+-                    ip,
+-                    username,
+-                    new PrivateKeyAuthenticationMethod(username, keyFile)
+-                );
+-                var client = new SshClient(connectionInfo);
++                var client = factory.CreateSshClient(ip, "root", keyPath);
++                // FIXME: are we really going to blindly trust the server fingerprint?
+                 client.HostKeyReceived += (sender, e) => e.CanTrust = true;
+-                var retries = 0;
+-                var maxRetries = 10;
++                var retries = 1;
+                 do
+                 {
+                     try
+@@ -37,10 +38,17 @@ public ISshClient Connect(int id, string product, string ip)
+                     }
+                     catch (Exception)
+                     {
+-                        retries++;
+-                        logger.LogWarning("Connection not established ({Retries}/{MaxRetries}).", retries, maxRetries);
+-                        if (retries >= maxRetries)
++                        logger.LogWarning(
++                            "Connection not established ({Retries}/{MaxRetries}).",
++                            retries,
++                            settings.MaxRetries
++                        );
++                        if (retries > settings.MaxRetries)
++                        {
+                             throw;
++                        }
++                        retries++;
++                        // FIXME: omg, not another sleep in the application code
+                         Thread.Sleep(1000);
+                     }
+                 } while (!client.IsConnected);
+@@ -53,42 +61,38 @@ public ISshClient Connect(int id, string product, string ip)
+             }
+         }
+ 
+-        public string Execute(ISshClient client, TemplateProvision vm, string command)
++        public string Execute(ISshClient client, string command)
+         {
+             var cmd = client.CreateCommand(command);
+             string result = cmd.Execute();
+             string output = result + cmd.Error;
+             if (cmd.ExitStatus != 0)
+             {
+-                throw new ApplicationException($"Command failed with exit code {cmd.ExitStatus}: {output}");
++                throw new ApplicationException(
++                    $"Command failed with exit code {cmd.ExitStatus}: {output}"
++                );
+             }
+             return output;
+         }
+ 
+-        public async Task UploadAsync(ISshClient client, TemplateProvision vmConfigure)
++        public async Task UploadAsync(ISshClient client, TemplateProvision data)
+         {
+-            var signingServiceToken = signing.GenerateSigningServiceToken(vmConfigure.ProductName);
+-            var kubernetesCertificate = kubernetes.GetCertificate(
+-                vmConfigure.Id,
+-                vmConfigure.ProductName
+-            );
++            var signingServiceToken = signing.GenerateSigningServiceToken(data.ProductName);
++            var kubernetesCertificate = kubernetes.GetCertificate(data.Id, data.ProductName);
+             var signingServerCredential = await signing.GetSigningServerCredential(
+-                vmConfigure.Id,
+-                vmConfigure.ProductName
+-            );
+-            var cdaCredential = await cda.GetTokenAsync(
+-                vmConfigure.Id,
+-                vmConfigure.ProductName
++                data.Id,
++                data.ProductName
+             );
++            var cdaCredential = await cda.GetTokenAsync(data.Id, data.ProductName);
+ 
+             var payload = new ConfigurationSshPayload
+             {
+-                Action = vmConfigure.Action,
+-                IpAddress = vmConfigure.IP,
++                Action = data.Action,
++                IpAddress = data.IP,
+                 OrbitEnvironment = settings.OrbitEnvironment,
+-                ProductId = vmConfigure.ProductId,
+-                ProductName = vmConfigure.ProductName,
+-                VmSize = vmConfigure.VMSize,
++                ProductId = data.ProductId,
++                ProductName = data.ProductName,
++                VmSize = data.VMSize,
+                 Secrets = new ConfigurationSecretsPayload
+                 {
+                     AwsAccessKey = settings.AwsAccessKey,
+@@ -103,9 +107,9 @@ public async Task UploadAsync(ISshClient client, TemplateProvision vmConfigure)
+                     LdapBindUsername = settings.LdapBindUsername,
+                     OrbitBmpmServiceAccPassword = settings.BmpmServiceAccPassword,
+                     OrbitBmpmServiceAccUsername = settings.BmpmServiceAccUsername,
+-                    RadarToken = vmConfigure.Token,
++                    RadarToken = data.Token,
+                     SigningServicePassword = signingServiceToken,
+-                    SigningServiceUsername = vmConfigure.ProductName,
++                    SigningServiceUsername = data.ProductName,
+                     TrellixSigningServerPassword = signingServerCredential.Token,
+                     TrellixSigningServerUsername = signingServerCredential.User,
+                 },
+@@ -123,7 +127,7 @@ public async Task UploadAsync(ISshClient client, TemplateProvision vmConfigure)
+             scp.Connect();
+             scp.Upload(ms, "/home/orbit/payload.json");
+ 
+-            Execute(client, vmConfigure, "chmod 600 /home/orbit/payload.json");
++            Execute(client, "chmod 600 /home/orbit/payload.json");
+         }
+     }
+ }
+diff --git a/Provisioner/Libraries/impl/TemplateUtils.cs b/Provisioner/Libraries/impl/TemplateUtils.cs
+index 21e07d52..f0cf4287 100644
+--- a/Provisioner/Libraries/impl/TemplateUtils.cs
++++ b/Provisioner/Libraries/impl/TemplateUtils.cs
+@@ -1,25 +1,25 @@
+ using Google.Cloud.Compute.V1;
+-using Provisioner.Gcp;
+ using Provisioner.Config;
++using Provisioner.Gcp;
+ 
+ namespace Provisioner.Libraries.impl
+ {
+     public class TemplateUtils(ISettings settings) : ITemplateUtils
+     {
+-        public Google.Cloud.Compute.V1.Instance ConfigureInstanceResource(
++        public Instance ConfigureInstanceResource(
+             string size,
+             string instanceName,
+             InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address
++            Address address
+         )
+         {
+             var vmConfiguration = VmConfiguration.Get(size);
+             var rmTags = instanceTemplate.Properties.ResourceManagerTags;
+-            var instanceResource = new Google.Cloud.Compute.V1.Instance
++            var instanceResource = new Instance
+             {
+                 Name = instanceName,
+                 MachineType =
+-                    $"projects/{settings.GcpProjectId}/zones/{settings.GcpZone }/machineTypes/{vmConfiguration.MachineType}",
++                    $"projects/{settings.GcpProjectId}/zones/{settings.GcpZone}/machineTypes/{vmConfiguration.MachineType}",
+             };
+ 
+             if (rmTags != null)
+@@ -38,8 +38,8 @@ Google.Cloud.Compute.V1.Address address
+ 
+         private void populateInstanceResourceWithNetworkInterface(
+             InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address,
+-            Google.Cloud.Compute.V1.Instance instanceResource
++            Address address,
++            Instance instanceResource
+         )
+         {
+             var networkInterfaces = instanceTemplate.Properties.NetworkInterfaces;
+@@ -57,7 +57,7 @@ Google.Cloud.Compute.V1.Instance instanceResource
+         private void populateInstanceResourceWithDisk(
+             InstanceTemplate instanceTemplate,
+             VmConfiguration vmConfiguration,
+-            Google.Cloud.Compute.V1.Instance instanceResource
++            Instance instanceResource
+         )
+         {
+             var disks = instanceTemplate.Properties.Disks;
+diff --git a/Provisioner/Libraries/impl/Validator.cs b/Provisioner/Libraries/impl/Validator.cs
+index 5564764e..5db43786 100644
+--- a/Provisioner/Libraries/impl/Validator.cs
++++ b/Provisioner/Libraries/impl/Validator.cs
+@@ -10,8 +10,6 @@ public class Validator : IValidator
+         {
+             if (template.Id < 1)
+                 return "Invalid template id";
+-            if (string.IsNullOrEmpty(template.Action))
+-                return "Please provide a valid action.";
+             if (string.IsNullOrEmpty(template.Name))
+                 return "Please provide a valid template name.";
+             if (string.IsNullOrEmpty(template.Version))
+diff --git a/Provisioner/Middlewares/AuthenticationMiddleware.cs b/Provisioner/Middlewares/AuthenticationMiddleware.cs
+index 1f56a1be..5e912301 100644
+--- a/Provisioner/Middlewares/AuthenticationMiddleware.cs
++++ b/Provisioner/Middlewares/AuthenticationMiddleware.cs
+@@ -7,8 +7,11 @@ public class AuthenticationMiddleware(RequestDelegate next, ISettings settings)
+         public async Task InvokeAsync(HttpContext context)
+         {
+             var apiToken = settings.ApiToken;
+-            if (string.IsNullOrEmpty(apiToken)) {
+-                throw new ApplicationException("Application cannot initialize without an api token.");
++            if (string.IsNullOrEmpty(apiToken))
++            {
++                throw new ApplicationException(
++                    "Application cannot initialize without an api token."
++                );
+             }
+             var authHeader = context.Request.Headers.Authorization.ToString();
+             if (string.IsNullOrEmpty(authHeader) || !authHeader.Equals("Bearer " + apiToken))
+diff --git a/Provisioner/Middlewares/ExceptionHandlingMiddleware.cs b/Provisioner/Middlewares/ExceptionHandlingMiddleware.cs
+new file mode 100644
+index 00000000..30df4ea4
+--- /dev/null
++++ b/Provisioner/Middlewares/ExceptionHandlingMiddleware.cs
+@@ -0,0 +1,68 @@
++using System.Net;
++using Provisioner.Exceptions;
++using Provisioner.Exceptions.impl;
++using Provisioner.Models;
++
++namespace Provisioner.Middlewares;
++
++/// <summary>
++/// Global middleware for catching unhandled exceptions, logging them dynamically, and formatting HTTP error responses.
++/// </summary>
++public class ExceptionHandlingMiddleware(
++    RequestDelegate next,
++    ILogger<ExceptionHandlingMiddleware> logger
++)
++{
++    /// <summary>
++    /// Intercepts the HTTP request to catch and handle any exceptions thrown by downstream middleware or controllers.
++    /// </summary>
++    /// <param name="context">The current HTTP context.</param>
++    public async Task InvokeAsync(HttpContext context)
++    {
++        try
++        {
++            await next(context);
++        }
++        catch (Exception exception)
++        {
++            var code = HttpStatusCode.InternalServerError;
++            var message = "Internal server error.";
++            if (exception is IProvisionerException radarException)
++            {
++                code = radarException.StatusCode;
++                message = exception.Message;
++            }
++            LogException(exception.Message, exception);
++            context.Response.StatusCode = (int)code;
++            await context.Response.WriteAsJsonAsync(
++                new ProvisionerError { Message = exception.Message }
++            );
++        }
++    }
++
++    /// <summary>
++    /// Logs an exception at the appropriate severity level based on its type.
++    /// </summary>
++    /// <param name="message">The log message.</param>
++    /// <param name="error">The exception to log.</param>
++    private void LogException(string message, Exception error)
++    {
++        var severity = LogLevel.Error;
++        if (error is IProvisionerException e)
++        {
++            severity = e.Severity;
++        }
++        if (severity == LogLevel.Information)
++        {
++            logger.LogInformation(error, message);
++        }
++        else if (severity == LogLevel.Warning)
++        {
++            logger.LogWarning(error, message);
++        }
++        else
++        {
++            logger.LogError(error, message);
++        }
++    }
++}
+diff --git a/Provisioner/Models/OrbitTemplate.cs b/Provisioner/Models/OrbitTemplate.cs
+index 1b137343..680e6e87 100644
+--- a/Provisioner/Models/OrbitTemplate.cs
++++ b/Provisioner/Models/OrbitTemplate.cs
+@@ -8,9 +8,9 @@ public class OrbitTemplate
+         public required string Name { get; set; }
+ 
+         [JsonPropertyName("Snapshots")]
+-        public required List<string> Snapshots { get; set; }
++        public required IEnumerable<string> Snapshots { get; set; }
+ 
+         [JsonPropertyName("Released")]
+-        public required List<string> Released { get; set; }
++        public required IEnumerable<string> Released { get; set; }
+     }
+ }
+diff --git a/Provisioner/Models/ProvisionerError.cs b/Provisioner/Models/ProvisionerError.cs
+index d26b47ef..34602a0f 100644
+--- a/Provisioner/Models/ProvisionerError.cs
++++ b/Provisioner/Models/ProvisionerError.cs
+@@ -2,6 +2,6 @@ namespace Provisioner.Models
+ {
+     public class ProvisionerError
+     {
+-        public string Message { get; set; } = string.Empty;
++        public required string Message { get; set; }
+     }
+ }
+diff --git a/Provisioner/Processors/IProcessor.cs b/Provisioner/Processors/IProcessor.cs
+index 31c30d8b..dd5edcd0 100644
+--- a/Provisioner/Processors/IProcessor.cs
++++ b/Provisioner/Processors/IProcessor.cs
+@@ -1,5 +1,5 @@
+-using Provisioner.Models;
+ using Provisioner.Libraries;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Processors
+ {
+diff --git a/Provisioner/Processors/MessageListener.cs b/Provisioner/Processors/MessageListener.cs
+index 3d9cc8c1..5be100c8 100644
+--- a/Provisioner/Processors/MessageListener.cs
++++ b/Provisioner/Processors/MessageListener.cs
+@@ -1,7 +1,7 @@
++using System.Diagnostics;
+ using System.Text.Json;
+ using Provisioner.Libraries;
+ using RabbitMQ.Client;
+-using System.Diagnostics;
+ 
+ namespace Provisioner.Processors
+ {
+@@ -14,7 +14,12 @@ namespace Provisioner.Processors
+     /// <param name="amqp">The amqp wrapper</param>
+     /// <param name="processor">The message processor</param>
+     /// <param name="logger">The logger</param>
+-    public class MessageListener<T, P>(IAmqpWrapper amqp, P processor, ILogger<MessageListener<T, P>> logger) : BackgroundService where P : IProcessor<T>
++    public class MessageListener<T, P>(
++        IAmqpWrapper amqp,
++        P processor,
++        ILogger<MessageListener<T, P>> logger
++    ) : BackgroundService
++        where P : IProcessor<T>
+     {
+         /// <summary>
+         /// A list of connections.
+@@ -36,7 +41,10 @@ public class MessageListener<T, P>(IAmqpWrapper amqp, P processor, ILogger<Messa
+         /// <returns>A task that will never complete</returns>
+         protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+         {
+-            logger.LogInformation("Starting consumer for queue '{QueueName}'.", processor.QueueName);
++            logger.LogInformation(
++                "Starting consumer for queue '{QueueName}'.",
++                processor.QueueName
++            );
+             while (!cancellationToken.IsCancellationRequested)
+             {
+                 try
+@@ -45,8 +53,13 @@ protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+                     var connectionDead = new TaskCompletionSource();
+                     cancellationToken.Register(() => connectionDead.TrySetResult());
+                     connection.ConnectionShutdown += (s, e) => connectionDead.TrySetResult();
+-                    consumer.Received += async (model, ea) => await ProcessMessageAsync(ea.Body.ToArray());
+-                    consumer.Model.BasicConsume(queue: processor.QueueName, autoAck: true, consumer: consumer);
++                    consumer.Received += async (model, ea) =>
++                        await ProcessMessageAsync(ea.Body.ToArray());
++                    consumer.Model.BasicConsume(
++                        queue: processor.QueueName,
++                        autoAck: true,
++                        consumer: consumer
++                    );
+                     await connectionDead.Task;
+                 }
+                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+@@ -56,6 +69,7 @@ protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+                 }
+             }
+         }
++
+         /// <summary>
+         /// Processes the raw message payload from the queue
+         /// </summary>
+@@ -65,18 +79,31 @@ private async Task ProcessMessageAsync(byte[] body)
+         {
+             // FIXME: we should pass the cancellation token in here from the parent.
+             var traceId = Activity.Current?.Id ?? Guid.NewGuid().ToString();
+-            using (logger.BeginScope(new Dictionary<string, object>
+-            {
+-                ["TraceId"] = traceId,
+-                ["Queue"] = processor.QueueName
+-            }))
++            using (
++                logger.BeginScope(
++                    new Dictionary<string, object>
++                    {
++                        ["TraceId"] = traceId,
++                        ["Queue"] = processor.QueueName,
++                    }
++                )
++            )
+             {
+                 try
+                 {
+-                    logger.LogDebug("Received message on queue '{QueueName}'.", processor.QueueName);
++                    logger.LogDebug(
++                        "Received message on queue '{QueueName}'.",
++                        processor.QueueName
++                    );
+                     var payload = JsonSerializer.Deserialize<T>(body);
+-                    if (payload != null) {
+-                        using (logger.BeginScope(new Dictionary<string, object> { ["@Data"] = payload })) {
++                    if (payload != null)
++                    {
++                        using (
++                            logger.BeginScope(
++                                new Dictionary<string, object> { ["@Data"] = payload }
++                            )
++                        )
++                        {
+                             var error = processor.Validate(payload);
+                             if (string.IsNullOrEmpty(error))
+                             {
+@@ -88,7 +115,9 @@ private async Task ProcessMessageAsync(byte[] body)
+                                 logger.LogError("Message validation failed: '{Error}'.", error);
+                             }
+                         }
+-                    } else {
++                    }
++                    else
++                    {
+                         logger.LogWarning("Received empty message.");
+                     }
+                 }
+diff --git a/Provisioner/Processors/impl/ConfigureProcessor.cs b/Provisioner/Processors/impl/ConfigureProcessor.cs
+index 0f3bfa62..2b915332 100644
+--- a/Provisioner/Processors/impl/ConfigureProcessor.cs
++++ b/Provisioner/Processors/impl/ConfigureProcessor.cs
+@@ -1,12 +1,17 @@
+-using Provisioner.Models;
+-using Provisioner.Libraries;
+ using Provisioner.Config;
++using Provisioner.Libraries;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Processors.impl
+ {
+-    public class ConfigureProcessor(IProvisioner provisioner, IValidator validator) : IProcessor<TemplateProvision> {
++    public class ConfigureProcessor(IProvisioner provisioner, IValidator validator)
++        : IProcessor<TemplateProvision>
++    {
+         public string QueueName => Queues.CONFIGURE;
++
+         public string? Validate(TemplateProvision payload) => validator.ValidateConfigure(payload);
+-        public async Task Action(TemplateProvision payload) => await provisioner.ConfigureVM(payload);
++
++        public async Task Action(TemplateProvision payload) =>
++            await provisioner.ConfigureVM(payload);
+     }
+ }
+diff --git a/Provisioner/Processors/impl/DestroyProcessor.cs b/Provisioner/Processors/impl/DestroyProcessor.cs
+index 8db39323..0e3f56ea 100644
+--- a/Provisioner/Processors/impl/DestroyProcessor.cs
++++ b/Provisioner/Processors/impl/DestroyProcessor.cs
+@@ -1,13 +1,16 @@
+-using Provisioner.Models;
+-using Provisioner.Libraries;
+ using Provisioner.Config;
++using Provisioner.Libraries;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Processors.impl
+ {
+-    public class DestroyProcessor(IProvisioner provisioner, IValidator validator) : IProcessor<VMDestroy>
++    public class DestroyProcessor(IProvisioner provisioner, IValidator validator)
++        : IProcessor<VMDestroy>
+     {
+         public string QueueName => Queues.DESTROY;
++
+         public string? Validate(VMDestroy payload) => validator.ValidateDestroy(payload);
++
+         public async Task Action(VMDestroy payload) => await provisioner.DestroyVM(payload);
+     }
+ }
+diff --git a/Provisioner/Processors/impl/ProvisionProcessor.cs b/Provisioner/Processors/impl/ProvisionProcessor.cs
+index 0d338f0a..b78e39a1 100644
+--- a/Provisioner/Processors/impl/ProvisionProcessor.cs
++++ b/Provisioner/Processors/impl/ProvisionProcessor.cs
+@@ -1,13 +1,17 @@
+-using Provisioner.Models;
+-using Provisioner.Libraries;
+ using Provisioner.Config;
++using Provisioner.Libraries;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Processors.impl
+ {
+-    public class ProvisionProcessor(IProvisioner provisioner, IValidator validator) : IProcessor<TemplateProvision>
++    public class ProvisionProcessor(IProvisioner provisioner, IValidator validator)
++        : IProcessor<TemplateProvision>
+     {
+         public string QueueName => Queues.PROVISION;
++
+         public string? Validate(TemplateProvision payload) => validator.ValidateProvision(payload);
+-        public async Task Action(TemplateProvision payload) => await provisioner.ProvisionVM(payload);
++
++        public async Task Action(TemplateProvision payload) =>
++            await provisioner.ProvisionVM(payload);
+     }
+ }
+diff --git a/Provisioner/Processors/impl/RestartProcessor.cs b/Provisioner/Processors/impl/RestartProcessor.cs
+index 244c022a..cbf11a0d 100644
+--- a/Provisioner/Processors/impl/RestartProcessor.cs
++++ b/Provisioner/Processors/impl/RestartProcessor.cs
+@@ -1,13 +1,16 @@
+-using Provisioner.Models;
+-using Provisioner.Libraries;
+ using Provisioner.Config;
++using Provisioner.Libraries;
++using Provisioner.Models;
+ 
+ namespace Provisioner.Processors.impl
+ {
+-    public class RestartProcessor(IProvisioner provisioner, IValidator validator) : IProcessor<TemplateProvision>
++    public class RestartProcessor(IProvisioner provisioner, IValidator validator)
++        : IProcessor<TemplateProvision>
+     {
+         public string QueueName => Queues.RESTART;
++
+         public string? Validate(TemplateProvision payload) => validator.ValidateRestart(payload);
++
+         public async Task Action(TemplateProvision payload) => await provisioner.RebootVM(payload);
+     }
+ }
+diff --git a/Provisioner/Program.cs b/Provisioner/Program.cs
+index 7e65e71b..8ee88265 100644
+--- a/Provisioner/Program.cs
++++ b/Provisioner/Program.cs
+@@ -1,16 +1,18 @@
+ using Google.Cloud.Compute.V1;
+ using Microsoft.Extensions.Options;
+ using Provisioner;
+-using Provisioner.Processors;
+-using Provisioner.Processors.impl;
++using Provisioner.Factories;
++using Provisioner.Factories.impl;
+ using Provisioner.Gcp;
++using Provisioner.Helpers;
+ using Provisioner.Libraries;
+-using Provisioner.Libraries.impl;
+ using Provisioner.Libraries.Gce;
+ using Provisioner.Libraries.Gce.impl;
++using Provisioner.Libraries.impl;
+ using Provisioner.Middlewares;
+ using Provisioner.Models;
+-using Provisioner.Helpers;
++using Provisioner.Processors;
++using Provisioner.Processors.impl;
+ using Serilog;
+ using Serilog.Events;
+ 
+@@ -18,25 +20,28 @@
+ builder.Services.AddControllers();
+ builder.Services.AddHttpClient();
+ builder.Services.Configure<Settings>(builder.Configuration.GetSection("AppSettings"));
+-builder.Services.AddSingleton<ISettings>(sp => sp.GetRequiredService<IOptions<Settings>>().Value);
++builder.Services.AddHttpClient<IRequest, Request>();
++builder.Services.AddSingleton(TimeProvider.System);
++builder.Services.AddSingleton<AddressesClient>(provider => AddressesClient.Create());
+ builder.Services.AddSingleton<IAmqpWrapper, AmqpWrapper>();
+ builder.Services.AddSingleton<ICda, Cda>();
++builder.Services.AddSingleton<IFileUtils, FileUtils>();
+ builder.Services.AddSingleton<IGceAddressUtils, GceAddressUtils>();
+ builder.Services.AddSingleton<IGceInstanceUtils, GceInstanceUtils>();
+ builder.Services.AddSingleton<IGceTemplateUtils, GceTemplateUtils>();
+ builder.Services.AddSingleton<IKubernetes, Kubernetes>();
+-builder.Services.AddSingleton<AddressesClient>(provider => AddressesClient.Create());
+ builder.Services.AddSingleton<InstancesClient>(provider => InstancesClient.Create());
+-builder.Services.AddSingleton<RegionInstanceTemplatesClient>(provider => RegionInstanceTemplatesClient.Create());
+ builder.Services.AddSingleton<IProvisioner, GcpProvisioner>();
+ builder.Services.AddSingleton<IRadar, Radar>();
+-builder.Services.AddHttpClient<IRequest, Request>();
++builder.Services.AddSingleton<ISettings>(sp => sp.GetRequiredService<IOptions<Settings>>().Value);
+ builder.Services.AddSingleton<ISigning, Signing>();
+ builder.Services.AddSingleton<ISsh, Ssh>();
+-builder.Services.AddSingleton<IProvisioner, GcpProvisioner>();
+-builder.Services.AddSingleton<ISigning, Signing>();
++builder.Services.AddSingleton<ISshFactory, SshFactory>();
+ builder.Services.AddSingleton<ITemplateUtils, TemplateUtils>();
+ builder.Services.AddSingleton<IValidator, Validator>();
++builder.Services.AddSingleton<RegionInstanceTemplatesClient>(provider =>
++    RegionInstanceTemplatesClient.Create()
++);
+ builder.Services.AddTransient<ConfigureProcessor>();
+ builder.Services.AddTransient<DestroyProcessor>();
+ builder.Services.AddTransient<ProvisionProcessor>();
+diff --git a/Provisioner/appsettings.json b/Provisioner/appsettings.json
+index 4958c420..a451c839 100644
+--- a/Provisioner/appsettings.json
++++ b/Provisioner/appsettings.json
+@@ -25,6 +25,7 @@
+         "KubernetesToken": "",
+         "LdapBindPassword": "",
+         "LdapBindUsername": "",
++        "MaxRetries": 5,
+         "OrbitEnvironment": "dev",
+         "RadarToken": "",
+         "RadarUrl": "http://radar-dev.orbit.corp.entsec.com/api/",
+diff --git a/ProvisionerTests/Api/ProvisionerControllerTest.cs b/ProvisionerTests/Api/ProvisionerControllerTest.cs
+index 9fb11872..fe001480 100644
+--- a/ProvisionerTests/Api/ProvisionerControllerTest.cs
++++ b/ProvisionerTests/Api/ProvisionerControllerTest.cs
+@@ -5,152 +5,152 @@
+ using System.Threading.Tasks;
+ using Microsoft.AspNetCore.Mvc;
+ using Microsoft.Extensions.Logging;
+-using Moq;
+ using Provisioner;
+ using Provisioner.Api;
+ using Provisioner.Config;
++using Provisioner.Exceptions.impl;
+ using Provisioner.Gcp;
+-using Provisioner.Models;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.Gce;
+-using Xunit;
++using Provisioner.Models;
+ 
+ namespace ProvisionerTests.Api
+ {
+     public class ProvisionerControllerTest
+     {
+-        [Fact]
+-        public void HomeLink_Should_Return_Ok()
++        [Test]
++        public void HomeLink()
+         {
+-            var mockAmqp = new Mock<IAmqpWrapper>();
+-            var mockGceTemplateUtils = new Mock<IGceTemplateUtils>();
+-            var mockValidator = new Mock<IValidator>();
+-            var mockLogger = new Mock<ILogger<ProvisionerController>>();
+-            var controller = new ProvisionerController(mockAmqp.Object, mockGceTemplateUtils.Object, mockValidator.Object, mockLogger.Object);
+-            var result = controller.HomeLink() as OkObjectResult;
+-            Assert.NotNull(result);
+-            Assert.Equal(200, result.StatusCode);
+-            Assert.Equal("Welcome to the Provisioner API!", result.Value);
++            var mocker = new AutoSubstitute();
++            var controller = mocker.CreateInstance<ProvisionerController>();
++            var result = controller.HomeLink();
++            Assert.IsInstanceOf<ActionResult<string>>(result);
++            Assert.AreEqual("Unauthorized access to this system is prohibited.", result.Value);
+         }
+ 
+-        [Fact]
+-        public void ProvisionVM_ValidTemplate_Should_Send_Message_And_Return_Ok()
++        [Test]
++        public void ProvisionSuccess()
+         {
+-            var mockAmqp = new Mock<IAmqpWrapper>();
+-            var mockGceTemplateUtils = new Mock<IGceTemplateUtils>();
+-            var mockValidator = new Mock<IValidator>();
+-            var mockLogger = new Mock<ILogger<ProvisionerController>>();
+-            var controller = new ProvisionerController(mockAmqp.Object, mockGceTemplateUtils.Object, mockValidator.Object, mockLogger.Object);
+-            var template = new TemplateProvision
+-            {
+-                Id = 123,
+-                VMName = "TestVM",
+-                IP = "10.10.10.10",
+-                ProductName = "TestProduct",
+-                ProductId = 1,
+-                VMSize = "small",
+-                Action = "install",
+-                Name = "test-vm",
+-                Version = "1.0.0",
+-            };
+
+--- TRUNCATED: 3534 total lines, showing first 1500 ---

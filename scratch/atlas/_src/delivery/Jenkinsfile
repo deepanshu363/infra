@@ -1,0 +1,85 @@
+// Over-ride `node` so that pipeline-common stays out of the way
+void node(def label, def body) {
+    steps.node(label, body)
+}
+
+// Creates a styled tag to highlight some content in the parameter description
+def code = { """<code style="color:#010010;background-color:#fdf5af;padding:2px 5px;border-radius:.33rem">$it</code>""" }
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+    }
+    parameters {
+        string(
+            name: 'Limit',
+            defaultValue: 'dev',
+            description: """
+                <p>
+                    Available environments are: ${code('dev')}, ${code('qa')}, ${code('prod')} and ${code('all')}.<br />
+                    Available server functions are: ${code('radar_servers')} and ${code('orbit_proxies')}. When not specified ${code('all')} is implied.
+                </p>
+                <div style="color:#010010">
+                    <strong>Examples</strong>
+                    <ul>
+                        <li>${code('dev')} &rarr; deploy to all servers in the dev environment.</li>
+                        <li>${code('dev:qa:&radar_servers')} &rarr; deploy to the radar servers in the dev and qa environment only.</li>
+                        <li>${code('prod:&orbit_proxies')} &rarr; deploy to the orbit proxy in the prod environment only.</li>
+                        <li>${code('all')} &rarr; deploy to all servers in all environments.</li>
+                    </ul>
+                </div>
+                <p>Please see also <a target="_blank" href="https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_patterns.html">the ansible documentation</a>.</p>
+            """,
+        )
+    }
+    agent {
+        kubernetes {
+            inheritFrom 'ubuntu_with_packer'
+        }
+    }
+    environment {
+        PATH = "/home/orbit/.local/bin/:$env.PATH"
+        LOCAL_CRED = credentials('local_admin')
+        no_proxy = "localhost,127.0.0.1,github.trellix.com"
+        NO_PROXY = "localhost,127.0.0.1,github.trellix.com"
+    }
+    stages {
+        stage('Prebuild') {
+            steps {
+                script {
+                    def scmVars = checkout scm
+                    currentBuild.description = "Deploying to ${params.Limit} from ${scmVars.GIT_COMMIT}."
+                    writeFile(file: '.ansible-vault-pass', text: env.LOCAL_CRED_PSW)
+                }
+                container('build-container') {
+                    sh 'ansible-galaxy install --force -r requirements.yml'
+                }
+            }
+        }
+        stage('Delivery') {
+            steps {
+                container('build-container') {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'artifactory_trellix_cred',
+                            passwordVariable: 'ARTIFACTORY_PASSWORD',
+                            usernameVariable: 'ARTIFACTORY_USERNAME',
+                        ),
+                        sshUserPrivateKey(
+                            credentialsId: 'radar_ssh',
+                            keyFileVariable: 'SSH_KEY',
+                        ),
+                    ]) {
+                        sh """
+                            export ANSIBLE_HOST_KEY_CHECKING=False;
+                            ansible-playbook playbook.yml -i inventory.ini --private-key=\$SSH_KEY \\
+                                --limit '$params.Limit' \\
+                                --vault-password-file .ansible-vault-pass;
+                            rm -f .ansible-vault-pass;
+                        """
+                    }
+                }
+            }
+        }
+    }
+}

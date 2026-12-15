@@ -1,0 +1,534 @@
+diff --git a/src/redux/actions/url.ts b/src/redux/actions/url.ts
+index e5141a607..a951ef746 100644
+--- a/src/redux/actions/url.ts
++++ b/src/redux/actions/url.ts
+@@ -5,6 +5,11 @@ import { createAction } from '@reduxjs/toolkit';
+  */
+ export const OPEN_URL = createAction<string>('OPEN_URL');
+ 
++/**
++ * Navigates to another page
++ */
++export const NAVIGATE = createAction<string>('NAVIGATE');
++
+ /**
+  * Opens a URL from the dependency graph modal in a new browser tab.
+  * This is not the right place for this action, but the rest of the build
+diff --git a/src/redux/epics/index.ts b/src/redux/epics/index.ts
+index b9f5c2f97..9dbff1268 100644
+--- a/src/redux/epics/index.ts
++++ b/src/redux/epics/index.ts
+@@ -9,8 +9,9 @@ import { dockerEpics } from './docker';
+ import { jobsEpics } from './jobs';
+ import { launchpadEpics } from './launchpad';
+ import { logsEpics } from './logs';
+-import { notificationsEpics } from './notifications';
++import { navigateEpic } from './navigateEpic';
+ import { navigationEpics } from './navigation';
++import { notificationsEpics } from './notifications';
+ import { Observable } from 'rxjs';
+ import { openUrlEpic } from './openUrlEpic';
+ import { PayloadAction } from '@reduxjs/toolkit';
+@@ -51,6 +52,7 @@ const epics: AnyEpic[] = [
+   ...userEpics,
+   ...vaultEpics,
+   ...webhookEpics,
++  navigateEpic,
+   openUrlEpic,
+ ];
+ 
+diff --git a/src/redux/epics/navigateEpic.test.ts b/src/redux/epics/navigateEpic.test.ts
+new file mode 100644
+index 000000000..393fe171e
+--- /dev/null
++++ b/src/redux/epics/navigateEpic.test.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it, vi } from 'vitest';
++import { NAVIGATE } from '../actions/url';
++import { navigateEpic } from './navigateEpic';
++import { TestScheduler } from 'rxjs/testing';
++import { navigate } from 'wouter/use-browser-location';
++
++vi.mock('wouter/use-browser-location', () => ({
++  navigate: vi.fn(),
++}));
++
++describe('navigate epics', () => {
++  it(`should navigate`, () => {
++    new TestScheduler((actual, expected) => {
++      expect(actual).toEqual(expected);
++      expect(navigate).toHaveBeenCalledTimes(1);
++      expect(navigate).toHaveBeenCalledWith('/home');
++    }).run(({ hot, expectObservable }) => {
++      const action$ = hot('-a', { a: NAVIGATE('/home') });
++      const output$ = navigateEpic(action$);
++      expectObservable(output$).toBe('-', {});
++    });
++  });
++});
+diff --git a/src/redux/epics/navigateEpic.ts b/src/redux/epics/navigateEpic.ts
+new file mode 100644
+index 000000000..cdc85b8b6
+--- /dev/null
++++ b/src/redux/epics/navigateEpic.ts
+@@ -0,0 +1,12 @@
++import { NAVIGATE } from '../actions/url';
++import { PayloadAction } from '@reduxjs/toolkit';
++import { tap, filter } from 'rxjs/operators';
++import { Observable } from 'rxjs';
++import { navigate } from 'wouter/use-browser-location';
++
++export const navigateEpic = (action$: Observable<PayloadAction<string>>) =>
++  action$.pipe(
++    filter(NAVIGATE.match),
++    tap(action => navigate(action.payload)),
++    filter(() => false),
++  );
+diff --git a/src/redux/epics/product/disableProductEpic.test.ts b/src/redux/epics/product/disableProductEpic.test.ts
+new file mode 100644
+index 000000000..e94d1d3b6
+--- /dev/null
++++ b/src/redux/epics/product/disableProductEpic.test.ts
+@@ -0,0 +1,15 @@
++import { ajaxPostEpicTester } from '../../../test/ajaxEpicTester';
++import {
++  DISABLE_PRODUCT,
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
++} from '../../slices/product';
++import { DISABLE_PRODUCT_API, disableProductEpic } from './disableProductEpic';
++
++ajaxPostEpicTester(
++  { disableProductEpic },
++  DISABLE_PRODUCT_API,
++  DISABLE_PRODUCT,
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
++);
+diff --git a/src/redux/epics/product/disableProductEpic.ts b/src/redux/epics/product/disableProductEpic.ts
+new file mode 100644
+index 000000000..968ce10cf
+--- /dev/null
++++ b/src/redux/epics/product/disableProductEpic.ts
+@@ -0,0 +1,23 @@
++import { Api } from '../../helpers/types';
++import { ajaxPostEpicFactory } from '../../helpers/ajaxEpicFactory';
++import {
++  DISABLE_PRODUCT,
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
++} from '../../slices/product';
++
++export const DISABLE_PRODUCT_API: Api = {
++  action: 'disable',
++  controller: 'product',
++  method: 'disable',
++};
++
++/**
++ * This epic is used to disable the currently selected product.
++ */
++export const disableProductEpic = ajaxPostEpicFactory(
++  DISABLE_PRODUCT_API,
++  DISABLE_PRODUCT,
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
++);
+diff --git a/src/redux/epics/product/index.ts b/src/redux/epics/product/index.ts
+index c0c04a3b1..eaf9f65ac 100644
+--- a/src/redux/epics/product/index.ts
++++ b/src/redux/epics/product/index.ts
+@@ -1,5 +1,13 @@
++import { disableProductEpic } from './disableProductEpic';
+ import { favoriteProductEpic } from './favoriteProductEpic';
+ import { fetchProductEpic } from './fetchProductEpic';
++import { reloadEpics } from './reloadEpics';
+ import { toastEpics } from './toastEpics';
+ 
+-export const productEpics = [favoriteProductEpic, fetchProductEpic, ...toastEpics];
++export const productEpics = [
++  disableProductEpic,
++  favoriteProductEpic,
++  fetchProductEpic,
++  ...reloadEpics,
++  ...toastEpics,
++];
+diff --git a/src/redux/epics/product/reloadEpics.test.ts b/src/redux/epics/product/reloadEpics.test.ts
+new file mode 100644
+index 000000000..2bb77b177
+--- /dev/null
++++ b/src/redux/epics/product/reloadEpics.test.ts
+@@ -0,0 +1,19 @@
++import { createSimpleMapTest } from '../../../test/epicTestCreators';
++import { epicTester } from '../../../test/epicTester';
++import { FETCH_NAVIGATION } from '../../slices/navigation';
++import { reloadEpics } from './reloadEpics';
++import { DISABLE_PRODUCT_FULFILLED } from '../../slices/product';
++import { NAVIGATE } from '../../actions/url';
++
++let index = 0;
++epicTester({ reloadEpic: reloadEpics[index++] }, [
++  createSimpleMapTest({ DISABLE_PRODUCT_FULFILLED }, { FETCH_NAVIGATION }),
++]);
++
++epicTester({ reloadEpic: reloadEpics[index++] }, [
++  {
++    name: 'map from DISABLE_PRODUCT_FULFILLED to NAVIGATE',
++    hot: ['a', { a: DISABLE_PRODUCT_FULFILLED() }],
++    output: ['a', { a: NAVIGATE('/') }],
++  },
++]);
+diff --git a/src/redux/epics/product/reloadEpics.ts b/src/redux/epics/product/reloadEpics.ts
+new file mode 100644
+index 000000000..893c7f6da
+--- /dev/null
++++ b/src/redux/epics/product/reloadEpics.ts
+@@ -0,0 +1,12 @@
++import { NAVIGATE } from '../../actions/url';
++import {
++  mapActionsWithDifferentPayloads,
++  mapActionsWithoutPayloads,
++} from '../../helpers/mapEpicFactory';
++import { FETCH_NAVIGATION } from '../../slices/navigation';
++import { DISABLE_PRODUCT_FULFILLED } from '../../slices/product';
++
++export const reloadEpics = [
++  mapActionsWithoutPayloads(DISABLE_PRODUCT_FULFILLED, FETCH_NAVIGATION),
++  mapActionsWithDifferentPayloads(DISABLE_PRODUCT_FULFILLED, NAVIGATE, () => '/'),
++];
+diff --git a/src/redux/epics/product/toastEpics.ts b/src/redux/epics/product/toastEpics.ts
+index 33bb13122..d1fba6f5a 100644
+--- a/src/redux/epics/product/toastEpics.ts
++++ b/src/redux/epics/product/toastEpics.ts
+@@ -5,6 +5,8 @@ import {
+ } from '../../helpers/mapEpicFactory';
+ import { createErrorToastPayload, createSuccessToastPayload } from '../../helpers/toast';
+ import {
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
+   TOGGLE_FAVORITE,
+   TOGGLE_FAVORITE_FULFILLED,
+   TOGGLE_FAVORITE_REJECTED,
+@@ -23,4 +25,14 @@ export const toastEpics: AnyEpic[] = [
+     TOAST_ERROR,
+     createErrorToastPayload('product', 'updating'),
+   ),
++  mapActionsWithDifferentPayloads(
++    DISABLE_PRODUCT_FULFILLED,
++    TOAST_SUCCESS,
++    createSuccessToastPayload('product', 'updated'),
++  ),
++  mapActionsWithDifferentPayloads(
++    DISABLE_PRODUCT_REJECTED,
++    TOAST_ERROR,
++    createErrorToastPayload('product', 'updating'),
++  ),
+ ];
+diff --git a/src/redux/slices/modals/index.ts b/src/redux/slices/modals/index.ts
+index 72c05d545..0f3c4e836 100644
+--- a/src/redux/slices/modals/index.ts
++++ b/src/redux/slices/modals/index.ts
+@@ -53,6 +53,7 @@ import {
+   RECONFIGURE_SERVERS_FULFILLED,
+   RECONFIGURE_SERVER_FULFILLED,
+ } from '../servers';
++import { DISABLE_PRODUCT_FULFILLED } from '../product';
+ import { DockerImage } from '../docker/types';
+ import { EditBuildConfigurationValueGroupsModalProps } from '../../../routes/Modals/EditBuildConfigurationValueGroupsModal';
+ import { EditPermissionGroupItemsProps } from '../../../routes/Admin/Permissions/EditPermissionGroupItems';
+@@ -172,6 +173,7 @@ export const modalsSlice = createSlice({
+   },
+   extraReducers: builder => {
+     // hide modal when any of the below actions are matched
++    builder.addCase(DISABLE_PRODUCT_FULFILLED, () => initialState);
+     builder.addCase(DESTROY_SERVER_FULFILLED, () => initialState);
+     builder.addCase(DESTROY_SERVERS_FULFILLED, () => initialState);
+     builder.addCase(PROVISION_SERVER_FULFILLED, () => initialState);
+diff --git a/src/redux/slices/product/index.test.ts b/src/redux/slices/product/index.test.ts
+index a259f2892..d55ffae1c 100644
+--- a/src/redux/slices/product/index.test.ts
++++ b/src/redux/slices/product/index.test.ts
+@@ -19,7 +19,14 @@ describe('Redux user reducer', () => {
+   it('should handle SET_NO_PRODUCT', () => {
+     expect(
+       reducer(
+-        { id: 123, name: 'something', fetching: false, error: 'oops', managing: false },
++        {
++          id: 123,
++          name: 'something',
++          fetching: false,
++          error: 'oops',
++          managing: false,
++          disabling: false,
++        },
+         SET_NO_PRODUCT(),
+       ),
+     ).toEqual(initialState);
+@@ -28,7 +35,14 @@ describe('Redux user reducer', () => {
+   it('should handle FETCH_PRODUCT_ID', () => {
+     expect(
+       reducer(
+-        { id: 123, name: 'something', fetching: false, error: 'oops', managing: false },
++        {
++          id: 123,
++          name: 'something',
++          fetching: false,
++          error: 'oops',
++          managing: false,
++          disabling: false,
++        },
+         FETCH_PRODUCT_ID('DUMMY'),
+       ),
+     ).toEqual({ ...initialState, fetching: true, name: 'DUMMY' });
+diff --git a/src/redux/slices/product/index.ts b/src/redux/slices/product/index.ts
+index 9348ed49f..10830eaa4 100644
+--- a/src/redux/slices/product/index.ts
++++ b/src/redux/slices/product/index.ts
+@@ -15,9 +15,11 @@ export const initialState: ProductState = {
+   error: '',
+   // Whether we are managing the favorite status of the product
+   managing: false,
++  // Whether we are disabling the currently selected product
++  disabling: false,
+ };
++
+ /**
+- *
+  * This slice helps map a product's short name
+  * to the corresponding id.
+  *
+@@ -56,6 +58,15 @@ export const slice = createSlice({
+     TOGGLE_FAVORITE_REJECTED: (state, _: PayloadAction<string>) => {
+       state.managing = false;
+     },
++    DISABLE_PRODUCT: state => {
++      state.disabling = true;
++    },
++    DISABLE_PRODUCT_FULFILLED: state => {
++      state.disabling = false;
++    },
++    DISABLE_PRODUCT_REJECTED: (state, _: PayloadAction<string>) => {
++      state.disabling = false;
++    },
+   },
+ });
+ 
+@@ -67,6 +78,9 @@ export const {
+   TOGGLE_FAVORITE,
+   TOGGLE_FAVORITE_FULFILLED,
+   TOGGLE_FAVORITE_REJECTED,
++  DISABLE_PRODUCT,
++  DISABLE_PRODUCT_FULFILLED,
++  DISABLE_PRODUCT_REJECTED,
+ } = slice.actions;
+ 
+ export default slice.reducer;
+diff --git a/src/redux/slices/product/types.ts b/src/redux/slices/product/types.ts
+index 38a63a870..bd351b985 100644
+--- a/src/redux/slices/product/types.ts
++++ b/src/redux/slices/product/types.ts
+@@ -4,6 +4,7 @@ export type ProductState = {
+   fetching: boolean;
+   error: string;
+   managing: boolean;
++  disabling: boolean;
+ };
+ 
+ export type FavoriteProductPayload = {
+diff --git a/src/routes/App.tsx b/src/routes/App.tsx
+index 0a3514bc1..3b405fb8a 100644
+--- a/src/routes/App.tsx
++++ b/src/routes/App.tsx
+@@ -5,6 +5,7 @@ import { ReactNode } from 'react';
+ import { RouteDefinition } from './types';
+ import { store } from '../redux/store';
+ 
++import { Advanced } from './Product/Advanced';
+ import { Build } from './Build';
+ import { Builds } from './Builds';
+ import { Callback } from './Auth/Callback';
+@@ -134,6 +135,7 @@ export const getRoutes = (): RouteDefinition[] => [
+               { path: [{ value: 'Triggers', optional: true }], element: Triggers },
+               { path: [{ value: 'Vault', optional: true }], element: Vault },
+               { path: [{ value: 'Jobs', optional: true }], element: Jobs },
++              { path: [{ value: 'Advanced', optional: true }], element: Advanced },
+               { element: RedirectToServer },
+             ],
+           },
+diff --git a/src/routes/Product/Advanced/Action.tsx b/src/routes/Product/Advanced/Action.tsx
+new file mode 100644
+index 000000000..1c5e35045
+--- /dev/null
++++ b/src/routes/Product/Advanced/Action.tsx
+@@ -0,0 +1,43 @@
++import { AnyAction } from 'redux';
++import { Api } from '../../../redux/helpers/types';
++import { Button } from 'react-bootstrap';
++import { IfAllowed } from '../../Auth/IfAllowed';
++import { NoPermission } from '../../Auth/NoPermission';
++import { ReactNode } from 'react';
++import { useAppSelector } from '../../../hooks/useSelector';
++import { useDispatch } from 'react-redux';
++
++export type ActionProps = {
++  action: AnyAction;
++  api: Api;
++  name: string;
++  subtitle: ReactNode;
++  title: string;
++};
++
++export const Action = ({ action, name, title, subtitle, api }: ActionProps) => {
++  const dispatch = useDispatch();
++  const productId = useAppSelector(state => state.product.id);
++  return (
++    <>
++      <hr className="border border-danger" />
++      <div className="d-flex flex-column flex-md-row gap-3 align-items-md-center">
++        <div className="flex-grow-1">
++          <div style={{ fontWeight: 'bold', marginBottom: 5 }}>{title}</div>
++          {subtitle}
++        </div>
++        <IfAllowed api={api} productId={productId}>
++          <Button
++            style={{ minWidth: 200 }}
++            className="flex-grow-1"
++            variant="danger"
++            onClick={() => dispatch(action)}
++          >
++            {name}
++          </Button>
++        </IfAllowed>
++        <NoPermission apis={[api]} item="the current product" productId={productId} />
++      </div>
++    </>
++  );
++};
+diff --git a/src/routes/Product/Advanced/index.tsx b/src/routes/Product/Advanced/index.tsx
+new file mode 100644
+index 000000000..8a381010d
+--- /dev/null
++++ b/src/routes/Product/Advanced/index.tsx
+@@ -0,0 +1,41 @@
++import { MdWarning } from 'react-icons/md';
++import { Action } from './Action';
++import { DISABLE_PRODUCT } from '../../../redux/slices/product';
++import { DISABLE_PRODUCT_API } from '../../../redux/epics/product/disableProductEpic';
++import { SHOW_CONFIRMATION_WITH_ACTION_MODAL } from '../../../redux/slices/modals';
++import { useDispatch } from 'react-redux';
++import { useAppSelector } from '../../../hooks/useSelector';
++
++export const Advanced = () => {
++  const dispatch = useDispatch();
++  const product = useAppSelector(state => state.product.name);
++  return (
++    <div style={{ padding: 15, margin: 15 }} className="border border-danger rounded">
++      <h3 className="text-danger" style={{ display: 'flex', alignItems: 'center' }}>
++        <MdWarning style={{ marginRight: 5 }} /> Danger zone
++      </h3>
++      <Action
++        action={SHOW_CONFIRMATION_WITH_ACTION_MODAL({
++          action: () => dispatch(DISABLE_PRODUCT()),
++          loading: state => state.product.disabling,
++          message: (
++            <>
++              You are about to disable product <code>{product}</code>
++            </>
++          ),
++          title: 'Disable product',
++        })}
++        api={DISABLE_PRODUCT_API}
++        name="Disable"
++        subtitle={
++          <span>
++            We will delete the server and hide the product in Radar.
++            <br />
++            Only an Orbit administrator can re-enable a disabled product.
++          </span>
++        }
++        title="Disable this product"
++      />
++    </div>
++  );
++};
+diff --git a/src/routes/Product/Menu.tsx b/src/routes/Product/Menu.tsx
+index 857e0e2c6..91c3143aa 100644
+--- a/src/routes/Product/Menu.tsx
++++ b/src/routes/Product/Menu.tsx
+@@ -1,6 +1,6 @@
+ import { FaBolt, FaCogs, FaDocker, FaKey, FaServer } from 'react-icons/fa';
+ import { FaVault } from 'react-icons/fa6';
+-import { MdNotificationsActive } from 'react-icons/md';
++import { MdNotificationsActive, MdSettingsSuggest } from 'react-icons/md';
+ import { Tab } from '../Utility/Tab';
+ import { Tabs } from '../Utility/Tabs';
+ 
+@@ -14,6 +14,7 @@ export const Menu = () => {
+       <Tab icon={<FaBolt />} target={`/Triggers`} />
+       <Tab icon={<FaDocker />} target={`/Docker`} />
+       <Tab icon={<MdNotificationsActive />} target={`/Notifications`} />
++      <Tab icon={<MdSettingsSuggest />} target={`/Advanced`} />
+     </Tabs>
+   );
+ };
+diff --git a/src/test/network/configuration.ts b/src/test/network/configuration.ts
+index ac7e5b5ad..9eaf57258 100644
+--- a/src/test/network/configuration.ts
++++ b/src/test/network/configuration.ts
+@@ -5,6 +5,9 @@ import { mock_configuration_groups, mock_configuration_values } from '../mocks/c
+ export const configuration = [
+   http.get(url('BuildConfiguration/GetValue'), () => HttpResponse.json('')),
+   http.get(url('BuildConfiguration/GetValues'), () => HttpResponse.json(mock_configuration_values)),
++  http.get(url('BuildConfiguration/GetValuesForGroup'), () =>
++    HttpResponse.json({ RADAR_BANNER: '' }),
++  ),
+   http.get(url('BuildConfiguration/GetGroups'), () => HttpResponse.json(mock_configuration_groups)),
+   http.post(url('buildconfiguration/addvaluetogroup'), () => HttpResponse.json('okay')),
+   http.post(url('buildconfiguration/removevaluefromgroup'), () => HttpResponse.json('okay')),
+diff --git a/src/test/network/products.ts b/src/test/network/products.ts
+index a4ef671cc..7fbec570a 100644
+--- a/src/test/network/products.ts
++++ b/src/test/network/products.ts
+@@ -3,15 +3,14 @@ import { mock_products } from '../mocks/products';
+ import { url } from '../url';
+ 
+ export const products = [
+-  http.get(url('product/getAllProducts'), () => {
+-    return HttpResponse.json(mock_products);
+-  }),
++  http.get(url('product/getAllProducts'), () => HttpResponse.json(mock_products)),
+   http.get(url('Product/GetProductByShortName'), ({ request }) => {
+     const url = new URL(request.url);
+     const product_name = url.searchParams.get('shortName');
+     const product = mock_products.find(p => p.ProductShortName == product_name);
+     return HttpResponse.json(product, { status: product ? 200 : 404 });
+   }),
++  http.post(url('product/disable'), () => HttpResponse.json('okay')),
+   http.post(url('product/updatecankeepnodeonfailure'), () => HttpResponse.json('okay')),
+   http.post(url('product/updatemaxvmsize'), () => HttpResponse.json('okay')),
+   http.post(url('product/updateactiveflag'), () => HttpResponse.json('okay')),
+diff --git a/src/utilities/__snapshots__/breadcrumbs.test.ts.snap b/src/utilities/__snapshots__/breadcrumbs.test.ts.snap
+index 5239bfec6..1caa6587a 100644
+--- a/src/utilities/__snapshots__/breadcrumbs.test.ts.snap
++++ b/src/utilities/__snapshots__/breadcrumbs.test.ts.snap
+@@ -334,6 +334,19 @@ exports[`breadcrumbs > parseRoutes > should parse routes 1`] = `
+       "value": "Jobs",
+     },
+   ],
++  [
++    {
++      "hide": true,
++      "value": "Product",
++    },
++    {
++      "value": ":product",
++    },
++    {
++      "optional": true,
++      "value": "Advanced",
++    },
++  ],
+   [
+     {
+       "hide": true,
+

@@ -1,0 +1,171 @@
+﻿namespace RadarBackend.Provisioner.Libraries.impl
+{
+    public class Kubernetes(ILogger<Kubernetes> logger) : IKubernetes
+    {
+        public string GetCertificate(int id, string productName, string cluster)
+        {
+            string filePath = cluster.ToLowerInvariant() switch
+            {
+                "gke" => "/home/orbit/kubernetes-gke.crt",
+                "eks" => "/home/orbit/kubernetes-eks.crt",
+                _ => throw new ArgumentException($"Unknown cluster '{cluster}'; expected 'gke' or 'eks'.", nameof(cluster)),
+            };
+
+            logger.LogDebug("Getting kubernetes certificate for cluster {Cluster} from {Path}", cluster, filePath);
+
+            if (!File.Exists(filePath))
+            {
+                throw new FileNotFoundException($"Failed to read the kubernetes certificate for cluster '{cluster}'", filePath);
+            }
+            string content = File.ReadAllText(filePath);
+            var lines = content.Split('\n');
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (lines[i].Length > 0)
+                {
+                    lines[i] = "        " + lines[i];
+                }
+            }
+            return string.Join("\n", lines);
+        }
+    }
+}
+=====ssh
+            var signingServiceToken = signing.GenerateSigningServiceToken(productName);
+            var kubernetesCertificateGke = kubernetes.GetCertificate(serverId, productName, "gke");
+            var kubernetesCertificateEks = kubernetes.GetCertificate(serverId, productName, "eks");
+
+            var signingServerCredential = await signing.GetSigningServerCredential(serverId, productName);
+            var cdaCredential = await cda.GetTokenAsync(productName);
+            var payload = new ConfigurationSshPayload
+            {
+                Action = action,
+                OrbitEnvironment = settings.OrbitEnvironment,
+                ProductId = productId,
+                ProductName = productName,
+                IpAddress = ip,
+                VmSize = vmSize,
+                Secrets = new ConfigurationSecretsPayload
+                {
+                    AwsAccessKey = settings.AwsAccessKey,
+                    AwsSecretKey = settings.AwsSecretKey,
+                    CdaPassword = cdaCredential.Token,
+                    CdaUsername = cdaCredential.User,
+                    EcmLocalCred = settings.EcmLocalCred,
+                    JcascReloadToken = settings.JcascReloadToken,
+                    KubernetesCertificateGke = kubernetesCertificateGke,
+                    KubernetesCertificateEks = kubernetesCertificateEks,
+                    KubernetesTokenGke = settings.KubernetesTokenGke,
+                    KubernetesTokenEks = settings.KubernetesTokenEks,
+                    LdapBindPassword = settings.LdapBindPassword,
+                    LdapBindUsername = settings.LdapBindUsername,
+                    OrbitBmpmServiceAccPassword = settings.BmpmServiceAccPassword,
+                    OrbitBmpmServiceAccUsername = settings.BmpmServiceAccUsername,
+                    PypelineArtifactoryToken = settings.PypelineArtifactoryToken,
+                    PypelineArtifactoryUsername = settings.PypelineArtifactoryUsername,
+                    RadarToken = token,
+                    SendgridApiKey = settings.SendgridApiToken,
+                    SendgridFromEmail = settings.SendgridFromEmail,
+                    SigningServicePassword = signingServiceToken,
+                    SigningServiceUsername = productName,
+                    TrellixSigningServerPassword = signingServerCredential.Token,
+                    TrellixSigningServerUsername = signingServerCredential.User,
+                },
+            };
+            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+            using var ms = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            using var sftp = await factory.CreateSfptClient(ip);
+            sftp.OperationTimeout = TimeSpan.FromSeconds(settings.SshTimeout);
+            await sftp.UploadFileAsync(ms, "/home/orbit/payload.json");
+        }
+    }
+}
+=====payload
+using System.Text.Json.Serialization;
+
+namespace RadarBackend.Models.Local.Provisioner
+{
+    public class ConfigurationSecretsPayload
+    {
+        [JsonPropertyName("AWS_ACCESS_KEY")]
+        public required string AwsAccessKey { get; set; }
+
+        [JsonPropertyName("AWS_SECRET_KEY")]
+        public required string AwsSecretKey { get; set; }
+
+        [JsonPropertyName("CDA_PASSWORD")]
+        public required string CdaPassword { get; set; }
+
+        [JsonPropertyName("CDA_USERNAME")]
+        public required string CdaUsername { get; set; }
+
+        [JsonPropertyName("ECM_LOCAL_CRED")]
+        public required string EcmLocalCred { get; set; }
+
+        [JsonPropertyName("JCASC_RELOAD_TOKEN")]
+        public required string JcascReloadToken { get; set; }
+
+        [JsonPropertyName("KUBERNETES_TOKEN_GKE")]
+        public required string KubernetesTokenGke { get; set; }
+
+        [JsonPropertyName("KUBERNETES_TOKEN_EKS")]
+        public required string KubernetesTokenEks { get; set; }
+
+        [JsonPropertyName("KUBERNETES_SERVER_CERTIFICATE_GKE")]
+        public required string KubernetesCertificateGke { get; set; }
+
+        [JsonPropertyName("KUBERNETES_SERVER_CERTIFICATE_EKS")]
+        public required string KubernetesCertificateEks { get; set; }
+
+        [JsonPropertyName("LDAP_BIND_PASSWORD")]
+        public required string LdapBindPassword { get; set; }
+
+        [JsonPropertyName("LDAP_BIND_USERNAME")]
+        public required string LdapBindUsername { get; set; }
+
+        [JsonPropertyName("ORBIT_BMPM_SERVICE_ACC_PASSWORD")]
+        public required string OrbitBmpmServiceAccPassword { get; set; }
+
+=====dockerimage
+origin/development:RadarBackend/Controllers/DockerImageController.cs:77:            var node = dockerImageService.GetNodeByKey(model.NodeKey);
+origin/development:RadarBackend/Controllers/DockerImageController.cs:113:            // Getting a dockernode and product to verify productName and Nodekey
+origin/development:RadarBackend/Controllers/DockerImageController.cs:114:            var node = dockerImageService.GetNodeByKey(model.NodeKey);
+origin/development:RadarBackend/Mocks/DockerMocks.cs:16:                NodeKey = "test node key",
+origin/development:RadarBackend/Models/Local/Docker/CreateDockerImageModel.cs:16:        public required string NodeKey { get; set; }
+origin/development:RadarBackend/Models/Output/Docker/DockerImageDto.cs:12:        public required string NodeKey { get; set; }
+origin/development:RadarBackend/Models/Output/Docker/DockerImageDto.cs:24:                NodeKey = n.Key,
+origin/development:RadarBackend/Repositories/IDockerImageRepository.cs:12:        DockerNode? GetNodeByKey(string nodeKey);
+origin/development:RadarBackend/Repositories/impl/DockerImageRepository.cs:75:        /// <param name="nodeKey">DockerNode key</param>
+origin/development:RadarBackend/Repositories/impl/DockerImageRepository.cs:77:        public DockerNode? GetNodeByKey(string nodeKey)
+origin/development:RadarBackend/Repositories/impl/DockerImageRepository.cs:79:            return context.DockerNodes.AsNoTracking().SingleOrDefault(d => d.Key == nodeKey);
+origin/development:RadarBackend/Services/IDockerImageService.cs:11:        DockerNode? GetNodeByKey(string nodeKey);
+origin/development:RadarBackend/Services/impl/DockerImageService.cs:33:        /// <param name="nodeKey">DockerNode key</param>
+origin/development:RadarBackend/Services/impl/DockerImageService.cs:35:        public DockerNode? GetNodeByKey(string nodeKey)
+origin/development:RadarBackend/Services/impl/DockerImageService.cs:37:            return dockerImageRepository.GetNodeByKey(nodeKey);
+=====utils
+origin/development:vars/utils.groovy:1305:def getCloudTemplateDetails(String labelName) {
+origin/development:vars/utils.groovy-1306-    def template = Jenkins.getInstance().clouds
+origin/development:vars/utils.groovy-1307-            .findAll { it instanceof org.csanchez.jenkins.plugins.kubernetes.KubernetesCloud }
+origin/development:vars/utils.groovy-1308-            .collectMany { it.templates }
+origin/development:vars/utils.groovy-1309-            .find { it.label.split(' ').contains(labelName) }
+origin/development:vars/utils.groovy-1310-    return (template ?
+origin/development:vars/utils.groovy-1311-            [
+origin/development:vars/utils.groovy-1312-                "NodeSelector": template.nodeSelector.replace('nodeType=','').toUpperCase(),
+origin/development:vars/utils.groovy-1313-                "Image": template.image
+origin/development:vars/utils.groovy-1314-            ] : null)
+origin/development:vars/utils.groovy-1315-}
+origin/development:vars/utils.groovy-1316-/**
+origin/development:vars/utils.groovy-1317- * Returns the Radar id of the current build node.
+origin/development:vars/utils.groovy-1318- * @return [T:int] The Radar id of the build node.
+origin/development:vars/utils.groovy-1319- */
+origin/development:vars/utils.groovy-1320-public int getBuildNodeID() {
+origin/development:vars/utils.groovy-1321-    log.debug("Getting build node id...")
+origin/development:vars/utils.groovy-1322-    def id = orbit.buildNode(env.NODE_NAME)
+origin/development:vars/utils.groovy-1323-    if (!id) {
+origin/development:vars/utils.groovy-1324-        throw new RuntimeException(
+origin/development:vars/utils.groovy-1325-            "Unknown build node '${env.NODE_NAME}' when getting build node id."
+origin/development:vars/utils.groovy-1326-        )
+origin/development:vars/utils.groovy-1327-    }
+origin/development:vars/utils.groovy-1328-    return id
+origin/development:vars/utils.groovy-1329-}
+origin/development:vars/utils.groovy-1330-

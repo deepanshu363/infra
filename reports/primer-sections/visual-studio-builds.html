@@ -1,0 +1,276 @@
+﻿<h2 id="visual-studio-builds">Visual Studio builds â€” what actually happens when you press F5 (or MSBuild)</h2>
+
+<div class="story">
+<strong>THE STORY</strong><br><br>
+On Linux you clone a repo, type <code>make</code>, and a few seconds later a binary lands in <code>./build/</code>. On a Mac with a Gradle project it is <code>./gradlew build</code> and a JAR pops out of <code>build/libs/</code>. The mental model is simple: one command, one build tool, one output directory.<br><br>
+On Windows the same job is done by a system that is confusingly split across three names that people use interchangeably even though they are three different things:<br><br>
+<strong>Visual Studio</strong> is the IDE â€” the giant editor with the menus, the debugger, the "solution explorer" tree on the right. It is what you download from <code>visualstudio.microsoft.com</code> and install with a 30-minute wizard. When you press F5 in Visual Studio, it does <em>not</em> build the project itself. It shells out to MSBuild.<br><br>
+<strong>MSBuild</strong> (Microsoft Build Engine) is the actual builder. It is an XML-driven build system, roughly equivalent in role to <code>make</code> or <code>gradle</code>. It reads project files (which are XML), figures out what needs compiling, and invokes the C# compiler (<code>csc.exe</code>), the C++ compiler (<code>cl.exe</code>), the linker, the resource compiler, and so on.<br><br>
+<strong>Build Tools for Visual Studio</strong> is a headless installer that gives you MSBuild plus the compilers <em>without</em> the IDE. This is what you install on a CI build agent, a Docker image, or a Jenkins node â€” you would never install the full IDE on a build node just to compile code.<br><br>
+So: IDE calls builder, builder reads XML, XML lists source files. That is the whole system. Everything below is detail.
+</div>
+
+<h3>The three-layer file hierarchy</h3>
+
+<p>Every non-trivial Windows codebase has the same three layers of files, and knowing which layer you are looking at saves an enormous amount of confusion.</p>
+
+<div class="diagram">
+<span class="b">MySolution.sln</span>                    &lt;-- solution file (top level)
+â”œâ”€â”€ <span class="g">src/Provisioner/Provisioner.csproj</span>   &lt;-- C# project
+â”‚   â”œâ”€â”€ Program.cs
+â”‚   â”œâ”€â”€ Services/GcpProvisioner.cs
+â”‚   â””â”€â”€ appsettings.json
+â”œâ”€â”€ <span class="g">src/Radar.Api/Radar.Api.csproj</span>       &lt;-- another C# project
+â”‚   â””â”€â”€ Controllers/BuildRecordController.cs
+â”œâ”€â”€ <span class="g">src/Native/Native.vcxproj</span>            &lt;-- C++ project (if any)
+â”‚   â””â”€â”€ memory_pool.cpp
+â””â”€â”€ <span class="g">tests/Provisioner.Tests/Provisioner.Tests.csproj</span>
+    â””â”€â”€ GcpProvisionerTests.cs
+</div>
+
+<p>The <code>.sln</code> (solution) file is the top-level container. It lists which projects belong together, in what build order, and which configurations are valid. Its format is a bizarre, semi-textual invention from the late 1990s â€” you almost never edit it by hand. Visual Studio adds and removes entries for you.</p>
+
+<p>The per-project files come in flavors by language: <code>.csproj</code> for C#, <code>.vcxproj</code> for C++, <code>.vbproj</code> for Visual Basic, <code>.fsproj</code> for F#. These are all XML. A modern <code>.csproj</code> is small and readable:</p>
+
+<pre><code>&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;OutputType&gt;Exe&lt;/OutputType&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;PackageReference Include="Google.Cloud.Compute.V1" Version="3.5.0" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</code></pre>
+
+<p>Older <code>.vcxproj</code> files can be 500 lines of XML declaring compiler flags for every configuration/platform combination. Same idea, more verbose.</p>
+
+<p>Source files (<code>.cs</code>, <code>.cpp</code>, <code>.h</code>, <code>.xaml</code> for WPF UI markup) are what actually gets compiled. In modern SDK-style projects, <em>every</em> <code>.cs</code> file under the project directory is included automatically â€” you no longer have to list them. In old-style projects you had to enumerate each one, which is why merging <code>.csproj</code> files was a nightmare.</p>
+
+<h3>MSBuild â€” the actual build engine</h3>
+
+<p>MSBuild ships with the .NET SDK. Once you install the SDK (or Build Tools), you get an <code>msbuild.exe</code> on disk. Called with no arguments in a directory containing a <code>.sln</code>, it builds everything using default settings.</p>
+
+<pre><code>msbuild MySolution.sln
+msbuild MySolution.sln /p:Configuration=Release /p:Platform=x64
+msbuild MyProject.csproj /t:Rebuild
+msbuild MySolution.sln /m /v:minimal /bl:build.binlog</code></pre>
+
+<p>The flags every Windows dev learns eventually:</p>
+
+<table>
+<tr><th>Flag</th><th>Meaning</th><th>Concrete example</th></tr>
+<tr><td><code>/p:Name=Value</code></td><td><strong>Property</strong> â€” sets an MSBuild variable</td><td><code>/p:Configuration=Release</code> switches from Debug</td></tr>
+<tr><td><code>/t:Name</code></td><td><strong>Target</strong> â€” which named task to run</td><td><code>/t:Rebuild</code> = Clean + Build</td></tr>
+<tr><td><code>/m</code> or <code>/m:8</code></td><td>Build projects in parallel across CPU cores</td><td><code>/m:16</code> on a beefy CI agent</td></tr>
+<tr><td><code>/v:level</code></td><td><strong>Verbosity</strong>: quiet, minimal, normal, detailed, diagnostic</td><td><code>/v:diag</code> when hunting a mystery failure</td></tr>
+<tr><td><code>/bl</code></td><td><strong>Binary log</strong> â€” captures everything to a <code>.binlog</code></td><td>Open in the MSBuild Structured Log Viewer to spelunk</td></tr>
+<tr><td><code>/nologo</code></td><td>Suppress the copyright banner</td><td>Cleaner CI logs</td></tr>
+<tr><td><code>/warnaserror</code></td><td>Warnings fail the build</td><td>Common in release pipelines</td></tr>
+</table>
+
+<div class="remember">
+<strong>REMEMBER</strong><br>
+Solution file <code>.sln</code> = container. Project file <code>.csproj/.vcxproj</code> = XML build recipe. MSBuild = the engine that reads them. IDE = a shell around the engine.
+</div>
+
+<h3>Configurations and Platforms â€” the two-dimension matrix</h3>
+
+<p>Every build in the Windows world picks two coordinates: a <strong>Configuration</strong> and a <strong>Platform</strong>. You cannot build without them; if you do not specify, MSBuild uses the solution defaults (usually <code>Debug|Any CPU</code>).</p>
+
+<p><strong>Configuration</strong> is the flavor of the build. Out of the box you get:</p>
+<ul>
+<li><code>Debug</code> â€” no optimizations, full symbols, faster to compile, slower to run, easier to step through in the debugger.</li>
+<li><code>Release</code> â€” optimized, symbols still generated but stripped from the binary into a separate <code>.pdb</code>, harder to debug, this is what ships.</li>
+</ul>
+<p>You can add your own â€” <code>Staging</code>, <code>ReleaseWithTelemetry</code>, whatever. Each configuration is really just a named bundle of MSBuild properties.</p>
+
+<p><strong>Platform</strong> is the CPU target:</p>
+<ul>
+<li><code>x86</code> â€” 32-bit Intel. Legacy but still common for plugins that must run in 32-bit hosts (Office add-ins).</li>
+<li><code>x64</code> â€” 64-bit Intel/AMD. The default for anything server-side or modern desktop.</li>
+<li><code>Any CPU</code> â€” .NET only. Compiles to IL that JITs to whatever CPU it lands on. This is why a single <code>.dll</code> can run on x64 servers and ARM64 laptops.</li>
+<li><code>ARM64</code> â€” Windows on ARM (Surface Pro X, dev kits, Azure Ampere VMs).</li>
+<li><code>ARM</code> â€” 32-bit ARM. Effectively dead outside of IoT.</li>
+</ul>
+
+<table>
+<tr><th>Combo</th><th>What it is for</th></tr>
+<tr><td><code>Debug | Any CPU</code></td><td>Everyday inner loop in the IDE for a .NET class library</td></tr>
+<tr><td><code>Release | x64</code></td><td>Standard shipping build for a Windows server-side app (orbit-provisioner)</td></tr>
+<tr><td><code>Release | x86</code></td><td>A Word add-in that must load into 32-bit Office</td></tr>
+<tr><td><code>Release | ARM64</code></td><td>Native build for a Windows-on-ARM Surface</td></tr>
+<tr><td><code>Debug | x64</code></td><td>Debugging a C++ native library that only builds 64-bit</td></tr>
+</table>
+
+<h3>What actually happens when you press F5</h3>
+
+<p>F5 in Visual Studio is the "Start Debugging" key. Behind the scenes it is a five-step choreography:</p>
+
+<ol>
+<li><strong>Save all dirty files.</strong> Any editor buffer with unsaved changes is flushed to disk. This is why F5 can feel slow on a big solution.</li>
+<li><strong>Determine the startup project.</strong> A solution can have many projects; the one shown in bold in Solution Explorer is the startup. That is where <code>Main()</code> or the ASP.NET host lives.</li>
+<li><strong>Invoke MSBuild.</strong> The IDE spawns MSBuild on the startup project with the currently selected Configuration and Platform. MSBuild in turn recursively builds anything the startup project references (transitively, so a chain of ten project references all get built).</li>
+<li><strong>If the build fails</strong>, the IDE stops here, jumps to the Error List pane, and highlights the offending lines. No debugger, no run.</li>
+<li><strong>If the build succeeds</strong>, the IDE launches the produced binary and attaches the debugger. For a console app that means a black window pops up; for ASP.NET it launches IIS Express or Kestrel and opens a browser; for a WPF app the window appears. Breakpoints become live; the Locals, Call Stack, and Watch windows populate.</li>
+</ol>
+
+<p>Ctrl+F5 does the same thing but skips step 5's debugger attach â€” the app runs at full speed with no breakpoints. Handy for a quick sanity run.</p>
+
+<h3>NuGet â€” the .NET package manager</h3>
+
+<div class="story">
+<strong>THE STORY</strong><br>
+Node has npm. Java has Maven Central. Ruby has RubyGems. .NET has NuGet, and it hosts everything from Microsoft's own libraries (Entity Framework, ASP.NET) to community packages (Newtonsoft.Json, Serilog, Polly). The public feed lives at <code>nuget.org</code>; enterprises like Trellix typically also host private feeds on Artifactory or Azure Artifacts for internal-only packages.
+</div>
+
+<p>Two styles of dependency declaration exist, and you will see both in a large codebase:</p>
+
+<p><strong>packages.config</strong> is the old style. A separate XML file sitting next to your <code>.csproj</code> lists every direct dependency <em>and</em> every transitive dependency, flat. Restoring downloads everything into a <code>packages/</code> folder at the solution root and rewrites the <code>.csproj</code> to point at those specific DLLs.</p>
+
+<pre><code>&lt;!-- packages.config, old style --&gt;
+&lt;packages&gt;
+  &lt;package id="Newtonsoft.Json" version="13.0.3" targetFramework="net472" /&gt;
+  &lt;package id="Serilog" version="3.1.1" targetFramework="net472" /&gt;
+&lt;/packages&gt;</code></pre>
+
+<p><strong>PackageReference</strong> is the modern style, baked directly into the <code>.csproj</code>. Only direct dependencies are listed; NuGet resolves transitives on the fly. Packages are cached globally in <code>%USERPROFILE%\.nuget\packages\</code> and referenced from there â€” no per-solution folder.</p>
+
+<pre><code>&lt;!-- inside a .csproj, modern style --&gt;
+&lt;ItemGroup&gt;
+  &lt;PackageReference Include="Newtonsoft.Json" Version="13.0.3" /&gt;
+  &lt;PackageReference Include="Serilog" Version="3.1.1" /&gt;
+&lt;/ItemGroup&gt;</code></pre>
+
+<p>Before you can build, NuGet has to <strong>restore</strong> â€” download the packages and make them available. Modern <code>dotnet build</code> does this implicitly. Old <code>msbuild</code> does not, so on a CI agent you often see:</p>
+
+<pre><code>msbuild MySolution.sln /t:Restore
+msbuild MySolution.sln /p:Configuration=Release</code></pre>
+
+<p>Or the newer one-liner:</p>
+
+<pre><code>dotnet restore
+dotnet build --configuration Release</code></pre>
+
+<h3>Common build targets</h3>
+
+<p>A "target" in MSBuild is a named unit of work. You invoke one with <code>/t:Name</code>. The stock catalogue every project inherits:</p>
+
+<table>
+<tr><th>Target</th><th>What it does</th></tr>
+<tr><td><code>Build</code></td><td>Compile changed files, produce the output. Default if you pass no <code>/t</code>.</td></tr>
+<tr><td><code>Rebuild</code></td><td>Clean, then Build. Nukes incremental state.</td></tr>
+<tr><td><code>Clean</code></td><td>Delete everything under <code>bin/</code> and <code>obj/</code>.</td></tr>
+<tr><td><code>Restore</code></td><td>Pull NuGet packages.</td></tr>
+<tr><td><code>Publish</code></td><td>Produce a redistributable output directory â€” the app plus every DLL it needs.</td></tr>
+<tr><td><code>Pack</code></td><td>Create a <code>.nupkg</code> NuGet package from the project.</td></tr>
+<tr><td><code>Test</code></td><td>Discover and run unit tests (via <code>vstest</code>).</td></tr>
+</table>
+
+<p><code>Publish</code> is worth calling out because it has a critical toggle. A <em>framework-dependent</em> publish assumes the target machine already has the .NET runtime installed. A <em>self-contained</em> publish bundles the entire runtime alongside the app â€” bigger output (60â€“80 MB extra) but the target machine needs nothing installed. Combined with <code>-r</code> (runtime identifier) you can cross-compile from Windows to Linux:</p>
+
+<pre><code>dotnet publish -c Release -r linux-x64 --self-contained</code></pre>
+
+<p>That produces a Linux binary from your Windows dev machine. This is how <code>orbit-provisioner</code> (a .NET 8 service) gets deployed onto GCP Linux VMs from a Windows CI agent.</p>
+
+<h3>The dotnet CLI â€” the modern, nicer wrapper</h3>
+
+<p>Since .NET Core (2016) Microsoft has shipped <code>dotnet</code>, a cross-platform command-line tool that wraps MSBuild with a saner UX. It works on Linux and Mac too. Most of what a modern .NET developer does day-to-day goes through <code>dotnet</code>:</p>
+
+<pre><code>dotnet new console -n Hello        # scaffold a new console app
+dotnet build                        # msbuild /p:Configuration=Debug, plus restore
+dotnet run                          # build + run
+dotnet test                         # discover and execute unit tests
+dotnet publish -c Release           # produce shippable output
+dotnet pack                         # build a NuGet package
+dotnet ef migrations add InitDb     # tool-based commands (Entity Framework here)
+dotnet tool install -g dotnet-format
+dotnet workload install wasm-tools</code></pre>
+
+<p>Under the hood every one of those calls MSBuild. But the flag surface is friendlier, the defaults are sensible, and the same command line works on Linux â€” which is why every .NET 8 project's CI pipeline uses <code>dotnet</code> and not <code>msbuild.exe</code>.</p>
+
+<table>
+<tr><th>Situation</th><th>Use MSBuild directly</th><th>Use dotnet</th></tr>
+<tr><td>Modern .NET 6/7/8 project</td><td>Rarely</td><td>Always</td></tr>
+<tr><td>Legacy .NET Framework 4.x project (only runs on Windows)</td><td>Yes</td><td>Not supported</td></tr>
+<tr><td>C++ (.vcxproj) project</td><td>Yes</td><td>No â€” dotnet cannot build C++</td></tr>
+<tr><td>Mixed C# + C++ solution</td><td>Yes</td><td>No</td></tr>
+<tr><td>Cross-platform build on Linux CI</td><td>Possible but painful</td><td>Yes</td></tr>
+</table>
+
+<h3>Industry use cases</h3>
+
+<p><strong>ASP.NET / Blazor web apps on CI.</strong> The canonical GitHub Actions setup uses <code>actions/setup-dotnet@v4</code>, then <code>dotnet restore</code> / <code>dotnet build</code> / <code>dotnet test</code> / <code>dotnet publish</code>, then a Docker build or an Azure Web App deploy. Azure DevOps has the equivalent <code>DotNetCoreCLI@2</code> task. Every large ASP.NET shop â€” Stack Overflow, GoDaddy, Trellix's own Radar backend â€” runs this pattern.</p>
+
+<p><strong>Windows Forms / WPF desktop apps.</strong> Still MSBuild-driven, still <code>Release|x64</code> or <code>Release|Any CPU</code>. Signing with a code-signing cert usually happens as a post-build step. Distributed as an MSI (built with WiX Toolset) or MSIX (modern Windows app package).</p>
+
+<p><strong>Unity C# game assemblies.</strong> Unity generates its own <code>.sln</code> and <code>.csproj</code> for IDE integration but does not actually use MSBuild to compile game code â€” it has its own Roslyn-based pipeline. You mostly ignore the build system and let Unity's editor drive it.</p>
+
+<p><strong>Cross-platform CLIs.</strong> Tools like <code>dotnet-format</code>, <code>PowerShell</code> (yes, PowerShell 7 is a .NET app), <code>Nerdbank.GitVersioning</code>. Built once with <code>dotnet publish -r &lt;runtime&gt; --self-contained</code> for each target OS.</p>
+
+<p><strong>Trellix orbit-provisioner.</strong> .NET 8 service. Local dev: open the <code>.sln</code> in Visual Studio or Rider, press F5. CI: <code>dotnet restore &amp;&amp; dotnet build -c Release &amp;&amp; dotnet publish -c Release -r linux-x64 --self-contained -o out/</code>, then containerize the <code>out/</code> directory and ship to GCP. See <code>repos/orbit-provisioner/CLAUDE.md</code> for the exact commands.</p>
+
+<h3>Visual Studio Build Tools â€” the headless installer</h3>
+
+<p>You do not want the full 40 GB Visual Studio IDE on a Jenkins agent. Microsoft ships a separate installer called <strong>Build Tools for Visual Studio</strong> that installs just MSBuild, the compilers, the Windows SDK, and whatever <em>workloads</em> you pick. A workload is a bundle: "Desktop development with C++", ".NET desktop build tools", "Web development build tools", "Universal Windows Platform build tools". You choose the minimum set your CI needs.</p>
+
+<pre><code>vs_buildtools.exe --quiet --wait --norestart --nocache ^
+    --installPath C:\BuildTools ^
+    --add Microsoft.VisualStudio.Workload.ManagedDesktopBuildTools ^
+    --add Microsoft.VisualStudio.Workload.NetCoreBuildTools ^
+    --add Microsoft.Net.Component.4.7.2.TargetingPack</code></pre>
+
+<p>That is the incantation you see in Dockerfiles for Windows CI images (Microsoft publishes one at <code>mcr.microsoft.com/dotnet/framework/sdk</code>). Once installed you get <code>msbuild.exe</code> at <code>C:\BuildTools\MSBuild\Current\Bin\MSBuild.exe</code> â€” no IDE, no debugger, no editor.</p>
+
+<h3>GOTCHAs</h3>
+
+<div class="warn">
+<strong>GOTCHA â€” "This project could not be loaded" on solution open</strong><br>
+Nine times out of ten this means the <em>SDK version</em> or a required <em>workload</em> is not installed. A <code>global.json</code> at the repo root can pin the SDK version:<br>
+<code>{ "sdk": { "version": "8.0.100" } }</code><br>
+If that exact SDK is not installed, load fails. Fix with <code>winget install Microsoft.DotNet.SDK.8</code> or by opening the Visual Studio Installer and adding the workload. For a C++ project the equivalent is a missing Windows SDK component (say, "Windows 10 SDK 10.0.19041.0").
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” MSBuild path chaos</strong><br>
+Every Visual Studio release ships its own copy of MSBuild in a different folder. <code>C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\MSBuild\Current\Bin\MSBuild.exe</code>, <code>...\2022\Community\...</code>, <code>C:\BuildTools\...</code>. There is no reliable <code>PATH</code> convention. The industry answer is <code>vswhere.exe</code>, shipped by Microsoft at <code>C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe</code>, which discovers installed instances:<br>
+<code>vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe</code><br>
+CI scripts wrap this in a "find MSBuild" helper. The modern <code>dotnet</code> CLI sidesteps the whole mess by shipping its own copy of MSBuild inside the SDK â€” one more reason to prefer it.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” Assembly binding conflicts</strong><br>
+Package A depends on <code>System.Text.Json 6.0.0</code>. Package B depends on <code>System.Text.Json 8.0.0</code>. Only one DLL can live in the output folder. On .NET Framework this manifests as a <code>FileLoadException</code> at runtime, fixed with an <em>assembly binding redirect</em> in <code>App.config</code>. On modern .NET the SDK auto-generates redirects and picks the highest version â€” usually fine, but occasionally breaks packages that assumed an older API. If a first-run crash mentions "Could not load file or assembly â€¦ Version=X.Y", this is what you are looking at.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” MAX_PATH 260 characters</strong><br>
+The classic Windows path limit is 260 characters. .NET Framework and many older tools crash on longer paths. Deep NuGet caches under <code>C:\Users\LongUsername\source\repos\LongSolution\packages\SomePackage.With.A.Long.Name\lib\net472\...</code> hit this quickly on CI agents with long working directories. Fixes: enable long-path support in Group Policy (<code>Computer Configuration &gt; Administrative Templates &gt; System &gt; Filesystem &gt; Enable Win32 long paths</code>), set the registry key <code>HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1</code>, and use short workspace roots on Jenkins (<code>C:\j\</code> instead of <code>C:\Jenkins\workspace\my-really-long-job-name\</code>).
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” <code>bin/</code> and <code>obj/</code> checked into git</strong><br>
+MSBuild writes intermediate files to <code>obj/</code> and final outputs to <code>bin/</code> under every project. Both belong in <code>.gitignore</code>. New developers who create a project outside <code>dotnet new</code>'s templates sometimes miss this and commit hundreds of megabytes of DLLs. A stray <code>obj/project.assets.json</code> in a PR review is the tell.
+</div>
+
+<div class="deep">
+<strong>GOING DEEPER â€” MSBuild is a general-purpose XML build engine</strong><br><br>
+Under the covers MSBuild is not a C#-specific tool. It is a generic dependency-graph executor built around three primitives:<br><br>
+<strong>Properties</strong> are named strings â€” <code>&lt;Configuration&gt;Release&lt;/Configuration&gt;</code>. Referenced elsewhere as <code>$(Configuration)</code>. Overrideable from the command line with <code>/p:</code>.<br><br>
+<strong>Items</strong> are lists of things (usually files) with metadata attached. <code>&lt;Compile Include="**/*.cs" /&gt;</code> collects every <code>.cs</code> file. Referenced as <code>@(Compile)</code>. Items can carry per-item metadata like <code>%(HintPath)</code>.<br><br>
+<strong>Targets</strong> are named blocks of work made of <em>tasks</em>. A task is a .NET class implementing <code>ITask</code> â€” <code>Csc</code> (invoke the C# compiler), <code>Copy</code>, <code>Exec</code> (shell out), <code>Message</code>. Targets have <code>Inputs</code> and <code>Outputs</code> attributes; if all outputs are newer than all inputs, MSBuild skips the target. That is how incremental builds work â€” pure timestamp comparison, no content hashing.<br><br>
+<pre><code>&lt;Target Name="GenerateVersion"
+        Inputs="version.txt"
+        Outputs="$(IntermediateOutputPath)Version.cs"&gt;
+  &lt;WriteLinesToFile File="$(IntermediateOutputPath)Version.cs"
+                    Lines="internal static class V { public const string N = &amp;quot;$(Version)&amp;quot;; }"
+                    Overwrite="true" /&gt;
+&lt;/Target&gt;</code></pre>
+Once you internalize this you can read any <code>.csproj</code>, any <code>.targets</code> file (the reusable target-only files that SDKs ship), and understand exactly what happens when you hit F5. Even the "magic" behavior of <code>Microsoft.NET.Sdk</code> â€” the SDK that gives modern <code>.csproj</code> files their concise form â€” is just a large collection of <code>.targets</code> files that MSBuild imports automatically. There is no magic. It is XML all the way down.
+</div>
+
+<div class="remember">
+<strong>REMEMBER</strong><br>
+F5 saves, MSBuild compiles, IDE launches. On CI, replace the IDE with <code>dotnet build</code> (or <code>msbuild</code> if you must). Always run <code>Restore</code> before <code>Build</code>. Prefer the <code>dotnet</code> CLI for anything .NET 6+; fall back to <code>msbuild.exe</code> for C++ or legacy .NET Framework. Install Build Tools (not the IDE) on agents.
+</div>
+

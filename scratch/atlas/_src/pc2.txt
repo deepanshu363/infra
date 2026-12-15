@@ -1,0 +1,110 @@
+﻿                // Label is not configured in kubernetes, use NPS for provisioning
+                steps.node('pypeline') {
+                    container('build-container') {
+                        def OsJavaPathMapForJenkins = config.group('JAVA_BIN_LOCATIONS_FOR_JENKINS_CONNECTOR')
+                        if (label.startsWith('w')) {
+                            nps = pypeline.provisionNode(label, "Windows", options)
+                            agent.CreateNode(nps.NodeName, 'E:\\', OsJavaPathMapForJenkins['JAVA_BIN_WINDOWS'])
+                            pypeline.connectNode(nps.NodeName, nps.IpAddress)
+                        } else if (label.startsWith('osxarm')) {
+                            nps = pypeline.provisionNode(label, "OSXARM", options)
+                            agent.CreateNode(nps.NodeName, '/Users/orbit', OsJavaPathMapForJenkins['JAVA_BIN_OSX'], nps.IpAddress)
+                        } else if (label.startsWith('osx')) {
+                            nps = pypeline.provisionNode(label, "OSX", options)
+                            agent.CreateNode(nps.NodeName, '/Users/orbit', OsJavaPathMapForJenkins['JAVA_BIN_OSX'], nps.IpAddress)
+                        } else {
+                            nps = pypeline.provisionNode(label, "Linux", options)
+                            agent.CreateNode(nps.NodeName, '/home/orbit', OsJavaPathMapForJenkins['JAVA_BIN_LINUX'], nps.IpAddress)
+                        }
+                    }
+                }
+            }
+            steps.node(nps ? nps.NodeName : label) {
+                def insideNode = {
+                    // ORPL-364, PDSBUIL-2285: Fix support for long paths
+                    execute('git config --global core.longpaths true')
+                    //Setting the node label for parallel calls to reuse. Retrieved via: utils.getNodeVar('REUSE_LABEL')
+                    withEnv(["REUSE_LABEL=${label}"]) {
+                        log.info("Running on node: ${env.NODE_NAME}")
+                        wrap([$class: 'TimestamperBuildWrapper']) {
+                            wrap([$class: 'AnsiColorBuildWrapper']) {
+
+                                //Install orbit-pypeline/Check if orbit-pypeline works on the node
+                                def versionCheck = extractVersion(pypeline.getVersion(false))
+                                if(versionCheck != env.ORBIT_PYPELINE_VERSION.trim()) {
+                                    log.info("Orbit pypeline is not installed or the version is different from the expected version (${versionCheck} != ${env.ORBIT_PYPELINE_VERSION})")
+                                    radar.updateBuildResultInRadar(
+                                        BuildResult: 'FAILED',
+                                        BuildComment: "Unexpected version of orbit-pypeline installed on the build node.")
+                                    error("Unexpected version of orbit-pypeline installed on the build node.")
+                                }
+                                log.info("Orbit pypeline has been successfully installed on the node.")
+                                
+                                def nodeId = radar.createNodeRecord(label, nps?.JobGuid, guestNodeLabel, guestImage)
+                                orbit.buildNode(env.NODE_NAME, nodeId)
+                                // If a new record was created archive build_record_id.txt
+                                if (it) {
+                                    utils.mapReporter(env.getEnvironment())
+                                    writeFile(file: 'build_record_id.txt', text: orbit.buildRecordId().toString())
+                                    archiveArtifacts(artifacts: 'build_record_id.txt')
+                                }
+                                //Store CommitSHA of current 
+                                boolean inline_script = jenkins.isInlineScript()
+                                if (!orbit.buildSha() && !inline_script && !jenkins.isReplay(currentBuild)) {
+                                    utils.checkoutBuildSHA("OrbitTempCheckoutDirectory", "Build", null, false, extensions, true)
+                                }
+                                
+                                body.call()
+                            }
+                        }
+                    }
+                }
+                if (agent.isKubernetes(env.NODE_NAME)) {
+                    container('build-container') {
+                        decorator(insideNode)
+                    }
+                }
+                else {
+                    if(cloudTemplateDetails && runOnDockerhost ) {
+                        guestNodeLabel = guestLabel
+                        guestImage = cloudTemplateDetails['Image']
+                        docker.image(
+                            cloudTemplateDetails['Image'])
+                            //Map orbit pypeline
+                            .withRun('-v /usr/local/orbit/pypeline:/usr/local/orbit/pypeline:rw,z'){
+                            log.info("Running on " + cloudTemplateDetails['Image'])
+                            decorator(insideNode)
+                        }
+                    }
+                    else {
+                        decorator(insideNode)
+                    }
+                    
+                }
+            }
+        } catch (Throwable e) {
+            log.info("Build failed")
+            log.error("Error : ${e.message}")
+            log.error("Stack trace: ${e.getStackTrace().join('\n')}")
+            rethrow(e)
+        } finally {
+            log.debug("Finally block of provision node")
+            if (nps) {
+                log.info("CDA Node clean up actions")
+                boolean keepNode = false
+                def splitFullJobName = env.JOB_NAME.split('/')
+                //Check if node will be kept after a failed build
+                if (currentBuild.result == "FAILURE" && env.KeepFailedNode == "true" &&
+                    !radar.getProductByShortName(splitFullJobName[0].replace("_", " "))["CanKeepNodeOnFailure"]) {
+                    log.info("The KeepFailedNode flag is set to true but the node will be destroyed as this product cannot keep nodes")
+                }
+                else if(currentBuild.result == "FAILURE" && env.KeepFailedNode == "true"){
+                    keepNode = true
+                    log.info("The build failed but the node will not be destroyed as KeepFailedNode flag is set to true")
+                }
+                if(!keepNode) {
+                    log.info("Freeing the lease in NPS and removing build node from Jenkins.")
+                    pypeline.releaseNode(nps.JobGuid)
+                    agent.RemoveNode(nps.NodeName)
+                }
+            }

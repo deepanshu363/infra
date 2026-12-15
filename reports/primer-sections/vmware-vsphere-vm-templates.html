@@ -1,0 +1,528 @@
+﻿<h2 id="vmware-vsphere-vm-templates">VMware vSphere and VM templates â€” how one clone becomes a hundred identical build machines</h2>
+
+<h3>Part 1 â€” What is virtualization, from zero</h3>
+
+<h4>The story: one app, one whole server, one giant waste</h4>
+<div class="story">
+In the early 2000s, the IT closet at a mid-sized company looked like this: a rack of 40 identical pizza-box servers, each running exactly one application. One box was "the intranet wiki." One was "the timesheet app." One was "the license server." Each machine sat at 3&#37; CPU, 5&#37; RAM, humming along, drawing full power, taking up full rack space, needing full cooling, all so that a single tiny app could have its own dedicated hardware. If the wiki crashed, nobody wanted the timesheet app going down with it, so IT kept them physically separated. Result: a room full of expensive under-used metal.
+<br><br>
+Virtualization is the trick that ends that waste. You take one <em>big</em> physical server, install a special layer of software on it, and that layer <em>lies</em> to a bunch of "fake computers" running on top: it hands each one a slice of the real CPU, RAM, disk, and network, and each fake computer thinks it has an entire machine to itself. Suddenly one physical box holds 40 tiny virtual boxes, each still isolated, each still crashing independently, but each drawing a fraction of the power and rack space.
+</div>
+
+<h4>Before and after â€” one picture</h4>
+<div class="diagram">
+BEFORE VIRTUALIZATION (2001)                    AFTER VIRTUALIZATION (2010+)
+
+<span class="r">+-------------------+</span>                            <span class="g">+------------------------------------------+</span>
+<span class="r">| Server 1  wiki    |</span>  3&#37; CPU                    <span class="g">|  One big physical server                 |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|  256 GB RAM, 64 cores                    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|                                          |</span>
+<span class="r">| Server 2  jira    |</span>  5&#37; CPU                    <span class="g">|   +------+ +------+ +------+ +------+    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|   | wiki | | jira | |bldsvr| | dns  |    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|   |  VM  | |  VM  | |  VM  | |  VM  |    |</span>
+<span class="r">| Server 3  DNS     |</span>  2&#37; CPU                    <span class="g">|   +------+ +------+ +------+ +------+    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|   +------+ +------+ +------+ +------+    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|   |  ci  | |timesh| | mail | |...36 |    |</span>
+<span class="r">| Server 4  build   |</span>  8&#37; CPU                    <span class="g">|   +------+ +------+ +------+ +------+    |</span>
+<span class="r">+-------------------+</span>                            <span class="g">|                                          |</span>
+     ... x40 boxes                              <span class="g">|   [ hypervisor: ESXi / KVM / Hyper-V ]   |</span>
+                                                <span class="g">+------------------------------------------+</span>
+40 racks, 40 kW,                                1 rack, 3 kW, 40 VMs, 60&#37; CPU utilization
+massive under-utilization
+</div>
+
+<h4>Three words you must know</h4>
+<table>
+<tr><th>Word</th><th>Meaning</th><th>Analogy</th></tr>
+<tr><td><strong>Host</strong></td><td>The actual physical machine</td><td>The apartment building</td></tr>
+<tr><td><strong>Guest</strong></td><td>A VM running on the host</td><td>One apartment inside</td></tr>
+<tr><td><strong>Hypervisor</strong></td><td>The software layer that fools each guest into thinking it has its own hardware</td><td>The building's plumbing / wiring that gives each apartment its own water and power without any tenant knowing about the others</td></tr>
+</table>
+
+<h4>Two flavors of hypervisor</h4>
+
+<table>
+<tr><th></th><th>Type 1 (bare metal)</th><th>Type 2 (hosted)</th></tr>
+<tr><td>Runs on</td><td>Directly on the physical hardware, no OS underneath</td><td>As an app on top of a normal desktop OS (Windows / macOS / Linux)</td></tr>
+<tr><td>Named examples</td><td>VMware ESXi, Microsoft Hyper-V, KVM (Linux), Xen</td><td>VMware Workstation (Windows/Linux), VMware Fusion (macOS), VirtualBox, Parallels Desktop</td></tr>
+<tr><td>Performance</td><td>Near-native (thin layer)</td><td>Slower â€” every guest instruction goes through the host OS</td></tr>
+<tr><td>Use case</td><td>Data centers, servers, production workloads</td><td>Developer laptops, testing, "run Windows on my Mac"</td></tr>
+<tr><td>Boot experience</td><td>You install ESXi like an OS on the bare box; there is no Windows/Linux "under" it</td><td>You install Workstation like Chrome; boot into your normal OS first</td></tr>
+</table>
+
+<div class="warn">
+A VM is <strong>not</strong> a container. A VM has its own <em>full kernel</em> â€” you boot Linux inside the VM, it thinks it owns the hardware, it takes 30-90 seconds to start, it can be 20 GB on disk. A container <em>shares</em> the host's kernel, it starts in milliseconds, and it can be 20 MB on disk. This distinction runs through everything below â€” templates and images are analogous ideas at wildly different scales.
+</div>
+
+<h3>Part 2 â€” The VMware ecosystem (many products, one family)</h3>
+
+<h4>The story: why is every product name confusing</h4>
+<div class="story">
+VMware, the company, sells roughly ten products with overlapping names. New engineers hear "vSphere", "ESXi", "vCenter", "vSAN", "NSX", "Cloud Foundation" in the same sentence and quietly nod while looking it up on their phone. The good news: only two names really matter (ESXi and vCenter), and everything else is either (a) an add-on that plugs into those two, or (b) a bundle name for "ESXi + vCenter + friends." Once you internalize that, the rest is just marketing packaging.
+</div>
+
+<h4>Product taxonomy</h4>
+<table>
+<tr><th>Name</th><th>What it actually is</th><th>Where it runs</th></tr>
+<tr><td><strong>ESXi</strong></td><td>The Type 1 hypervisor. A minimal free-standing operating system whose only job is to run VMs.</td><td>Installed on bare metal (physical server)</td></tr>
+<tr><td><strong>vCenter Server</strong></td><td>Central management brain that talks to many ESXi hosts at once. Provides the web UI, the REST/SOAP API, and features like vMotion, HA, DRS, templates, and clones.</td><td>Runs as its own appliance VM (usually on top of an ESXi host it manages)</td></tr>
+<tr><td><strong>vSphere</strong></td><td>The <em>umbrella product name</em> for the bundle: ESXi + vCenter + associated features. When someone says "we run vSphere," they mean the combined stack.</td><td>N/A â€” it's a product bundle, not an installable thing</td></tr>
+<tr><td><strong>vSphere Client</strong></td><td>The browser-based web UI you point at vCenter. (Historically a fat Windows client â€” now HTML5 only.)</td><td>Your browser</td></tr>
+<tr><td><strong>vSphere API / govmomi / PowerCLI</strong></td><td>Programmatic access. REST + SOAP wire protocols; <code>govmomi</code> is the Go SDK; PowerCLI is the PowerShell wrapper.</td><td>Any script host</td></tr>
+<tr><td><strong>vSAN</strong></td><td>Software-defined storage â€” takes local disks across many ESXi hosts and pools them into one shared datastore.</td><td>Enabled inside ESXi</td></tr>
+<tr><td><strong>NSX</strong></td><td>Software-defined networking â€” virtual switches, firewalls, routers, load balancers as software.</td><td>Overlay across ESXi hosts</td></tr>
+<tr><td><strong>vRealize / Aria</strong></td><td>Orchestration, automation, self-service portals, cost analytics. (VMware renamed "vRealize" to "Aria" in 2022; both names still float around.)</td><td>Add-on appliances</td></tr>
+<tr><td><strong>Cloud Foundation (VCF)</strong></td><td>VMware's "private cloud in a box" â€” bundles ESXi + vCenter + vSAN + NSX + Aria into one licensed SKU.</td><td>Bundle</td></tr>
+<tr><td><strong>Fusion / Workstation</strong></td><td>Desktop Type-2 hypervisors for developers. Fusion = macOS, Workstation = Windows/Linux.</td><td>Your laptop</td></tr>
+</table>
+
+<h4>vSphere vs the competition</h4>
+<table>
+<tr><th>Product</th><th>Vendor</th><th>Runs on</th><th>Typical customer</th></tr>
+<tr><td>vSphere (ESXi + vCenter)</td><td>VMware (Broadcom, since 2023)</td><td>Bare metal</td><td>Enterprise data centers, banks, telcos</td></tr>
+<tr><td>Hyper-V</td><td>Microsoft</td><td>Bare metal or Windows Server</td><td>Windows-centric shops, cost-conscious</td></tr>
+<tr><td>Proxmox VE</td><td>Proxmox (open source + support)</td><td>Bare metal (KVM + LXC)</td><td>Small shops, home labs, cost-conscious teams fleeing VMware pricing</td></tr>
+<tr><td>Nutanix AHV</td><td>Nutanix</td><td>Bare metal (Nutanix HCI appliances)</td><td>Hyperconverged infra buyers</td></tr>
+<tr><td>OpenStack</td><td>Open source</td><td>Bare metal (usually with KVM)</td><td>Telcos, service providers, DIY private cloud</td></tr>
+<tr><td>AWS EC2 / GCE / Azure VMs</td><td>Cloud providers</td><td>The cloud (someone else's data center)</td><td>Everyone who does not want to run their own hardware</td></tr>
+</table>
+
+<h4>vSphere vs public cloud â€” the classic trade-off</h4>
+<table>
+<tr><th>Choose vSphere when</th><th>Choose public cloud when</th></tr>
+<tr><td>Data must stay physically inside your building (regulatory, air-gap)</td><td>Elastic scale matters more than fixed cost</td></tr>
+<tr><td>You already own the hardware; capex is sunk</td><td>You need a new region tomorrow morning</td></tr>
+<tr><td>Your team already has VMware skills</td><td>You are green-fielding and want managed services</td></tr>
+<tr><td>Workload is steady 24/7 (VMs are cheaper long-term than EC2 at 100&#37; utilization)</td><td>Workload is bursty (e.g. CI that idles at night)</td></tr>
+</table>
+
+<h3>Part 3 â€” Anatomy of a VM</h3>
+
+<h4>The story: a VM is just a folder full of files</h4>
+<div class="story">
+Here is a fact that surprises new engineers: a virtual machine, in the end, is nothing but a folder on a disk. A dozen files that together describe "one machine." Copy the folder â€” you have a copy of the machine. Delete the folder â€” the machine is gone. All the drama of "provisioning a server" reduces to: create some files, tell the hypervisor to boot them.
+</div>
+
+<h4>The file list for one VM</h4>
+<p>Suppose you SSH into an ESXi host and look inside <code>/vmfs/volumes/datastore1/orbit-build-01/</code>:</p>
+<pre><code>orbit-build-01.vmx           # plain text: hardware config (CPU count, RAM, NIC, disk pointers)
+orbit-build-01.vmdk          # small: disk descriptor pointing to the flat file
+orbit-build-01-flat.vmdk     # the real disk data blob â€” can be 20-500 GB
+orbit-build-01.nvram         # BIOS / UEFI settings
+orbit-build-01.vswp          # memory swap file (created when powered on)
+orbit-build-01.vmsd          # snapshot metadata
+orbit-build-01-Snapshot1.vmsn  # actual snapshot state (if any snapshots exist)
+vmware.log                   # per-VM event log</code></pre>
+
+<p>Peek inside the <code>.vmx</code> file (it is genuinely a plain text INI-like file):</p>
+<pre><code>config.version = "8"
+virtualHW.version = "19"
+memSize = "16384"
+numvcpus = "8"
+guestOS = "rhel9-64"
+displayName = "orbit-build-01"
+scsi0:0.fileName = "orbit-build-01.vmdk"
+ethernet0.virtualDev = "vmxnet3"
+ethernet0.networkName = "VM Network"
+ethernet0.addressType = "generated"</code></pre>
+
+<h4>Virtual hardware knobs</h4>
+<table>
+<tr><th>Piece</th><th>Options</th><th>When it matters</th></tr>
+<tr><td>vCPU</td><td>1 to 128 cores</td><td>Over-provisioning is fine within reason â€” total vCPUs across guests can exceed physical cores</td></tr>
+<tr><td>RAM</td><td>Static or with limits/reservations</td><td>Over-committing memory triggers the balloon driver + host swap; painful past ~1.5x</td></tr>
+<tr><td>NIC</td><td><code>VMXNET3</code> (paravirt, fast) vs <code>E1000</code> (emulated, universal)</td><td>Always VMXNET3 in modern templates; E1000 only for ancient guests</td></tr>
+<tr><td>Disk provisioning</td><td>Thin / Thick Lazy Zeroed / Thick Eager Zeroed</td><td>Thin: only allocates blocks as they are written (great for templates). Thick Eager: pre-zeros everything (safest for perf-sensitive DBs)</td></tr>
+<tr><td>USB / serial passthrough</td><td>Pass a real device through to the guest</td><td>Signing dongles, legacy license keys</td></tr>
+</table>
+
+<h4>Datastore â€” where the VM's folder lives</h4>
+<div class="diagram">
+<span class="b">Local datastore</span>            <span class="g">Shared datastore (NFS / iSCSI / vSAN)</span>
+   |                            |
+   v                            v
++--------+                +----------------------+
+| ESXi 1 |                | ESXi 1  ESXi 2  ESXi 3|
+| SSD    |                |    \      |     /    |
++--------+                |     \     |    /     |
+                          |    +---------------+ |
+VMs stuck on host 1       |    |  shared LUN   | |
+No vMotion possible       |    +---------------+ |
+                          +----------------------+
+                          VMs can move host-to-host
+                          because all hosts see the same file
+</div>
+
+<h3>Part 4 â€” Powering, cloning, migrating</h3>
+
+<h4>Lifecycle</h4>
+<p>Create -> power on -> guest OS boots -> apps run -> either <em>power off</em> (yank the plug â€” dangerous, guest OS has no chance to flush) or <em>shutdown guest OS</em> (vCenter tells VMware Tools inside the guest to run a clean <code>shutdown -h now</code>). Suspend is a third option: freeze the RAM to disk, resume later exactly where you left off.</p>
+
+<h4>Snapshots â€” freeze time</h4>
+<div class="story">
+You are about to run a risky OS upgrade on a VM. In the pre-VM world you would take a full backup and pray. With snapshots, you right-click the VM, click "Take Snapshot," and now the VM's disk file is marked read-only. All future writes go into a <em>new</em> delta file. Upgrade breaks? Right-click, "Revert to Snapshot," the delta file is discarded, the original disk is untouched, you are back where you started in five seconds. Upgrade works? "Delete Snapshot" merges the delta back into the base disk.
+</div>
+
+<div class="diagram">
+Before snapshot:           After snapshot 1:            After snapshot 2:
+   base.vmdk                  base.vmdk (RO)               base.vmdk (RO)
+     ^                           ^                             ^
+     | writes                    |                             |
+   [ guest ]                  delta-1.vmdk                  delta-1.vmdk (RO)
+                                 ^                             ^
+                                 | writes                      |
+                              [ guest ]                     delta-2.vmdk
+                                                               ^
+                                                               | writes
+                                                            [ guest ]
+</div>
+
+<h4>Clone â€” copy a VM to a new VM</h4>
+<table>
+<tr><th></th><th>Full clone</th><th>Linked clone</th></tr>
+<tr><td>What copies</td><td>Entire disk, all blocks, independent</td><td>Only a small delta file; base disk is <em>shared</em> with the parent</td></tr>
+<tr><td>Time to create</td><td>Minutes (100 GB copy)</td><td>Seconds</td></tr>
+<tr><td>Disk usage</td><td>Full 100 GB</td><td>Kilobytes at first, grows with writes</td></tr>
+<tr><td>Independence</td><td>Fully independent</td><td>Dies if parent is deleted</td></tr>
+<tr><td>Typical use</td><td>Production VMs</td><td>Ephemeral dev VMs, VDI desktops</td></tr>
+</table>
+
+<h4>vMotion â€” the party trick</h4>
+<div class="story">
+You need to reboot ESXi host #3 to install firmware. It is running 40 VMs. In the pre-vMotion world, that meant a maintenance window: email everyone, shut down every VM, patch the host, power the VMs back up, apologize for the outage. With vMotion, you right-click the host, click "Enter Maintenance Mode," and vCenter <em>live-migrates</em> all 40 VMs to other hosts in the cluster â€” while they are still running. No downtime. Users notice nothing.
+</div>
+
+<p>Under the hood:</p>
+<ol>
+<li>vCenter picks a target host with capacity.</li>
+<li>The guest's RAM is copied over the network to the target host while the guest keeps running on the source.</li>
+<li>Because the guest keeps writing to RAM, a few pages become "dirty." Those get re-copied. Repeat until the dirty set is tiny.</li>
+<li>Briefly (&lt;1 second) freeze the guest, copy the last dirty pages + CPU state, un-freeze on the target host.</li>
+<li>The virtual NIC's MAC address is announced from the new host via gratuitous ARP; TCP connections survive.</li>
+</ol>
+
+<h4>Storage vMotion, HA, DRS in one table</h4>
+<table>
+<tr><th>Feature</th><th>What it moves / does</th><th>When it kicks in</th></tr>
+<tr><td>vMotion</td><td>Live-migrate a running VM to a different ESXi host</td><td>Manual, or via DRS</td></tr>
+<tr><td>Storage vMotion</td><td>Live-migrate a running VM's disk files to a different datastore</td><td>When you retire storage, or Storage DRS rebalances</td></tr>
+<tr><td>HA (High Availability)</td><td>If an ESXi host dies unexpectedly, restart its VMs on surviving hosts (~1-2 min downtime)</td><td>Host failure detection</td></tr>
+<tr><td>DRS (Distributed Resource Scheduler)</td><td>Continuously vMotion VMs across hosts to balance CPU/RAM load</td><td>Runs every ~5 minutes</td></tr>
+</table>
+
+<h3>Part 5 â€” Templates and OVF/OVA â€” the actual answer</h3>
+
+<h4>The story: 90 minutes once, versus 90 minutes a hundred times</h4>
+<div class="story">
+You have installed a golden build machine: Ubuntu 22.04, Java 17, Maven, your team's toolchain, the Jenkins agent JAR, corporate CA certificates, hardened SSH config, joined it to Active Directory. That took you 90 minutes of clicking and configuring. Now the Jenkins team says: "Great, we need 100 of these." You are <em>not</em> going to install 100 times. You take the one VM you just built, right-click, "Convert to Template," and every future VM is a copy of that template. Deploy 100 of them in an hour. This is precisely the vSphere equivalent of a Docker image.
+</div>
+
+<h4>Template mechanics â€” the four steps</h4>
+<ol>
+<li>Build a <strong>golden VM</strong> â€” install OS, install tools, install Jenkins agent, harden, join AD, install CA certs, run OS updates, install VMware Tools. Shut it down cleanly.</li>
+<li>In vCenter, right-click the VM -&gt; <em>Convert to Template</em>. The VM becomes read-only. It cannot be powered on any more â€” templates are frozen artifacts.</li>
+<li>Right-click the template -&gt; <em>Deploy from Template</em>. Give the new VM a name, pick a target host + datastore, pick a <strong>Customization Specification</strong> (assigns a new hostname, new IP, joins the domain, generates a new SID on Windows).</li>
+<li>The new VM boots. It looks and feels identical to the golden VM, except with a fresh identity (new hostname, new MAC, new UUID, new SID, new SSH host keys).</li>
+</ol>
+
+<div class="diagram">
+                <span class="p">GOLDEN VM (frozen)</span>
+                +----------------------+
+                | ubuntu-22.04         |
+                | java 17, maven, ...  |
+                | jenkins-agent.jar    |
+                | CA certs, AD joined  |
+                +----------------------+
+                          |
+                          | "Deploy from Template" (many times, in parallel)
+                          |
+        +-----------------+-----------------+
+        v                 v                 v
+   <span class="g">+---------+       +---------+       +---------+</span>
+   <span class="g">| clone-1 |       | clone-2 |       | clone-N |</span>
+   <span class="g">| host: a |       | host: b |       | host: q |</span>
+   <span class="g">| ip: .11 |       | ip: .12 |       | ip: .99 |</span>
+   <span class="g">+---------+       +---------+       +---------+</span>
+</div>
+
+<h4>Customization Specification â€” the first-boot rewriter</h4>
+<p>Cloning bytewise gives you 100 machines with the same hostname, same SSH host key, same Windows SID. That would be catastrophic. The Customization Spec is vCenter's built-in first-boot rewriter that fixes it:</p>
+<table>
+<tr><th>Guest OS</th><th>Mechanism vCenter uses</th><th>What gets rewritten</th></tr>
+<tr><td>Linux</td><td>cloud-init (modern) or the legacy VMware Tools deployPkg / Perl-based customization scripts</td><td>Hostname, /etc/hosts, network config, DNS, timezone, regenerate SSH host keys, run first-boot script</td></tr>
+<tr><td>Windows</td><td>Sysprep + unattend.xml</td><td>New SID, new computer name, new product key, domain join, network config, timezone, run first-logon commands</td></tr>
+</table>
+
+<h4>Sysprep for Windows in detail</h4>
+<div class="warn">
+Windows carries a machine SID (Security Identifier) baked into the registry. If you clone a Windows VM without running <code>sysprep /generalize</code> first, every clone has the <em>same</em> SID. When those clones join Active Directory, AD confuses them, Group Policy misfires, licensing servers see them as one machine, and file share permissions collapse in weird ways. This is the #1 gotcha of Windows templates.
+</div>
+<p>The right flow: install Windows in the golden VM, install apps, run <code>C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</code>. That strips the SID, hostname, activation, and network config. The VM shuts down. Now convert to template. When you deploy from that template, the clone boots into OOBE (Out-Of-Box Experience), consumes your Customization Spec's unattend.xml, generates a fresh SID and hostname, joins the domain, and reboots ready to use.</p>
+
+<h4>OVF and OVA â€” the portable formats</h4>
+<table>
+<tr><th>Format</th><th>What it is</th><th>File layout</th></tr>
+<tr><td>OVF</td><td>Open Virtualization Format â€” an industry-standard XML descriptor + separate disk files that describe a portable VM</td><td><code>vm.ovf</code> + <code>vm.mf</code> (manifest) + <code>vm-disk1.vmdk</code></td></tr>
+<tr><td>OVA</td><td>The same thing packed into a single .ova tarball</td><td>One <code>vm.ova</code> file (a tar of the OVF set)</td></tr>
+</table>
+<p>You can <em>export</em> a VM or template to OVF/OVA from vCenter, ship it to another vCenter (or another hypervisor with an OVF importer), and import it there. This is how vendors ship pre-built appliances â€” you download an OVA of, say, the F5 load balancer or the vCenter Server Appliance itself, import it, and boot. HashiCorp Packer, discussed later, produces OVA output as one of its options.</p>
+
+<h4>Content Libraries â€” versioned template distribution</h4>
+<p>vCenter has a feature called <em>Content Libraries</em>: a shared repository of templates + ISOs + OVAs that gets automatically <em>replicated</em> between vCenter instances (Bangalore -&gt; Plano -&gt; London). Ops teams push a new golden image once a month; every site picks it up automatically. Downstream jobs pin to a specific version tag, exactly like <code>docker pull ubuntu:22.04.3</code>.</p>
+
+<h3>Part 6 â€” Jenkins provisioning VMs from vSphere</h3>
+
+<h4>Story: two ways build agents get born in Orbit</h4>
+<div class="story">
+At Trellix/Orbit today, most build nodes are <em>containers</em> â€” the mlos3 pods running on Kubernetes on GKE. Jenkins asks GKE for a pod, GKE hands one over in seconds. But for jobs that need a full Windows desktop, or kernel-module signing, or GUI-based test tooling, containers are the wrong tool and Jenkins reaches for the older mechanism: <em>vSphere-provisioned VMs</em>. Same idea (clone a template on demand, run one job, destroy the clone), different substrate.
+</div>
+
+<h4>The vSphere plugin for Jenkins</h4>
+<p>Jenkins ships with a <em>vSphere Cloud</em> plugin. You configure it once at the Jenkins global level:</p>
+<pre><code>Manage Jenkins -&gt; Configure Clouds -&gt; Add new cloud -&gt; vSphere Cloud
+
+  Name:                  vsphere-bangalore
+  vCenter URL:           https://vcenter-blr.corp.entsec.com/sdk
+  Credentials:           svc-jenkins-vcenter (username/password)
+  Max concurrent VMs:    50
+
+  Templates:
+    - Template name:     tmpl-windows-2022-golden-v14
+      Cloned VM name:    jenkins-agent-win2022-
+      Labels:            windows-2022 win-signing
+      Snapshot to use:   (blank = latest)
+      Launch method:     JNLP (agent auto-connects back)
+      Idle timeout:      15 min then destroy</code></pre>
+
+<p>When a Jenkins job says <code>node('windows-2022') { ... }</code>, Jenkins looks for an idle agent labeled <code>windows-2022</code>. If none exists, the plugin phones vCenter over SOAP/REST:</p>
+<div class="diagram">
+<span class="b">Jenkins master</span>            <span class="g">vCenter</span>              <span class="p">ESXi host</span>            <span class="r">New VM</span>
+      |                       |                       |                       |
+      | pipeline needs        |                       |                       |
+      | node('windows-2022')  |                       |                       |
+      |                       |                       |                       |
+      | CloneVM_Task(         |                       |                       |
+      |   template = ...      |                       |                       |
+      |   customSpec = ...)   |                       |                       |
+      |---------------------&gt; |                       |                       |
+      |                       | pick host, clone file |                       |
+      |                       |---------------------&gt; |                       |
+      |                       |                       | boot VM               |
+      |                       |                       |---------------------&gt; |
+      |                       |                       |                       | sysprep runs,
+      |                       |                       |                       | hostname set,
+      |                       |                       |                       | domain joined,
+      |                       |                       |                       | JNLP agent launches
+      |                       |                       |                       |
+      | agent connects back &lt;-----------------------------------------------|
+      | run job                                                                |
+      | ...                                                                    |
+      | destroy VM                                                             |
+      |---------------------&gt;                                                  |
+      |                                               VM deleted               |
+</div>
+
+<h4>A trivial Jenkinsfile that triggers all this</h4>
+<pre><code>pipeline {
+  agent { label 'windows-2022' }    // triggers vSphere clone on demand
+  stages {
+    stage('build') {
+      steps {
+        bat 'msbuild MyApp.sln /p:Configuration=Release'
+      }
+    }
+  }
+}</code></pre>
+
+<p>That <code>label 'windows-2022'</code> line, plus the cloud config above, is the entire user-visible surface. Everything else â€” the SOAP call, the clone, the sysprep, the domain join, the JNLP handshake, the eventual destroy â€” happens invisibly.</p>
+
+<div class="remember">
+Reproducibility payoff: every Windows build gets a <em>fresh</em> VM cloned from the same golden template. No leftover state from a previous build. No "works on my machine." No accidental version drift. If you rebuild the template, every future build inherits the new toolchain simultaneously.
+</div>
+
+<h3>Part 7 â€” VM templates vs Docker images</h3>
+
+<h4>Story: same idea, different scale</h4>
+<div class="story">
+When you first hear "vSphere template," if you know Docker, you think: "wait, that is just a Docker image, right?" Yes â€” <em>conceptually</em>. Both are frozen reusable snapshots that get cloned into running instances. But the scale, boot time, portability, and everyday feel are so different that treating them as the same tool leads to bad decisions. Here is the comparison in full.
+</div>
+
+<h4>The big table</h4>
+<table>
+<tr><th>Aspect</th><th>Docker image</th><th>vSphere template</th></tr>
+<tr><td>What is frozen</td><td>App + userspace libs (no kernel)</td><td>Full OS including kernel, drivers, all tools, app</td></tr>
+<tr><td>Typical size</td><td>50 MB to 2 GB</td><td>10 GB to 100 GB</td></tr>
+<tr><td>Time to start a new instance</td><td>Milliseconds</td><td>1-5 minutes (boot + first-boot customization)</td></tr>
+<tr><td>Network identity assignment</td><td>Container gets an IP from the CNI plugin, often ephemeral</td><td>vCenter Customization Spec assigns hostname, IP, joins AD</td></tr>
+<tr><td>Isolation strength</td><td>Namespace + cgroups + seccomp â€” good, not perfect</td><td>Full hardware virtualization â€” strongest isolation available</td></tr>
+<tr><td>Layered rebuild</td><td>Dockerfile layers, cached, incremental â€” change one line, rebuild in seconds</td><td>Usually rebuild the whole template with Packer â€” minutes to hours</td></tr>
+<tr><td>Portability</td><td>Extremely â€” any Linux with a modern kernel runs the image</td><td>Tied to vSphere or the target hypervisor; OVF helps but is not universal</td></tr>
+<tr><td>Registry / distribution</td><td>Docker Hub, Artifactory, ECR, GCR</td><td>vCenter Content Library, or shared datastore</td></tr>
+<tr><td>Immutability discipline</td><td>Idiomatic and easy</td><td>Possible with Packer + Content Library versioning</td></tr>
+<tr><td>Dev-loop iteration</td><td>Change file, <code>docker build</code>, <code>docker run</code> â€” seconds</td><td>Change Packer config, run Packer, wait 20-60 minutes</td></tr>
+<tr><td>Kernel version control</td><td>You inherit the host kernel</td><td>You pick the exact kernel; kernel modules work</td></tr>
+<tr><td>Full Windows GUI</td><td>Effectively impossible</td><td>Trivial â€” just a Windows template</td></tr>
+</table>
+
+<h4>Decision guide â€” when to reach for which</h4>
+<table>
+<tr><th>Choose a VM template when</th><th>Choose a container image when</th></tr>
+<tr><td>You need a full Windows desktop or Windows Server GUI</td><td>You need many ephemeral instances started fast</td></tr>
+<tr><td>You need a specific kernel version, or to load a kernel module</td><td>You are running microservices</td></tr>
+<tr><td>You are testing driver / hardware code</td><td>You have a stateless service</td></tr>
+<tr><td>You need to run untrusted code with maximum isolation</td><td>You want portable dev environments</td></tr>
+<tr><td>You must run a legacy app that expects "a whole machine"</td><td>You want fast iteration on the app itself</td></tr>
+</table>
+
+<h4>Real-world: they compose</h4>
+<div class="diagram">
+Modern shops usually run BOTH â€” the stack looks like this:
+
++---------------------------------------------------------------+
+| your build script                                             |  <- what you write
++---------------------------------------------------------------+
+| Jenkins agent (a container process)                           |
++---------------------------------------------------------------+
+| container image (Ubuntu 22.04 + Java + Maven + agent JAR)     |
++---------------------------------------------------------------+
+| containerd / runc                                             |
++---------------------------------------------------------------+
+| Linux kernel of the K8s node                                  |
++---------------------------------------------------------------+
+| Ubuntu VM (cloned from a vSphere template or a GCE image)     |  <- a whole OS
++---------------------------------------------------------------+
+| ESXi hypervisor  (or GCE hypervisor, in cloud)                |
++---------------------------------------------------------------+
+| physical server hardware                                      |
++---------------------------------------------------------------+
+</div>
+
+<h3>Part 8 â€” Packer and the modern golden-image workflow</h3>
+
+<h4>Story: no more clicking your way to a template</h4>
+<div class="story">
+Hand-building a golden template is manual, slow, and non-reproducible. Two engineers building "the same" template end up with two different templates. In 2013, HashiCorp released <strong>Packer</strong>: a CLI tool that reads a config file, spins up a fresh VM from an OS ISO, runs your provisioning scripts (Ansible, shell, Chocolatey, apt), waits for the guest to shut down, then snapshots the result as a template. Same config in, bit-identical template out, every time. Golden images become code. Golden images live in git. Golden images get code review.
+</div>
+
+<h4>A tiny Packer HCL config â€” Ubuntu template for vSphere</h4>
+<pre><code>packer {
+  required_plugins {
+    vsphere = { source = "github.com/hashicorp/vsphere", version = "&gt;= 1.2.0" }
+  }
+}
+
+source "vsphere-iso" "ubuntu-2204" {
+  vcenter_server      = "vcenter-blr.corp.entsec.com"
+  username            = var.vcenter_user
+  password            = var.vcenter_pass
+  insecure_connection = false
+
+  cluster    = "cluster-blr-1"
+  datastore  = "vsan-datastore"
+  network_adapters {
+    network      = "VM Network"
+    network_card = "vmxnet3"
+  }
+
+  vm_name       = "tmpl-ubuntu-2204-jenkins-agent"
+  guest_os_type = "ubuntu64Guest"
+  CPUs          = 4
+  RAM           = 8192
+  disk_controller_type = ["pvscsi"]
+  storage { disk_size = 60000 disk_thin_provisioned = true }
+
+  iso_paths    = ["[iso-lib] ubuntu-22.04.3-live-server-amd64.iso"]
+  boot_command = ["&lt;esc&gt;&lt;esc&gt;&lt;enter&gt; ... autoinstall url=http://{{ .HTTPIP }}:{{ .HTTPPort }}/user-data ..."]
+  ssh_username = "ubuntu"
+  ssh_password = "temporary"
+  ssh_timeout  = "30m"
+
+  shutdown_command   = "sudo shutdown -h now"
+  convert_to_template = true
+}
+
+build {
+  sources = ["source.vsphere-iso.ubuntu-2204"]
+
+  provisioner "shell" {
+    inline = [
+      "sudo apt-get update",
+      "sudo apt-get install -y openjdk-17-jdk maven git curl",
+      "curl -sSL https://certs.corp.entsec.com/root-ca.pem | sudo tee /usr/local/share/ca-certificates/corp-root.crt",
+      "sudo update-ca-certificates",
+      "sudo useradd -m -s /bin/bash jenkins",
+      "sudo mkdir -p /home/jenkins/agent",
+    ]
+  }
+
+  provisioner "ansible" {
+    playbook_file = "./playbooks/harden.yml"
+  }
+}</code></pre>
+
+<p>Run <code>packer build ubuntu-2204.pkr.hcl</code>. Packer connects to vCenter, mounts the ISO, boots a fresh VM, watches it install unattended (via cloud-init's autoinstall), SSHs in as <code>ubuntu</code>, runs your <code>shell</code> and <code>ansible</code> provisioners, shuts the VM down, converts to template. Done. Repeatable.</p>
+
+<h4>CI/CD for images â€” the meta pattern</h4>
+<div class="diagram">
+git push (packer config) --&gt; Jenkins pipeline --&gt; packer build
+                                    |
+                                    v
+                       vCenter template: tmpl-ubuntu-2204-v42
+                                    |
+                                    v
+                       upload to Content Library (tagged v42)
+                                    |
+                                    v
+                       downstream Jenkins jobs pin to "v42"
+                       (like docker pull ubuntu:22.04.3, not :latest)
+</div>
+
+<h4>Every major cloud has its equivalent</h4>
+<table>
+<tr><th>Environment</th><th>Golden-image tool</th><th>Output artifact</th></tr>
+<tr><td>vSphere on-prem</td><td>Packer + vsphere-iso plugin</td><td>VM template / OVA in Content Library</td></tr>
+<tr><td>AWS</td><td>Packer + amazon-ebs, or AWS EC2 Image Builder</td><td>AMI (Amazon Machine Image)</td></tr>
+<tr><td>GCP</td><td>Packer + googlecompute, or GCE Image Family</td><td>GCE Machine Image</td></tr>
+<tr><td>Azure</td><td>Packer + azure-arm, or Azure Image Builder</td><td>Managed Image / Shared Image Gallery</td></tr>
+</table>
+
+<p>Netflix's open-source Aminator (2013) was the earliest well-known industrial example: bake AMIs from base + provisioner runs, publish, deploy. Every major cloud shop today runs some flavor of this pattern.</p>
+
+<h4>Immutable infrastructure â€” the philosophy</h4>
+<p>Do not <code>ssh</code> into a running VM and <code>apt-get upgrade</code>. Rebuild the template with the new package, bump the version tag, redeploy fresh VMs from the new template, destroy the old ones. This mirrors the container philosophy: production VMs are cattle, not pets. If drift is impossible, "why is <em>this</em> machine misbehaving" as a debugging category also disappears.</p>
+
+<h3>Part 9 â€” Gotchas and operational reality</h3>
+
+<div class="warn"><strong>Template drift.</strong> The golden VM was last rebuilt 6 months ago. Ubuntu has shipped 4 rounds of security patches since. Every clone from that template starts life vulnerable and needs a first-boot patch step. Discipline: monthly rebuild via Packer, versioned in the Content Library.</div>
+
+<div class="warn"><strong>Windows SID collision.</strong> Forgetting to sysprep a Windows template before converting it means every clone has the same SID. Active Directory then treats them as one machine, GPOs go weird, file permissions collapse. Symptom is subtle and often blamed on AD before someone realizes the template was never generalized.</div>
+
+<div class="warn"><strong>Linked clones orphan easily.</strong> Deleting the parent template while linked clones still reference its base disk leaves the clones broken (they read from a disk that no longer exists in the catalog but is still on the datastore as an orphan). Storage grows mysteriously and rebalancing becomes painful.</div>
+
+<div class="warn"><strong>Snapshot chains kill performance.</strong> A VM with 6 snapshots and 3 weeks of writes reads slower because every block read walks the delta chain. VMware's own guidance: no more than 2-3 snapshots, no snapshots older than 72 hours. Monitoring should flag long-lived snapshots aggressively.</div>
+
+<div class="warn"><strong>vSphere licensing is expensive.</strong> Per-CPU (now per-core in newer editions), and after the Broadcom acquisition in 2023 many customers reported 3-10x price hikes. This is the business reason many mid-sized shops are actively moving to KVM, Proxmox, Nutanix, or public cloud.</div>
+
+<div class="warn"><strong>At Trellix / Orbit specifically:</strong> most modern Jenkins build agents run in Kubernetes pods on GKE (see the mlos3 label family). Legacy VM-template-based agents still exist for Windows GUI builds, kernel-module signing, and certain compliance jobs where full VM isolation is required. When you see a build target a mlos3 pod, that is a container; when it targets a Windows label, it is very likely a cloned vSphere VM. Both models coexist and will for years.</div>
+
+<h3>Part 10 â€” Going deeper</h3>
+
+<div class="deep">
+<strong>VMware Tools</strong> â€” a suite of paravirtual drivers + a guest daemon that VMware installs <em>into the guest OS</em>. Provides: (a) the balloon driver, which lets the host reclaim RAM from a guest that has free memory; (b) fast <code>vmxnet3</code> NIC and <code>pvscsi</code> disk drivers, dramatically faster than emulated hardware; (c) reporting guest info (IP, hostname, uptime) back to vCenter so the UI can show it; (d) graceful shutdown when the host sends a shutdown command instead of yanking the power. <em>Every template must have VMware Tools installed and set to auto-start.</em> Without it, vMotion is slower, memory reclaim does not work, and vCenter cannot see the guest's IP.
+</div>
+
+<div class="deep">
+<strong>Direct-IO passthrough (VT-d / IOMMU)</strong> â€” Intel VT-d and AMD IOMMU let the hypervisor pass a real PCI device (a GPU, a NIC, a signing dongle) through to a specific VM with near-native performance. The VM "sees" the real hardware. Used for: ML training VMs with NVIDIA GPUs, low-latency network appliances, video encoding boxes. Trade-off: the device is bound to one VM at a time â€” you lose the ability to vMotion that VM, because the target host may not have an identical device.
+</div>
+
+<div class="deep">
+<strong>Nested virtualization</strong> â€” running ESXi inside a VM that is itself running on ESXi. Used for: lab environments where you want a "cluster" of ESXi hosts on a single physical box; CI testing of hypervisor code itself; teaching. Performance is noticeably worse than bare metal (nested page tables, double VM-exits), so nobody runs production this way, but it is invaluable for learning and testing.
+</div>
+
+<div class="deep">
+<strong>DRS and Storage DRS tuning</strong> â€” the two DRS engines have an "aggressiveness" slider from 1 (conservative â€” only recommend moves) to 5 (aggressive â€” auto-migrate for tiny gains). In practice: level 3 is the sane default. Level 5 causes vMotion storms during load spikes as DRS chases every 2&#37; imbalance, which itself burns CPU + network. Level 1 means the humans do all the work. Learn the level, watch the vMotion history for a week, tune.
+</div>
+
+<div class="remember">
+Templates are to VMs what images are to containers. Same core idea (freeze a working environment, clone it many times), radically different scale â€” a container image freezes an application + userspace; a VM template freezes an entire operating system, kernel, and tool stack. Jenkins provisioning via vSphere is nothing exotic once you internalize the picture: pipeline requests a labeled node -&gt; Jenkins asks vCenter to clone a template -&gt; the new VM boots, customizes itself, connects back as a JNLP agent -&gt; the job runs -&gt; the VM is destroyed. The Docker equivalent is <code>kubectl run</code>. Different substrate, same shape.
+</div>

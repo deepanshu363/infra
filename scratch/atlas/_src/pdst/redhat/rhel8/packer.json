@@ -1,0 +1,82 @@
+{
+  "builders": [
+    {
+      "CPU_limit": -1,
+      "CPUs": 4,
+      "RAM": 8192,
+      "RAM_reserve_all": true,
+      "boot_command": [
+        "<esc><wait>",
+        "vmlinuz initrd=initrd.img inst.geoloc=0 rd.driver.blacklist=dm-multipath net.ifnames=0 biosdevname=0 ",
+        "ks=https://files.orbit.corp.entsec.com/packer/rhel8/ks.cfg",
+        "<enter>"
+      ],
+      "boot_wait": "25s",
+      "cluster": "{{user `vsphere_cluster`}}",
+      "communicator": "ssh",
+      "convert_to_template": "true",
+      "datacenter": "{{user `vsphere_datacenter`}}",
+      "datastore": "{{user `vsphere_datastore`}}",
+      "folder": "{{user `vsphere_folder`}}",
+      "guest_os_type": "rhel8_64Guest",
+      "insecure_connection": "true",
+      "iso_paths": ["{{user `vsphere_iso`}}"],
+      "network_adapters": [
+        {
+          "network": "{{user `vsphere_network`}}",
+          "network_card": "vmxnet3"
+        }
+      ],
+      "password": "{{user `vsphere_pass`}}",
+      "shutdown_command": "sudo systemctl poweroff",
+      "ssh_password": "{{user `admin_pass`}}",
+      "ssh_timeout": "60m",
+      "ssh_username": "{{user `admin_user`}}",
+      "storage": [
+        {
+          "disk_size": 80000,
+          "disk_thin_provisioned": true
+        }
+      ],
+      "type": "vsphere-iso",
+      "username": "{{user `vsphere_user`}}",
+      "vcenter_server": "{{user `vsphere_host`}}",
+      "vm_name": "{{user `vm_name`}}"
+    }
+  ],
+  "provisioners": [
+    {
+      "extra_arguments": [
+        "{{user `debug_ansible`}}",
+        "--extra-vars",
+        "pds_redhat_activation_key={{user `pds_redhat_activation_key`}} pds_redhat_org_id={{user `pds_redhat_org_id`}}"
+      ],
+      "playbook_file": "{{user `ansible_path_prefix`}}playbook.yml",
+      "type": "ansible"
+    }
+  ],
+  "sensitive-variables": [
+    "vsphere_user",
+    "vsphere_pass",
+    "admin_user",
+    "admin_pass"
+  ],
+  "variables": {
+    "admin_pass": "{{env `ADMIN_PASS`}}",
+    "admin_user": "{{env `ADMIN_USER`}}",
+    "ansible_path_prefix": "{{env `ANSIBLE_PATH_PREFIX`}}",
+    "debug_ansible": "{{env `EXTRA_ARGS`}}",
+    "packer_path_prefix": "{{env `PACKER_PATH_PREFIX`}}",
+    "pds_redhat_activation_key": "{{env `PDS_REDHAT_ACTIVATION_KEY`}}",
+    "pds_redhat_org_id": "{{env `PDS_REDHAT_ORG_ID`}}",
+    "vsphere_cluster": "{{env `VSPHERE_CLUSTER`}}",
+    "vsphere_datacenter": "{{env `VSPHERE_DATACENTER`}}",
+    "vsphere_datastore": "{{env `VSPHERE_DATASTORE`}}",
+    "vsphere_folder": "{{env `VSPHERE_FOLDER`}}",
+    "vsphere_host": "{{env `VSPHERE_HOST`}}",
+    "vsphere_iso": "{{env `VSPHERE_ISO`}}",
+    "vsphere_network": "{{env `VSPHERE_NETWORK`}}",
+    "vsphere_pass": "{{env `VSPHERE_PASS`}}",
+    "vsphere_user": "{{env `VSPHERE_USER`}}"
+  }
+}

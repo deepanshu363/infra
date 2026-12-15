@@ -1,0 +1,52 @@
+#!Groovy
+
+env.BUILDVERSION = "10.7.0"
+/**
+* env.DEBUGLEVEL is an integer between 0 and 4 and
+* represents the following log levels
+* 4 DEBUG
+* 3 INFO
+* 2 WARN
+* 1 ERROR
+* 0 FATAL
+*/
+env.DEBUGLEVEL = '4'
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+buildProfile = new org.mcafee.orbitbuild()
+
+properties(
+    [
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+        parameters(
+            [
+                string(defaultValue: "5.0.6", description: "Build Version", name: "buildVersion"),
+                string(defaultValue: "release/v26.8.0", description: "Git Branch", name: "childBranch"),
+            ]
+        )
+    ]
+)
+
+// Define the variable outside the try block so it is accessible globally if needed
+def ret_status = -1 
+
+try {
+    node("w2k16-ensw-orbit"){
+        prebuild(){
+            // Execute the command and capture the exit code
+            ret_status = utils.silentCmdWithStatus(""" "E:\\tools\\InstallShield 2014 SAB\\System\\ISCmdBld.exe" -p "E:\\tools\\InstallShield 2014 SAB\\Support\\0409\\IsProjLite.ism" """)            
+            
+            // In Windows/Linux, 0 means success. Anything else is an error.
+            if (ret_status == 0) {
+                println "Executed the IS command successfully."
+            } else {
+                // This will stop the pipeline and mark the build as FAILED
+                error "InstallShield build failed with exit code: ${ret_status}"
+            }
+        }
+    }
+}
+catch (err) {
+    // If an unexpected exception occurs, log it and rethrow
+    println "An error occurred during execution: ${err.message}"
+    throw err
+}

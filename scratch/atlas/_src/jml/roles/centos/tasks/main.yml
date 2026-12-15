@@ -1,0 +1,174 @@
+- name: Ensure the group 'orbit' exists
+  group:
+    name: orbit
+    state: present
+
+- name: Create the 'orbit' user
+  user:
+    name: orbit
+    password: "{{ lookup('env','ADMIN_PASS') | password_hash('sha512') }}"
+    group: orbit
+    shell: /bin/bash
+    create_home: yes
+    state: present
+
+- name: add orbit public key
+  become: yes
+  authorized_key:
+    user: orbit
+    state: present
+    key: '{{ item }}'
+  with_file:
+    - files/orbit.key.pub
+
+- name: add root public key
+  become: yes
+  authorized_key:
+    user: root
+    state: present
+    key: '{{ item }}'
+  with_file:
+    - files/orbit.key.pub
+
+- name: Allow 'orbit' user to have passwordless sudo
+  copy:
+    content: "orbit ALL=(ALL) NOPASSWD:ALL"
+    dest: /etc/sudoers.d/orbit
+    mode: '0440'
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Install the latest version of packages
+  yum:
+    name:
+      - chkconfig # Must precede MA install
+      - git
+      - java-21-openjdk
+      - python3-cryptography
+      - python3-jinja2
+      - python3-requests
+      - python-unversioned-command
+      - rsync # Needed by ansible synchronize
+      - unzip # Needed by MA install
+    state: latest
+
+# HTTP traffic for Web UI
+- name: Open port 8080 in the internal zone
+  firewalld:
+    zone: internal
+    port: 8080/tcp
+    state: enabled
+    permanent: yes
+
+# JNLP traffic for vSphere build node agents
+- name: Open port 50000 in the internal zone
+  firewalld:
+    zone: internal
+    port: 50000/tcp
+    state: enabled
+    permanent: yes
+
+# JNLP traffic for AWS build node agents
+- name: Open port 50000 in the public zone
+  firewalld:
+    zone: public
+    port: 50000/tcp
+    state: enabled
+    permanent: yes
+
+# Management machine are here, we need to allow
+# the reverse proxy to connect, as well as admins via SSH
+- name: Allow connections to internal zone from static subnet
+  firewalld:
+    source: 10.25.64.0/24
+    zone: internal
+    state: enabled
+    permanent: yes
+
+# Orbit 1 build node machines are here
+- name: Allow connections to internal zone from VLAN3700
+  firewalld:
+    source: 10.25.128.0/19
+    zone: internal
+    state: enabled
+    permanent: yes
+
+# Orbit 1 build node machines are here too
+- name: Allow connections to internal zone from VLAN3732
+  firewalld:
+    source: 10.25.160.0/23
+    zone: internal
+    state: enabled
+    permanent: yes
+
+# Orbit 2/CDA PODs STAGING build node machines are here
+- name: Allow connections to internal zone from VLAN3696
+  firewalld:
+    source: 10.25.96.0/20
+    zone: internal
+    state: enabled
+    permanent: yes
+
+# Orbit 2/CDA PODs PROD build node machines are here
+- name: Allow connections to internal zone from VLAN3600
+  firewalld:
+    source: 10.26.0.0/17
+    zone: internal
+    state: enabled
+    permanent: yes
+
+# GCP subnets
+- name: Allow connections to internal zone from GCP-Dev
+  firewalld:
+    source: 10.17.182.0/24
+    zone: internal
+    state: enabled
+    permanent: yes
+
+- name: Allow connections to internal zone from GCP-Prod
+  firewalld:
+    source: 10.17.183.0/24
+    zone: internal
+    state: enabled
+    permanent: yes
+
+
+- name: Set DHCP timeout
+  lineinfile:
+    path: /etc/dhclient.conf
+    line: 'timeout 180;'
+    create: yes
+
+- name: Disable IPv6
+  lineinfile:
+    path: /etc/sysctl.conf
+    line: "{{ item }}"
+  with_items:
+    - 'net.ipv6.conf.all.disable_ipv6 = 1'
+    - 'net.ipv6.conf.default.disable_ipv6 = 1'
+    - 'net.ipv6.conf.lo.disable_ipv6 = 1'
+  notify: reload sysctl
+
+- name: Configure SSHD to use IPv4
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?AddressFamily'
+    line: 'AddressFamily inet'
+  notify: restart sshd
+
+- name: Set PermitRootLogin to prohibit-password
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin prohibit-password'
+  notify: restart sshd
+
+- name: Download certs
+  get_url:
+    url: https://files.orbit.corp.entsec.com/certs/chain.pem
+    dest: /etc/pki/ca-trust/source/anchors/chain.pem
+    owner: root
+    group: root
+    mode: 0644
+
+- name: update trusted ca
+  shell: /bin/update-ca-trust

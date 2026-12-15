@@ -1,0 +1,2222 @@
+Started by user Deepanshu Aggarwal
+Obtained testfile from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@Pipeline-common-2.42.1
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/ProTeTo/Master_Job/test@libs/8201f19805809bcc5956e7a7bca2df862a6d9303d6af2dc3aea8ef1ff218130e
+Processed 122 files (0 new, 122 modified, 0 deleted)
+FSSCM.check completed in 23 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[09:51:20.042] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[09:51:20.231] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-899188-request.json, --response-file, /tmp/http-899188-response.json]
+[Pipeline] echo
+/usr/local/orbit/pypeline/venvs/2.19.0.1/lib64/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:51:20.978] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[09:51:21.134] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-118124-request.json, --response-file, /tmp/http-118124-response.json]
+[Pipeline] echo
+/usr/local/orbit/pypeline/venvs/2.19.0.1/lib64/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Agent mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl is provisioned from template mlos3 mlos3_latest mlos3_latest-old mlos3_stable
+Running on mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] echo
+[09:51:31.187] DEBUG [radar()] Creating the build record in Radar...
+[Pipeline] echo
+[09:51:31.231] DEBUG [utils.mapReporter()] 
+Branch (java.lang.String): master
+BuildMilestone (java.lang.String): Build started
+BuildSystemJobName (java.lang.String): test
+BuildSystemNumber (java.lang.String): 2
+Component (java.lang.String): Master_Job
+ComponentVersion (java.lang.String): 0.0.96
+Guid (null): null
+KickOffComment (null): null
+PackageToBuildNumber (null): null
+PackageToLatestBuildMilestone (null): null
+PackageType (null): null
+Parameters (null): [default:false, pdsval_branch:exp-test/radar-test-tab-reporting, env:qa, release_version:0.0.96, joblist:GeneralTesting/Artifactory_Test, products:proteto]
+Product (java.lang.String): ProTeTo
+Type (java.lang.String): Default
+Url (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/
+UserInfo (java.lang.String): deepanshu.aggarwal@trellix.com
+Bom (null): [BomType:BuildSystem Environment, BuildSystem:Orbit, BuildSystemVersion:Pipeline-common-2.42.1]
+[Pipeline] echo
+[09:51:31.312] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[09:51:31.426] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-355341-request.json, --response-file, /tmp/http-355341-response.json]
+[Pipeline] echo
+/usr/local/orbit/pypeline/venvs/2.19.0.1/lib64/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord", "token": "orbit_radar_cred", "master": true, "json": {"Branch": "master", "BuildMilestone": "Build started", "BuildSystemJobName": "test", "BuildSystemNumber": "2", "Component": "Master_Job", "ComponentVersion": "0.0.96", "Guid": null, "KickOffComment": null, "PackageToBuildNumber": null, "PackageToLatestBuildMilestone": null, "PackageType": null, "Parameters": {"default": false, "pdsval_branch": "exp-test/radar-test-tab-reporting", "env": "qa", "release_version": "0.0.96", "joblist": "GeneralTesting/Artifactory_Test", "products": "proteto"}, "Product": "ProTeTo", "Type": "Default", "Url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/", "UserInfo": "deepanshu.aggarwal@trellix.com", "Bom": {"BomType": "BuildSystem Environment", "BuildSystem": "Orbit", "BuildSystemVersion": "Pipeline-common-2.42.1"}}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildRecord HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:51:32.320] DEBUG [utils.mapReporter()] 
+buildStatus (java.lang.String): started
+[Pipeline] echo
+[09:51:32.373] INFO [notify.notifyBuild()] Please provide the recipient list in the environment variable EMAIL_DL to enable email notifications.
+[Pipeline] echo
+[09:51:32.396] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[09:51:32.422] DEBUG [utils.splitJenkinsJobName()] Component : Master_Job
+[Pipeline] echo
+[09:51:32.442] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.96
+[Pipeline] isUnix
+[Pipeline] sh
++ git config --global core.longpaths true
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[09:51:33.213] INFO [node()] Running on node: mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[09:51:33.315] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.19.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.8/1.8 MB 3.6 MB/s eta 0:00:00
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.19.0.1
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.19.0.1/orbit_pypeline-2.19.0.1-py3-none-any.whl (86 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.32.5 (from orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/db/4254e3eabe8020b458f1a747140d32277ec7a271daf1d235b70dc0b4e6e3/requests-2.32.5-py3-none-any.whl (64 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==81.0.0 (from orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/e1/e3/c164c88b2e5ce7b24d667b9bd83589cf4f3520d97cad01534cd3c4f55fdb/setuptools-81.0.0-py3-none-any.whl (1.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.1/1.1 MB 799.2 kB/s  0:00:01
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 12.5/12.5 MB 1.2 MB/s  0:00:10
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset_normalizer<4,>=2 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/d0/6a/2614efbd31091621bf96af1c39fd21560cf848017c00b54e589f94fa9283/charset_normalizer-3.5.3-cp39-cp39-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (264 kB)
+Collecting idna<4,>=2.5 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl (69 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset_normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.11.20 charset_normalizer-3.5.3 idna-3.20 jmespath-1.1.0 orbit_pypeline-2.19.0.1 python-dateutil-2.9.0.post0 requests-2.32.5 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-81.0.0 six-1.17.0 urllib3-1.26.20
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:52:10.599] INFO [node()] Orbit pypeline has been successfully installed on the node.
+[Pipeline] echo
+[09:52:10.658] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[09:52:10.826] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-209761-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-209761-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-209761-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-209761-response.json
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node", "token": "orbit_radar_cred", "json": {"buildRecordID": 2113481, "nodeName": "mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl", "jobGuid": null, "nodeLabel": "mlos3_latest", "guestNodeLabel": null, "guestImage": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/Node HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:52:12.625] DEBUG [utils.mapReporter()] 
+ARTIFACTORY_INSTANCE (java.lang.String): TRELLIX_PROD
+ARTIFACTORY_TIMEOUT (java.lang.String): 90
+ARTIFACTORY_URL (java.lang.String): https://artifactory.trellix.com/artifactory/
+BRANCH_NAME (java.lang.String): master
+BUILD_DISPLAY_NAME (java.lang.String): 1
+BUILD_ID (java.lang.String): 2
+BUILD_NUMBER (java.lang.String): 2
+BUILD_PARAM_COMPONENT (java.lang.String): Master_Job
+BUILD_PARAM_COMPONENT_VERSION (java.lang.String): 0.0.96
+BUILD_PARAM_PRODUCT (java.lang.String): ProTeTo
+BUILD_RECORD_ID (java.lang.String): 2113481
+BUILD_TAG (java.lang.String): jenkins-ProTeTo-Master_Job-test-2
+BUILD_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/
+BUILDVERSION (java.lang.String): 0.0.96
+CAUSECHAIN (java.lang.String): Cause chain disabled. To enable: env.CAUSECHAIN_ENABLED=true
+CI (java.lang.String): true
+CLASSPATH (java.lang.String): 
+current_stage (java.lang.String): node
+current_task (java.lang.String): initial
+DEBUGLEVEL (java.lang.String): 4
+default (java.lang.String): false
+defaultRadarURLBase (java.lang.String): radar-qa.orbit.corp.entsec.com
+EMAILONLYONFAILURE (java.lang.String): true
+env (java.lang.String): qa
+GIT_CLONE_TIMEOUT (java.lang.String): 60
+HUDSON_HOME (java.lang.String): /var/lib/jenkins
+HUDSON_SERVER_COOKIE (java.lang.String): bdc38e3af83c540d
+HUDSON_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+JENKINS_HOME (java.lang.String): /var/lib/jenkins
+JENKINS_SERVER_COOKIE (java.lang.String): bdc38e3af83c540d
+JENKINS_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+JOB_BASE_NAME (java.lang.String): test
+JOB_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/display/redirect
+JOB_NAME (java.lang.String): ProTeTo/Master_Job/test
+JOB_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/
+joblist (java.lang.String): GeneralTesting/Artifactory_Test
+library.orbit.version (java.lang.String): Pipeline-common-2.42.1
+linux_signing_server (java.lang.String): https://linux-fastsigningsvr-qa.corp.entsec.com
+mac_signing_server (java.lang.String): https://mac-fastsigningsvr-qa.corp.entsec.com
+ORBIT_BUILD_ENV (java.lang.String): staging
+ORBIT_BUILD_ENV_OC (java.lang.String): QA
+ORBIT_BUILD_NUMBER (java.lang.String): 1
+ORBIT_BUILD_NUMBER_ONLY (java.lang.String): 1
+ORBIT_JOB_TYPE (java.lang.String): Default
+ORBIT_PYPELINE_VERSION (java.lang.String): 2.19.0.1
+ORBIT_TEST_JOB (java.lang.String): true
+pdsval_branch (java.lang.String): exp-test/radar-test-tab-reporting
+products (java.lang.String): proteto
+RADAR_API (java.lang.String): https://radar-qa.orbit.corp.entsec.com:8080/v1/api
+RadarEnvironment (java.lang.String): qa
+release_version (java.lang.String): 0.0.96
+RUN_ARTIFACTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/display/redirect?page=artifacts
+RUN_CHANGES_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/display/redirect?page=changes
+RUN_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/display/redirect
+RUN_TESTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/display/redirect?page=tests
+skipECM (java.lang.String): true
+windows_signing_server (java.lang.String): https://signingpoc.corp.entsec.com
+[Pipeline] writeFile
+[Pipeline] archiveArtifacts
+Archiving artifacts
+[Pipeline] echo
+[09:52:13.134] DEBUG [jenkins.isInlineScript()] Checking if the job is using an inline script...
+[Pipeline] echo
+[09:52:13.164] INFO [jenkins.isInlineScript()] INFO: This job is using an SCM script
+[Pipeline] dir
+Running in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/OrbitTempCheckoutDirectory
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git init -q .
++ git config filter.lfs.process 'git-lfs filter-process --skip'
+[Pipeline] checkout
+The recommended git tool is: git
+using credential ghe_trellix_ssh
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@7895a77c; decorates RemoteLauncher[hudson.remoting.Channel@7603b950:mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+ > git rev-parse --resolve-git-dir /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/OrbitTempCheckoutDirectory/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/orbit-validation.git # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/orbit-validation.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+Checking out Revision 3b932d019d152a2b8209899f3d026cfd06cc10ff (origin/master)
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 3b932d019d152a2b8209899f3d026cfd06cc10ff # timeout=90
+Commit message: "Update testfile"
+First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] echo
+[09:52:28.723] DEBUG [utils.checkoutBuildSHA()] bomtype: Build
+[Pipeline] echo
+[09:52:28.744] INFO [utils.checkoutBuildSHA()] Checked out branch: master
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[09:52:29.570] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[09:52:29.727] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-062466-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-062466-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-062466-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-062466-response.json
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "BomType": "Build", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "3b932d019d152a2b8209899f3d026cfd06cc10ff", "ScmBranch": "master", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/orbit-validation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] isUnix
+[Pipeline] sh
++ rm -rf OrbitTempCheckoutDirectory OrbitTempCheckoutDirectory@tmp
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Declarative: Checkout SCM)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[09:52:32.189] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[09:52:32.351] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-913828-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-913828-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-913828-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-913828-response.json
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Declarative: Checkout SCM", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:52:34.052] INFO [stage()] Running Declarative: Checkout SCM commands
+[Pipeline] checkout
+The recommended git tool is: git
+using credential ghe_trellix_ssh
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@68411500; decorates RemoteLauncher[hudson.remoting.Channel@7603b950:mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git init /home/jenkins/agent/workspace/ProTeTo/Master_Job/test # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/orbit-validation.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+Checking out Revision 3b932d019d152a2b8209899f3d026cfd06cc10ff (origin/master)
+Commit message: "Update testfile"
+[Pipeline] echo
+[09:52:46.529] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/orbit-validation.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 3b932d019d152a2b8209899f3d026cfd06cc10ff # timeout=10
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[09:52:46.696] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-066232-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-066232-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-066232-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-066232-response.json
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.19.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.19.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.19.0.1/orbit_pypeline-2.19.0.1-py3-none-any.whl (86 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.32.5 (from orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/db/4254e3eabe8020b458f1a747140d32277ec7a271daf1d235b70dc0b4e6e3/requests-2.32.5-py3-none-any.whl (64 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==81.0.0 (from orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/e1/e3/c164c88b2e5ce7b24d667b9bd83589cf4f3520d97cad01534cd3c4f55fdb/setuptools-81.0.0-py3-none-any.whl (1.1 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset_normalizer<4,>=2 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/d0/6a/2614efbd31091621bf96af1c39fd21560cf848017c00b54e589f94fa9283/charset_normalizer-3.5.3-cp39-cp39-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (264 kB)
+Collecting idna<4,>=2.5 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl (69 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset_normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.11.20 charset_normalizer-3.5.3 idna-3.20 jmespath-1.1.0 orbit_pypeline-2.19.0.1 python-dateutil-2.9.0.post0 requests-2.32.5 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-81.0.0 six-1.17.0 urllib3-1.26.20
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Declarative: Checkout SCM", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 2 hr 0 min
+[Pipeline] {
+[Pipeline] timestamps
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:02.121Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Initialize)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:53:02.260Z] [09:53:02.250] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:02.276Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:02.346Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:02.423Z] [09:53:02.413] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-574441-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-574441-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:02.437Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:03.042Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:03.632Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-574441-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-574441-response.json
+[2026-12-03T09:53:03.899Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:03.899Z]   import pkg_resources
+[2026-12-03T09:53:03.900Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Initialize", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:03.900Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:03.900Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:53:04.152Z] [09:53:04.142] INFO [stage()] Running Initialize commands
+[Pipeline] script
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:53:04.259Z] Initialized build with random number: unsigned_451
+[Pipeline] echo
+[2026-12-03T09:53:04.271Z] Environment: qa
+[Pipeline] echo
+[2026-12-03T09:53:04.283Z] pdsValidation branch: exp-test/radar-test-tab-reporting
+[Pipeline] echo
+[2026-12-03T09:53:04.294Z] Products: proteto
+[Pipeline] echo
+[2026-12-03T09:53:04.304Z] Joblist: GeneralTesting/Artifactory_Test
+[Pipeline] echo
+[2026-12-03T09:53:04.315Z] Default-set also: false
+[Pipeline] echo
+[2026-12-03T09:53:04.326Z] Release version: 0.0.96
+[Pipeline] echo
+[2026-12-03T09:53:04.340Z] Radar build record id: 2113481
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] echo
+[2026-12-03T09:53:04.420Z] [09:53:04.411] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:04.435Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:04.494Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:04.564Z] [09:53:04.554] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-269257-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-269257-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:04.578Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:05.182Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:05.808Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-269257-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-269257-response.json
+[2026-12-03T09:53:06.074Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:06.074Z]   import pkg_resources
+[2026-12-03T09:53:06.074Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Initialize", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:06.074Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:06.074Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+[2026-12-03T09:53:06.450Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Checkout)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:53:06.563Z] [09:53:06.553] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:06.576Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:06.635Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:06.705Z] [09:53:06.695] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-896190-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-896190-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:06.718Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:07.326Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:07.908Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-896190-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-896190-response.json
+[2026-12-03T09:53:08.172Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:08.172Z]   import pkg_resources
+[2026-12-03T09:53:08.173Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Checkout", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:08.173Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:08.173Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:53:08.688Z] [09:53:08.677] INFO [stage()] Running Checkout commands
+[Pipeline] script
+[Pipeline] {
+[Pipeline] newBuildInfo
+[Pipeline] pwd
+[Pipeline] echo
+[2026-12-03T09:53:08.810Z] [09:53:08.800] INFO [orbitbuild.addGIT()] Using git branch: exp-test/radar-test-tab-reporting
+[Pipeline] echo
+[2026-12-03T09:53:08.838Z] [09:53:08.829] DEBUG [git.gitMain()] GIT:gitMain: Starting...
+[Pipeline] echo
+[2026-12-03T09:53:08.920Z] [09:53:08.909] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: pdsValidation
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:08.949Z] [09:53:08.937] DEBUG [utils.formatPathForOS()] path converted to: pdsValidation
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:08.976Z] [09:53:08.965] DEBUG [git.gitMain()] Linux detected
+[2026-12-03T09:53:08.976Z] GIT:target is now pdsValidation
+[Pipeline] echo
+[2026-12-03T09:53:08.993Z] [09:53:08.983] DEBUG [git.gitMain()] lfsRepo not specified. Checkout with no Git LFS repo
+[Pipeline] echo
+[2026-12-03T09:53:09.013Z] [09:53:09.001] DEBUG [git.gitMain()] Starting Git Clone process
+[Pipeline] echo
+[2026-12-03T09:53:09.035Z] [09:53:09.023] DEBUG [git.gitClone()] [branch:exp-test/radar-test-tab-reporting, credentialsId:ghe_trellix_ssh, extensions:[], cloneUrl:git@github.trellix.com:trellix-utilities/pdsValidation.git, server:ssh://git@github.trellix.com, target:pdsValidation, tag:null, lfsRepo:null, disableLfs:false]
+[Pipeline] echo
+[2026-12-03T09:53:09.056Z] [09:53:09.045] DEBUG [git.gitClone()] Starting pipeline checkout with branchVar: exp-test/radar-test-tab-reporting
+[Pipeline] dir
+[2026-12-03T09:53:09.067Z] Running in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:09.098Z] Timeout set to expire in 2 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] checkout
+[2026-12-03T09:53:09.164Z] The recommended git tool is: NONE
+[2026-12-03T09:53:09.238Z] using credential ghe_trellix_ssh
+[2026-12-03T09:53:09.241Z] Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@44773e5e; decorates RemoteLauncher[hudson.remoting.Channel@7603b950:mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+[2026-12-03T09:53:09.246Z] Cloning the remote Git repository
+[2026-12-03T09:53:09.257Z] Cloning repository git@github.trellix.com:trellix-utilities/pdsValidation.git
+[2026-12-03T09:53:09.258Z]  > git init /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation # timeout=10
+[2026-12-03T09:53:09.268Z] Fetching upstream changes from git@github.trellix.com:trellix-utilities/pdsValidation.git
+[2026-12-03T09:53:09.269Z]  > git --version # timeout=10
+[2026-12-03T09:53:09.273Z]  > git --version # 'git version 2.47.3'
+[2026-12-03T09:53:09.273Z] using GIT_SSH to set credentials Trellix Github ssh key
+[2026-12-03T09:53:09.282Z]  > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/pdsValidation.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+[2026-12-03T09:53:11.668Z] Avoid second fetch
+[2026-12-03T09:53:11.689Z] Checking out Revision 68a405feafa9dadd42d5959d0a04ba6f68b7d7d7 (refs/remotes/origin/exp-test/radar-test-tab-reporting)
+[2026-12-03T09:53:11.689Z] Enabling Git LFS pull
+[2026-12-03T09:53:11.651Z]  > git config remote.origin.url git@github.trellix.com:trellix-utilities/pdsValidation.git # timeout=10
+[2026-12-03T09:53:11.656Z]  > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+[2026-12-03T09:53:11.671Z]  > git rev-parse refs/remotes/origin/exp-test/radar-test-tab-reporting^{commit} # timeout=10
+[2026-12-03T09:53:11.680Z]  > git rev-parse exp-test/radar-test-tab-reporting^{commit} # timeout=10
+[2026-12-03T09:53:11.693Z]  > git config core.sparsecheckout # timeout=10
+[2026-12-03T09:53:11.698Z]  > git checkout -f 68a405feafa9dadd42d5959d0a04ba6f68b7d7d7 # timeout=90
+[2026-12-03T09:53:11.744Z]  > git config --get remote.origin.url # timeout=10
+[2026-12-03T09:53:11.748Z] using GIT_SSH to set credentials Trellix Github ssh key
+[2026-12-03T09:53:11.756Z]  > git lfs pull origin # timeout=90
+[2026-12-03T09:53:12.943Z] Commit message: "runner: report release results to Radar Test tab"
+[2026-12-03T09:53:12.944Z] First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
+[2026-12-03T09:53:13.677Z] + git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[2026-12-03T09:53:13.770Z] [09:53:13.761] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:13.784Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:13.845Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:13.928Z] [09:53:13.917] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-797969-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-797969-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:13.943Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:14.550Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:15.122Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-797969-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-797969-response.json
+[2026-12-03T09:53:15.388Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:15.388Z]   import pkg_resources
+[2026-12-03T09:53:15.388Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "BomType": "SCM", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "68a405feafa9dadd42d5959d0a04ba6f68b7d7d7", "ScmBranch": "exp-test/radar-test-tab-reporting", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/pdsValidation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:15.388Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:15.389Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:53:15.663Z] [09:53:15.652] DEBUG [git.gitMain()] GIT:gitMain: Completed
+[Pipeline] echo
+[2026-12-03T09:53:15.677Z] Checked out exp-test/radar-test-tab-reporting into pdsValidation
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] echo
+[2026-12-03T09:53:15.767Z] [09:53:15.756] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:15.785Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:15.853Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:15.933Z] [09:53:15.921] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-218669-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-218669-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:15.950Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:16.564Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:17.136Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-218669-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-218669-response.json
+[2026-12-03T09:53:17.402Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:17.402Z]   import pkg_resources
+[2026-12-03T09:53:17.402Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Checkout", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:17.402Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:17.403Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+[2026-12-03T09:53:17.763Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Setup Python)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:53:17.880Z] [09:53:17.869] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:17.894Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:17.961Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:18.041Z] [09:53:18.031] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-172877-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-172877-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:18.055Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:18.668Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:19.241Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-172877-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-172877-response.json
+[2026-12-03T09:53:19.506Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:19.506Z]   import pkg_resources
+[2026-12-03T09:53:19.507Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Setup Python", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:19.507Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:19.507Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:53:19.760Z] [09:53:19.749] INFO [stage()] Running Setup Python commands
+[Pipeline] script
+[Pipeline] {
+[Pipeline] dir
+[2026-12-03T09:53:19.818Z] Running in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:20.396Z] + set -e
+[2026-12-03T09:53:20.396Z] + echo 'Using container'\''s built-in Python at /usr/local/orbit/python/bin/python'
+[2026-12-03T09:53:20.396Z] Using container's built-in Python at /usr/local/orbit/python/bin/python
+[2026-12-03T09:53:20.396Z] + echo 'Python version:'
+[2026-12-03T09:53:20.396Z] Python version:
+[2026-12-03T09:53:20.396Z] + /usr/local/orbit/python/bin/python --version
+[2026-12-03T09:53:20.396Z] Python 3.9.18
+[2026-12-03T09:53:20.396Z] + echo 'Pip version (via python -m pip since the container doesn'\''t ship a top-level pip symlink alongside the python symlink):'
+[2026-12-03T09:53:20.396Z] Pip version (via python -m pip since the container doesn't ship a top-level pip symlink alongside the python symlink):
+[2026-12-03T09:53:20.397Z] + /usr/local/orbit/python/bin/python -m pip --version
+[2026-12-03T09:53:20.662Z] pip 23.0.1 from /usr/local/orbit/python/lib/python3.9/site-packages/pip (python 3.9)
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] echo
+[2026-12-03T09:53:20.794Z] [09:53:20.782] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:20.810Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:20.877Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:20.958Z] [09:53:20.947] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-590675-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-590675-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:20.974Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:21.587Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:22.222Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-590675-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-590675-response.json
+[2026-12-03T09:53:22.488Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:22.488Z]   import pkg_resources
+[2026-12-03T09:53:22.489Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Setup Python", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:22.489Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:22.489Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+[2026-12-03T09:53:22.896Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Setup Environment)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:53:23.011Z] [09:53:23.001] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:53:23.025Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:53:23.086Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:53:23.161Z] [09:53:23.150] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-135096-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-135096-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:53:23.175Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:23.806Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:53:24.380Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-135096-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-135096-response.json
+[2026-12-03T09:53:24.647Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:53:24.647Z]   import pkg_resources
+[2026-12-03T09:53:24.647Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Setup Environment", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:53:24.647Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:53:24.647Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:53:24.919Z] [09:53:24.909] INFO [stage()] Running Setup Environment commands
+[Pipeline] script
+[Pipeline] {
+[Pipeline] dir
+[2026-12-03T09:53:24.980Z] Running in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation
+[Pipeline] {
+[Pipeline] withCredentials
+[2026-12-03T09:53:25.016Z] Masking supported pattern matches of $ART_PASS
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:53:25.598Z] + set -e
+[2026-12-03T09:53:25.598Z] + unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy
+[2026-12-03T09:53:25.598Z] + AUTHED_INDEX=https://svc-artifact-orbit-pypi-qa@trellix.com:****@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+[2026-12-03T09:53:25.598Z] + echo 'Cleaning stale __pycache__ dirs...'
+[2026-12-03T09:53:25.598Z] Cleaning stale __pycache__ dirs...
+[2026-12-03T09:53:25.599Z] + find . -type d -name __pycache__ -prune -exec rm -rf '{}' +
+[2026-12-03T09:53:25.599Z] + echo 'Creating virtual environment...'
+[2026-12-03T09:53:25.599Z] Creating virtual environment...
+[2026-12-03T09:53:25.599Z] + /usr/local/orbit/python/bin/python -m venv /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv
+[2026-12-03T09:53:29.844Z] + echo 'Activating virtual environment...'
+[2026-12-03T09:53:29.844Z] Activating virtual environment...
+[2026-12-03T09:53:29.844Z] + . /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/bin/activate
+[2026-12-03T09:53:29.844Z] ++ deactivate nondestructive
+[2026-12-03T09:53:29.844Z] ++ '[' -n '' ']'
+[2026-12-03T09:53:29.844Z] ++ '[' -n '' ']'
+[2026-12-03T09:53:29.845Z] ++ '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:53:29.845Z] ++ hash -r
+[2026-12-03T09:53:29.845Z] ++ '[' -n '' ']'
+[2026-12-03T09:53:29.845Z] ++ unset VIRTUAL_ENV
+[2026-12-03T09:53:29.845Z] ++ '[' '!' nondestructive = nondestructive ']'
+[2026-12-03T09:53:29.845Z] ++ VIRTUAL_ENV=/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv
+[2026-12-03T09:53:29.845Z] ++ export VIRTUAL_ENV
+[2026-12-03T09:53:29.845Z] ++ _OLD_VIRTUAL_PATH=/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:53:29.845Z] ++ PATH=/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/bin:/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:53:29.845Z] ++ export PATH
+[2026-12-03T09:53:29.845Z] ++ '[' -n '' ']'
+[2026-12-03T09:53:29.845Z] ++ '[' -z '' ']'
+[2026-12-03T09:53:29.846Z] ++ _OLD_VIRTUAL_PS1=
+[2026-12-03T09:53:29.846Z] ++ PS1='(venv) '
+[2026-12-03T09:53:29.846Z] ++ export PS1
+[2026-12-03T09:53:29.846Z] ++ '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:53:29.846Z] ++ hash -r
+[2026-12-03T09:53:29.846Z] + echo 'Upgrading pip in virtual environment (from internal artifactory)...'
+[2026-12-03T09:53:29.846Z] Upgrading pip in virtual environment (from internal artifactory)...
+[2026-12-03T09:53:29.846Z] + pip install --index-url https://svc-artifact-orbit-pypi-qa@trellix.com:****@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple --upgrade pip
+[2026-12-03T09:53:29.846Z] Looking in indexes: https://svc-artifact-orbit-pypi-qa%40trellix.com:****@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+[2026-12-03T09:53:29.846Z] Requirement already satisfied: pip in ./venv/lib/python3.9/site-packages (23.0.1)
+[2026-12-03T09:53:30.112Z] Collecting pip
+[2026-12-03T09:53:30.112Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+[2026-12-03T09:53:30.113Z] Installing collected packages: pip
+[2026-12-03T09:53:30.113Z]   Attempting uninstall: pip
+[2026-12-03T09:53:30.113Z]     Found existing installation: pip 23.0.1
+[2026-12-03T09:53:30.694Z]     Uninstalling pip-23.0.1:
+[2026-12-03T09:53:30.694Z]       Successfully uninstalled pip-23.0.1
+[2026-12-03T09:53:31.652Z] Successfully installed pip-26.0.1
+[2026-12-03T09:53:32.233Z] + echo 'Running setup_env.py...'
+[2026-12-03T09:53:32.233Z] Running setup_env.py...
+[2026-12-03T09:53:32.233Z] + python scripts/setup_env.py
+[2026-12-03T09:53:32.815Z] ERROR: Could not open requirements file: [Errno 2] No such file or directory: '/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/ProTeTo/requirements.txt'
+[2026-12-03T09:53:32.815Z] bash: /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/scripts/prepare_env.sh: No such file or directory
+[2026-12-03T09:53:32.815Z] Checking initial requirements...
+[2026-12-03T09:53:32.815Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/setup.py
+[2026-12-03T09:53:32.815Z] Found Linux System, setting up the system, this may take sometime...
+[2026-12-03T09:53:32.815Z] Please open a new terminal or execute => source /home/<user>/.bashrc
+[2026-12-03T09:53:32.815Z] + echo 'Installing requirements from ProTeTo/requirements.txt...'
+[2026-12-03T09:53:32.815Z] Installing requirements from ProTeTo/requirements.txt...
+[2026-12-03T09:53:32.815Z] + pip install --index-url https://svc-artifact-orbit-pypi-qa@trellix.com:****@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple 'pandas<2.3' -r ProTeTo/requirements.txt
+[2026-12-03T09:53:33.081Z] Looking in indexes: https://svc-artifact-orbit-pypi-qa%40trellix.com:****@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+[2026-12-03T09:53:34.481Z] Collecting pandas<2.3
+[2026-12-03T09:53:34.748Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/3d/dd/bed19c2974296661493d7acc4407b1d2db4e2a482197df100f8f965b6225/pandas-2.2.3-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (13.1 MB)
+[2026-12-03T09:53:38.988Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 13.1/13.1 MB 3.2 MB/s  0:00:04
+[2026-12-03T09:53:39.255Z] Collecting paramiko (from -r ProTeTo/requirements.txt (line 1))
+[2026-12-03T09:53:39.522Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/13/45/fa0e8d70cb25d2dae06bc238e580a84834f6ca53a4e2408cccc19a78db7b/paramiko-5.1.0-py3-none-any.whl (211 kB)
+[2026-12-03T09:53:39.788Z] Collecting selenium==4.2.0 (from -r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:53:40.055Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/c9/0b/5ef429492faa5d951d8215918c7092de2dbc25cf895fdf46643260b22f92/selenium-4.2.0-py3-none-any.whl (983 kB)
+[2026-12-03T09:53:40.324Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 983.2/983.2 kB 3.8 MB/s  0:00:00
+[2026-12-03T09:53:40.324Z] Collecting requests (from -r ProTeTo/requirements.txt (line 3))
+[2026-12-03T09:53:40.324Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/db/4254e3eabe8020b458f1a747140d32277ec7a271daf1d235b70dc0b4e6e3/requests-2.32.5-py3-none-any.whl (64 kB)
+[2026-12-03T09:53:40.592Z] Collecting requests_ntlm (from -r ProTeTo/requirements.txt (line 4))
+[2026-12-03T09:53:40.858Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/9e/5d/836b97537a390cf811b0488490c389c5a614f0a93acb23f347bd37a2d914/requests_ntlm-1.3.0-py3-none-any.whl (6.6 kB)
+[2026-12-03T09:53:40.859Z] Collecting xlrd (from -r ProTeTo/requirements.txt (line 6))
+[2026-12-03T09:53:41.126Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1a/62/c8d562e7766786ba6587d09c5a8ba9f718ed3fa8af7f4553e8f91c36f302/xlrd-2.0.2-py2.py3-none-any.whl (96 kB)
+[2026-12-03T09:53:41.398Z] Collecting pypsrp (from -r ProTeTo/requirements.txt (line 7))
+[2026-12-03T09:53:41.692Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/9d/ec/cd0d634f31e49fa260b0fa813b9b52c97ed52f3fe03e22da290b9a3bcbd9/pypsrp-0.8.1-py3-none-any.whl (88 kB)
+[2026-12-03T09:53:41.956Z] Collecting openpyxl (from -r ProTeTo/requirements.txt (line 8))
+[2026-12-03T09:53:42.222Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl (250 kB)
+[2026-12-03T09:53:42.222Z] Collecting python-jenkins (from -r ProTeTo/requirements.txt (line 9))
+[2026-12-03T09:53:42.489Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/84/78/2105fc1fc43257057bf687429af3114f16b0574f905dd4840eabd40585ed/python_jenkins-1.8.3-py3-none-any.whl (29 kB)
+[2026-12-03T09:53:42.756Z] Collecting plotly (from -r ProTeTo/requirements.txt (line 10))
+[2026-12-03T09:53:43.023Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/e5/7d/905a3a3d51087515719058c94cfbda2ff0fc14417c20d557ae3e82d8b250/plotly-7.1.0-py3-none-any.whl (9.7 MB)
+[2026-12-03T09:53:46.357Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 9.7/9.7 MB 3.1 MB/s  0:00:03
+[2026-12-03T09:53:46.357Z] Collecting pypyodbc (from -r ProTeTo/requirements.txt (line 11))
+[2026-12-03T09:53:46.357Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/62/94/a5bb72a83366c3249d60c7c465b25cb4252b6be4cc2b13eef048e8e73085/pypyodbc-1.3.6.tar.gz (24 kB)
+[2026-12-03T09:53:46.357Z]   Installing build dependencies: started
+[2026-12-03T09:53:48.295Z]   Installing build dependencies: finished with status 'done'
+[2026-12-03T09:53:48.295Z]   Getting requirements to build wheel: started
+[2026-12-03T09:53:48.562Z]   Getting requirements to build wheel: finished with status 'done'
+[2026-12-03T09:53:48.562Z]   Preparing metadata (pyproject.toml): started
+[2026-12-03T09:53:49.143Z]   Preparing metadata (pyproject.toml): finished with status 'done'
+[2026-12-03T09:53:49.143Z] Collecting termcolor (from -r ProTeTo/requirements.txt (line 12))
+[2026-12-03T09:53:49.410Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4f/bd/de8d508070629b6d84a30d01d57e4a65c69aa7f5abe7560b8fad3b50ea59/termcolor-3.1.0-py3-none-any.whl (7.7 kB)
+[2026-12-03T09:53:49.677Z] Collecting jenkinsapi (from -r ProTeTo/requirements.txt (line 13))
+[2026-12-03T09:53:49.943Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/20/a3/157eb7dd8c10ce485d53644a5b6d38de53015231861eb02e06782d1edb37/jenkinsapi-0.3.22-py3-none-any.whl (78 kB)
+[2026-12-03T09:53:50.210Z] Collecting urllib3~=1.26 (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:53:50.210Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+[2026-12-03T09:53:50.478Z] Collecting trio~=0.17 (from selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:53:50.744Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/31/5b/94237a3485620dbff9741df02ff6d8acaa5fdec67d81ab3f62e4d8511bf7/trio-0.31.0-py3-none-any.whl (512 kB)
+[2026-12-03T09:53:51.011Z] Collecting trio-websocket~=0.9 (from selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:53:51.278Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/c7/19/eb640a397bba49ba49ef9dbe2e7e5c04202ba045b6ce2ec36e9cadc51e04/trio_websocket-0.12.2-py3-none-any.whl (21 kB)
+[2026-12-03T09:53:52.676Z] Collecting numpy>=1.22.4 (from pandas<2.3)
+[2026-12-03T09:53:52.676Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b9/14/78635daab4b07c0930c919d451b8bf8c164774e6a3413aed04a6d95758ce/numpy-2.0.2-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (19.5 MB)
+[2026-12-03T09:54:00.861Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 19.5/19.5 MB 2.8 MB/s  0:00:06
+[2026-12-03T09:54:00.861Z] Collecting python-dateutil>=2.8.2 (from pandas<2.3)
+[2026-12-03T09:54:00.861Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/5a/17/cebee01d1c0c1441174cf0456ddc91b280d79acb65340c05e41d77866ee8/python_dateutil-3.0.0-py2.py3-none-any.whl (94 kB)
+[2026-12-03T09:54:00.861Z] Collecting pytz>=2020.1 (from pandas<2.3)
+[2026-12-03T09:54:00.861Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b6/25/564f3fc5b70c1398d706c51f2b1470d0ea0b1b2f96fee67877b6f5bdf3b6/pytz-2026.6-py2.py3-none-any.whl (506 kB)
+[2026-12-03T09:54:00.861Z] Collecting tzdata>=2022.7 (from pandas<2.3)
+[2026-12-03T09:54:01.443Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+[2026-12-03T09:54:01.710Z] Collecting attrs>=23.2.0 (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:01.976Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/attrs/26.1.0/attrs-26.1.0-py3-none-any.whl (67 kB)
+[2026-12-03T09:54:02.243Z] Collecting sortedcontainers (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:02.243Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/sortedcontainers-2.4.0-py2.py3-none-any.whl (29 kB)
+[2026-12-03T09:54:02.509Z] Collecting idna (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:02.509Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl (69 kB)
+[2026-12-03T09:54:02.509Z] Collecting outcome (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:02.775Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/55/8b/5ab7257531a5d830fc8000c476e63c935488d74609b50f9384a643ec0a62/outcome-1.3.0.post0-py2.py3-none-any.whl (10 kB)
+[2026-12-03T09:54:03.041Z] Collecting sniffio>=1.3.0 (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:03.041Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl (10 kB)
+[2026-12-03T09:54:03.308Z] Collecting exceptiongroup (from trio~=0.17->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:03.575Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/a0/7d/0fb19ccdf794c448141461180d5992c50402f69f8515a801bfac7ad65f45/exceptiongroup-1.3.2-py3-none-any.whl (16 kB)
+[2026-12-03T09:54:03.841Z] Collecting wsproto>=0.14 (from trio-websocket~=0.9->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:03.841Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/78/58/e860788190eba3bcce367f74d29c4675466ce8dddfba85f7827588416f01/wsproto-1.2.0-py3-none-any.whl (24 kB)
+[2026-12-03T09:54:04.106Z] Collecting pyOpenSSL>=0.14 (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:04.373Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/7b/8e/39d2bdd0bf6fb2c454cecacfeeb593f38e3f082d6516d41de72f10b05f37/pyopenssl-26.5.1-py3-none-any.whl (56 kB)
+[2026-12-03T09:54:05.773Z] Collecting cryptography>=1.3.4 (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:06.040Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4f/5e/8772f15797fd6803f88bc0501d98f15b24fad596ad634b713a489444a0ef/cryptography-51.0.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.9 MB)
+[2026-12-03T09:54:08.610Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.9/4.9 MB 2.1 MB/s  0:00:02
+[2026-12-03T09:54:08.610Z] Collecting certifi (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:08.610Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+[2026-12-03T09:54:08.610Z] Collecting urllib3-secure-extra (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:08.877Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/90/cd/273b6978ace72ef1d3f35610206e44e4527d557500e3d7b39732f2b4dd3c/urllib3_secure_extra-0.1.0-py2.py3-none-any.whl (1.4 kB)
+[2026-12-03T09:54:08.877Z] Collecting PySocks!=1.5.7,<2.0,>=1.5.6 (from urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:09.144Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/8d/59/b4572118e098ac8e46e399a1dd0f2d85403ce8bbaad9ec79373ed6badaf9/PySocks-1.7.1-py3-none-any.whl (16 kB)
+[2026-12-03T09:54:09.411Z] Collecting bcrypt>=3.2 (from paramiko->-r ProTeTo/requirements.txt (line 1))
+[2026-12-03T09:54:09.677Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/41/97/49dbf467831c9a82c3ec7d49858922fb923e33b95300b8e1735919cc08cd/bcrypt-5.1.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (265 kB)
+[2026-12-03T09:54:09.942Z] Collecting invoke>=2.0 (from paramiko->-r ProTeTo/requirements.txt (line 1))
+[2026-12-03T09:54:09.942Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/5a/de/bbc12563bbf979618d17625a4e753ff7a078523e28d870d3626daa97261a/invoke-3.0.3-py3-none-any.whl (160 kB)
+[2026-12-03T09:54:10.208Z] Collecting pynacl>=1.5 (from paramiko->-r ProTeTo/requirements.txt (line 1))
+[2026-12-03T09:54:10.476Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/7f/81/d60984052df5c97b1d24365bc1e30024379b42c4edcd79d2436b1b9806f2/pynacl-1.6.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.4 MB)
+[2026-12-03T09:54:11.059Z]      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.4/1.4 MB 3.0 MB/s  0:00:00
+[2026-12-03T09:54:11.326Z] Collecting charset_normalizer<4,>=2 (from requests->-r ProTeTo/requirements.txt (line 3))
+[2026-12-03T09:54:11.326Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/d0/6a/2614efbd31091621bf96af1c39fd21560cf848017c00b54e589f94fa9283/charset_normalizer-3.5.3-cp39-cp39-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (264 kB)
+[2026-12-03T09:54:11.907Z] Collecting pyspnego>=0.4.0 (from requests_ntlm->-r ProTeTo/requirements.txt (line 4))
+[2026-12-03T09:54:11.907Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/46/0f/e56ff79456fbc447e97afb9dd4ba84181162e044008546cfca31cc4bd899/pyspnego-0.13.0-py3-none-any.whl (133 kB)
+[2026-12-03T09:54:12.173Z] Collecting et-xmlfile (from openpyxl->-r ProTeTo/requirements.txt (line 8))
+[2026-12-03T09:54:12.440Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl (18 kB)
+[2026-12-03T09:54:12.706Z] Collecting pbr>=0.8.2 (from python-jenkins->-r ProTeTo/requirements.txt (line 9))
+[2026-12-03T09:54:12.706Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/bb/a2/79a926b7ab54b247c3419bfa00cfbeb78ad495d21c6d787c978c6261623d/pbr-7.1.3-py2.py3-none-any.whl (136 kB)
+[2026-12-03T09:54:12.978Z] Collecting multi-key-dict (from python-jenkins->-r ProTeTo/requirements.txt (line 9))
+[2026-12-03T09:54:13.259Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/f1/be/475576d52e3d68f13cc768aaaa41958b37c488cf1351662e4a527f501860/multi_key_dict-2.0.4-py3-none-any.whl (10 kB)
+[2026-12-03T09:54:13.542Z] Collecting narwhals>=1.15.1 (from plotly->-r ProTeTo/requirements.txt (line 10))
+[2026-12-03T09:54:13.815Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/c7/e1/68c2256b69a314eba133673377ba9118c356f6342a0c02b61de449cf2bf2/narwhals-2.21.0-py3-none-any.whl (451 kB)
+[2026-12-03T09:54:14.396Z] Collecting packaging (from plotly->-r ProTeTo/requirements.txt (line 10))
+[2026-12-03T09:54:14.660Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packaging-26.3-py3-none-any.whl (129 kB)
+[2026-12-03T09:54:14.660Z] Requirement already satisfied: setuptools in ./venv/lib/python3.9/site-packages (from pypyodbc->-r ProTeTo/requirements.txt (line 11)) (58.1.0)
+[2026-12-03T09:54:15.614Z] Collecting cffi>=2.0.0 (from cryptography>=1.3.4->urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:15.880Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1f/74/cc4096ce66f5939042ae094e2e96f53426a979864aa1f96a621ad128be27/cffi-2.0.0-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (216 kB)
+[2026-12-03T09:54:16.461Z] Collecting typing-extensions>=4.13.2 (from cryptography>=1.3.4->urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:16.727Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/typing-extensions/4.16.0/typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+[2026-12-03T09:54:16.993Z] Collecting pycparser (from cffi>=2.0.0->cryptography>=1.3.4->urllib3[secure,socks]~=1.26->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:17.259Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/pycparser-2.23-py3-none-any.whl (118 kB)
+[2026-12-03T09:54:17.259Z] Collecting six>=1.6 (from python-dateutil>=2.8.2->pandas<2.3)
+[2026-12-03T09:54:17.259Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six-1.17.0-py2.py3-none-any.whl (11 kB)
+[2026-12-03T09:54:17.524Z] Collecting h11<1,>=0.9.0 (from wsproto>=0.14->trio-websocket~=0.9->selenium==4.2.0->-r ProTeTo/requirements.txt (line 2))
+[2026-12-03T09:54:17.790Z]   Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl (37 kB)
+[2026-12-03T09:54:17.790Z] Building wheels for collected packages: pypyodbc
+[2026-12-03T09:54:17.790Z]   Building wheel for pypyodbc (pyproject.toml): started
+[2026-12-03T09:54:18.369Z]   Building wheel for pypyodbc (pyproject.toml): finished with status 'done'
+[2026-12-03T09:54:18.369Z]   Created wheel for pypyodbc: filename=pypyodbc-1.3.6-py3-none-any.whl size=22916 sha256=7d448b5b26569c5cecf4e98735f317785c89ce89c350de8c72db395bd8f45870
+[2026-12-03T09:54:18.369Z]   Stored in directory: /home/orbit/.cache/pip/wheels/07/85/83/a2c5501bb9e7c2ead6d31cff90a0513f9c9115845a6beff476
+[2026-12-03T09:54:18.370Z] Successfully built pypyodbc
+[2026-12-03T09:54:18.370Z] Installing collected packages: urllib3-secure-extra, sortedcontainers, pytz, xlrd, urllib3, tzdata, typing-extensions, termcolor, sniffio, six, PySocks, pypyodbc, pycparser, pbr, packaging, numpy, narwhals, multi-key-dict, invoke, idna, h11, et-xmlfile, charset_normalizer, certifi, bcrypt, attrs, wsproto, requests, python-dateutil, plotly, outcome, openpyxl, exceptiongroup, cffi, trio, python-jenkins, pynacl, pandas, jenkinsapi, cryptography, trio-websocket, pyspnego, pyOpenSSL, paramiko, requests_ntlm, pypsrp, selenium
+[2026-12-03T09:54:33.332Z] 
+[2026-12-03T09:54:33.332Z] Successfully installed PySocks-1.7.1 attrs-26.1.0 bcrypt-5.1.0 certifi-2026.11.20 cffi-2.0.0 charset_normalizer-3.5.3 cryptography-51.0.0 et-xmlfile-2.0.0 exceptiongroup-1.3.2 h11-0.16.0 idna-3.20 invoke-3.0.3 jenkinsapi-0.3.22 multi-key-dict-2.0.4 narwhals-2.21.0 numpy-2.0.2 openpyxl-3.1.5 outcome-1.3.0.post0 packaging-26.3 pandas-2.2.3 paramiko-5.1.0 pbr-7.1.3 plotly-7.1.0 pyOpenSSL-26.5.1 pycparser-2.23 pynacl-1.6.2 pypsrp-0.8.1 pypyodbc-1.3.6 pyspnego-0.13.0 python-dateutil-3.0.0 python-jenkins-1.8.3 pytz-2026.6 requests-2.32.5 requests_ntlm-1.3.0 selenium-4.2.0 six-1.17.0 sniffio-1.3.1 sortedcontainers-2.4.0 termcolor-3.1.0 trio-0.31.0 trio-websocket-0.12.2 typing-extensions-4.16.0 tzdata-2026.6 urllib3-1.26.20 urllib3-secure-extra-0.1.0 wsproto-1.2.0 xlrd-2.0.2
+[2026-12-03T09:54:33.332Z] + echo 'Installed packages:'
+[2026-12-03T09:54:33.332Z] Installed packages:
+[2026-12-03T09:54:33.332Z] + pip list
+[2026-12-03T09:54:33.332Z] Package              Version
+[2026-12-03T09:54:33.332Z] -------------------- -----------
+[2026-12-03T09:54:33.332Z] attrs                26.1.0
+[2026-12-03T09:54:33.333Z] bcrypt               5.1.0
+[2026-12-03T09:54:33.333Z] certifi              2026.11.20
+[2026-12-03T09:54:33.333Z] cffi                 2.0.0
+[2026-12-03T09:54:33.333Z] charset-normalizer   3.5.3
+[2026-12-03T09:54:33.333Z] cryptography         51.0.0
+[2026-12-03T09:54:33.333Z] et_xmlfile           2.0.0
+[2026-12-03T09:54:33.333Z] exceptiongroup       1.3.2
+[2026-12-03T09:54:33.333Z] h11                  0.16.0
+[2026-12-03T09:54:33.333Z] idna                 3.20
+[2026-12-03T09:54:33.333Z] invoke               3.0.3
+[2026-12-03T09:54:33.333Z] jenkinsapi           0.3.22
+[2026-12-03T09:54:33.333Z] multi_key_dict       2.0.4
+[2026-12-03T09:54:33.333Z] narwhals             2.21.0
+[2026-12-03T09:54:33.333Z] numpy                2.0.2
+[2026-12-03T09:54:33.334Z] openpyxl             3.1.5
+[2026-12-03T09:54:33.334Z] outcome              1.3.0.post0
+[2026-12-03T09:54:33.334Z] packaging            26.3
+[2026-12-03T09:54:33.334Z] pandas               2.2.3
+[2026-12-03T09:54:33.334Z] paramiko             5.1.0
+[2026-12-03T09:54:33.334Z] pbr                  7.1.3
+[2026-12-03T09:54:33.334Z] pip                  26.0.1
+[2026-12-03T09:54:33.334Z] plotly               7.1.0
+[2026-12-03T09:54:33.334Z] pycparser            2.23
+[2026-12-03T09:54:33.334Z] PyNaCl               1.6.2
+[2026-12-03T09:54:33.334Z] pyOpenSSL            26.5.1
+[2026-12-03T09:54:33.334Z] pypsrp               0.8.1
+[2026-12-03T09:54:33.334Z] pypyodbc             1.3.6
+[2026-12-03T09:54:33.334Z] PySocks              1.7.1
+[2026-12-03T09:54:33.335Z] pyspnego             0.13.0
+[2026-12-03T09:54:33.335Z] python-dateutil      3.0.0
+[2026-12-03T09:54:33.335Z] python-jenkins       1.8.3
+[2026-12-03T09:54:33.335Z] pytz                 2026.6
+[2026-12-03T09:54:33.335Z] requests             2.32.5
+[2026-12-03T09:54:33.335Z] requests_ntlm        1.3.0
+[2026-12-03T09:54:33.335Z] selenium             4.2.0
+[2026-12-03T09:54:33.335Z] setuptools           58.1.0
+[2026-12-03T09:54:33.335Z] six                  1.17.0
+[2026-12-03T09:54:33.335Z] sniffio              1.3.1
+[2026-12-03T09:54:33.335Z] sortedcontainers     2.4.0
+[2026-12-03T09:54:33.335Z] termcolor            3.1.0
+[2026-12-03T09:54:33.335Z] trio                 0.31.0
+[2026-12-03T09:54:33.335Z] trio-websocket       0.12.2
+[2026-12-03T09:54:33.335Z] typing_extensions    4.16.0
+[2026-12-03T09:54:33.336Z] tzdata               2026.6
+[2026-12-03T09:54:33.336Z] urllib3              1.26.20
+[2026-12-03T09:54:33.336Z] urllib3-secure-extra 0.1.0
+[2026-12-03T09:54:33.336Z] wsproto              1.2.0
+[2026-12-03T09:54:33.336Z] xlrd                 2.0.2
+[2026-12-03T09:54:33.336Z] + deactivate
+[2026-12-03T09:54:33.336Z] + '[' -n /usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ']'
+[2026-12-03T09:54:33.336Z] + PATH=/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:54:33.336Z] + export PATH
+[2026-12-03T09:54:33.336Z] + unset _OLD_VIRTUAL_PATH
+[2026-12-03T09:54:33.336Z] + '[' -n '' ']'
+[2026-12-03T09:54:33.336Z] + '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:54:33.336Z] + hash -r
+[2026-12-03T09:54:33.336Z] + '[' -n '' ']'
+[2026-12-03T09:54:33.337Z] + unset VIRTUAL_ENV
+[2026-12-03T09:54:33.337Z] + '[' '!' '' = nondestructive ']'
+[2026-12-03T09:54:33.337Z] + unset -f deactivate
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] echo
+[2026-12-03T09:54:33.503Z] [09:54:33.492] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:54:33.518Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:54:33.583Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:54:33.659Z] [09:54:33.649] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-457671-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-457671-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:54:33.673Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:54:34.284Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:54:34.862Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-457671-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-457671-response.json
+[2026-12-03T09:54:35.127Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:54:35.127Z]   import pkg_resources
+[2026-12-03T09:54:35.128Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Setup Environment", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:54:35.128Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:54:35.128Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+[2026-12-03T09:54:35.510Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Run Tests)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:54:35.636Z] [09:54:35.624] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:54:35.651Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:54:35.714Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:54:35.796Z] [09:54:35.783] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-308566-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-308566-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:54:35.813Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:54:36.424Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:54:37.013Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-308566-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-308566-response.json
+[2026-12-03T09:54:37.279Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:54:37.280Z]   import pkg_resources
+[2026-12-03T09:54:37.280Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Run Tests", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:54:37.280Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:54:37.280Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:54:37.534Z] [09:54:37.523] INFO [stage()] Running Run Tests commands
+[Pipeline] script
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] dir
+[2026-12-03T09:54:37.621Z] Running in /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation
+[Pipeline] {
+[Pipeline] withCredentials
+[2026-12-03T09:54:37.718Z] Masking supported pattern matches of $ORBIT_USER or $ORBIT_PASS
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:54:38.290Z] + set +x
+[2026-12-03T09:54:38.557Z] Radar login pre-check (pdsval_test -> Membership/Authenticate): HTTP 200
+[Pipeline] sh
+[2026-12-03T09:54:39.174Z] + set +e
+[2026-12-03T09:54:39.174Z] + set -x
+[2026-12-03T09:54:39.174Z] ++ pwd
+[2026-12-03T09:54:39.174Z] + echo 'Current working directory: /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation'
+[2026-12-03T09:54:39.174Z] Current working directory: /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation
+[2026-12-03T09:54:39.174Z] + echo 'Activating virtual environment...'
+[2026-12-03T09:54:39.174Z] Activating virtual environment...
+[2026-12-03T09:54:39.174Z] + . /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/bin/activate
+[2026-12-03T09:54:39.174Z] ++ deactivate nondestructive
+[2026-12-03T09:54:39.175Z] ++ '[' -n '' ']'
+[2026-12-03T09:54:39.175Z] ++ '[' -n '' ']'
+[2026-12-03T09:54:39.175Z] ++ '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:54:39.175Z] ++ hash -r
+[2026-12-03T09:54:39.175Z] ++ '[' -n '' ']'
+[2026-12-03T09:54:39.175Z] ++ unset VIRTUAL_ENV
+[2026-12-03T09:54:39.175Z] ++ '[' '!' nondestructive = nondestructive ']'
+[2026-12-03T09:54:39.175Z] ++ VIRTUAL_ENV=/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv
+[2026-12-03T09:54:39.175Z] ++ export VIRTUAL_ENV
+[2026-12-03T09:54:39.175Z] ++ _OLD_VIRTUAL_PATH=/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:54:39.175Z] ++ PATH=/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/bin:/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:54:39.175Z] ++ export PATH
+[2026-12-03T09:54:39.175Z] ++ '[' -n '' ']'
+[2026-12-03T09:54:39.175Z] ++ '[' -z '' ']'
+[2026-12-03T09:54:39.176Z] ++ _OLD_VIRTUAL_PS1=
+[2026-12-03T09:54:39.176Z] ++ PS1='(venv) '
+[2026-12-03T09:54:39.176Z] ++ export PS1
+[2026-12-03T09:54:39.176Z] ++ '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:54:39.176Z] ++ hash -r
+[2026-12-03T09:54:39.176Z] + echo 'Python version after activation:'
+[2026-12-03T09:54:39.176Z] Python version after activation:
+[2026-12-03T09:54:39.176Z] + python --version
+[2026-12-03T09:54:39.176Z] Python 3.9.18
+[2026-12-03T09:54:39.176Z] + echo 'Running PR1 runner (timeout + stall guard) on branch exp-test/radar-test-tab-reporting...'
+[2026-12-03T09:54:39.176Z] Running PR1 runner (timeout + stall guard) on branch exp-test/radar-test-tab-reporting...
+[2026-12-03T09:54:39.176Z] + set -o pipefail
+[2026-12-03T09:54:39.176Z] + python -u ProTeTo/test/app/orbit/trigger_master_builds.py --env qa --default false --products proteto --joblist GeneralTesting/Artifactory_Test --release-version 0.0.96 --radar-build-record-id 2113481 --radar-url https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Master_Job/job/test/2/ --orbit-user **** --orbit-password **** --radar-user **** --radar-password ****
+[2026-12-03T09:54:39.177Z] + tee /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/test_log_unsigned_451.log
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,262 -- MainThread -- INFO --  ---------- logger.py 139 ---------- Log Path: /home/orbit/proteto/logs/2026_12_03_09_54_39_223881/2026_12_03_09_54_39_223881.log
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 936 --- Starting Jenkins job execution
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 937 --- Environment: qa
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 938 --- Products: proteto
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,264 -- MainThread -- INFO --  -- trigger_master_builds.py 940 --- Job list: GeneralTesting/Artifactory_Test
+[2026-12-03T09:54:39.442Z] 2026-12-03 09:54:39,266 -- MainThread -- INFO --  -------- test_result.py 39 -------- -- TestResults() --
+[2026-12-03T09:54:39.443Z] 2026-12-03 09:54:39,266 -- MainThread -- INFO --  -------- test_result.py 59 -------- -- get_username() --
+[2026-12-03T09:54:39.443Z] 2026-12-03 09:54:39,267 -- MainThread -- INFO --  -------- test_result.py 69 -------- -- get_domain_name() --
+[2026-12-03T09:54:39.443Z] 2026-12-03 09:54:39,269 -- MainThread -- INFO --  --------- services.py 15 ---------- -- OrbitApi() --
+[2026-12-03T09:54:39.443Z] 2026-12-03 09:54:39,269 -- MainThread -- INFO --  --------- services.py 31 ---------- Jenkins URL: https://jenkins-qa.orbit.corp.entsec.com/product/proteto
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,140 -- MainThread -- INFO --  --------- services.py 45 ---------- Jenkins server connection initialized successfully
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,141 -- MainThread -- INFO --  --------- services.py 26 ---------- -- RadarApi() --
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,142 -- MainThread -- INFO --  --------- services.py 42 ---------- URL for requests: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Membership/Authenticate
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,594 -- MainThread -- INFO --  ------ http_connection.py 29 ------ -- HttpConnection() --
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,595 -- MainThread -- INFO --  -- trigger_master_builds.py 945 --- Starting job execution
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,600 -- ThreadPoolExecutor-0_0 -- INFO --  -- trigger_master_builds.py 223 --- Starting 1 jobs for product proteto
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,601 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 266 --- Starting job: ProTeTo/GeneralTesting/Artifactory_Test for product proteto
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,603 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 15 ---------- -- OrbitApi() --
+[2026-12-03T09:54:47.624Z] 2026-12-03 09:54:46,603 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 31 ---------- Jenkins URL: https://jenkins-qa.orbit.corp.entsec.com/product/proteto
+[2026-12-03T09:54:54.270Z] 2026-12-03 09:54:53,245 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 45 ---------- Jenkins server connection initialized successfully
+[2026-12-03T09:55:12.442Z] 2026-12-03 09:55:11,237 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 240 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 is building (timeout=3600s, stall=1500s) build_url=https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1
+[2026-12-03T09:55:12.442Z] 2026-12-03 09:55:11,571 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:55:44.623Z] 2026-12-03 09:55:42,298 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:56:16.803Z] 2026-12-03 09:56:13,050 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:56:48.979Z] 2026-12-03 09:56:43,809 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:57:15.685Z] 2026-12-03 09:57:14,534 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:57:47.867Z] 2026-12-03 09:57:45,284 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:58:20.051Z] 2026-12-03 09:58:16,037 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:58:52.225Z] 2026-12-03 09:58:46,816 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:18.886Z] 2026-12-03 09:59:17,620 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:48,433 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 623 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 _poll_terminal_status: CACHED handle returned status='ABORTED' url=https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:48,435 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,050 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 347 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 terminal status=ABORTED after 295s
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,052 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 668 --- Build failed for ProTeTo/GeneralTesting/Artifactory_Test in product proteto
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,053 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,715 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 130 --------- -- get_build_record() --
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,717 -- ThreadPoolExecutor-1_0 -- INFO --  - build_controller_endpoint.py 44 - -- get_build_record() --
+[2026-12-03T09:59:51.075Z] 2026-12-03 09:59:49,718 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 350 --------- -- __do_http_get() --
+[2026-12-03T09:59:51.076Z] 2026-12-03 09:59:49,720 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 358 --------- -- __do_http_request() --
+[2026-12-03T09:59:51.076Z] 2026-12-03 09:59:49,721 -- ThreadPoolExecutor-1_0 -- INFO --  ------ http_connection.py 72 ------ -- get() --
+[2026-12-03T09:59:51.076Z] 2026-12-03 09:59:49,752 -- ThreadPoolExecutor-1_0 -- DEBUG -- ------ http_connection.py 76 ------ Status: 200 -- Text: {"BuildRecordID":2113482,"BuildSystem":"Orbit","BuildSystemVersion":"Pipeline-common-2.42.1","ProductID":365,"ComponentID":1287,"ComponentName":"GeneralTesting","ComponentVersion":"0.0.1","BuildNumber":16785,"Type":"Default","PackageNumber":null,"PackageType":"","BuildSystemNumber":1,"BuildMilestone":"BUILD FAILED","PromotionState":10,"Branch":"master","Timestamp":"2026-12-03 09:55","RadarBuildURL":"https://radar-qa.orbit.corp.entsec.com/Product/ProTeTo/Builds/GeneralTesting/0.0.1/master/16785","BuildURL":"https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1/","ArtifactoryURL":null,"ArtifactoryBuildURL":null,"ArtifactoryServer":null,"ArtifactoryServerCredentialId":null,"ArtifactsRoot":null,"BuildArtifactFileshare":null,"BuildResult":"FAILED","BuildComment":null,"BugTrackingProjectName":null,"BugTrackingProjectVersion":null,"BugTrackingComponents":null,"OpenProjectDefects":null,"BuildSteps":[{"BuildStepId":7818383,"StepName":"Prebuild","StepResult":"FAILED","TimeStamp":"2026-12-03T09:56:02.743"}],"KickOffComment":"","UserInfo":"****","RetainPermanently":0,"WhitelistingStatus":null,"BuildSystemJobName":"Artifactory_Test","AVScanStatus":null,"AvScanError":null,"AvScanDatVersion":null,"isRetainable":true,"S3Copied":false,"GUID":null}
+[2026-12-03T09:59:51.076Z] 2026-12-03 09:59:49,753 -- ThreadPoolExecutor-1_0 -- INFO --  ------ json_operation.py 29 ------- -- get_json() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,754 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 226 -------- -- add_test_case() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,755 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 349 -------- -- get_skeleton_test_case_dict() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,756 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 283 -------- -- update_test_case_status() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,757 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 284 -------- Test Case ID: 1, Status: Fail
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,758 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 270 -------- -- update_test_case() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,758 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 303 -------- -- update_test_case_end_time() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,759 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 305 -------- Test Case ID: 1, End Time: 2026-12-03 09:59:49.759000
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,760 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 270 -------- -- update_test_case() --
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,761 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 393 --- Finished job: ProTeTo/GeneralTesting/Artifactory_Test for product proteto - Status: ABORTED - Duration: 295.00s
+[2026-12-03T09:59:51.077Z] 2026-12-03 09:59:49,762 -- MainThread -- INFO --  -- trigger_master_builds.py 189 --- Collected 1 job results (expected 1, delta 0)
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,763 -- MainThread -- INFO --  -- trigger_master_builds.py 947 --- Job execution completed
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,764 -- MainThread -- INFO --  ---- radar_test_report.py 137 ----- [RadarTest] Consolidated mode: 1 job(s) -> build record 2113481
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,764 -- MainThread -- INFO --  ------- test_endpoint.py 40 ------- -- post_test_record() --
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,765 -- MainThread -- INFO --  --------- services.py 354 --------- -- __do_http_post() --
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,766 -- MainThread -- INFO --  --------- services.py 358 --------- -- __do_http_request() --
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,766 -- MainThread -- INFO --  ------ http_connection.py 91 ------ -- post() --
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,807 -- MainThread -- DEBUG -- ------ http_connection.py 94 ------ Status: 200 -- Text: {"TestRecordId":19577}
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,808 -- MainThread -- INFO --  ------ json_operation.py 29 ------- -- get_json() --
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,809 -- MainThread -- INFO --  ---- radar_test_report.py 137 ----- [RadarTest] Created test record 19577 on BRID 2113481 'Orbit Release 0.0.96' -> Failed
+[2026-12-03T09:59:51.078Z] 2026-12-03 09:59:49,809 -- MainThread -- INFO --  -- trigger_master_builds.py 964 --- Posting summary to Google Chat
+[2026-12-03T09:59:51.079Z] 2026-12-03 09:59:49,810 -- MainThread -- INFO --  -- trigger_master_builds.py 856 --- Posting summary for 1 jobs across 1 products
+[2026-12-03T09:59:51.079Z] 2026-12-03 09:59:49,827 -- MainThread -- INFO --  -- trigger_master_builds.py 873 --- Summary card posted successfully
+[2026-12-03T09:59:51.079Z] 2026-12-03 09:59:49,828 -- Thread-1 -- INFO --  -------- google_chat.py 65 -------- Sending message to Google Chat. Attempt 1/3
+[2026-12-03T09:59:51.079Z] 2026-12-03 09:59:49,830 -- MainThread -- INFO --  ------- test_result.py 370 -------- -- save_test_results() --
+[2026-12-03T09:59:51.079Z] 2026-12-03 09:59:49,831 -- Thread-1 -- DEBUG -- -------- google_chat.py 66 -------- Message payload: {
+[2026-12-03T09:59:51.079Z]   "fallbackText": "Orbit Run [QA]: 0/1 passed \u00b7 1 failed \u00b7 0 aborted (5m 3s)",
+[2026-12-03T09:59:51.079Z]   "text": "\ud83e\udd16 Orbit run summary \u2014 Orbit Run [QA]: 0/1 passed \u00b7 1 failed \u00b7 0 aborted (5m 3s)",
+[2026-12-03T09:59:51.079Z]   "cardsV2": [
+[2026-12-03T09:59:51.079Z]     {
+[2026-12-03T09:59:51.079Z]       "cardId": "orbit-run-15f5b4c5",
+[2026-12-03T09:59:51.079Z]       "card": {
+[2026-12-03T09:59:51.079Z]         "header": {
+[2026-12-03T09:59:51.079Z]           "title": "Orbit Test Run",
+[2026-12-03T09:59:51.080Z]           "subtitle": "1 total jobs  \u00b7  5m 3s  \u00b7  QA  \u00b7  03-Dec-2026 03:29:49 PM IST",
+[2026-12-03T09:59:51.080Z]           "imageType": "CIRCLE"
+[2026-12-03T09:59:51.080Z]         },
+[2026-12-03T09:59:51.080Z]         "sections": [
+[2026-12-03T09:59:51.080Z]           {
+[2026-12-03T09:59:51.080Z]             "widgets": [
+[2026-12-03T09:59:51.080Z]               {
+[2026-12-03T09:59:51.080Z]                 "textParagraph": {
+[2026-12-03T09:59:51.080Z]                   "text": "\ud83d\udcca <b>1</b> total jobs  \u00b7  <font color=\"#188038\">\u2705 <b>0 passed (0.0%)</b></font>  \u00b7  <font color=\"#d93025\">\u274c 1 failed (100.0%)</font>"
+[2026-12-03T09:59:51.080Z]                 }
+[2026-12-03T09:59:51.080Z]               }
+[2026-12-03T09:59:51.080Z]             ]
+[2026-12-03T09:59:51.081Z]           },
+[2026-12-03T09:59:51.081Z]           {
+[2026-12-03T09:59:51.081Z]             "widgets": [
+[2026-12-03T09:59:51.081Z]               {
+[2026-12-03T09:59:51.081Z]                 "textParagraph": {
+[2026-12-03T09:59:51.081Z]                   "text": "<b>\u274c Failed (1)</b>"
+[2026-12-03T09:59:51.081Z]                 }
+[2026-12-03T09:59:51.081Z]               }
+[2026-12-03T09:59:51.081Z]             ]
+[2026-12-03T09:59:51.081Z]           },
+[2026-12-03T09:59:51.081Z]           {
+[2026-12-03T09:59:51.081Z]             "header": "",
+[2026-12-03T09:59:51.082Z]             "collapsible": true,
+[2026-12-03T09:59:51.082Z]             "uncollapsibleWidgetsCount": 1,
+[2026-12-03T09:59:51.082Z]             "collapseControl": {
+[2026-12-03T09:59:51.082Z]               "horizontalAlignment": "START",
+[2026-12-03T09:59:51.082Z]               "expandButton": {
+[2026-12-03T09:59:51.082Z]                 "text": "\u25be See more logs"
+[2026-12-03T09:59:51.082Z]               },
+[2026-12-03T09:59:51.082Z]               "collapseButton": {
+[2026-12-03T09:59:51.082Z]                 "text": "\u25b4 Hide logs"
+[2026-12-03T09:59:51.082Z]               }
+[2026-12-03T09:59:51.082Z]             },
+[2026-12-03T09:59:51.082Z]             "widgets": [
+[2026-12-03T09:59:51.082Z]               {
+[2026-12-03T09:59:51.083Z]                 "decoratedText": {
+[2026-12-03T09:59:51.083Z]                   "startIcon": {
+[2026-12-03T09:59:51.083Z]                     "knownIcon": "DESCRIPTION"
+[2026-12-03T09:59:51.083Z]                   },
+[2026-12-03T09:59:51.083Z]                   "text": "<b>ProTeTo/GeneralTesting/Artifactory_Test</b>",
+[2026-12-03T09:59:51.083Z]                   "wrapText": true,
+[2026-12-03T09:59:51.083Z]                   "topLabel": "FAILED \u00b7 UNKNOWN \u00b7 \"Test to check artifactory speed\"",
+[2026-12-03T09:59:51.083Z]                   "bottomLabel": "Finished: ABORTED -- tap See more logs for context",
+[2026-12-03T09:59:51.083Z]                   "button": {
+[2026-12-03T09:59:51.083Z]                     "text": "Console",
+[2026-12-03T09:59:51.083Z]                     "onClick": {
+[2026-12-03T09:59:51.083Z]                       "openLink": {
+[2026-12-03T09:59:51.083Z]                         "url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1/consoleText"
+[2026-12-03T09:59:51.083Z]                       }
+[2026-12-03T09:59:51.084Z]                     }
+[2026-12-03T09:59:51.084Z]                   }
+[2026-12-03T09:59:51.084Z]                 }
+[2026-12-03T09:59:51.084Z]               },
+[2026-12-03T09:59:51.084Z]               {
+[2026-12-03T09:59:51.084Z]                 "textParagraph": {
+[2026-12-03T09:59:51.084Z]                   "text": "<i>Finished: ABORTED<br>\tat java.base/java.lang.Thread.run(Thread.java:1583)<br>hudson.remoting.ProxyException: org.jenkinsci.plugins.workflow.steps.FlowInterruptedException: Aborted by deepanshu.aggarwal@trellix.com<br>Also:   hudson.remoting.ProxyException: com.mcafee.orbit.Utils.RadarReported: Reported to Radar as Artifactory_download<br>Also:   hudson.remoting.ProxyException: java.lang.InterruptedException<br>Also:   hudson.remoting.ProxyException: org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 24917ef5-d580-4158-81e1-9698f42bcdf4<br>[09:59:49.200] ERROR [node()] Stack trace: PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsFlowExecution.interrupt(CpsFlowExecution.java:1304)<br>[09:59:49.186] ERROR [node()] Error : Aborted by deepanshu.aggarwal@trellix.com<br>buildStatus (java.lang.String): failed<br>[09:59:42.496] ERROR [rethrow()] Failed to download artifact</i>"
+[2026-12-03T09:59:51.084Z]                 }
+[2026-12-03T09:59:51.084Z]               }
+[2026-12-03T09:59:51.085Z]             ]
+[2026-12-03T09:59:51.085Z]           }
+[2026-12-03T09:59:51.085Z]         ]
+[2026-12-03T09:59:51.085Z]       }
+[2026-12-03T09:59:51.085Z]     }
+[2026-12-03T09:59:51.085Z]   ]
+[2026-12-03T09:59:51.085Z] }
+[2026-12-03T09:59:51.085Z] 2026-12-03 09:59:49,835 -- MainThread -- INFO --  ------- test_result.py 137 -------- -- set_test_suite_status() --
+[2026-12-03T09:59:51.085Z] 2026-12-03 09:59:49,836 -- MainThread -- INFO --  ------- test_result.py 153 -------- -- get_test_suite_status() --
+[2026-12-03T09:59:51.085Z] 2026-12-03 09:59:49,837 -- MainThread -- INFO --  ------- test_result.py 335 -------- -- get_test_suite_data() --
+[2026-12-03T09:59:51.085Z] 2026-12-03 09:59:49,838 -- MainThread -- INFO --  ------- test_result.py 510 -------- -- construct_test_suite_data() --
+[2026-12-03T09:59:51.085Z] 2026-12-03 09:59:49,839 -- MainThread -- INFO --  ------- test_result.py 166 -------- -- get_final_test_suite_result() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:49,840 -- MainThread -- INFO --  ------- test_result.py 335 -------- -- get_test_suite_data() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:49,841 -- MainThread -- INFO --  ------- test_result.py 510 -------- -- construct_test_suite_data() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:49,842 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:49,843 -- MainThread -- INFO --  ------- test_result.py 536 -------- -- create_html_report() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:49,949 -- Thread-1 -- ERROR -- -------- google_chat.py 48 -------- Failed to send queued message: local variable 'response' referenced before assignment
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:50,038 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:50,040 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:50,041 -- MainThread -- INFO --  ------- test_result.py 447 -------- -- publish_test_results() --
+[2026-12-03T09:59:51.086Z] 2026-12-03 09:59:50,042 -- MainThread -- INFO --  ----- splunk_operation.py 54 ------ -- push_event_data_to_splunk() --
+[2026-12-03T09:59:51.087Z] 2026-12-03 09:59:50,043 -- MainThread -- INFO --  ----- splunk_operation.py 73 ------ -- __push_data() --
+[2026-12-03T09:59:51.087Z] 2026-12-03 09:59:50,245 -- MainThread -- INFO --  ----- splunk_operation.py 87 ------ Payload to Splunk: {'test_case': 'Job Failed - ProTeTo/GeneralTesting/Artifactory_Test (proteto)', 'status': 'Fail', 'start_time': '2026-12-03 09:59:49.755915', 'end_time': '2026-12-03 09:59:49.759000', 'environment': '', 'exit_message': '', 'test_suite_name': 'General Orbit Testing Summary', 'test_suite_id': None, 'test_suite_status': 'Fail', 'test_suite_user': "['mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl']/orbit", 'test_suite_exit_message': '', 'test_suite_machine_name': 'mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl', 'test_suite_start_time': '2026-12-03 09:54:39.266284', 'test_suite_end_time': '2026-12-03 09:59:49.830903', 'test_suite_total_time': '0:05:10.564619'}
+[2026-12-03T09:59:51.087Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/lib/python3.9/site-packages/urllib3/connectionpool.py:1064: InsecureRequestWarning: Unverified HTTPS request is being made to host 'ede-splsearch01.ede.bea.lab'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/1.26.x/advanced-usage.html#ssl-warnings
+[2026-12-03T09:59:51.087Z]   warnings.warn(
+[2026-12-03T09:59:51.087Z] 2026-12-03 09:59:50,332 -- MainThread -- INFO --  ----- splunk_operation.py 99 ------ Data upload was successful
+[2026-12-03T09:59:51.087Z] 2026-12-03 09:59:50,333 -- MainThread -- INFO --  ----- splunk_operation.py 100 ----- Splunk Response: {'text': 'Success', 'code': 0}
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,336 -- MainThread -- INFO --  ------- test_result.py 398 -------- 
+[2026-12-03T09:59:51.088Z] --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+[2026-12-03T09:59:51.088Z]                                                                                 post_status_to_ms_teams
+[2026-12-03T09:59:51.088Z] --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,336 -- MainThread -- INFO --  ------- test_result.py 495 -------- -- get_failed_tests() --
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,337 -- MainThread -- INFO --  -------- test_result.py 97 -------- -- get_test_suite_name() --
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,338 -- MainThread -- INFO --  ------- test_result.py 433 -------- -- Failed to post the Test Status to MSTeams --None
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,339 -- MainThread -- ERROR -- ----- proteto_exception.py 20 ----- Failed to post the Test Status to MSTeams Invalid URL '': No scheme supplied. Perhaps you meant https://?
+[2026-12-03T09:59:51.088Z] 2026-12-03 09:59:50,340 -- MainThread -- INFO --  -- trigger_master_builds.py 966 --- Summary posted successfully
+[2026-12-03T09:59:51.089Z] 2026-12-03 09:59:50,340 -- MainThread -- INFO --  -- trigger_master_builds.py 971 --- 1 jobs failed
+[2026-12-03T09:59:51.089Z] 2026-12-03 09:59:50,341 -- MainThread -- INFO --  -- trigger_master_builds.py 987 --- Script execution completed
+[2026-12-03T09:59:51.089Z] 2026-12-03 09:59:50,342 -- MainThread -- INFO --  ----- http_connection.py 135 ------ is_active
+[2026-12-03T09:59:51.089Z] 2026-12-03 09:59:50,343 -- MainThread -- INFO --  ----- http_connection.py 138 ------ There is no sessions opened
+[2026-12-03T09:59:51.089Z] + EXIT_CODE=1
+[2026-12-03T09:59:51.089Z] + echo 'Test script exit code: 1'
+[2026-12-03T09:59:51.089Z] Test script exit code: 1
+[2026-12-03T09:59:51.089Z] + deactivate
+[2026-12-03T09:59:51.089Z] + '[' -n /usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ']'
+[2026-12-03T09:59:51.090Z] + PATH=/usr/local/orbit/python/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[2026-12-03T09:59:51.090Z] + export PATH
+[2026-12-03T09:59:51.090Z] + unset _OLD_VIRTUAL_PATH
+[2026-12-03T09:59:51.090Z] + '[' -n '' ']'
+[2026-12-03T09:59:51.090Z] + '[' -n /usr/bin/sh -o -n '' ']'
+[2026-12-03T09:59:51.090Z] + hash -r
+[2026-12-03T09:59:51.090Z] + '[' -n '' ']'
+[2026-12-03T09:59:51.090Z] + unset VIRTUAL_ENV
+[2026-12-03T09:59:51.090Z] + '[' '!' '' = nondestructive ']'
+[2026-12-03T09:59:51.090Z] + unset -f deactivate
+[2026-12-03T09:59:51.090Z] + exit 1
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] echo
+[2026-12-03T09:59:51.482Z] [09:59:51.471] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog'.
+[Pipeline] withCredentials
+[2026-12-03T09:59:51.495Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:59:51.564Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:59:51.644Z] [09:59:51.634] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-735177-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-735177-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:59:51.657Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:59:52.381Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:59:52.960Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-735177-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-735177-response.json
+[2026-12-03T09:59:53.226Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:59:53.226Z]   import pkg_resources
+[2026-12-03T09:59:53.226Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog", "token": "orbit_radar_cred", "fail": false, "json": {"buildRecordID": 2113481, "messages": [{"Level": "Error", "Type": "Generic_Stage", "Stage": "Run Tests", "Service": "None", "Message": "script returned exit code 1", "Family": null, "Category": null}]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "master": false}
+[2026-12-03T09:59:53.226Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:59:53.226Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildLog HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:59:53.778Z] [09:59:53.768] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:59:53.793Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:59:53.865Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:59:53.941Z] [09:59:53.930] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-792265-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-792265-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:59:53.957Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:59:54.565Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:59:55.156Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-792265-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-792265-response.json
+[2026-12-03T09:59:55.422Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:59:55.422Z]   import pkg_resources
+[2026-12-03T09:59:55.422Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Run Tests", "StepResult": "FAILED"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:59:55.422Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:59:55.422Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[2026-12-03T09:59:55.695Z] ERROR: script returned exit code 1
+[2026-12-03T09:59:55.695Z] Setting overall build result to FAILURE
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+[2026-12-03T09:59:55.831Z] Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Declarative: Post Actions)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:59:55.950Z] [09:59:55.939] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:59:55.966Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:59:56.032Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:59:56.111Z] [09:59:56.098] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-230301-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-230301-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:59:56.127Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:59:56.730Z] + set +x
+[Pipeline] sh
+[2026-12-03T09:59:57.328Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-230301-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-230301-response.json
+[2026-12-03T09:59:57.594Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T09:59:57.594Z]   import pkg_resources
+[2026-12-03T09:59:57.595Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Declarative: Post Actions", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T09:59:57.595Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T09:59:57.595Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[2026-12-03T09:59:58.101Z] [09:59:58.092] INFO [stage()] Running Declarative: Post Actions commands
+[Pipeline] archiveArtifacts
+[2026-12-03T09:59:58.129Z] Archiving artifacts
+[Pipeline] script
+[Pipeline] {
+[Pipeline] echo
+[2026-12-03T09:59:58.189Z] Test Script Execution Log
+[Pipeline] echo
+[2026-12-03T09:59:58.201Z] ***************************************************************************************************
+[Pipeline] sh
+[2026-12-03T09:59:58.753Z] + cat /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/test_log_unsigned_451.log
+[2026-12-03T09:59:58.753Z] 2026-12-03 09:54:39,262 -- MainThread -- INFO --  ---------- logger.py 139 ---------- Log Path: /home/orbit/proteto/logs/2026_12_03_09_54_39_223881/2026_12_03_09_54_39_223881.log
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 936 --- Starting Jenkins job execution
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 937 --- Environment: qa
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,263 -- MainThread -- INFO --  -- trigger_master_builds.py 938 --- Products: proteto
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,264 -- MainThread -- INFO --  -- trigger_master_builds.py 940 --- Job list: GeneralTesting/Artifactory_Test
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,266 -- MainThread -- INFO --  -------- test_result.py 39 -------- -- TestResults() --
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,266 -- MainThread -- INFO --  -------- test_result.py 59 -------- -- get_username() --
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,267 -- MainThread -- INFO --  -------- test_result.py 69 -------- -- get_domain_name() --
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,269 -- MainThread -- INFO --  --------- services.py 15 ---------- -- OrbitApi() --
+[2026-12-03T09:59:58.754Z] 2026-12-03 09:54:39,269 -- MainThread -- INFO --  --------- services.py 31 ---------- Jenkins URL: https://jenkins-qa.orbit.corp.entsec.com/product/proteto
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,140 -- MainThread -- INFO --  --------- services.py 45 ---------- Jenkins server connection initialized successfully
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,141 -- MainThread -- INFO --  --------- services.py 26 ---------- -- RadarApi() --
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,142 -- MainThread -- INFO --  --------- services.py 42 ---------- URL for requests: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Membership/Authenticate
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,594 -- MainThread -- INFO --  ------ http_connection.py 29 ------ -- HttpConnection() --
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,595 -- MainThread -- INFO --  -- trigger_master_builds.py 945 --- Starting job execution
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,600 -- ThreadPoolExecutor-0_0 -- INFO --  -- trigger_master_builds.py 223 --- Starting 1 jobs for product proteto
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,601 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 266 --- Starting job: ProTeTo/GeneralTesting/Artifactory_Test for product proteto
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,603 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 15 ---------- -- OrbitApi() --
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:46,603 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 31 ---------- Jenkins URL: https://jenkins-qa.orbit.corp.entsec.com/product/proteto
+[2026-12-03T09:59:58.755Z] 2026-12-03 09:54:53,245 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 45 ---------- Jenkins server connection initialized successfully
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:55:11,237 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 240 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 is building (timeout=3600s, stall=1500s) build_url=https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:55:11,571 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:55:42,298 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:56:13,050 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:56:43,809 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:57:14,534 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:57:45,284 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:58:16,037 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:58:46,816 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.756Z] 2026-12-03 09:59:17,620 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:48,433 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 623 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 _poll_terminal_status: CACHED handle returned status='ABORTED' url=https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:48,435 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,050 -- ThreadPoolExecutor-1_0 -- INFO --  ------- job_executor.py 347 ------- [39a5d4b824a4] ProTeTo/GeneralTesting/Artifactory_Test #1 terminal status=ABORTED after 295s
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,052 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 668 --- Build failed for ProTeTo/GeneralTesting/Artifactory_Test in product proteto
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,053 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 178 --------- Getting console output for ProTeTo/GeneralTesting/Artifactory_Test #1
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,715 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 130 --------- -- get_build_record() --
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,717 -- ThreadPoolExecutor-1_0 -- INFO --  - build_controller_endpoint.py 44 - -- get_build_record() --
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,718 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 350 --------- -- __do_http_get() --
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,720 -- ThreadPoolExecutor-1_0 -- INFO --  --------- services.py 358 --------- -- __do_http_request() --
+[2026-12-03T09:59:58.757Z] 2026-12-03 09:59:49,721 -- ThreadPoolExecutor-1_0 -- INFO --  ------ http_connection.py 72 ------ -- get() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,752 -- ThreadPoolExecutor-1_0 -- DEBUG -- ------ http_connection.py 76 ------ Status: 200 -- Text: {"BuildRecordID":2113482,"BuildSystem":"Orbit","BuildSystemVersion":"Pipeline-common-2.42.1","ProductID":365,"ComponentID":1287,"ComponentName":"GeneralTesting","ComponentVersion":"0.0.1","BuildNumber":16785,"Type":"Default","PackageNumber":null,"PackageType":"","BuildSystemNumber":1,"BuildMilestone":"BUILD FAILED","PromotionState":10,"Branch":"master","Timestamp":"2026-12-03 09:55","RadarBuildURL":"https://radar-qa.orbit.corp.entsec.com/Product/ProTeTo/Builds/GeneralTesting/0.0.1/master/16785","BuildURL":"https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1/","ArtifactoryURL":null,"ArtifactoryBuildURL":null,"ArtifactoryServer":null,"ArtifactoryServerCredentialId":null,"ArtifactsRoot":null,"BuildArtifactFileshare":null,"BuildResult":"FAILED","BuildComment":null,"BugTrackingProjectName":null,"BugTrackingProjectVersion":null,"BugTrackingComponents":null,"OpenProjectDefects":null,"BuildSteps":[{"BuildStepId":7818383,"StepName":"Prebuild","StepResult":"FAILED","TimeStamp":"2026-12-03T09:56:02.743"}],"KickOffComment":"","UserInfo":"svc-pdsval-test","RetainPermanently":0,"WhitelistingStatus":null,"BuildSystemJobName":"Artifactory_Test","AVScanStatus":null,"AvScanError":null,"AvScanDatVersion":null,"isRetainable":true,"S3Copied":false,"GUID":null}
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,753 -- ThreadPoolExecutor-1_0 -- INFO --  ------ json_operation.py 29 ------- -- get_json() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,754 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 226 -------- -- add_test_case() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,755 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 349 -------- -- get_skeleton_test_case_dict() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,756 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 283 -------- -- update_test_case_status() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,757 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 284 -------- Test Case ID: 1, Status: Fail
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,758 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 270 -------- -- update_test_case() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,758 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 303 -------- -- update_test_case_end_time() --
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,759 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 305 -------- Test Case ID: 1, End Time: 2026-12-03 09:59:49.759000
+[2026-12-03T09:59:58.758Z] 2026-12-03 09:59:49,760 -- ThreadPoolExecutor-1_0 -- INFO --  ------- test_result.py 270 -------- -- update_test_case() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,761 -- ThreadPoolExecutor-1_0 -- INFO --  -- trigger_master_builds.py 393 --- Finished job: ProTeTo/GeneralTesting/Artifactory_Test for product proteto - Status: ABORTED - Duration: 295.00s
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,762 -- MainThread -- INFO --  -- trigger_master_builds.py 189 --- Collected 1 job results (expected 1, delta 0)
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,763 -- MainThread -- INFO --  -- trigger_master_builds.py 947 --- Job execution completed
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,764 -- MainThread -- INFO --  ---- radar_test_report.py 137 ----- [RadarTest] Consolidated mode: 1 job(s) -> build record 2113481
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,764 -- MainThread -- INFO --  ------- test_endpoint.py 40 ------- -- post_test_record() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,765 -- MainThread -- INFO --  --------- services.py 354 --------- -- __do_http_post() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,766 -- MainThread -- INFO --  --------- services.py 358 --------- -- __do_http_request() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,766 -- MainThread -- INFO --  ------ http_connection.py 91 ------ -- post() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,807 -- MainThread -- DEBUG -- ------ http_connection.py 94 ------ Status: 200 -- Text: {"TestRecordId":19577}
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,808 -- MainThread -- INFO --  ------ json_operation.py 29 ------- -- get_json() --
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,809 -- MainThread -- INFO --  ---- radar_test_report.py 137 ----- [RadarTest] Created test record 19577 on BRID 2113481 'Orbit Release 0.0.96' -> Failed
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,809 -- MainThread -- INFO --  -- trigger_master_builds.py 964 --- Posting summary to Google Chat
+[2026-12-03T09:59:58.759Z] 2026-12-03 09:59:49,810 -- MainThread -- INFO --  -- trigger_master_builds.py 856 --- Posting summary for 1 jobs across 1 products
+[2026-12-03T09:59:58.760Z] 2026-12-03 09:59:49,827 -- MainThread -- INFO --  -- trigger_master_builds.py 873 --- Summary card posted successfully
+[2026-12-03T09:59:58.760Z] 2026-12-03 09:59:49,828 -- Thread-1 -- INFO --  -------- google_chat.py 65 -------- Sending message to Google Chat. Attempt 1/3
+[2026-12-03T09:59:58.760Z] 2026-12-03 09:59:49,830 -- MainThread -- INFO --  ------- test_result.py 370 -------- -- save_test_results() --
+[2026-12-03T09:59:58.760Z] 2026-12-03 09:59:49,831 -- Thread-1 -- DEBUG -- -------- google_chat.py 66 -------- Message payload: {
+[2026-12-03T09:59:58.760Z]   "fallbackText": "Orbit Run [QA]: 0/1 passed \u00b7 1 failed \u00b7 0 aborted (5m 3s)",
+[2026-12-03T09:59:58.760Z]   "text": "\ud83e\udd16 Orbit run summary \u2014 Orbit Run [QA]: 0/1 passed \u00b7 1 failed \u00b7 0 aborted (5m 3s)",
+[2026-12-03T09:59:58.760Z]   "cardsV2": [
+[2026-12-03T09:59:58.760Z]     {
+[2026-12-03T09:59:58.760Z]       "cardId": "orbit-run-15f5b4c5",
+[2026-12-03T09:59:58.760Z]       "card": {
+[2026-12-03T09:59:58.760Z]         "header": {
+[2026-12-03T09:59:58.760Z]           "title": "Orbit Test Run",
+[2026-12-03T09:59:58.760Z]           "subtitle": "1 total jobs  \u00b7  5m 3s  \u00b7  QA  \u00b7  03-Dec-2026 03:29:49 PM IST",
+[2026-12-03T09:59:58.760Z]           "imageType": "CIRCLE"
+[2026-12-03T09:59:58.761Z]         },
+[2026-12-03T09:59:58.761Z]         "sections": [
+[2026-12-03T09:59:58.761Z]           {
+[2026-12-03T09:59:58.761Z]             "widgets": [
+[2026-12-03T09:59:58.761Z]               {
+[2026-12-03T09:59:58.761Z]                 "textParagraph": {
+[2026-12-03T09:59:58.761Z]                   "text": "\ud83d\udcca <b>1</b> total jobs  \u00b7  <font color=\"#188038\">\u2705 <b>0 passed (0.0%)</b></font>  \u00b7  <font color=\"#d93025\">\u274c 1 failed (100.0%)</font>"
+[2026-12-03T09:59:58.761Z]                 }
+[2026-12-03T09:59:58.761Z]               }
+[2026-12-03T09:59:58.761Z]             ]
+[2026-12-03T09:59:58.761Z]           },
+[2026-12-03T09:59:58.761Z]           {
+[2026-12-03T09:59:58.761Z]             "widgets": [
+[2026-12-03T09:59:58.761Z]               {
+[2026-12-03T09:59:58.761Z]                 "textParagraph": {
+[2026-12-03T09:59:58.761Z]                   "text": "<b>\u274c Failed (1)</b>"
+[2026-12-03T09:59:58.762Z]                 }
+[2026-12-03T09:59:58.762Z]               }
+[2026-12-03T09:59:58.762Z]             ]
+[2026-12-03T09:59:58.762Z]           },
+[2026-12-03T09:59:58.762Z]           {
+[2026-12-03T09:59:58.762Z]             "header": "",
+[2026-12-03T09:59:58.762Z]             "collapsible": true,
+[2026-12-03T09:59:58.762Z]             "uncollapsibleWidgetsCount": 1,
+[2026-12-03T09:59:58.762Z]             "collapseControl": {
+[2026-12-03T09:59:58.762Z]               "horizontalAlignment": "START",
+[2026-12-03T09:59:58.762Z]               "expandButton": {
+[2026-12-03T09:59:58.762Z]                 "text": "\u25be See more logs"
+[2026-12-03T09:59:58.762Z]               },
+[2026-12-03T09:59:58.762Z]               "collapseButton": {
+[2026-12-03T09:59:58.762Z]                 "text": "\u25b4 Hide logs"
+[2026-12-03T09:59:58.762Z]               }
+[2026-12-03T09:59:58.763Z]             },
+[2026-12-03T09:59:58.763Z]             "widgets": [
+[2026-12-03T09:59:58.763Z]               {
+[2026-12-03T09:59:58.763Z]                 "decoratedText": {
+[2026-12-03T09:59:58.763Z]                   "startIcon": {
+[2026-12-03T09:59:58.763Z]                     "knownIcon": "DESCRIPTION"
+[2026-12-03T09:59:58.763Z]                   },
+[2026-12-03T09:59:58.763Z]                   "text": "<b>ProTeTo/GeneralTesting/Artifactory_Test</b>",
+[2026-12-03T09:59:58.763Z]                   "wrapText": true,
+[2026-12-03T09:59:58.763Z]                   "topLabel": "FAILED \u00b7 UNKNOWN \u00b7 \"Test to check artifactory speed\"",
+[2026-12-03T09:59:58.763Z]                   "bottomLabel": "Finished: ABORTED -- tap See more logs for context",
+[2026-12-03T09:59:58.763Z]                   "button": {
+[2026-12-03T09:59:58.763Z]                     "text": "Console",
+[2026-12-03T09:59:58.763Z]                     "onClick": {
+[2026-12-03T09:59:58.763Z]                       "openLink": {
+[2026-12-03T09:59:58.763Z]                         "url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/Artifactory_Test/1/consoleText"
+[2026-12-03T09:59:58.764Z]                       }
+[2026-12-03T09:59:58.764Z]                     }
+[2026-12-03T09:59:58.764Z]                   }
+[2026-12-03T09:59:58.764Z]                 }
+[2026-12-03T09:59:58.764Z]               },
+[2026-12-03T09:59:58.764Z]               {
+[2026-12-03T09:59:58.764Z]                 "textParagraph": {
+[2026-12-03T09:59:58.764Z]                   "text": "<i>Finished: ABORTED<br>\tat java.base/java.lang.Thread.run(Thread.java:1583)<br>hudson.remoting.ProxyException: org.jenkinsci.plugins.workflow.steps.FlowInterruptedException: Aborted by deepanshu.aggarwal@trellix.com<br>Also:   hudson.remoting.ProxyException: com.mcafee.orbit.Utils.RadarReported: Reported to Radar as Artifactory_download<br>Also:   hudson.remoting.ProxyException: java.lang.InterruptedException<br>Also:   hudson.remoting.ProxyException: org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 24917ef5-d580-4158-81e1-9698f42bcdf4<br>[09:59:49.200] ERROR [node()] Stack trace: PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsFlowExecution.interrupt(CpsFlowExecution.java:1304)<br>[09:59:49.186] ERROR [node()] Error : Aborted by deepanshu.aggarwal@trellix.com<br>buildStatus (java.lang.String): failed<br>[09:59:42.496] ERROR [rethrow()] Failed to download artifact</i>"
+[2026-12-03T09:59:58.764Z]                 }
+[2026-12-03T09:59:58.764Z]               }
+[2026-12-03T09:59:58.764Z]             ]
+[2026-12-03T09:59:58.764Z]           }
+[2026-12-03T09:59:58.764Z]         ]
+[2026-12-03T09:59:58.765Z]       }
+[2026-12-03T09:59:58.765Z]     }
+[2026-12-03T09:59:58.765Z]   ]
+[2026-12-03T09:59:58.765Z] }
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,835 -- MainThread -- INFO --  ------- test_result.py 137 -------- -- set_test_suite_status() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,836 -- MainThread -- INFO --  ------- test_result.py 153 -------- -- get_test_suite_status() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,837 -- MainThread -- INFO --  ------- test_result.py 335 -------- -- get_test_suite_data() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,838 -- MainThread -- INFO --  ------- test_result.py 510 -------- -- construct_test_suite_data() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,839 -- MainThread -- INFO --  ------- test_result.py 166 -------- -- get_final_test_suite_result() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,840 -- MainThread -- INFO --  ------- test_result.py 335 -------- -- get_test_suite_data() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,841 -- MainThread -- INFO --  ------- test_result.py 510 -------- -- construct_test_suite_data() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,842 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:58.765Z] 2026-12-03 09:59:49,843 -- MainThread -- INFO --  ------- test_result.py 536 -------- -- create_html_report() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:49,949 -- Thread-1 -- ERROR -- -------- google_chat.py 48 -------- Failed to send queued message: local variable 'response' referenced before assignment
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,038 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,040 -- MainThread -- INFO --  ------- test_result.py 179 -------- -- get_log_path() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,041 -- MainThread -- INFO --  ------- test_result.py 447 -------- -- publish_test_results() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,042 -- MainThread -- INFO --  ----- splunk_operation.py 54 ------ -- push_event_data_to_splunk() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,043 -- MainThread -- INFO --  ----- splunk_operation.py 73 ------ -- __push_data() --
+[2026-12-03T09:59:58.766Z] 2026-12-03 09:59:50,245 -- MainThread -- INFO --  ----- splunk_operation.py 87 ------ Payload to Splunk: {'test_case': 'Job Failed - ProTeTo/GeneralTesting/Artifactory_Test (proteto)', 'status': 'Fail', 'start_time': '2026-12-03 09:59:49.755915', 'end_time': '2026-12-03 09:59:49.759000', 'environment': '', 'exit_message': '', 'test_suite_name': 'General Orbit Testing Summary', 'test_suite_id': None, 'test_suite_status': 'Fail', 'test_suite_user': "['mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl']/orbit", 'test_suite_exit_message': '', 'test_suite_machine_name': 'mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-0zdnl', 'test_suite_start_time': '2026-12-03 09:54:39.266284', 'test_suite_end_time': '2026-12-03 09:59:49.830903', 'test_suite_total_time': '0:05:10.564619'}
+[2026-12-03T09:59:58.767Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/pdsValidation/venv/lib/python3.9/site-packages/urllib3/connectionpool.py:1064: InsecureRequestWarning: Unverified HTTPS request is being made to host 'ede-splsearch01.ede.bea.lab'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/1.26.x/advanced-usage.html#ssl-warnings
+[2026-12-03T09:59:58.767Z]   warnings.warn(
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,332 -- MainThread -- INFO --  ----- splunk_operation.py 99 ------ Data upload was successful
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,333 -- MainThread -- INFO --  ----- splunk_operation.py 100 ----- Splunk Response: {'text': 'Success', 'code': 0}
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,336 -- MainThread -- INFO --  ------- test_result.py 398 -------- 
+[2026-12-03T09:59:58.767Z] --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+[2026-12-03T09:59:58.767Z]                                                                                 post_status_to_ms_teams
+[2026-12-03T09:59:58.767Z] --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,336 -- MainThread -- INFO --  ------- test_result.py 495 -------- -- get_failed_tests() --
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,337 -- MainThread -- INFO --  -------- test_result.py 97 -------- -- get_test_suite_name() --
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,338 -- MainThread -- INFO --  ------- test_result.py 433 -------- -- Failed to post the Test Status to MSTeams --None
+[2026-12-03T09:59:58.767Z] 2026-12-03 09:59:50,339 -- MainThread -- ERROR -- ----- proteto_exception.py 20 ----- Failed to post the Test Status to MSTeams Invalid URL '': No scheme supplied. Perhaps you meant https://?
+[2026-12-03T09:59:58.768Z] 2026-12-03 09:59:50,340 -- MainThread -- INFO --  -- trigger_master_builds.py 966 --- Summary posted successfully
+[2026-12-03T09:59:58.768Z] 2026-12-03 09:59:50,340 -- MainThread -- INFO --  -- trigger_master_builds.py 971 --- 1 jobs failed
+[2026-12-03T09:59:58.768Z] 2026-12-03 09:59:50,341 -- MainThread -- INFO --  -- trigger_master_builds.py 987 --- Script execution completed
+[2026-12-03T09:59:58.768Z] 2026-12-03 09:59:50,342 -- MainThread -- INFO --  ----- http_connection.py 135 ------ is_active
+[2026-12-03T09:59:58.768Z] 2026-12-03 09:59:50,343 -- MainThread -- INFO --  ----- http_connection.py 138 ------ There is no sessions opened
+[Pipeline] echo
+[2026-12-03T09:59:58.789Z] ***************************************************************************************************
+[Pipeline] }
+[Pipeline] // script
+[Pipeline] cleanWs
+[2026-12-03T09:59:58.855Z] [WS-CLEANUP] Deleting project workspace...
+[2026-12-03T09:59:58.859Z] [WS-CLEANUP] Deferred wipeout is used...
+[2026-12-03T09:59:58.882Z] [WS-CLEANUP] done
+[Pipeline] echo
+[2026-12-03T09:59:58.930Z] [09:59:58.916] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+[2026-12-03T09:59:58.947Z] Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+[2026-12-03T09:59:59.020Z] Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[2026-12-03T09:59:59.109Z] [09:59:59.097] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-437099-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-437099-response.json]
+[Pipeline] withCredentials
+[2026-12-03T09:59:59.125Z] Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+[2026-12-03T09:59:59.758Z] + set +x
+[Pipeline] sh
+[2026-12-03T10:00:00.349Z] + /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-437099-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-437099-response.json
+[2026-12-03T10:00:05.677Z] Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+[2026-12-03T10:00:05.677Z] Requirement already satisfied: pip in ./.orbit/venvs/2.19.0.1/lib/python3.9/site-packages (23.0.1)
+[2026-12-03T10:00:05.677Z] Collecting pip
+[2026-12-03T10:00:05.677Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+[2026-12-03T10:00:05.677Z] Installing collected packages: pip
+[2026-12-03T10:00:05.677Z]   Attempting uninstall: pip
+[2026-12-03T10:00:05.677Z]     Found existing installation: pip 23.0.1
+[2026-12-03T10:00:06.259Z]     Uninstalling pip-23.0.1:
+[2026-12-03T10:00:06.259Z]       Successfully uninstalled pip-23.0.1
+[2026-12-03T10:00:07.662Z] Successfully installed pip-26.0.1
+[2026-12-03T10:00:07.928Z] Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+[2026-12-03T10:00:08.658Z] Collecting orbit_pypeline==2.19.0.1
+[2026-12-03T10:00:08.658Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.19.0.1/orbit_pypeline-2.19.0.1-py3-none-any.whl (86 kB)
+[2026-12-03T10:00:09.614Z] Collecting boto3==1.34.159 (from orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:09.614Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+[2026-12-03T10:00:09.614Z] Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:09.614Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+[2026-12-03T10:00:09.881Z] Collecting requests==2.32.5 (from orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:09.881Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/db/4254e3eabe8020b458f1a747140d32277ec7a271daf1d235b70dc0b4e6e3/requests-2.32.5-py3-none-any.whl (64 kB)
+[2026-12-03T10:00:09.881Z] Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:09.881Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+[2026-12-03T10:00:10.147Z] Collecting setuptools==81.0.0 (from orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:10.148Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/e1/e3/c164c88b2e5ce7b24d667b9bd83589cf4f3520d97cad01534cd3c4f55fdb/setuptools-81.0.0-py3-none-any.whl (1.1 MB)
+[2026-12-03T10:00:11.101Z] Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:11.101Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+[2026-12-03T10:00:11.368Z] Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:11.368Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/jmespath-1.1.0-py3-none-any.whl (20 kB)
+[2026-12-03T10:00:11.368Z] Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:11.368Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+[2026-12-03T10:00:11.948Z] Collecting charset_normalizer<4,>=2 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:11.948Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/d0/6a/2614efbd31091621bf96af1c39fd21560cf848017c00b54e589f94fa9283/charset_normalizer-3.5.3-cp39-cp39-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (264 kB)
+[2026-12-03T10:00:11.948Z] Collecting idna<4,>=2.5 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:11.948Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl (69 kB)
+[2026-12-03T10:00:12.214Z] Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:12.214Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+[2026-12-03T10:00:12.214Z] Collecting certifi>=2017.4.17 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:12.214Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+[2026-12-03T10:00:12.480Z] Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:12.480Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+[2026-12-03T10:00:12.480Z] Collecting urllib3<3,>=1.21.1 (from requests==2.32.5->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:12.480Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+[2026-12-03T10:00:12.480Z] Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.19.0.1)
+[2026-12-03T10:00:12.480Z]   Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six-1.17.0-py2.py3-none-any.whl (11 kB)
+[2026-12-03T10:00:12.747Z] Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset_normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+[2026-12-03T10:00:12.747Z]   Attempting uninstall: setuptools
+[2026-12-03T10:00:12.747Z]     Found existing installation: setuptools 58.1.0
+[2026-12-03T10:00:12.747Z]     Uninstalling setuptools-58.1.0:
+[2026-12-03T10:00:12.747Z]       Successfully uninstalled setuptools-58.1.0
+[2026-12-03T10:00:14.680Z] 
+[2026-12-03T10:00:14.680Z] Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.11.20 charset_normalizer-3.5.3 idna-3.20 jmespath-1.1.0 orbit_pypeline-2.19.0.1 python-dateutil-2.9.0.post0 requests-2.32.5 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-81.0.0 six-1.17.0 urllib3-1.26.20
+[2026-12-03T10:00:15.262Z] /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2026-12-03T10:00:15.262Z]   import pkg_resources
+[2026-12-03T10:00:15.528Z] DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2113481, "StepName": "Declarative: Post Actions", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+[2026-12-03T10:00:15.528Z] DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+[2026-12-03T10:00:15.528Z] DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // timestamps
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+[10:00:16.277] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:00:16.408] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-331766-request.json, --response-file, /tmp/http-331766-response.json]
+[Pipeline] echo
+/usr/local/orbit/pypeline/venvs/2.19.0.1/lib64/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2113481, "BuildMilestone": "BUILD failed", "Username": "svcacct-orbit-build", "Comment": "Build has failed"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:00:17.086] DEBUG [utils.mapReporter()] 
+buildStatus (java.lang.String): failed
+[Pipeline] echo
+[10:00:17.113] INFO [notify.notifyBuild()] Please provide the recipient list in the environment variable EMAIL_DL to enable email notifications.
+[Pipeline] echo
+[10:00:17.161] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:00:17.268] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-552312-request.json, --response-file, /tmp/http-552312-response.json]
+[Pipeline] echo
+/usr/local/orbit/pypeline/venvs/2.19.0.1/lib64/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2113481, "BuildResult": "FAILED", "BuildComment": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildResult HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:00:18.106] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[10:00:18.128] DEBUG [utils.splitJenkinsJobName()] Component : Master_Job
+[Pipeline] echo
+[10:00:18.151] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.96
+[Pipeline] getArtifactoryServer
+[Pipeline] echo
+[10:00:18.243] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:00:18.416] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-414327-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-414327-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-414327-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/http-414327-response.json
+/home/jenkins/agent/workspace/ProTeTo/Master_Job/test/.orbit/venvs/2.19.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/version/main.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[10:00:20.305] INFO [node()] Build failed
+[Pipeline] echo
+[10:00:20.324] ERROR [node()] Error : script returned exit code 1
+[Pipeline] echo
+[10:00:20.343] ERROR [node()] Stack trace: PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.handleExit(DurableTaskStep.java:689)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.check(DurableTaskStep.java:625)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.run(DurableTaskStep.java:566)
+java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+java.base/java.lang.Thread.run(Thread.java:1583)
+[Pipeline] echo
+[10:00:20.362] DEBUG [node()] Finally block of provision node
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Also:   hudson.remoting.ProxyException: org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 68221a88-af18-4b8b-973a-cac5a42ee144
+Also:   hudson.remoting.ProxyException: com.mcafee.orbit.Utils.RadarReported: Reported to Radar as Generic_Stage
+hudson.remoting.ProxyException: hudson.AbortException: script returned exit code 1
+	at PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.handleExit(DurableTaskStep.java:689)
+	at PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.check(DurableTaskStep.java:625)
+	at PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.run(DurableTaskStep.java:566)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Finished: FAILURE

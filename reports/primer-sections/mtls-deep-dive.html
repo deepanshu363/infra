@@ -1,0 +1,245 @@
+﻿<h2 id="mtls-deep-dive">Mutual TLS â€” deep dive with examples, use cases</h2>
+
+<div class="story">
+<strong>THE STORY.</strong> Regular TLS is like walking into a bank branch. You look at the sign, the logo, the uniforms, and you decide the bank is legitimate â€” the bank <em>proved itself to you</em>. But how did the bank verify <em>you</em>? You slid a driver's license across the counter, or typed a PIN, or answered your mother's maiden name. Two separate systems: one cryptographic (the bank's TLS cert), one totally different (a password you memorized).
+
+<p>Now imagine a bank that will not even open the door until both of you flash ID at the same time. You show your driver's license through the glass, the teller shows their employee badge, and only then does the door click open. Neither side sends a password. Neither side is trusted by default. Both sides carry a signed piece of paper from a trusted authority (the government issued your license; the bank issued the teller's badge), and each verifies the other's paper before proceeding.</p>
+
+<p>That is mutual TLS. Both endpoints hold a certificate signed by a Certificate Authority (CA) that the other side trusts. Both prove ownership of the matching private key during the handshake. There is no password, no bearer token, no API key sitting in a header waiting to be leaked. Identity <em>is</em> the cryptographic material.</p>
+</div>
+
+<h3>What actually changes in the handshake</h3>
+
+<p>The primer already covered the normal TLS handshake â€” client says hello, server sends its cert, client verifies against a CA bundle, they agree on a session key, done. Mutual TLS inserts two extra beats. The server, right after sending its own certificate, sends a <code>CertificateRequest</code> message asking the client to authenticate too. The client responds with its own <code>Certificate</code> message plus a <code>CertificateVerify</code> that proves it holds the matching private key (it signs the handshake transcript with that key). Only then do keys get exchanged and the tunnel opens.</p>
+
+<div class="diagram">
+       <span class="b">CLIENT</span>                                          <span class="b">SERVER</span>
+         |                                                 |
+         |  1. ClientHello (TLS version, ciphers, SNI)     |
+         |------------------------------------------------>|
+         |                                                 |
+         |  2. ServerHello (chosen cipher, session id)     |
+         |<------------------------------------------------|
+         |  3. Certificate (server's cert chain)           |
+         |<------------------------------------------------|
+         |  4. <span class="p">CertificateRequest</span>  <-- THIS IS NEW        |
+         |<------------------------------------------------|
+         |  5. ServerHelloDone                             |
+         |<------------------------------------------------|
+         |                                                 |
+         |  <span class="g">--- client verifies server cert vs CA bundle ---</span> |
+         |                                                 |
+         |  6. <span class="p">Certificate (client's cert chain)</span> <-- NEW     |
+         |------------------------------------------------>|
+         |  7. ClientKeyExchange                           |
+         |------------------------------------------------>|
+         |  8. <span class="p">CertificateVerify</span>   <-- signed transcript,   |
+         |     proves client owns the private key          |
+         |------------------------------------------------>|
+         |  9. ChangeCipherSpec + Finished                 |
+         |------------------------------------------------>|
+         |                                                 |
+         |  <span class="g">--- server verifies client cert vs its CA bundle ---</span>|
+         |                                                 |
+         | 10. ChangeCipherSpec + Finished                 |
+         |<------------------------------------------------|
+         |                                                 |
+         |  <span class="g">== encrypted application data flows both ways ==</span>  |
+         |&lt;===============================================>|
+</div>
+
+<p>Two independent trust checks happen. The client's CA bundle (typically <code>/etc/ssl/certs/ca-certificates.crt</code> on Linux, or a custom PEM file) validates the server. The server's CA bundle â€” often a <em>private</em> internal CA â€” validates the client. If either check fails, the handshake aborts before a single byte of application data crosses.</p>
+
+<h3>The client-side setup story: keys, CSRs, and getting signed</h3>
+
+<p>To be an mTLS client you need three things on disk: a private key, a certificate signed by a CA the server trusts, and (usually) the CA's own cert to validate the server. Getting them looks like this:</p>
+
+<pre><code># 1. Generate a private key. This never leaves the client's disk.
+openssl genrsa -out client.key 4096
+
+# 2. Create a Certificate Signing Request (CSR). This bundles your
+#    public key plus identifying info (Common Name, org, etc.) into
+#    a blob you can hand to a CA.
+openssl req -new -key client.key -out client.csr \
+  -subj "/CN=jenkins-agent-42.orbit.corp/O=Trellix/OU=Orbit"
+
+# 3. Send client.csr to whoever runs the CA. They sign it and hand
+#    back client.crt. You NEVER send client.key anywhere.
+#    (Locally, for testing, you can self-sign:)
+openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key \
+  -CAcreateserial -out client.crt -days 90 -sha256
+
+# 4. Point your client at the trio.
+curl --cert client.crt --key client.key --cacert ca.crt \
+  https://api.internal.trellix.com/v1/build/status</code></pre>
+
+<p>The CSR is the key insight. The CA never sees the private key â€” it sees only the CSR, which contains the matching public key and a signature the CA verifies to confirm the requester actually holds the private key. The CA signs the CSR (turning it into a cert) and returns it. The private key stays on the client forever.</p>
+
+<div class="remember">
+<strong>REMEMBER.</strong> A cert is just a public key plus identity metadata plus a CA's signature. The private key stays on the machine that will use it and is the actual secret. Losing the cert is harmless; losing the private key is a breach.
+</div>
+
+<h3>Where the industry actually uses mTLS</h3>
+
+<p>mTLS is not a niche curiosity. It is the default authentication mechanism for entire categories of production infrastructure.</p>
+
+<table>
+<thead><tr><th>Domain</th><th>Where mTLS lives</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>Kubernetes service mesh</strong></td>
+  <td>Istio, Linkerd, and Consul Connect inject a sidecar proxy (usually Envoy) next to every pod. The sidecars terminate app traffic and re-emit it over mTLS to the destination pod's sidecar. Every pod-to-pod call in the cluster is mutually authenticated without the application code knowing.</td>
+</tr>
+<tr>
+  <td><strong>Open banking APIs</strong></td>
+  <td>The FAPI (Financial-grade API) standard mandates mTLS for third-party access to bank accounts. Plaid, TrueLayer, and every UK Open Banking aggregator authenticate to Barclays, HSBC, Lloyds, etc. with client certs issued by the Open Banking Directory CA.</td>
+</tr>
+<tr>
+  <td><strong>Card networks</strong></td>
+  <td>Issuer banks connect to Visa and Mastercard networks over mTLS-secured leased lines. The client cert identifies the bank; there is no username anywhere in the protocol.</td>
+</tr>
+<tr>
+  <td><strong>IoT device fleets</strong></td>
+  <td>Tesla vehicles authenticate to Tesla's backend with a per-car client cert burned in at the factory. AWS IoT Core requires an X.509 cert per device â€” the cert's Common Name is the device ID. Industrial sensor fleets at GE, Siemens, and Bosch use the same pattern.</td>
+</tr>
+<tr>
+  <td><strong>CI/CD machine identity</strong></td>
+  <td>Build agents authenticate to artifact stores (JFrog Artifactory, Sonatype Nexus, Google Artifact Registry) with client certs rather than long-lived API tokens. GitHub Actions' OIDC bridge and Buildkite's agent tokens are moving toward this model.</td>
+</tr>
+<tr>
+  <td><strong>AWS internal services</strong></td>
+  <td>AWS App Mesh (their managed Envoy) does mTLS between microservices. AWS IoT Core requires mTLS. RDS Proxy can require mTLS from client apps.</td>
+</tr>
+<tr>
+  <td><strong>Zero-trust corporate networks</strong></td>
+  <td>Google BeyondCorp, Cloudflare Access, Tailscale â€” every device gets a cert, every request to an internal service presents that cert, and the VPN quietly dies.</td>
+</tr>
+</tbody>
+</table>
+
+<h3>mTLS versus the alternatives</h3>
+
+<p>Client authentication is a crowded field. Here is when each mechanism actually gets picked:</p>
+
+<table>
+<thead><tr><th>Mechanism</th><th>What's proven</th><th>Where it shines</th><th>Where it hurts</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>API key</strong></td>
+  <td>You possess a long string</td>
+  <td>Public APIs, developer signups, low-stakes automation</td>
+  <td>Leaks in logs, in git history, in Postman screenshots. No expiry unless enforced. Bearer semantics â€” whoever steals it becomes you.</td>
+</tr>
+<tr>
+  <td><strong>JWT (bearer token)</strong></td>
+  <td>An identity provider recently vouched for you</td>
+  <td>User sessions in web apps, short-lived service tokens</td>
+  <td>Still bearer â€” theft = impersonation. Revocation is hard (you generally wait for expiry). Signature-only, not bound to the transport.</td>
+</tr>
+<tr>
+  <td><strong>OAuth 2.0 / OIDC</strong></td>
+  <td>You delegated access via a trusted broker</td>
+  <td>Third-party app access to user data (Google login, GitHub apps)</td>
+  <td>Complex flows, many moving pieces. Access tokens are still bearer tokens under the hood.</td>
+</tr>
+<tr>
+  <td><strong>mTLS</strong></td>
+  <td>You hold a private key matching a CA-signed cert</td>
+  <td>Machine-to-machine, high-value data, zero-trust networks, anything crossing untrusted networks</td>
+  <td>Cert lifecycle is real work. Revocation is genuinely hard. Not ergonomic for humans in browsers.</td>
+</tr>
+</tbody>
+</table>
+
+<p>In practice production systems layer these. A service mesh does mTLS at the network level for identity, and then the application layer adds a JWT for <em>authorization</em> (what this identity is allowed to do). mTLS answers "who is calling"; JWT answers "and what can they do".</p>
+
+<h3>Cert rotation at scale â€” the hard part</h3>
+
+<p>Handing out one cert is easy. Handing out ten thousand certs, rotating them every hour, and revoking a compromised one within minutes is where mTLS earns its reputation for operational pain. Three tools dominate the automation story:</p>
+
+<p><strong>cert-manager</strong> is a Kubernetes controller that watches <code>Certificate</code> custom resources and materializes real certs into <code>Secret</code>s. Point it at Let's Encrypt, HashiCorp Vault, an internal ACME server, or a private CA, and it will generate keys, submit CSRs, install the returned certs, and rotate them before expiry â€” all with the same YAML workflow the rest of your cluster uses.</p>
+
+<p><strong>HashiCorp Vault's PKI engine</strong> turns Vault into a CA. Applications authenticate to Vault (using AppRole, Kubernetes service accounts, or cloud IAM) and ask for a short-lived cert on demand. Vault signs it, hands it back, and the app uses it for the next hour before requesting another. No cert ever hits disk longer than an hour.</p>
+
+<p><strong>SPIFFE and SPIRE</strong> take this further with a workload-identity model. SPIFFE defines a URI-shaped identity called a SPIFFE ID (for example <code>spiffe://trellix.com/ns/orbit/sa/jenkins-agent</code>). SPIRE is the reference implementation that attests each workload (asking "is this really the Jenkins agent pod?" using signals like kernel process info, Kubernetes API data, and cloud metadata) and issues an SVID â€” a cert with the SPIFFE ID stuffed into a URI SAN. This is the identity primitive that Istio, Consul, and increasingly cloud-native tooling standardize on.</p>
+
+<div class="deep">
+<strong>GOING DEEPER â€” SPIFFE inside the cert.</strong> An SVID (SPIFFE Verifiable Identity Document) is a normal X.509 cert with one crucial addition: the SubjectAltName includes a URI of the form <code>spiffe://&lt;trust-domain&gt;/&lt;workload-path&gt;</code>. The trust domain (say <code>trellix.com</code>) is anchored by a root CA. Any workload holding a cert with that URI is provably a member of that trust domain, and the path (<code>/ns/orbit/sa/jenkins-agent</code>) uniquely identifies which workload.
+
+<p>Service meshes lean on this. Istio's control plane (Istiod) runs a CA that mints SVIDs for every pod. The sidecar Envoy proxies fetch a fresh cert every hour via the SDS (Secret Discovery Service) protocol â€” the app container never sees a cert, never restarts, and never knows rotation happened. Envoy simply swaps the in-memory cert on the next handshake. This is how thousands of pods can run one-hour certs without any human involvement.</p>
+</div>
+
+<h3>Debugging mTLS â€” the openssl s_client incantation</h3>
+
+<p>When an mTLS connection fails, the error is almost never at the application layer. It is buried in the TLS handshake, and <code>curl</code> or the app's HTTP library will report something misleading like <em>"connection reset"</em> or <em>"401 Unauthorized"</em>. The tool you want is <code>openssl s_client</code>, which drops you one level below HTTP and shows the raw handshake:</p>
+
+<pre><code>openssl s_client -connect artifactory.orbit.corp:443 \
+  -cert /etc/jenkins/agent.crt \
+  -key /etc/jenkins/agent.key \
+  -CAfile /etc/pki/orbit-ca.pem \
+  -servername artifactory.orbit.corp \
+  -showcerts
+
+# Successful output includes:
+CONNECTED(00000003)
+depth=1 O = Trellix, CN = Orbit Internal CA
+verify return:1
+depth=0 O = Trellix, CN = artifactory.orbit.corp
+verify return:1
+---
+Certificate chain
+ 0 s:O = Trellix, CN = artifactory.orbit.corp
+   i:O = Trellix, CN = Orbit Internal CA
+ 1 s:O = Trellix, CN = Orbit Internal CA
+   i:O = Trellix, CN = Orbit Root CA
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+...
+-----END CERTIFICATE-----
+Acceptable client certificate CA names
+O = Trellix, CN = Orbit Internal CA        &lt;-- server tells you WHICH CAs it trusts
+---
+SSL handshake has read 4821 bytes and written 2103 bytes
+Verification: OK
+    Verify return code: 0 (ok)</code></pre>
+
+<p>Read this output like a triage checklist:</p>
+
+<table>
+<thead><tr><th>Symptom in s_client</th><th>Diagnosis</th></tr></thead>
+<tbody>
+<tr><td><code>verify error: unable to get local issuer certificate</code></td><td>Your <code>-CAfile</code> does not contain the CA that signed the server's cert. Server-side trust problem.</td></tr>
+<tr><td><code>tlsv13 alert certificate required</code> or <code>alert bad certificate</code></td><td>Server asked for a client cert and either you did not send one (missing <code>-cert</code>/<code>-key</code>) or the cert you sent is not signed by a CA the server trusts.</td></tr>
+<tr><td><code>tlsv1 alert unknown ca</code></td><td>Peer received a cert but does not recognize its issuer. Almost always a missing intermediate cert in the chain, or the wrong CA bundle on the receiving side.</td></tr>
+<tr><td><code>certificate verify failed: certificate has expired</code></td><td>Exactly what it says. Check <code>openssl x509 -in cert.pem -noout -dates</code>.</td></tr>
+<tr><td>Handshake succeeds but application returns <strong>401</strong></td><td>TLS is fine â€” cert was valid. The app-layer authorization (mapping cert CN to a user, checking scopes) is what rejected you.</td></tr>
+<tr><td>Handshake succeeds but application returns <strong>403</strong></td><td>Cert identity was accepted, but the identity is not authorized for this resource. Different layer, different fix.</td></tr>
+</tbody>
+</table>
+
+<p>The <em>Acceptable client certificate CA names</em> line is gold. When mTLS fails and you cannot figure out which CA the server actually expects, s_client will print the exact list. Match your client cert's issuer against that list.</p>
+
+<p>For truly nasty cases, Wireshark on the network path shows the individual handshake messages. Filter with <code>tls.handshake.type == 13</code> to see the <code>CertificateRequest</code> the server sent, and <code>tls.handshake.type == 11</code> to see the <code>Certificate</code> the client sent back. If frame 13 exists but frame 11 is missing or empty, the client silently declined to present a cert â€” usually a misconfigured HTTP library that never loaded the client keypair.</p>
+
+<h3>The real gotchas</h3>
+
+<div class="warn">
+<strong>GOTCHA â€” revocation is genuinely hard.</strong> A cert is valid until it expires. If a private key leaks, you need to <em>revoke</em> the cert before its expiry, and the world needs to notice. The two standards are CRL (Certificate Revocation Lists â€” the CA publishes a big file listing revoked cert serials, clients download it periodically) and OCSP (Online Certificate Status Protocol â€” clients ask the CA in real time "is this cert still good?"). Both have problems. CRLs get huge and get downloaded stale. OCSP creates a latency hit on every handshake and leaks browsing patterns to the CA. In practice, most operators rely on <strong>short-lived certs</strong> â€” issue for 1 hour, and revocation reduces to "stop renewing." This is why SPIRE and Vault push hour-long certs.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” clock skew breaks handshakes.</strong> A cert is valid between a <em>notBefore</em> and a <em>notAfter</em> timestamp. If the client's clock is 10 minutes behind and the cert was just issued, the client sees a cert from the future and rejects it. If the server's clock is off, it rejects the client's freshly issued cert. Every mTLS incident post-mortem eventually reveals someone's NTP was broken. Run <code>chronyd</code> or <code>systemd-timesyncd</code> on everything, always.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” short-lived vs long-lived tradeoff.</strong> A 5-year enterprise CA cert on a build agent means one setup, five years of quiet, and a nightmare rotation weekend when it finally expires. A 1-hour SPIRE cert means beautiful security and zero rotation drama, but you have hard-tied yourself to a functioning identity infrastructure â€” if SPIRE goes down, everything stops in an hour. Pick your poison consciously. The industry consensus for greenfield systems is short-lived plus robust automation; for legacy iron in the corner it is long-lived plus a calendar reminder.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” <code>curl</code> silently loses your cert on redirects.</strong> If the server responds with a 301 and <code>curl</code> follows it with <code>-L</code>, older versions dropped the <code>--cert</code> option on the redirected request. Symptom: works when you hit the redirect target directly, fails when you follow the redirect. Fix with <code>curl 7.77+</code> or hit the final URL directly.
+</div>
+
+<div class="remember">
+<strong>REMEMBER.</strong> mTLS moves identity from "something you know" (a token in a header) to "something you have" (a private key on disk). This is stronger, but shifts the operational burden to cert lifecycle: issuance, distribution, rotation, revocation. Adopt mTLS only after you have picked the tool that will run that lifecycle for you â€” cert-manager, Vault PKI, or SPIRE. Rolling your own with cron and openssl works exactly until it doesn't.
+</div>

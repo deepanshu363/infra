@@ -1,0 +1,7 @@
+---
+- hosts: kubernetes_worker_aws_nodes
+  become: yes
+  tasks:
+    - include: tools/gradle.yml
+    - include: tools/cls.yml
+    - include: tools/orbit-wrapper-aws.yml

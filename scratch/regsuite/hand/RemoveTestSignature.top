@@ -1,0 +1,19 @@
+/*
+ * Signing/RemoveTestSignature - signing(removeExistingSignatures: true) re-signs an already-signed file;
+ * without it, signing an already-signed file is rejected.
+ *
+ * Checks: catalog/Signing.yaml (SIGN-068..SIGN-070).
+ * Ported from: orbit-validation@master:All signings/removeTestSignatures
+ * Port notes:
+ *   - The old job ran all three calls on the SAME file, so an unexpected success in call 1 or 2 changed
+ *     the input of the next call. Each check now signs its own copy of the pre-signed fixture.
+ *   - Expected failures catch only signing errors; a user abort / timeout is re-thrown, not counted
+ *     as "failed as expected".
+ *   - The fixture still comes from orbit-validation@master "All signings/signed-test-file.exe" via
+ *     buildProfile.addGIT (now into ./orbit-validation, in prebuild()), like the old job.
+ *   - The COPIES_PER_FILE parameter was never used and is dropped.
+ *   - configuration 'CURRENT' -> 'current' (documented spelling); println / archive -> archiveArtifacts.
+ *   - Uncertain: if pipeline-common marks the build FAILURE before throwing on a rejected signing
+ *     request, SIGN-068/069 would still pass but the build result would be red. The old job had the
+ *     same exposure and was green, so this is not expected.
+ */

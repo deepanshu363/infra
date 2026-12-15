@@ -1,0 +1,69 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+  def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+  /*
+    EPO EXTENTION
+    */
+    sh 'cp testfile1.zip epoext_CURRENT_1.zip'
+    sh 'cp testfile1.zip epoext_CURRENT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_CURRENT_1.zip", "epoext_CURRENT_2.zip"]])
+    archive 'epoext_CURRENT_1.zip'
+    archive 'epoext_CURRENT_2.zip'
+    sh 'cp testfile1.zip epoext_NEXT_1.zip'
+    sh 'cp testfile1.zip epoext_NEXT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_NEXT_1.zip", "epoext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epoext_NEXT_1.zip'
+    archive 'epoext_NEXT_2.zip'
+    sh 'cp testfile1.zip epoext_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip epoext_PREVIOUS_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_PREVIOUS_1.zip", "epoext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epoext_PREVIOUS_1.zip'
+    archive 'epoext_PREVIOUS_2.zip'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

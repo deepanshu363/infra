@@ -1,0 +1,70 @@
+env.DEBUGLEVEL='4'
+env.BUILDVERSION='1.0.0'
+buildProfile = new org.mcafee.orbitbuild()
+
+node('macc_ubuntu_20_latest') {
+    parallel(
+    
+        'UBUNTU14_64': {
+                buildnode("macc_ubuntu14_64_latest") {
+                    dir('macc_linux') {
+                            buildProfile.addGIT([
+                                project: "Preslav-Petkov/Jenkinsfile-tests",
+                                branch : 'main',
+                                instance : "trellix"
+                            ])
+                    }
+                }
+            },
+        
+    
+        'UBUNTU16_64': {
+                buildnode("macc_ubuntu16_64_latest") {
+                    dir('macc_linux') {
+                            buildProfile.addGIT([
+                                project: "Preslav-Petkov/Jenkinsfile-tests",
+                                branch : 'main',
+                                instance : "trellix"
+                            ])
+                    }
+                }
+            },
+        
+    
+        'UBUNTU18': {
+                buildnode("macc_ubuntu18_latest") {
+                    dir('macc_linux') {
+                            buildProfile.addGIT([
+                                project: "Preslav-Petkov/Jenkinsfile-tests",
+                                branch : 'main',
+                                instance : "trellix"
+                            ])
+                    }
+                }
+            },
+                          
+        'UBUNTU20': {
+                buildnode("macc_ubuntu_20_latest") {
+                    dir('macc_linux') {
+                            buildProfile.addGIT([
+                                project: "Preslav-Petkov/Jenkinsfile-tests",
+                                branch : 'main',
+                                instance : "trellix"
+                            ])
+                    }
+                }
+            },
+        'UBUNTU22': {
+                buildnode("macc_linux_ubuntu22") {
+                    dir('macc_linux') {
+                            buildProfile.addGIT([
+                                project: "Preslav-Petkov/Jenkinsfile-tests",
+                                branch : 'main',
+                                instance : "trellix"
+                            ])
+                    }
+                }
+            }
+    
+    )
+}

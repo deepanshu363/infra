@@ -1,0 +1,87 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+    parameters([
+        string(
+            defaultValue: 'mlos3_latest',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        string(
+            defaultValue: '', 
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+            name: 'payload'
+        )
+    ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["mlos3_latest"]
+
+def copyAndSignFiles(String signType, String certType, List files) {
+    def copiedFiles = []
+    files.each { file ->
+        def baseName = file.tokenize('/').last()
+        def newName = "${certType}_${baseName}"
+        sh "cp ${file} ${newName}"
+        copiedFiles.add(newName)
+    }
+    signing(type: signType, configuration: 'CURRENT', customCert: certType, files: copiedFiles)
+    archiveArtifacts artifacts: copiedFiles.join(', '), fingerprint: true
+}
+
+for (nodeLabel in nodesList) {
+    println "Debugging:: will spawn a node with label: " + nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: " + nodeLabel
+        
+        prebuild() {
+            buildProfile.addGIT([
+                instance: "trellix",
+                project: "/trellix-utilities/daggarwa-test",
+                branch: "master"
+            ])
+            
+            dir("${env.WORKSPACE}/trellix_osx_sign/codesign") {
+                sh "tar -xvf SensorApp.app.tar SensorApp.app"
+                def binFiles = [
+                    "SensorApp.app/Contents/MacOS/Sensorapp_controller",
+                    "libboost_log.dylib", "libboost_log_setup.dylib", "libboost_signals.dylib",
+                    "libcurl.4.dylib", "VSDatEngineValidate.tar.gz", "scp.tar.gz",
+                    "scp.tar/scp.tar", "XMPFilesPlugins.tar.gz", "TrellixSafariHost.app.tar",
+                    "safariapp.tar.gz", "scp.tgz"
+                ]
+                
+                // Copy, sign, and archive with fireeye cert
+                copyAndSignFiles('mac_osx_bin_sign','fireeye', binFiles)
+                
+                // Copy, sign, and archive with skyhigh cert
+                copyAndSignFiles('mac_osx_bin_sign','skyhigh', binFiles)
+                
+                sh "tar -cvf SensorApp.app.tar SensorApp.app"
+                def tarFile = ["SensorApp.app.tar"]
+                copyAndSignFiles('mac_osx_bin_sign', 'fireeye', tarFile)
+            }
+            
+            dir("${env.WORKSPACE}/trellix_osx_sign/packagesign") {
+                def pkgFiles = ["MSM.pkg", "ScpDistribution.pkg"]
+                
+                // Copy, sign, and archive with skyhigh cert
+                copyAndSignFiles('mac_osx_pkg_sign', 'skyhigh', pkgFiles)
+                
+                // Copy, sign, and archive with fireeye cert
+                copyAndSignFiles('mac_osx_pkg_sign', 'fireeye', pkgFiles)
+            }
+        }
+        delivery() {
+        println "Artifactory upload"
+    }
+    }
+}

@@ -1,0 +1,47 @@
+{
+  "known_broken_labels": [
+    {
+      "label": "mlos3 (and variants: mlos3_latest, mlos3_latest-old, mlos3_stable)",
+      "failure_mode": "Stale pip config in the K8s pod template pointed pip at `pds-pypi-copy-dnu-virtual` (Do-Not-Use mirror, tops at 2.14.3.4), so `orbit_pypeline==2.15.0.1` install failed \u2192 `bom.initBOM` died with a misleading 'Failed to initialize BOM in Radar' before any user stage ran. Per-template, not per-instance.",
+      "evidence": ".claude/knowledge/failure-modes.md:19 (first seen 2026-06-09 on QA Jenkins ProTeTo/Master_Job/MsteamsMaster #1; same row's 2026-06-11 UPDATE notes QA image now refreshed)",
+      "workaround": "RESOLVED on QA as of 2026-06-11 \u2014 re-tested via ProTeTo/Sandbox/NpsbuildEnhanced #2 (BuildRecordID=2085337) on the same `mlos3 mlos3_latest mlos3_latest-old mlos3_stable` template, bom.initBOM succeeded. PROD K8s cloud pod template tag may not have been bumped; if PROD still fails the signature, fall back to `rhel81_latest`. Real fix is platform-team rebuild of the mlos3 container with corrected /etc/pip.conf."
+    },
+    {
+      "label": "rhel81_latest",
+      "failure_mode": "Minimal RHEL container image does not ship `/usr/bin/hostname` \u2014 calling `hostname` from a `sh` step fails with `hostname: command not found`, exit 127, build FAILURE.",
+      "evidence": ".claude/knowledge/failure-modes.md:17 (first seen 2026-06-10 on sandbox/deepanshu/smoke-jenkinsfile #6, ProTeTo/Sandbox/Smoke)",
+      "workaround": "Use `uname -n`, `$HOSTNAME`, or `cat /etc/hostname` instead of `hostname`. Same class of risk applies to `which`, `host`, `dig`, `nslookup`, `vim` \u2014 assume only coreutils + bash built-ins are present. Add `set -eux` at the top of multi-command `sh` blocks so the missing binary is immediately visible."
+    },
+    {
+      "label": "mlos3_latest (over-strict tooling probes only)",
+      "failure_mode": "The mlos3_latest pypeline container ships pre-historic tool versions: git 1.8.3.1 (need >=2.30), Python 3.6.8 (deemed too old by NpsEnhancedCanary's stagePythonVersion), and lacks the `7z` binary (only `7za` is present). NpsEnhancedCanary #3's git-version / python-version / sevenzip-version / ziputils-roundtrip stages all FAILED on this label even though the actual signing work succeeded.",
+      "evidence": ".claude/state/canary3_console.txt:4830 (git 1.8.3.1), :4965 (Python 3.6.8), :5097-5101 (`7z: command not found`); these 4 tooling-probe failures co-existed with 3 SUCCESS signing-probe stages on the same pod `mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-p8wf0` (BuildRecord 2085604)",
+      "workaround": "Don't pick mlos3_latest for jobs that need modern git, modern Python, or `7z`. For signing-only work, mlos3_latest is fine \u2014 the `git` used by Jenkins SCM checkouts is a newer binary (2.47.3 / 2.52.0 \u2014 see canary3 lines 612, 772, 1674, 6474). The 1.8.3.1 is whatever is on PATH inside the build container. If you need modern tooling on Linux, prefer rhel81_latest (modulo the hostname caveat above), or add explicit tool-version sanity checks at the top of your Jenkinsfile and skip the bad label."
+    }
+  ],
+  "known_healthy_labels": [
+    {
+      "label": "mlos3_latest (for signing + full pipeline-common lifecycle)",
+      "evidence": ".claude/state/canary3_console.txt \u2014 NpsEnhancedCanary #3 on 2026-06-12 (BuildRecord 2085604): all 3 signing probes PASSED \u2014 android-sign-probe SUCCESS (canary3_console.txt:6013), linux-kernel-sign-probe SUCCESS (:6369), mac-osx-sign-probe SUCCESS (:6692). Pod `mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-p8wf0` provisioned from template `mlos3 mlos3_latest mlos3_latest-old mlos3_stable`. Full pipeline-common 2.37.0 lifecycle ran end-to-end against radar-qa. Also confirmed pip-config issue resolved on this template via failure-modes.md:19 UPDATE 2026-06-11."
+    },
+    {
+      "label": "mlos3 (template `mlos3 mlos3_latest mlos3_stable`)",
+      "evidence": ".claude/state/build2_console.txt \u2014 PROD BasicAnyNodeTestGITHUB #2 (BuildRecord 2029073) full pipeline-common 2.36.1 end-to-end SUCCESS against PROD radar; pod `mlos3-mlos3-latest-mlos3-stable-nr7gq` provisioned from template `mlos3 mlos3_latest mlos3_stable`, all stages (Prebuild/Compile/Package/Delivery) SUCCESS, final BuildResult SUCCESS (build2_console.txt:1286-1362). Confirms `mlos3` label resolves and runs on PROD Jenkins."
+    },
+    {
+      "label": "rhel81_latest (for orbit_pypeline install / Radar BOM init)",
+      "evidence": ".claude/knowledge/failure-modes.md:19 \u2014 side-by-side test on QA Jenkins on 2026-06-09: AndroidSign #1 PASSED on `rhel81_latest` while MsteamsMaster #1 failed on `mlos3*` with the stale-pip signature. The rhel81 pod template hits the live `pds-pypi-virtual` index and resolves orbit_pypeline==2.15.0.1 cleanly."
+    }
+  ],
+  "caveats": [
+    "mlos3_latest container ships git 1.8.3.1 on PATH (vs Jenkins SCM's own git which is 2.47.3 / 2.52.0). Anything calling `git` from a `sh` step inside the container gets the old one and may hit modern-Git feature gaps (sparse-checkout v2, partial clone, etc.). Evidence: .claude/state/canary3_console.txt:4830.",
+    "mlos3_latest container ships Python 3.6.8 \u2014 past EOL (Dec 2021); incompatible with modern `pip` resolver, modern wheels, and any f-string-with-`=` or `dataclasses.field(kw_only=True)` syntax. Evidence: canary3_console.txt:4965.",
+    "mlos3_latest container has NO `7z` binary, only `7za` (p7zip 16.02). Scripts that call `7z` directly will fail with `command not found`; use `7za` or call ziputils via pipeline-common. Evidence: canary3_console.txt:5097-5101 (fails) vs :5335-5377 (7za works).",
+    "rhel81_latest container does NOT ship `hostname` (and likely other diagnostic binaries: `which`, `host`, `dig`, `nslookup`, `vim`). Stick to coreutils + bash built-ins. Evidence: failure-modes.md:17.",
+    "pipeline-common shadows the built-in `node` step \u2014 `agent any` / bare `node { ... }` (no label) will throw `No signature of method: node.call() is applicable for argument types: (CpsClosure2)`. Always pass an explicit label. Evidence: failure-modes.md:18.",
+    "Top-level `final Map FOO = [...]` / `def FOO = ...` declarations in scripted Jenkinsfiles are invisible from method bodies \u2014 use bare `FOO = [...]` (script binding) or `@Field`. Evidence: failure-modes.md:16. Affects label-aware NODE_CONFIG maps in npsbuild_enhanced-style runners.",
+    "Build-node label list authority is NPS/TriggerJobs.txt on orbit-validation master (~43 labels) \u2014 that file is the canonical list of what the fleet-smoke probe fans out across; verbatim cached at .claude/state/npsbuild_analysis/TriggerJobs.txt (fetched 2026-06-10). Labels span: Windows (w2k16 / w2k22 family + product overlays), macOS (osx11/12 trellix-orbit + skyhigh + unifiedendpoint), Linux container/k8s (mlos3*, rhel81_latest, debian9/10/11, centos7, amazon_linux2/2023, ubuntu1404/1604/1804/2004/2204, oel6, ole7.9, rhel7.2/7.6/7.9/8.0/9, sles12/15, linux-mlos3-orbit, linux-RHELS9x64-orbit-image-builder, linux-centos6-orbit, linux-centos9x64-orbit-image-builder).",
+    "Per failure-modes.md:19, container-image health is per-K8s-pod-template not per-Jenkins-instance \u2014 a QA fix does not imply PROD is fixed. Re-verify on PROD before relying on a `mlos3*` label there.",
+    "Per memory `feedback_qa_prod_write_policy`: writes to PROD Jenkins always need explicit user confirmation; this catalog should drive QA-side selection by default."
+  ]
+}

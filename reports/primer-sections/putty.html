@@ -1,0 +1,172 @@
+﻿<h2 id="putty">PuTTY â€” the SSH client for Windows, and its ecosystem</h2>
+
+<div class="story">
+<strong>&#9656; THE STORY</strong><br><br>
+It is 1998. You are a Windows sysadmin, and you have just been handed a fleet of Linux servers to manage. On Linux, connecting to another Linux box is trivial &mdash; you type <code>ssh admin@server</code> and you are in. On Windows? There is nothing. Microsoft does not ship an SSH client. It does not ship <em>any</em> remote shell client except telnet, which sends your password in cleartext across the network for anyone with a packet sniffer to grab.<br><br>
+A Cambridge University developer named Simon Tatham hits the same wall. He wants to log into university Unix machines from his Windows PC without shipping his password in plaintext. He writes his own SSH client one weekend, calls it PuTTY (a joke play on "TTY," the ancient Unix term for a terminal), and puts it on his personal website as a free download. No installer. One <code>.exe</code>. Copy it to your desktop and double-click.<br><br>
+Twenty-eight years later, PuTTY is still on almost every corporate Windows machine on Earth. Windows 10 finally shipped a built-in OpenSSH client in 2018, but by then PuTTY had become muscle memory for a generation of engineers, was blessed on countless "approved software" lists, and had grown a whole family of sibling tools. If you have ever inherited a Windows workstation from a departing sysadmin, there is a 90% chance the taskbar has a little computer icon with a black terminal in front of it. That is PuTTY.
+</div>
+
+<h3>What PuTTY actually is</h3>
+
+<p>PuTTY is one small executable &mdash; <code>putty.exe</code>, roughly 300 KB. There is no installer, no service, no registry setup required. You can put it on a USB stick, run it on a locked-down conference-room PC, and you have a working SSH terminal. This portability is a huge part of why it stuck around: corporate Windows machines that block software installation almost never block a single <code>.exe</code> in your user folder.</p>
+
+<p>When you double-click <code>putty.exe</code>, you get a configuration window asking for a hostname, a port, and a connection type (SSH, Telnet, Serial, Raw). You fill it in, click Open, and a black terminal window appears with your login prompt. That is the whole product on the surface. Underneath, it speaks the full SSH-2 protocol, supports port forwarding, X11 tunneling, IPv6, and dozens of authentication methods.</p>
+
+<h3>The family of tools &mdash; one binary is not the whole story</h3>
+
+<p>Simon Tatham did not stop at the terminal. Over the years, the PuTTY suite has grown into a set of six small binaries that between them cover every SSH-related task a Windows user encounters. You download them individually from the PuTTY website, or grab a bundle installer. Each one is standalone, so you can keep just the ones you need.</p>
+
+<h4>putty.exe &mdash; the interactive terminal</h4>
+
+<p>The flagship. Opens a graphical window with a terminal inside. Speaks SSH-2 (and SSH-1 if you insist), Telnet, Rlogin, Serial (COM-port), and Raw TCP. This is what you use when you want to log in to a Linux server and poke around, tail a log, restart a service. If your build node <code>orbit-builder-04</code> is misbehaving, this is the tool you launch to shell into it.</p>
+
+<h4>pscp.exe &mdash; command-line secure copy</h4>
+
+<p>The Windows equivalent of Unix <code>scp</code>. You use it from <code>cmd.exe</code> or PowerShell to copy files between your Windows box and a remote SSH server. The syntax mirrors Unix <code>scp</code> almost exactly:</p>
+
+<pre><code>pscp.exe C:\logs\build.log admin@orbit-builder-04:/tmp/
+pscp.exe -r admin@orbit-builder-04:/var/log/jenkins C:\dump\
+pscp.exe -i C:\Users\Deepanshu\keys\jenkins.ppk build.zip svc@10.0.0.5:/opt/</code></pre>
+
+<h4>psftp.exe &mdash; interactive SFTP client</h4>
+
+<p>If you want an interactive session where you <code>ls</code>, <code>cd</code>, <code>get</code>, and <code>put</code> files one at a time (like Unix <code>sftp</code>), this is it. You get a <code>psftp&gt;</code> prompt and type SFTP commands. Useful when you are hunting for a specific file on a remote server and do not know the exact path yet.</p>
+
+<h4>plink.exe &mdash; command-line SSH for scripts</h4>
+
+<p>This one is the workhorse for automation. <code>plink.exe</code> is PuTTY with no GUI &mdash; you invoke it from a batch file, PowerShell script, Jenkins job, or any CI pipeline, and it opens an SSH connection, runs a command, and prints the output to stdout. This is how a Windows build node runs a command on a Linux helper machine without a human in the loop.</p>
+
+<pre><code>plink.exe -batch -i keys\jenkins.ppk svc@10.0.0.5 "systemctl restart nginx"
+plink.exe -batch -i keys\jenkins.ppk svc@10.0.0.5 "tail -n 200 /var/log/app.log"</code></pre>
+
+<p>The <code>-batch</code> flag is critical for automation: it tells plink to fail fast rather than prompt "the host key is not cached &mdash; trust it?" and hang forever waiting for a keystroke that will never come.</p>
+
+<h4>puttygen.exe &mdash; the key pair generator</h4>
+
+<p>Generates SSH key pairs (RSA, DSA, ECDSA, Ed25519) and converts between formats. This is the tool you use to make a fresh SSH key, or to convert an OpenSSH-format <code>id_rsa</code> into PuTTY's own <code>.ppk</code> format (more on that in a moment). It has both a GUI and a command-line mode.</p>
+
+<h4>pageant.exe &mdash; the SSH agent</h4>
+
+<p>The equivalent of Unix <code>ssh-agent</code>. You load your decrypted private keys into Pageant once (typing your passphrase), and after that PuTTY, pscp, plink, and psftp all pick up the key from memory without asking you again. Pageant lives in the Windows system tray as a small computer icon with a hat on it.</p>
+
+<h3>Why .ppk exists &mdash; and why it will bite you</h3>
+
+<p>PuTTY was written years before OpenSSH became the universal standard on Linux. Simon Tatham needed a way to store a private key on disk with an optional passphrase-based encryption, and he invented his own file format: PuTTY Private Key, extension <code>.ppk</code>. It is a plain-text file with base64-encoded key material and a MAC to detect tampering.</p>
+
+<p>The problem is that no other SSH tool on the planet reads <code>.ppk</code>. OpenSSH uses its own PEM-based format (the one that starts with <code>-----BEGIN OPENSSH PRIVATE KEY-----</code>). If you generate a key on a Linux box with <code>ssh-keygen -t ed25519</code>, hand the resulting <code>id_ed25519</code> file to PuTTY, and try to connect &mdash; PuTTY refuses. It cannot parse the file.</p>
+
+<p>The fix is the conversion dance. Open <code>puttygen.exe</code>, click <strong>Load</strong>, select your OpenSSH <code>id_ed25519</code> file (you may need to change the file-type filter to "All Files" because PuTTYgen hides non-.ppk files by default), enter the passphrase if the key is encrypted, and then click <strong>Save private key</strong>. Give it a name ending in <code>.ppk</code>. Now PuTTY can use it. The reverse direction works too: PuTTYgen has a <strong>Conversions</strong> menu with "Export OpenSSH key" that turns a <code>.ppk</code> into an <code>id_rsa</code>.</p>
+
+<div class="warn">
+<strong>&#9888; GOTCHA</strong> &mdash; Jenkins credentials expect OpenSSH format, not .ppk. If you go into Jenkins &rarr; Manage Credentials &rarr; Add Credentials &rarr; "SSH Username with private key" and paste in the contents of a <code>.ppk</code> file, Jenkins accepts it without complaining, saves it, and then every job that uses that credential fails with cryptic "invalid key format" errors that mention nothing about the format mismatch. Always convert to OpenSSH first using PuTTYgen's Export OpenSSH key option. This has burned every QA engineer at least once.
+</div>
+
+<h3>Session profiles &mdash; save once, click forever</h3>
+
+<p>The best productivity feature in PuTTY is the session profile. Instead of typing hostname, port, username, and picking a key file every time, you fill in the config once, type a name in the "Saved Sessions" box, click <strong>Save</strong>, and from then on you double-click the name to reconnect.</p>
+
+<p>A session profile stores everything: hostname, port, username, private key path, terminal font, color scheme, window size, keepalive interval, port forwards, X11 forwarding on or off, character encoding, scrollback lines, everything. A seasoned sysadmin will have 30 to 50 saved sessions covering every server they ever touch.</p>
+
+<p>Under the hood, PuTTY stores these in the Windows registry under <code>HKCU\Software\SimonTatham\PuTTY\Sessions</code>. Each session is a subkey with a value for every setting. This means you can back up all your sessions by exporting that registry key, and restore them on a new machine by importing the <code>.reg</code> file. It also means that on a shared account, another user of the same Windows profile inherits your sessions.</p>
+
+<div class="diagram">
+Session profile flow
+====================
+
+  <span class="b">First time</span>                        <span class="g">Every time after</span>
+  ----------                        ----------------
+
+  Launch putty.exe                  Launch putty.exe
+       |                                 |
+       v                                 v
+  Type host, port, user             Scroll to "prod-jenkins"
+  Browse to .ppk file                    |
+  Set font Consolas 12                   v
+  Set color scheme dark             Double-click
+  Enable X11 forwarding                  |
+  Type name "prod-jenkins"               v
+  Click Save                        <span class="g">Terminal opens, logged in</span>
+       |
+       v
+  Click Open
+</div>
+
+<h3>Real industry use cases</h3>
+
+<p><strong>Sysadmin fleet management.</strong> A traditional Windows-based sysadmin managing 50 Linux servers has 50 saved sessions in PuTTY, often organized with prefixes like <code>web-01</code>, <code>web-02</code>, <code>db-prod-01</code>. Double-click the name, they are in. This pattern has not changed since 2001.</p>
+
+<p><strong>Windows developers reaching cloud Linux boxes.</strong> A .NET developer with a Windows workstation who provisions a DigitalOcean droplet or an AWS EC2 Linux instance will overwhelmingly use PuTTY (plus <code>.ppk</code>-converted keys downloaded from AWS as <code>.pem</code>) to SSH in. The AWS EC2 web console literally has a "connect using PuTTY" tab with step-by-step instructions and PuTTYgen conversion notes.</p>
+
+<p><strong>Serial console access to network gear.</strong> Enterprise network engineers configuring a Cisco switch, Juniper router, or Palo Alto firewall for the first time plug a USB-to-serial cable into a physical console port. PuTTY is the standard tool for opening that COM port. Set connection type to Serial, put <code>COM3</code> in the line box, speed 9600, and you are talking to the switch bootloader.</p>
+
+<p><strong>Locked-down corporate environments.</strong> Many large enterprises (banks, defense contractors, healthcare) run Windows with heavy endpoint restrictions. OpenSSH may not be on the approved-software list, but PuTTY has been on the golden image for two decades and nobody wants the fight to remove it. It stays.</p>
+
+<p><strong>Windows Jenkins build nodes shelling out to Linux.</strong> An Orbit build node running Windows Server 2019 that needs to trigger a step on a Linux helper machine will typically use <code>plink.exe</code> inside a batch step. Example: a Windows signing job that needs to trigger a Linux-side artifact upload uses <code>plink -batch -i C:\keys\svc.ppk svc@upload.internal "aws s3 cp /staging/* s3://bucket/"</code>.</p>
+
+<h3>PuTTY vs OpenSSH on Windows &mdash; which do you actually use?</h3>
+
+<p>Windows 10 (1809) and Windows Server 2019 finally shipped OpenSSH as an optional feature you can install with <code>Add-WindowsCapability -Online -Name OpenSSH.Client</code>. On Windows 11 it is installed by default. So the natural question is: with the real <code>ssh</code> command now available on Windows, why is anyone still using PuTTY?</p>
+
+<table>
+<tr><th>Aspect</th><th>PuTTY</th><th>OpenSSH (built into Windows 10+)</th></tr>
+<tr><td>Interface</td><td>GUI window with saved sessions</td><td>Command-line only (<code>ssh user@host</code>)</td></tr>
+<tr><td>Key format</td><td><code>.ppk</code> (proprietary)</td><td>OpenSSH PEM (industry standard)</td></tr>
+<tr><td>Cross-tool key sharing</td><td>Must convert with PuTTYgen</td><td>Same keys work everywhere &mdash; git, VS Code, WSL</td></tr>
+<tr><td>Config storage</td><td>Windows registry (per-session)</td><td><code>%USERPROFILE%\.ssh\config</code> (text file)</td></tr>
+<tr><td>Agent</td><td>Pageant (tray icon)</td><td><code>ssh-agent</code> Windows service</td></tr>
+<tr><td>Scripting</td><td>plink.exe</td><td>ssh.exe (same as Unix)</td></tr>
+<tr><td>Serial COM ports</td><td>Yes, native</td><td>No</td></tr>
+<tr><td>Portable single-file</td><td>Yes, 300 KB .exe</td><td>No, part of Windows</td></tr>
+<tr><td>File copy</td><td>pscp.exe (own tool)</td><td>scp.exe (same as Unix)</td></tr>
+<tr><td>SFTP</td><td>psftp.exe (own tool)</td><td>sftp.exe (same as Unix)</td></tr>
+<tr><td>Best for</td><td>Non-technical users, saved sessions, serial console, legacy environments</td><td>Developers, cross-platform scripts, git-over-SSH, anything that expects an <code>~/.ssh/config</code></td></tr>
+</table>
+
+<p>The honest answer in 2026: if you are a developer starting fresh on a modern Windows 11 machine, use OpenSSH. Your keys will work in git, VS Code Remote SSH, WSL, and every online tutorial you find. If you are a sysadmin who inherited 60 saved PuTTY sessions or you need to talk to a serial port, keep PuTTY.</p>
+
+<div class="remember">
+<strong>&#9733; REMEMBER</strong> &mdash; PuTTY and OpenSSH do the same job. Modern Windows has OpenSSH built in, so new work should use it. PuTTY sticks around because of muscle memory, saved sessions, serial support, and corporate approved-software inertia. If you are handed a <code>.ppk</code> file, that came from PuTTY; convert it to OpenSSH format before using it in Jenkins or git.
+</div>
+
+<h3>Gotchas that catch everyone</h3>
+
+<div class="warn">
+<strong>&#9888; GOTCHA &mdash; Pageant runs under your Windows user, unlocked</strong><br><br>
+Once you load a key into Pageant and enter its passphrase, that key sits decrypted in memory for as long as Pageant runs. Anyone who can drive your Windows session (physical access to your unlocked laptop, an RDP session left connected, a screen-share with control granted) can open a shell and use your keys to SSH anywhere those keys authorize. Best practice: quit Pageant when you lock your screen, or configure it with <code>--seat-timeout</code> to auto-forget keys after N minutes. Never load your production root key into Pageant on a machine you do not fully trust.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA &mdash; the hostname field also takes saved-session names</strong><br><br>
+In the PuTTY main dialog, the "Host Name" field will happily accept either a real hostname (<code>10.0.5.12</code>) or the name of a saved session (<code>prod-jenkins</code>). If you have a saved session called <code>prod-jenkins</code> that points at <code>10.0.5.12</code>, and you type <code>prod-jenkins</code> into the hostname field and hit Enter, PuTTY loads the whole saved session &mdash; different host, different key, different port, different everything. Engineers have accidentally logged into production while trying to reach a dev box because of a name collision. Always verify the title bar of the resulting window matches the host you meant to reach.
+</div>
+
+<div class="warn">
+<strong>&#9888; GOTCHA &mdash; the "trust host key?" prompt hangs plink forever</strong><br><br>
+First time you connect to a host, SSH shows the server's public key fingerprint and asks "do you trust this?" Interactive PuTTY pops a dialog box. But <code>plink.exe</code> in a Jenkins job with no TTY will silently block forever waiting for a keystroke. Always pass <code>-batch</code> to plink in automation, and pre-seed the host key by running <code>plink.exe user@host exit</code> once by hand (or scripting a registry import of the host-key entry under <code>HKCU\Software\SimonTatham\PuTTY\SshHostKeys</code>). This is the single most common cause of Windows Jenkins jobs hanging.
+</div>
+
+<h3>Modern alternatives</h3>
+
+<p>PuTTY is not the only game in town anymore, especially for developers.</p>
+
+<ul>
+<li><strong>Windows Terminal + OpenSSH.</strong> Microsoft's modern terminal app (tabs, split panes, GPU-accelerated rendering) combined with the built-in OpenSSH client. Configure hosts in <code>~/.ssh/config</code> and type <code>ssh prod-jenkins</code>. Free, first-party.</li>
+<li><strong>MobaXterm.</strong> A comprehensive Windows SSH client with tabbed sessions, embedded X server, SFTP browser panel on the side, integrated Cygwin-style Unix tools. Free for personal use, paid for commercial. Popular with engineers who miss having a full Unix toolchain on Windows.</li>
+<li><strong>Termius.</strong> Modern cross-platform SSH client (Windows, Mac, Linux, iOS, Android) with cloud-synced saved sessions. Freemium.</li>
+<li><strong>Bitvise SSH Client.</strong> Windows-only, feature-rich, historically strong on SFTP and tunneling, popular in enterprise. Free for personal use.</li>
+<li><strong>VS Code Remote &mdash; SSH.</strong> Not a terminal client per se, but if what you actually want is to edit files on a remote server, VS Code's Remote-SSH extension mounts a remote directory as if it were local and gives you a full IDE.</li>
+</ul>
+
+<div class="deep">
+<strong>&#9830; GOING DEEPER &mdash; plink for CI tunnels, then and now</strong><br><br>
+In the early 2010s, <code>plink.exe</code> was the standard way to build SSH tunnels from Windows CI runners. A common pattern: the Jenkins Windows agent needed to reach an internal database that was only accessible from a jump host. Engineers would launch plink in the background with a local port forward:<br><br>
+<code>plink -batch -N -L 5432:internal-db:5432 -i keys\svc.ppk svc@jump.corp.internal</code><br><br>
+The <code>-N</code> flag says "do not run a command, just hold the tunnel open." <code>-L 5432:internal-db:5432</code> means "listen on my local port 5432, forward to internal-db:5432 through the jump host." The Jenkins job would then connect to <code>localhost:5432</code> as if the database were local.<br><br>
+Today, since Windows ships OpenSSH, the same pattern uses the standard <code>ssh</code> command with identical flags: <code>ssh -N -L 5432:internal-db:5432 -i ~/.ssh/svc svc@jump.corp.internal</code>. The flags are literally the same because plink deliberately mimicked OpenSSH's command-line syntax. So if you understand one, you understand the other.<br><br>
+Where you still see plink in the wild: legacy Jenkins jobs on older Windows Server 2012 or 2016 nodes that pre-date the OpenSSH built-in feature, and batch scripts that a departed engineer wrote in 2015 and nobody has touched since because they still work.
+</div>
+
+<div class="remember">
+<strong>&#9733; REMEMBER</strong> &mdash; PuTTY is not one tool, it is a family: <code>putty</code> (terminal), <code>pscp</code> (copy), <code>psftp</code> (interactive file transfer), <code>plink</code> (scripted SSH), <code>puttygen</code> (key generator/converter), <code>pageant</code> (in-memory key agent). Learn the family, not just the flagship. When something breaks in a Jenkins job on a Windows node and the log mentions any of these, you know exactly which piece is misbehaving.
+</div>

@@ -1,0 +1,60 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+// Define environment variables for the build
+env.BUILDVERSION = '0.0.1'
+env.DEBUGLEVEL = '4'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/SIGNING_SERVICE_LIN_WORKER'
+
+buildnode('orbit_image_builder') { // This should be a Linux agent capable of Docker
+    // Stage: Pre-build - Checkout source code
+    prebuild {
+        // Clone the orbit-validation repository into the 'files' directory
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-utilities/orbit-validation",
+            branch: "master",
+            target: "files" // Clones into 'files'
+        ])
+    }
+
+    // Stage: Compile - Build and test Docker images
+    compile {
+        // Work within the 'files' directory where the repository was cloned
+        dir("files") {
+            // *** IMPORTANT NEW STEP FOR LINUX CASE-SENSITIVITY ***
+            // Rename the 'Dockerfiles' directory (from Git) to 'dockerfiles' (lowercase)
+            // This ensures consistency with 'distribution: dockerfiles' parameter.
+            echo "Renaming 'Dockerfiles' directory to lowercase 'dockerfiles' for Linux compatibility."
+            sh "mv Dockerfiles dockerfiles" // Assuming Dockerfiles is directly under 'files' in the cloned repo
+
+            // --- Test Case 1: Dockerfile with ENTRYPOINT ---
+            echo "Copying Dockerfile-Linux.txt to Dockerfile for build with ENTRYPOINT"
+            // Now copy to the newly renamed (lowercase) directory
+            sh "cp ${env.WORKSPACE}/files/dockerfiles/Dockerfile-Linux.txt ${env.WORKSPACE}/files/dockerfiles/Dockerfile"
+
+            println("Running Docker Build and Test for Dockerfile with ENTRYPOINT (Linux)")
+            orbitDocker([
+                project: 'signing-lin-worker-entrypoint-test', // Unique project name
+                distribution: 'dockerfiles', // This is correctly lowercase
+                image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+            ])
+
+            // --- Test Case 2: Dockerfile without ENTRYPOINT ---
+            println("Running Docker Build and Test for Dockerfile without ENTRYPOINT (Linux)")
+            // Now copy to the newly renamed (lowercase) directory
+            sh "cp ${env.WORKSPACE}/files/dockerfiles/Dockerfile-Linux-No-Entrypoint.txt ${env.WORKSPACE}/files/dockerfiles/Dockerfile"
+
+            println("Running Docker Build and Test for Dockerfile without ENTRYPOINT (Linux)")
+            orbitDocker([
+                project: 'signing-lin-worker-no-entrypoint-test',
+                distribution: 'dockerfiles', // This is correctly lowercase
+                image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+            ])
+        }
+    }
+
+    // Stage: Delivery (can be left empty if not delivering artifacts)
+    delivery {
+        // Add any post-build delivery steps here, e.g., pushing to a registry
+    }
+}

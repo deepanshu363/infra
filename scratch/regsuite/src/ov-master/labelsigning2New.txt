@@ -1,0 +1,254 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                ),
+            string(defaultValue: '', description: 'Orbit GUID', name: 'orbitGUID')
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"ensl_rhel9_selinux",
+"rhel7.7_latest",                   
+"rhel81_latest",                    
+"rhel76_latest",                       
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+		
+buildProfile.addArtifactory([
+			files : ["ma_msgbus_auth.xml "],
+			root : "isecg-test-appbuild-local/sign_testfiles/masign/",			
+		])
+		
+ def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+	
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+	
+    def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+	
+    def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+	
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+	
+	def downloadSpecFedXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/fedrampsign/RedirectXML.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecFedXml, buildInfo)
+	
+	def downloadSpecPclXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/pclsign/productcompatibilitylist.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecPclXml, buildInfo)
+
+
+	/*
+digitalSignSHA256 signing
+ */	
+	sh 'cp test.exe digitalSignSHA256_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_current_1.exe", "digitalSignSHA256_current_2.exe"]])
+    archive 'digitalSignSHA256_current_1.exe'
+    archive 'digitalSignSHA256_current_2.exe'
+	
+	sh 'cp test.exe digitalSignSHA256_previous_1.exe'
+    sh 'cp test.exe digitalSignSHA256_previous_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_previous_1.exe", "digitalSignSHA256_previous_2.exe"],certConfig: "PREVIOUS"])
+    archive 'digitalSignSHA256_previous_1.exe'
+    archive 'digitalSignSHA256_previous_2.exe'
+	
+	sh 'cp test.exe digitalSignSHA256_next_1.exe'
+    sh 'cp test.exe digitalSignSHA256_next_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_next_1.exe", "digitalSignSHA256_next_2.exe"],certConfig: "NEXT"])
+    archive 'digitalSignSHA256_next_1.exe'
+    archive 'digitalSignSHA256_next_2.exe'
+	
+	
+	sh 'cp test.exe digitalSignSHA256_ph_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_ph_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_ph_current_1.exe", "digitalSignSHA256_ph_current_2.exe"],
+	                     pageHash:true])
+    archive 'digitalSignSHA256_ph_current_1.exe'
+    archive 'digitalSignSHA256_ph_current_2.exe'
+	
+	sh 'cp test.exe digitalSignSHA256_ph_PREVIOUS_1.exe'
+    sh 'cp test.exe digitalSignSHA256_ph_PREVIOUS_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_ph_PREVIOUS_1.exe", "digitalSignSHA256_ph_PREVIOUS_2.exe"],
+	                     pageHash:true,certConfig: "PREVIOUS"])
+    archive 'digitalSignSHA256_ph_PREVIOUS_1.exe'
+    archive 'digitalSignSHA256_ph_PREVIOUS_2.exe'
+
+    sh 'cp test.exe digitalSignSHA256_ph_NEXT_1.exe'
+    sh 'cp test.exe digitalSignSHA256_ph_NEXT_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_ph_NEXT_1.exe", "digitalSignSHA256_ph_NEXT_2.exe"],
+	                     pageHash:true,certConfig: "NEXT"])
+    archive 'digitalSignSHA256_ph_NEXT_1.exe'
+    archive 'digitalSignSHA256_ph_NEXT_2.exe'	
+	
+	sh 'cp test.exe digitalSignSHA256_cs_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_cs_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_cs_current_1.exe", "digitalSignSHA256_cs_current_2.exe"],crossSign: true])
+    archive 'digitalSignSHA256_cs_current_1.exe'
+    archive 'digitalSignSHA256_cs_current_2.exe'
+    
+    sh 'cp test.exe digitalSignSHA256_cs_PREVIOUS_1.exe'
+    sh 'cp test.exe digitalSignSHA256_cs_PREVIOUS_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_cs_PREVIOUS_1.exe", "digitalSignSHA256_cs_PREVIOUS_2.exe"],crossSign: true,certConfig: "PREVIOUS"])
+    archive 'digitalSignSHA256_cs_PREVIOUS_1.exe'
+    archive 'digitalSignSHA256_cs_PREVIOUS_2.exe'
+	
+    sh 'cp test.exe digitalSignSHA256_cs_NEXT_1.exe'
+    sh 'cp test.exe digitalSignSHA256_cs_NEXT_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_cs_NEXT_1.exe", "digitalSignSHA256_cs_NEXT_2.exe"],crossSign: true ,certConfig: "NEXT"])
+    archive 'digitalSignSHA256_cs_NEXT_1.exe'
+    archive 'digitalSignSHA256_cs_NEXT_2.exe'
+	
+	sh 'cp test.exe digitalSignSHA256_csph_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_csph_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_csph_current_1.exe", "digitalSignSHA256_csph_current_2.exe"],crossSign: true,
+     pageHash:true])
+    archive 'digitalSignSHA256_csph_current_1.exe'
+    archive 'digitalSignSHA256_csph_current_2.exe'	
+	
+	sh 'cp test.exe digitalSignSHA256_csph_NEXT_1.exe'
+    sh 'cp test.exe digitalSignSHA256_csph_NEXT_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_csph_NEXT_1.exe", "digitalSignSHA256_csph_NEXT_2.exe"],crossSign: true,
+     pageHash:true ,certConfig: "NEXT"])
+    archive 'digitalSignSHA256_csph_NEXT_1.exe'
+    archive 'digitalSignSHA256_csph_NEXT_2.exe'	
+	
+	sh 'cp test.exe digitalSignSHA256_csph_PREVIOUS_1.exe'
+    sh 'cp test.exe digitalSignSHA256_csph_PREVIOUS_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_csph_PREVIOUS_1.exe", "digitalSignSHA256_csph_PREVIOUS_2.exe"],crossSign: true,
+     pageHash:true ,certConfig: "PREVIOUS"])
+    archive 'digitalSignSHA256_csph_PREVIOUS_1.exe'
+    archive 'digitalSignSHA256_csph_PREVIOUS_2.exe'	
+
+    
+	/*
+FedRamp XML signing
+ */	
+    sh 'cp RedirectXML.xml fedramp_xml_current_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_current_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_current_1.xml","fedramp_xml_current_2.xml"]])
+	archive 'fedramp_xml_current_1.xml'
+    archive 'fedramp_xml_current_2.xml'	
+	
+	sh 'cp RedirectXML.xml fedramp_xml_previous_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_previous_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_previous_1.xml","fedramp_xml_previous_2.xml"],certConfig: "PREVIOUS"])
+	archive 'fedramp_xml_previous_1.xml'
+    archive 'fedramp_xml_previous_2.xml'	
+	
+	sh 'cp RedirectXML.xml fedramp_xml_next_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_next_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_next_1.xml","fedramp_xml_next_2.xml"],certConfig: "NEXT"])
+	archive 'fedramp_xml_next_1.xml'
+    archive 'fedramp_xml_next_2.xml'	
+	
+		/*
+PCLSign signing
+ */	
+    sh 'cp productcompatibilitylist.xml pcl_sign_current_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_current_2.xml'
+	sh 'cp productcompatibilitylist.xml pcl_sign_current_3.xml'
+	sh 'cp productcompatibilitylist.xml pcl_sign_current_4.xml'
+	signing.PCLSign([files:["pcl_sign_current_1.xml","pcl_sign_current_2.xml","pcl_sign_current_3.xml","pcl_sign_current_4.xml"]])
+	archive 'pcl_sign_current_1.xml'
+    archive 'pcl_sign_current_2.xml'	
+	archive 'pcl_sign_current_3.xml'
+    archive 'pcl_sign_current_4.xml'
+	
+	sh 'cp productcompatibilitylist.xml pcl_sign_next_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_next_2.xml'
+	signing.PCLSign([files:["pcl_sign_current_1.xml","pcl_sign_current_2.xml"],certConfig: "NEXT"])
+	archive 'pcl_sign_next_1.xml'
+    archive 'pcl_sign_next_2.xml'	
+	
+	
+	sh 'cp productcompatibilitylist.xml pcl_sign_previous_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_previous_2.xml'
+	signing.PCLSign([files:["pcl_sign_previous_1.xml","pcl_sign_previous_2.xml"],certConfig: "PREVIOUS"])
+	archive 'pcl_sign_previous_1.xml'
+    archive 'pcl_sign_previous_2.xml'	
+    
+	
+	
+	
+	
+            println "###################################"
+         
+        }    
+       
+    }
+}

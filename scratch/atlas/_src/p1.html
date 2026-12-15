@@ -1,0 +1,251 @@
+<section class="chapter" id="kubernetes">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 7</p>
+    <h2>Kubernetes and Terraform in depth</h2>
+    <p class="lede">Orbit runs most Linux build agents, and the helper pod that provisions every VM build node, as Kubernetes pods. This chapter goes below the summary in <a href="#provisioning-k8s">Kubernetes build clusters</a>: the Terraform and Ansible in <code>orbit-k8s-clusters-terraform</code> line by line, the Kubernetes objects Jenkins depends on, the pod spec it creates, and how capacity runs out and how to add more.</p>
+  </header>
+
+  <h3 id="kubernetes-scope">What runs on Kubernetes, and what does not</h3>
+  <p>Three terms first. A <strong>controller</strong> is a per-product Jenkins VM in GCP (see <a href="#jenkins-model">One controller per product</a>). <strong>Radar</strong> is Orbit's backend service and database; it stores, among other things, the list of Docker build images for each product and the configuration group <code>JENKINS_CONFIG</code>. <strong>NPS</strong> (the Node Provisioning Service) and <strong>CDA</strong> (the ePortal machine catalogue) provision full VM build nodes on vSphere, AWS, GCP or Parallels (see <a href="#nodes-nps">NPS internals</a> and <a href="#nodes-cda">CDA</a>).</p>
+  <p>Kubernetes in Orbit is used for exactly one purpose: short-lived Jenkins agents. It does not host Radar, the reverse proxy, the controllers or any other control-plane service. Those run as Docker containers under systemd on GCE VMs delivered by <code>orbit-delivery</code> (see <a href="#provisioning-delivery">Control-plane delivery</a>). Nothing in Orbit uses Helm, operators, Services, Ingresses or persistent volumes for builds.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Workload</th><th>Where it runs</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Linux build containers for labels that have a pod template (for example <code>rhel81_latest</code>, <code>mlos3_latest</code>)</td><td>Kubernetes pod, cloud <code>gke</code> (x86) or <code>eks</code> (ARM)</td><td>Starts in seconds, no lease to leak, image is the toolchain</td></tr>
+      <tr><td>The <code>pypeline</code> helper pod that runs <code>provision-node</code> and <code>connect-node</code> for every NPS VM build</td><td>Kubernetes pod from the template labelled <code>pypeline</code> (image <code>orbit-slave/pypeline:&lt;ORBIT_PYPELINE_VERSION&gt;</code>)</td><td>The controller has 0 executors, so the provisioning client needs an agent of its own</td></tr>
+      <tr><td>Windows, macOS, and Linux labels without a pod template</td><td>NPS/CDA VM</td><td>Needs a full OS, GUI, signing tools, kernel modules or a licence-locked toolchain</td></tr>
+      <tr><td><code>runOnDockerhost</code> builds</td><td>A Docker host VM from NPS (label from Radar config <code>DOCKERHOST_&lt;NODESELECTOR&gt;</code>), then <code>docker run</code> of the template image</td><td>Builds that need a real Docker daemon</td></tr>
+      <tr><td>Jenkins controllers, Radar, proxy, provisioner</td><td>GCE VMs, not Kubernetes</td><td>See <a href="#provisioning">Chapter 5</a></td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Kubernetes capacity gates VM builds too.</strong> Because <code>node()</code> provisions every NPS VM from inside a <code>pypeline</code> pod, a full Kubernetes cloud delays Windows and macOS builds as well as Linux ones. The helper pod is held only for the provision and connect calls, then released.</aside>
+
+  <h3 id="kubernetes-generations">Two cluster generations and the "gke"/"eks" names</h3>
+  <p>The repository <code>trellix-utilities/orbit-k8s-clusters-terraform</code> holds two different designs on two branches. Both feed Jenkins clouds called <code>gke</code> and <code>eks</code>, which is why the names confuse people.</p>
+  <dl class="terms">
+    <dt>Generation 1, branch <code>master</code></dt>
+    <dd>One self-managed cluster per environment (DEV, QA, PROD) built with <code>kubeadm</code>. The control plane is a single CentOS 9 VM on vSphere. x86 workers are CentOS 9 and RHEL 8 VMs on vSphere. ARM workers are AWS EC2 <code>t4g.xlarge</code> (Graviton) instances in <code>us-west-2</code> that join the on-premises control plane. Here "gke" is just the x86 pool and "eks" is the ARM pool. Neither is a Google or Amazon managed service.</dd>
+    <dt>Generation 2, branch <code>GCP</code> (unmerged)</dt>
+    <dd>Real managed clusters for DEV and QA: Google Kubernetes Engine (<code>orbit-dev-cluster</code>, <code>orbit-qa-cluster</code> in project <code>svc-orbit-dev-11</code>, region <code>us-central1</code>) and Amazon EKS (<code>orbit-qa-cluster-aws</code> in <code>us-west-2</code>). PROD on this branch is still the kubeadm stack, and its README says the PROD folder is broken there.</dd>
+  </dl>
+  <p>Evidence that QA moved to generation 2: <span class="path">.claude/knowledge/orbit-jenkins-masters.md</span> records QA build logs whose agents ran on hosts named <code>gke-orbit-qa-cluster-primary-node-poo-&lt;hash&gt;</code> in <code>us-central1-a</code>, which is the GKE node naming pattern for the <code>primary-node-pool</code> pool defined on the <code>GCP</code> branch. An earlier QA failure (June 2026) ran on <code>qa-k8s-worker-rhel-0</code>, a generation 1 kubeadm worker. Which cluster PROD controllers use today is not in any repo: the API URLs live in Radar <code>JENKINS_CONFIG</code> keys <code>KUBERNETES_API_URL_GKE</code> and <code>KUBERNETES_API_URL_EKS</code>.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 430" role="img" aria-label="Generation 1 is a kubeadm cluster with a vSphere control plane, vSphere x86 workers and AWS ARM workers; generation 2 is managed GKE and EKS; Jenkins clouds gke and eks point at whichever API server Radar config names">
+      <defs><marker id="ah-kubernetes-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="10" y="10" width="460" height="300" rx="8"/>
+      <text class="t z" x="24" y="32">Generation 1: kubeadm (branch master)</text>
+      <rect class="zone" x="24" y="46" width="290" height="250" rx="6"/>
+      <text class="t s" x="36" y="64">vSphere INTEROP, VLAN3700</text>
+      <rect class="box" x="44" y="76" width="250" height="44" rx="6"/>
+      <text class="t b" x="169" y="96" text-anchor="middle">&lt;env&gt;-k8s-master</text>
+      <text class="t s" x="169" y="112" text-anchor="middle">CentOS 9, kubeadm, Calico</text>
+      <rect class="box" x="44" y="146" width="250" height="44" rx="6"/>
+      <text class="t" x="169" y="166" text-anchor="middle">worker-centos-0..n</text>
+      <text class="t s" x="169" y="182" text-anchor="middle">nodeType=centos (QA 3, PROD 7)</text>
+      <rect class="box" x="44" y="216" width="250" height="44" rx="6"/>
+      <text class="t" x="169" y="236" text-anchor="middle">worker-rhel-0..n</text>
+      <text class="t s" x="169" y="252" text-anchor="middle">nodeType=rhel (2 per env)</text>
+      <rect class="zone" x="326" y="46" width="132" height="250" rx="6"/>
+      <text class="t s" x="338" y="64">AWS us-west-2</text>
+      <rect class="box" x="336" y="146" width="112" height="44" rx="6"/>
+      <text class="t" x="392" y="166" text-anchor="middle">rhel-aws-0</text>
+      <text class="t s" x="392" y="182" text-anchor="middle">nodeType=arm-rh</text>
+      <rect class="box" x="336" y="216" width="112" height="44" rx="6"/>
+      <text class="t" x="392" y="236" text-anchor="middle">al-aws-0</text>
+      <text class="t s" x="392" y="252" text-anchor="middle">nodeType=arm-al</text>
+      <line class="edge" x1="392" y1="146" x2="296" y2="104" marker-end="url(#ah-kubernetes-1)"/>
+      <text class="t s" x="352" y="118" text-anchor="middle">join</text>
+      <rect class="zone" x="490" y="10" width="460" height="300" rx="8"/>
+      <text class="t z" x="504" y="32">Generation 2: managed (branch GCP)</text>
+      <rect class="box" x="510" y="56" width="420" height="96" rx="6"/>
+      <text class="t b" x="720" y="80" text-anchor="middle">GKE orbit-qa-cluster / orbit-dev-cluster</text>
+      <text class="t s" x="720" y="100" text-anchor="middle">svc-orbit-dev-11, us-central1, regional, private nodes</text>
+      <text class="t s" x="720" y="118" text-anchor="middle">primary-node-pool e2-standard-2, autoscale 1-3</text>
+      <text class="t s" x="720" y="136" text-anchor="middle">label nodeType=linux-amd64</text>
+      <rect class="box" x="510" y="176" width="420" height="96" rx="6"/>
+      <text class="t b" x="720" y="200" text-anchor="middle">EKS orbit-qa-cluster-aws</text>
+      <text class="t s" x="720" y="220" text-anchor="middle">us-west-2, Kubernetes 1.36</text>
+      <text class="t s" x="720" y="238" text-anchor="middle">primary-node-group t4g.medium, 1 / 3 / 4</text>
+      <text class="t s" x="720" y="256" text-anchor="middle">label nodeType=linux-arm64</text>
+      <rect class="box hot" x="300" y="350" width="360" height="60" rx="6"/>
+      <text class="t b" x="480" y="374" text-anchor="middle">Jenkins controller clouds gke and eks</text>
+      <text class="t s" x="480" y="394" text-anchor="middle">serverUrl = Radar KUBERNETES_API_URL_GKE / _EKS</text>
+      <line class="edge dash" x1="400" y1="350" x2="200" y2="298" marker-end="url(#ah-kubernetes-1)"/>
+      <line class="edge hot" x1="560" y1="350" x2="680" y2="274" marker-end="url(#ah-kubernetes-1)"/>
+      <text class="t s" x="250" y="340" text-anchor="middle">legacy or PROD?</text>
+      <text class="t s" x="700" y="330" text-anchor="middle">QA (seen in logs)</text>
+    </svg>
+    <figcaption>Two cluster generations sit behind the same two Jenkins cloud names, and only the Radar API URL decides which one a controller uses.</figcaption>
+  </figure>
+
+  <h3 id="kubernetes-repo">orbit-k8s-clusters-terraform: layout and branches</h3>
+  <p>The repository has 15 remote branches. The two that matter are <code>master</code> (latest commit <code>3f729b4</code>, "PDSBUIL-5187 - Updating AWS worker nodes", December 2025) and <code>GCP</code> (commits <code>8976382</code> "added terraform for cluster creation in GKE and EKS" and <code>229948a</code> "removed unnecessary files from K8 on-prem implementation", June 2026). Older branches such as <code>Orbit-4.7.0-prod</code>, <code>arm-qa-cluster</code> and <code>moved-qa-Tintri13</code> are snapshots of past changes.</p>
+  <h4>Code: master branch tree (submodule contents omitted)</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/</span> · origin/master</p>
+  <pre class="code"><code>DEV/  QA/  PROD/                 # one flat Terraform stack per environment
+  main.tf  variables.tf  terraform.tfvars  terraform.tfstate[.backup]
+templates/
+  gen_hosts.tpl  gen_hosts_aws.tpl  pds_ansible_env.tpl  jenkins_ansible_env.tpl
+ansible/cluster/                  # node bootstrap and kubeadm
+  prerequisites.yml  update_hosts.yml  extend-disk.yml
+  setup-master-node.yml  setup-worker-node.yml  setup-worker-node-aws.yml
+  refresh-join-token.yml  remove-node.yml  unsubscribe-rhel.yml
+  daemonset-arm.yaml  env_variables  hosts  ansible.cfg
+ansible/jenkins/                  # what Jenkins needs inside the cluster
+  create-jenkins-service.yml  files/jenkins-service-account.yaml
+  install-worker-tools.yml  install-worker-tools-aws.yml  label-nodes.yml
+  tools/{gradle,cls,orbit-wrapper,orbit-wrapper-aws}.yml
+  tools/files/orbit_pypeline      # git submodule -&gt; orbit-pypeline
+create-cluster.sh  add-node.sh  remove-node.sh  destroy-cluster.sh  setup.sh</code></pre>
+  <p>Each environment folder is a root module. There are no shared modules on <code>master</code>: the three <code>main.tf</code> files are identical except for the AWS tag <code>PDS_ResourcePrefix</code>, and <code>variables.tf</code> is identical too. Only <code>terraform.tfvars</code> differs. The <code>.gitignore</code> excludes <code>*/.terraform*</code>, <code>*/ansible</code>, <code>*/join_token</code>, <code>*/config</code>, <code>*/hosts-nodes-added</code> and <code>*/hosts-nodes-added-aws</code>, which tells you what the scripts generate inside the environment folder at run time.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>tfvars key</th><th>DEV</th><th>QA</th><th>PROD</th></tr></thead>
+    <tbody>
+      <tr><td><code>centos7_worker_count</code></td><td>3</td><td>3</td><td>7</td></tr>
+      <tr><td><code>rhel8_worker_count</code></td><td>1</td><td>2</td><td>2</td></tr>
+      <tr><td><code>rhelarm_worker_count</code> / <code>alarm_worker_count</code></td><td>1 / 1</td><td>1 / 1</td><td>1 / 1</td></tr>
+      <tr><td><code>vsphere_cluster_centos</code></td><td><code>DNV-K8-Cluster-Test</code></td><td><code>DNV-K8-Cluster-Test</code></td><td><code>DNV-K8-Cluster-Prod</code></td></tr>
+      <tr><td><code>vm_datastore</code></td><td><code>LVSTintri13</code></td><td><code>LVSTintri13</code></td><td><code>LVSTintri10</code></td></tr>
+      <tr><td><code>key_name</code> (EC2)</td><td><code>OrbitEc2DevPEM</code></td><td><code>OrbitEc2DevPEM</code></td><td><code>OrbitEc2ProdPEM</code></td></tr>
+      <tr><td><code>vm_cpu</code> / <code>vm_ram</code> / <code>vm_hard_disk_size</code></td><td colspan="3">12 / 32768 MB / 500 GB on every vSphere VM</td></tr>
+      <tr><td><code>instance_type</code> / <code>ec2_volume</code></td><td colspan="3"><code>t4g.xlarge</code> / 50 GB gp3 (QA state confirms both)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="kubernetes-terraform-master">Terraform on master: providers, data sources, resources, outputs</h3>
+  <h4>Code: providers and data sources</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/QA/main.tf</span> · origin/master</p>
+  <pre class="code"><code>terraform {
+required_providers {
+    vsphere = {
+      source  = "hashicorp/vsphere"
+      version = "1.14.0"
+    }
+  }
+}
+
+provider "vsphere" {
+  vsphere_server = var.vsphere_vcenter
+  user           = var.vsphere_user
+  password       = var.vsphere_password
+  allow_unverified_ssl = var.vsphere_unverified_ssl
+}
+provider "aws" {
+  region = "us-west-2"
+}
+# …
+data "vsphere_compute_cluster" "cluster_centos" {
+  name          = var.vsphere_cluster_centos
+  datacenter_id = data.vsphere_datacenter.dc.id
+}
+# … datastore, network, template_centos, template_rhel
+data "vsphere_virtual_machine" "template_centos" {
+  name          = var.centos7_vm_template
+  datacenter_id = data.vsphere_datacenter.dc.id
+}</code></pre>
+  <p>The vSphere provider is pinned exactly to 1.14.0 and skips TLS verification of vCenter (<code>vsphere_unverified_ssl = "true"</code> in tfvars). The <code>aws</code> provider is used but not listed in <code>required_providers</code>, so <code>terraform init</code> installs whatever <code>hashicorp/aws</code> version is newest at that moment. No <code>required_version</code> is set either, and the committed state says it was written by Terraform 0.14.7. The data sources only look things up: the datacenter <code>INTEROP</code>, the two compute clusters, the datastore, the port group <code>VLAN3700</code>, and the two templates <code>PDSTemplates/centos/CENTOS-9-1.2.0.19</code> and <code>PDSTemplates/redhat/REDHAT-RHEL8-1.2.1.34</code> (baked by PDS-templates, see <a href="#provisioning-images">Images</a>). The variable <code>centos7_vm_template</code> holds a CentOS 9 template; the name is historical.</p>
+
+  <h4>Code: a worker VM and its provisioners</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/QA/main.tf</span> · origin/master</p>
+  <pre class="code"><code>resource "vsphere_virtual_machine" "worker_centos" {
+  count            = var.centos7_worker_count
+  firmware = data.vsphere_virtual_machine.template_centos.firmware
+  name             = "${var.vm_name_worker_centos}-${count.index}"
+  folder           = var.vm_folder
+  resource_pool_id = data.vsphere_compute_cluster.cluster_centos.resource_pool_id
+  datastore_id     = data.vsphere_datastore.datastore.id
+  num_cpus = var.vm_cpu
+  memory   = var.vm_ram
+  guest_id = "centos8_64Guest"
+  # … network_interface, disk { size = var.vm_hard_disk_size }
+  clone {
+    template_uuid = data.vsphere_virtual_machine.template_centos.id
+    linked_clone  = var.vm_linked_clone
+  }
+  provisioner "local-exec" {
+    when    = destroy
+    command = "sed -i.bak 's/remove_nodes:/&amp;\\n- ${self.name}/' ansible/cluster/env_variables"
+    on_failure = continue
+  }
+  provisioner "local-exec" {
+    when    = create
+    command = "echo '${self.name} ansible_host=${self.default_ip_address}' &gt;&gt; hosts-nodes-added"
+    on_failure = continue
+  }
+  depends_on=[vsphere_virtual_machine.master]
+}</code></pre>
+  <p>Workers are a <code>count</code> list, so their addresses are <code>worker_centos[0]</code>, <code>[1]</code> and so on, and the VM name ends in the index (<code>qa-k8s-worker-centos-2</code>). The clone is a full clone (<code>vm_linked_clone = "false"</code>), so every worker owns a 500 GB disk on the Tintri datastore. There is no <code>customize</code> block: the VM boots with the template's network settings and gets its address from DHCP, and Terraform reads it back as <code>default_ip_address</code>. That is also why the declared variables <code>vm_user</code> and <code>vm_password</code> are never used, although <code>terraform plan</code> still demands them because they have no default.</p>
+  <p>The two <code>local-exec</code> provisioners turn Terraform into the bridge to Ansible. On create, the new worker's name and address are appended to <code>hosts-nodes-added</code>, a one-group inventory that <code>add-node.sh</code> later uses to configure only the new machines. On destroy, a <code>sed</code> inserts the hostname under <code>remove_nodes:</code> in <code>ansible/cluster/env_variables</code>, the variable file <code>remove-node.yml</code> loops over. Destroy-time provisioners run before Terraform deletes the VM. Both have <code>on_failure = continue</code>, so a failed echo or sed never stops the apply and can silently leave an inventory incomplete. <code>worker_rhel</code> has the same shape plus a third destroy-time provisioner that runs <code>unsubscribe-rhel.yml</code> against the dying VM to release its Red Hat subscription.</p>
+
+  <h4>Code: an ARM worker on EC2</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/QA/main.tf</span> · origin/master</p>
+  <pre class="code"><code>resource "aws_instance" "rhel_arm_instance" {
+  ami                         = var.ami_id_rhel
+  instance_type               = var.instance_type
+  key_name                    = var.key_name
+  vpc_security_group_ids      = var.security_group_ids
+  subnet_id                   = var.subnet_id
+  count = var.rhelarm_worker_count
+   root_block_device {
+    volume_size = var.ec2_volume # &lt;-- Set the desired size (in GB)
+    volume_type = "gp3"
+    delete_on_termination = true
+  }
+  tags = {
+    Name = "${var.ec2_name_worker_rhel}-${count.index}"
+    PDS_Service = "orbit-k8s"
+    PDS_Environment = var.cluster_env
+    PDS_ResourcePrefix = "QA"
+    PDS_User_CostCenter = "53188"
+    # …
+  }
+  provisioner "local-exec" {
+    when    = destroy
+    command = "sed -i.bak 's/remove_nodes:/&amp;\\n- ${self.private_dns}/' ansible/cluster/env_variables"
+  }
+  # … create: echo Name ansible_host=private_ip &gt;&gt; hosts-nodes-added-aws
+  provisioner "local-exec" {
+    when    = create
+    command = "aws ec2 wait instance-status-ok --instance-ids ${self.id}"
+  }
+  depends_on=[vsphere_virtual_machine.master]
+}</code></pre>
+  <p>Three details matter. First, the destroy hook writes <code>self.private_dns</code>, not the tag name, because an EC2 node registers in Kubernetes under its private DNS name; the vSphere hook writes <code>self.name</code> because <code>prerequisites.yml</code> sets the hostname to the inventory name. Second, the create hook blocks on <code>aws ec2 wait instance-status-ok</code>, so the apply only returns when both EC2 status checks pass and SSH is likely up. Third, the instances use the private IP for Ansible, which means the operator workstation and the vSphere control plane must have a routed path into that AWS subnet. How that path is built (VPN or Direct Connect) is not documented.</p>
+
+  <h4>Code: inventories generated from state</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/templates/gen_hosts.tpl</span> and <span class="path">QA/main.tf</span> · origin/master</p>
+  <pre class="code"><code>[kubernetes_master_nodes]
+${env}-k8s-master ansible_host=${master_ip}
+
+[kubernetes_worker_nodes]
+%{ for index, worker_centos_ip in worker_centos_ips ~}
+${env}-k8s-worker-centos-${index} ansible_host=${worker_centos_ip}
+%{ endfor ~}
+%{ for index, worker_rhel_ip in worker_rhel_ips ~}
+${env}-k8s-worker-rhel-${index} ansible_host=${worker_rhel_ip}
+%{ endfor ~}
+
+# QA/main.tf
+resource "local_file" "ansible_hosts" {
+  content = templatefile( "../templates/gen_hosts.tpl", {
+    master_ip = vsphere_virtual_machine.master.default_ip_address
+    worker_centos_ips = vsphere_virtual_machine.worker_centos.*.default_ip_address
+    worker_rhel_ips = vsphere_virtual_machine.worker_rhel.*.default_ip_address
+    env = var.cluster_env
+  })
+  filename = "config/hosts"
+}</code></pre>
+  <p>Terraform is the source of truth for addresses; Ansible never discovers hosts itself. Four <code>local_file</code> resources render <code>config/hosts</code>, <code>config/hosts_aws</code>, <code>ansible/cluster/env_variables</code> (from <code>pds_ansible_env.tpl</code>, which injects the master address as <code>ad_addr</code> and into <code>no_proxy</code>) and <code>ansible/jenkins/env_variables</code> (from <code>jenkins_ansible_env.tpl</code>, which builds the node-label list). Two <code>null_resource</code>s with <code>triggers = { always_run = timestamp() }</code> reset the <code>hosts-nodes-added*</code> files on every apply. The <code>action</code> variable switches which env file is written: on <code>remove_worker</code>, <code>ansible_env_remove</code> is created and <code>pds_ansible_env</code>/<code>jenkins_ansible_env</code> have count 0.</p>
+  <p>Outputs are <code>master_ip</code>, <code>worker_centos_ips</code>, <code>worker_rhel_ips</code>, <code>worker_rhel_arm_ips</code> and <code>worker_al_arm_ips</code>. No output exposes a kubeconfig, an API URL or a CA certificate: those are produced by kubeadm on the master, not by Terraform.</p>
+
+  <h3 id="kubernetes-state">State, locking and drift</h3>
+  <p>On <code>master</code> there is no <code>backend</code> block, so Terraform uses the local backend and writes <code>terraform.tfstate</code> in the environment folder. The state files are committed to git (QA state: format version 4, Terraform 0.14.7, serial 78). The README tells the operator to "Add the *tfstate* files to GitHub" after every create, add or remove.</p>
+  <ul>
+    <li><strong>No locking.</strong> The local backend locks only on the one workstation. Two operators applying QA from two clones each start from their own copy, and the second push to git either conflicts or overwrites the first operator's resources out of state, which then become orphans in vCenter.</li>
+    <li><strong>No version pin.</strong> Applying with Terraform 1.x silently upgrades the state; a teammate on 0.14 then cannot read it. Pinning <code>required_version</code> is the standard fix.</li>
+    <li><strong>Sensitive content.</strong> The state holds every VM's addresses, MAC addresses, resource IDs, EC2 metadata and the rendered inventory files. It does not hold the vCenter password, which is only a provider argument. Committing state still publishes an internal network map to everyone with repo read access.</li>
+    <li><strong>Permanent plan noise.</strong> The two <code>null_resource</code>s with a <code>timestamp()</code> trigger are replaced on every plan, and the <code>local_file</code> resources are recreated whenever the scripts have overwritten the files (they do, because each script runs <code>rm -rf ansible; cp -r ../ansible ansible</code> first). A plan is therefore never empty, which makes real drift harder to spot.</li>
+  </ul>
+  <p>On the <code>GCP</code> branch, state is local and git-ignored per stack (<code>DEV/GCP</code>, <code>DEV/AWS</code>, <code>QA/GCP</code>, <code>QA/AWS</code>). Its README lists remote state as a follow-up: GCS for the GCP stacks, S3 plus DynamoDB for AWS. A <code>DEV/AWS/terraform.tfstate</code> that lists a real <code>aws_eks_cluster</code> is nevertheless committed (see <a href="#provisioning-terraform">Terraform layout</a>).</p>
+  <aside class="note"><strong>General practice, not Orbit fact.</strong> A remote backend with locking looks like <code>backend "gcs" { bucket = "..." prefix = "k8s/qa" }</code> (GCS locks natively) or <code>backend "s3" { bucket = "..." key = "k8s/qa.tfstate" use_lockfile = true }</code> on Terraform 1.10 and later. Migrate with <code>terraform init -migrate-state</code>, then delete the committed file in the same change.</aside>

@@ -1,0 +1,852 @@
+<section class="chapter" id="quality">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 10</p>
+    <h2>Validating Orbit itself</h2>
+    <p class="lede">Every Orbit release changes the platform that hundreds of product pipelines depend on, so the QA team validates each release on the QA environment before it reaches PROD. This chapter explains what gets tested, how a release run works, and how results reach Radar.</p>
+  </header>
+
+  <h3 id="quality-why">Why the platform needs its own tests</h3>
+  <p>A product team tests its own code. Nobody else tests the things every team takes for granted: that <code>signing()</code> still signs every file type, that NPS can still provision every node label, that <code>uploadToArtifactory()</code> still lands files where Radar expects them, that milestones still advance. An Orbit release can break any of these for every team at once. The validation suite exists to catch that on QA first.</p>
+  <p>The suite exercises Orbit the way a product team would: real Jenkinsfiles that call real pipeline-common steps on real build nodes, with assertions on the outcome.</p>
+  <p>Testing a platform differs from testing a product in three ways, and each one shapes the design in this chapter:</p>
+  <ul>
+    <li><strong>The unit under test is a contract, not a feature.</strong> Product teams call <code>signing(type: 'sha2')</code>, <code>buildProfile.addArtifactory(...)</code> or <code>symbols.uploadSymbols(...)</code> and rely on the documented behaviour. A regression test therefore calls the step exactly the way a product Jenkinsfile does (see <a href="#pipeline-catalogue">the pipeline-common step catalogue</a>) and asserts on the observable result: a signed file, an uploaded artifact, a Radar record. It never re-implements the step.</li>
+    <li><strong>The environment is part of the system.</strong> A test can fail because NPS (Node Provisioning Service, the service that hands out VM build nodes) has no capacity, a Kubernetes pod template is at its limit, or CDA (the ePortal API that creates and deletes VMs) is slow. Those failures are real Orbit failures for the product teams too, but they are not code regressions. The runner must tell them apart, which is why so much of the code below is about timeouts and console markers.</li>
+    <li><strong>Results must land where Orbit users look.</strong> Radar (Orbit's control plane and build database, see <a href="#radar">chapter 2</a>) is where every team reads build state. The suite reports to Radar's Test tab on a build versioned as the Orbit release, so the release owner reads one place, not a Jenkins console.</li>
+  </ul>
+  <p>The suite exists in three generations, and all three are live at the end of 2026: the original ProTeTo jobs in the <code>orbit-validation</code> repo (one job per experiment, no shared reporting), the Python release runner <code>trigger_master_builds.py</code> that fans those jobs out and reports one Radar case per job, and the new <code>orbit-regression</code> repo that reports one Radar case per check. This chapter covers all three, with the code that implements them.</p>
+
+  <h3 id="quality-pieces">The pieces</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Piece</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td><strong>ProTeTo</strong> (Radar product)</td><td>The QA team's original Radar product and Jenkins controller (QA product id 365). 284 jobs across 18 components on QA (Radar job list, 2026-12-14), grown over several years: NPS fleet probes, signing, artifactory, docker, release-specific tests, and many experiments.</td></tr>
+      <tr><td><strong>signing-tests-dev</strong> (Radar product)</td><td>A second tenant with its own controller, holding the signing suite (29 jobs, QA product id 524), 28 of them on the <code>signing-changes</code> branch.</td></tr>
+      <tr><td><strong>orbit-validation</strong> (repo)</td><td>The Groovy Jenkinsfiles behind most ProTeTo jobs. It is watched by 3 PROD and 15 QA wildcard multibranch jobs, so pushing a branch there fires real builds. Use a fork.</td></tr>
+      <tr><td><strong>pdsValidation</strong> (repo)</td><td>The Python framework (also called ProTeTo). Contains <code>trigger_master_builds.py</code>, the release runner that fans out jobs, watches them with provisioning and overall time limits, classifies failures and, on the <code>exp-test/radar-test-tab-reporting</code> branch, posts results to Radar's Test tab.</td></tr>
+      <tr><td><strong>OrbitRegression</strong> (Radar product, new)</td><td>The restructured regression suite: one component per Orbit capability, one job per area, one Radar test case per check. QA product id 554. Planned repo <code>trellix-utilities/orbit-regression</code>; as of 2026-12-14 it exists only as a local, uncommitted checkout and no controller has been provisioned yet.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="quality-infra">Where the suite runs: infrastructure setup</h3>
+  <p>The validation suite has no infrastructure of its own. It is a tenant of the QA Orbit environment, exactly like a product team, and that is deliberate: if the suite had private machines it would stop testing what product teams get. Everything below runs on the QA control plane described in <a href="#operations-environments">the environments section</a>. There is no separate STAGE control plane, so QA is the only place a release candidate can be exercised before PROD.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Piece</th><th>Where it runs</th><th>How to inspect it</th></tr></thead>
+    <tbody>
+      <tr><td>ProTeTo Jenkins controller</td><td>A per-product Jenkins controller VM on the QA host <code>jenkins-qa.orbit.corp.entsec.com</code>, served under <code>/product/proteto</code>. Created from Radar's <code>orbit-jenkins</code> template (version 4.24.1.2 on QA, VM size <code>medium</code>) by radar-backend's in-process GcpProvisioner (see <a href="#provisioning-flow">provisioning flow</a>).</td><td>Jenkins JSON API: <code>GET /product/proteto/api/json?tree=jobs[name]</code> with the <code>svc-pdsval-test</code> account; Radar product id 365 on QA.</td></tr>
+      <tr><td>signing-tests-dev controller</td><td>A second controller (Radar QA product 524), its own credentials and its own Radar product. All 29 jobs sit in the <code>AllSigningQA</code> folder.</td><td>Radar <code>GET BuildSystemJob/GetBuildSystemJobsByProductId?productId=524</code>.</td></tr>
+      <tr><td>OrbitRegression controller</td><td>Not provisioned yet. Radar QA product 554 exists with 17 component configs (ids 738 to 754) and <code>MaxVmsize=small</code>. A server appears only after <code>Provisioning/Provision</code> runs with the <code>orbit-jenkins</code> template.</td><td>Radar <code>GET Product/GetAllProducts</code>, fields <code>ProductID</code>, <code>ProductShortName</code>.</td></tr>
+      <tr><td>Release runner job</td><td><code>ProTeTo/Master_Job/test</code> on QA. Declarative pipeline, <code>agent { label 'mlos3_latest' }</code> (a Kubernetes pod), <code>timeout(2h)</code>, <code>disableConcurrentBuilds()</code>. Uses the container's Python 3.9 at <code>/usr/local/orbit/python</code> and a venv in the workspace.</td><td>Console line <code>Radar login pre-check (pdsval_test -&gt; Membership/Authenticate): HTTP 200</code>; archived <code>pdsValidation/test_log_unsigned_N.log</code>.</td></tr>
+      <tr><td>Regression jobs</td><td>Each job holds one build node for its whole run (the label is the <code>buildNodeLabel</code> parameter, for example <code>w2k16-latest-orbit</code> for symbols or <code>rhel81_latest</code> for signing). Build nodes come from Kubernetes pod templates or from NPS and CDA (see <a href="#nodes-routing">node routing</a>).</td><td><code>&lt;build&gt;/artifact/orbit-test-results.json</code>; console line <code>ORBIT_REGRESSION_RESULTS_JSON: {...}</code>.</td></tr>
+      <tr><td>Suite jobs</td><td><code>Suites/Release_Full</code> and friends hold one light node (<code>rhel81_latest</code> by default) to plan, wait and report. Children run in parallel batches of <code>maxParallel</code> (default 5).</td><td>Archived <code>plan.json</code>, <code>builds.json</code>, <code>radar_records.json</code>.</td></tr>
+      <tr><td>Radar QA API</td><td>radar-backend behind radar-proxy. The scripts here use the legacy base <code>https://radar-qa.orbit.corp.entsec.com:8080/v1/api/</code>; radar-proxy also serves <code>/api/</code> on 443 (see <a href="#radar-components">Radar components</a>).</td><td><code>GET Test/TestResults?buildRecordId=&lt;BRID&gt;</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Credentials the suite uses</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Credential id (Jenkins)</th><th>Type</th><th>Used by</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td><code>pdsval_test</code></td><td>username/password</td><td>Master_Job/test, SuiteRunner Report stage</td><td>Jenkins REST (trigger, poll, download artifacts) and Radar LDAP login through <code>Membership/Authenticate</code>.</td></tr>
+      <tr><td><code>orbit_radar_cred</code></td><td>username/password whose password is a Radar bearer token</td><td>pipeline-common <code>request.post(token: 'orbit_radar_cred')</code> in <code>OrbitRegression.groovy</code> and <code>SuiteRunner.groovy</code></td><td><code>POST Test/TestRecord</code>.</td></tr>
+      <tr><td><code>orbit_pypeline_artifactory</code></td><td>username/password</td><td>Master_Job/test Setup Environment stage</td><td>pip installs from the internal <code>pds-pypi-virtual</code> PyPI mirror on Artifactory.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Wrong account, silent failure.</strong> The Okta service account <code>svcpdsvaltestingokta</code> is rejected by Radar QA's LDAP <code>Membership/Authenticate</code>. The old Python <code>RadarApi</code> client then stored the integer <code>1</code> as its token, and every later call died with <code>can only concatenate str (not "int")</code>. That is why the master job now prints a non-fatal login pre-check before a 90-minute run starts, and why <code>report_to_radar()</code> checks the token type first. Credential storage itself is covered in <a href="#credentials-jenkins">credentials on Jenkins</a>.</aside>
+
+  <h4>Files the suite reads and writes</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>File</th><th>Written by</th><th>Read by</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>catalog/&lt;Component&gt;.yaml</code></td><td>people, in PRs</td><td><code>tools/catalog.py</code></td><td>Source of truth: jobs, checks, tiers, status.</td></tr>
+      <tr><td><code>docs/catalog.json</code>, <code>docs/CATALOG.md</code></td><td><code>catalog.py render</code></td><td><code>tools/suite.py plan</code>, readers</td><td>Generated copy, so build nodes need only the Python standard library (no PyYAML).</td></tr>
+      <tr><td><code>orbit-test-results.json</code></td><td><code>reg.finish()</code> in every job</td><td><code>suite.py report</code>, the older runner (planned)</td><td>Per-build results, schema version 1.</td></tr>
+      <tr><td><code>plan.json</code></td><td><code>suite.py plan</code></td><td>SuiteRunner Run and Report stages</td><td>Jobs for the tier with their timeouts and incubating check ids.</td></tr>
+      <tr><td><code>builds.json</code></td><td>SuiteRunner Run stage</td><td><code>suite.py report</code></td><td>Each child's result, URL, number and duration.</td></tr>
+      <tr><td><code>radar_records.json</code></td><td><code>suite.py report</code></td><td>SuiteRunner Report stage</td><td>Radar Test record bodies, without <code>BuildRecordID</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Standing up the OrbitRegression product</h4>
+  <p>The new product is half built. These are the remaining steps, in order, with the reason for each:</p>
+  <ol class="steps">
+    <li><strong>Create the repo.</strong> <code>trellix-utilities/orbit-regression</code> on github.trellix.com, default branch <code>main</code>. Radar validates that the repo exists before it accepts a job, so this comes first.</li>
+    <li><strong>Provision the controller.</strong> Call <code>Provisioning/Provision</code> for product 554 with template <code>orbit-jenkins</code>. radar-backend's GcpProvisioner creates the VM and <code>configure.py</code> configures it (see <a href="#jenkins-configure">configure.py</a>). The product short name, lowercased, becomes the URL path <code>/product/orbitregression</code>; renaming the product later restarts the controller.</li>
+    <li><strong>Add BYOC credentials.</strong> BYOC (bring your own credentials) secrets live in Vault, backed by AWS Secrets Manager as <code>{env}/{productId}/{credentialId}</code>, and are added per product. The <code>Credentials/Vault_Byoc</code> job needs at least one. See <a href="#credentials-byoc">the BYOC checklist</a>.</li>
+    <li><strong>Sync Radar with the catalog.</strong> <code>python tools/sync_radar.py --env qa</code> prints the plan; <code>--apply</code> creates missing components and <code>BuildSystemJob</code> rows. Radar then creates the Jenkins jobs (see <a href="#radar-jenkins">Radar and Jenkins</a>).</li>
+    <li><strong>Prove one job by hand.</strong> Click Build on <code>SymbolServer/Upload</code> with no parameter changes. Convention 7 says this must pass on QA.</li>
+    <li><strong>Run a throw-away suite.</strong> <code>Suites/Release_Smoke</code> with <code>releaseVersion=0.0.95</code> or similar, because test records cannot be deleted.</li>
+  </ol>
+  <pre class="code"><code># Commands to inspect the suite from a laptop (QA only)
+python tools/catalog.py validate          # 17 components, 102 jobs, 331 checks, 0 errors
+python tools/suite.py plan --tier smoke   # JSON list: job, component, timeout_minutes, incubating
+python tools/sync_radar.py --env qa       # dry run: + component / + job / ~ drift lines
+curl -s -H "Authorization: Bearer $RADAR_TOKEN" \
+  "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Test/TestResults?buildRecordId=2113481"</code></pre>
+  <p>The first three commands only read local files, except the sync dry run, which reads Radar. The <code>curl</code> line returns every Test record on a build record; BRID 2113481 is the Master_Job/test #2 build from 2026-12-03 that holds record 19577.</p>
+
+  <h3 id="quality-release">How a release is validated</h3>
+  <ol class="steps">
+    <li><strong>Read the release.</strong> The dev team publishes "Orbit X.Y.Z Release Notes" in the PDS Confluence space with the Jira tickets (project PDSBUIL) and component versions. The QA side keeps "Orbit Release X.Y.Z - Testing Document" in PDSI.</li>
+    <li><strong>Map changes to tests.</strong> For each ticket, the linked pull requests are read and their changed files are mapped to validation jobs: path rules first, then a reviewed proposal for anything unmatched.</li>
+    <li><strong>Gate 1.</strong> A person approves the job plan before anything runs.</li>
+    <li><strong>Run on QA.</strong> The full regression tier runs, stamped with the release version, plus the release-specific jobs for that release's tickets. Nothing runs on PROD without explicit approval each time.</li>
+    <li><strong>Triage.</strong> Failures are classified: real product bug, environment problem (stuck provisioning, executor starvation), or test bug. Environment failures are re-run by hand; an automatic retry for environment failures only is planned, not built.</li>
+    <li><strong>Gate 2.</strong> A person approves the report before it is written anywhere.</li>
+    <li><strong>Write back.</strong> Results go to each Jira ticket and to the QA testing document, and the consolidated results live on Radar's Test tab for the release.</li>
+  </ol>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 900 220" role="img" aria-label="Release validation flow: release notes and tickets feed a job plan; after gate 1 the suite runs on QA Jenkins; results go to Radar's Test tab; after gate 2 findings are written to Jira and Confluence.">
+      <defs>
+        <marker id="ah-quality-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      </defs>
+      <rect class="box" x="20" y="60" width="140" height="50" rx="6"/>
+      <text class="t" x="90" y="82" text-anchor="middle">Release notes</text>
+      <text class="t s" x="90" y="98" text-anchor="middle">PDS · PDSBUIL tickets</text>
+      <rect class="box" x="200" y="60" width="140" height="50" rx="6"/>
+      <text class="t" x="270" y="82" text-anchor="middle">Job plan</text>
+      <text class="t s" x="270" y="98" text-anchor="middle">PR files → jobs</text>
+      <rect class="box hot" x="390" y="60" width="160" height="50" rx="6"/>
+      <text class="t b" x="470" y="82" text-anchor="middle">Suites/Release_Full</text>
+      <text class="t s" x="470" y="98" text-anchor="middle">QA Jenkins</text>
+      <rect class="box" x="600" y="60" width="130" height="50" rx="6"/>
+      <text class="t" x="665" y="82" text-anchor="middle">Radar Test tab</text>
+      <text class="t s" x="665" y="98" text-anchor="middle">per check</text>
+      <rect class="box" x="770" y="60" width="110" height="50" rx="6"/>
+      <text class="t" x="825" y="82" text-anchor="middle">Jira</text>
+      <text class="t s" x="825" y="98" text-anchor="middle">+ Confluence</text>
+      <line class="edge" x1="160" y1="85" x2="198" y2="85" marker-end="url(#ah-quality-1)"/>
+      <line class="edge hot" x1="340" y1="85" x2="388" y2="85" marker-end="url(#ah-quality-1)"/>
+      <text class="t s" x="364" y="76" text-anchor="middle">gate 1</text>
+      <line class="edge hot" x1="550" y1="85" x2="598" y2="85" marker-end="url(#ah-quality-1)"/>
+      <line class="edge" x1="730" y1="85" x2="768" y2="85" marker-end="url(#ah-quality-1)"/>
+      <text class="t s" x="749" y="76" text-anchor="middle">gate 2</text>
+      <rect class="box" x="390" y="150" width="160" height="44" rx="6"/>
+      <text class="t" x="470" y="170" text-anchor="middle">83 jobs · 331 checks</text>
+      <text class="t s" x="470" y="185" text-anchor="middle">each posts its own record</text>
+      <line class="edge dash" x1="470" y1="110" x2="470" y2="148" marker-end="url(#ah-quality-1)"/>
+      <text class="t s" x="478" y="134">fan out</text>
+    </svg>
+    <figcaption>A release run goes from release notes to a reviewed job plan, runs on QA, lands on Radar's Test tab, and is written back to Jira and Confluence only after a second review.</figcaption>
+  </figure>
+
+  <h3 id="quality-runner">The release runner: trigger_master_builds.py</h3>
+  <p>Before OrbitRegression, releases were validated by a Python runner in the pdsValidation repo. It is still the runner that executes the existing ProTeTo jobs, and its timeout logic is the best record of how Orbit actually fails under load. The code lives in <span class="path">pdsValidation/ProTeTo/test/app/orbit/</span>: <code>trigger_master_builds.py</code> (998 lines) and the <code>runner/</code> package (about 4,600 lines: <code>job_executor.py</code>, <code>child_watcher.py</code>, <code>classifier.py</code>, <code>failure_signatures.py</code>, <code>abort_extractor.py</code>, <code>radar_test_report.py</code>, <code>renderer.py</code>). The Radar reporting work is on branch <code>exp-test/radar-test-tab-reporting</code>; the scheduled production runner still uses <code>advance-monitoring</code>.</p>
+
+  <h4>Code: the master job hands the runner its Radar identity</h4>
+  <p class="code-cap"><span class="path">orbit-validation/MasterJob/masterjob-gchat</span> · local, uncommitted (pasted into QA job ProTeTo/Master_Job/test)</p>
+  <pre class="code"><code>def releaseVersion = params.release_version?.trim()
+if (releaseVersion &amp;&amp; !(releaseVersion ==~ /\d+\.\d+\.\d+(\.\d+)?/)) {
+    error("release_version '${releaseVersion}' must look like 4.25.0")
+}
+env.BUILDVERSION = releaseVersion ?: "0.0.1"
+// …
+pipeline {
+    agent { label 'mlos3_latest' }
+    // …
+    def thisJenkinsEnv = (env.JENKINS_URL ?: '').contains('jenkins-qa') ? 'qa' : 'prod'
+    def brid_arg = (env.BUILD_RECORD_ID &amp;&amp; thisJenkinsEnv == params.env) ?
+        "--radar-build-record-id ${env.BUILD_RECORD_ID}" : ""
+    release_arg = "--release-version '${release}' ${brid_arg} --radar-url '${env.BUILD_URL}'"
+    // …
+    python -u ProTeTo/test/app/orbit/trigger_master_builds.py \\
+        --env ${params.env} \\
+        --default ${params.default} \\
+        --products ${params.products} \\
+        ${joblist_arg} \\
+        ${release_arg} \\
+        --orbit-user "\$ORBIT_USER" \\
+        --orbit-password "\$ORBIT_PASS" \\
+        --radar-user "\$ORBIT_USER" \\
+        --radar-password "\$ORBIT_PASS" \\</code></pre>
+  <p>Four identifiers cross from Jenkins into Python here. <code>env.BUILDVERSION</code> is set at the top level, before the agent is allocated, because pipeline-common's <code>node()</code> wrapper creates the Radar build record at allocation time and uses <code>BUILDVERSION</code> as the component version (see <a href="#pipeline-decorator">the node() decorator</a>). The regex check runs first so a typo never becomes a permanent Radar version. <code>env.BUILD_RECORD_ID</code> is the id of that record; it is passed only when the Jenkins host and the <code>env</code> parameter agree, because a QA build record id means nothing to PROD Radar. <code>env.BUILD_URL</code> becomes the Test record's <code>URL</code>. The <code>pdsval_test</code> username and password are passed to both the Jenkins client and the Radar client.</p>
+  <aside class="note"><strong>Why declarative here.</strong> Orbit jobs are normally scripted pipelines (see <a href="#pipeline-antipatterns">anti-patterns</a>). The master job is an older declarative wrapper. It has to set <code>BUILDVERSION</code> twice, at the top level and again in <code>environment{}</code>, because the <code>environment</code> block would otherwise override the top-level value with its own.</aside>
+
+  <h4>How the runner fans out</h4>
+  <ol class="steps">
+    <li><strong>Load the job set.</strong> <code>config/trigger_master_build_config.py</code> maps <code>job_configs[env][product]</code> to job paths. On QA the defaults are 11 ProTeTo jobs (for example <code>AllSigningJob/KickOffSignings</code>, <code>GeneralTesting/SymbolServerTest</code>, <code>NPS_Tests/load_main_job</code>) and 1 signing-tests-dev job. <code>--default true</code> merges <code>--joblist</code> into every product's defaults; <code>--default false</code> runs only the joblist.</li>
+    <li><strong>One thread per product, ten per product's jobs.</strong> <code>run_jenkins_jobs()</code> opens a <code>ThreadPoolExecutor</code> with one worker per product, and each product opens another pool with <code>max_workers=10</code>. Each job gets a <code>JobExecutor</code>.</li>
+    <li><strong>Trigger, then poll every 30 seconds.</strong> <code>JobExecutor</code> uses <code>jenkinsapi</code> directly instead of the old <code>trigger_jenkins_job(wait=True)</code>, which called <code>block_until_complete()</code> with no timeout and no build handle until the end.</li>
+    <li><strong>Watch fan-out parents.</strong> When a console shows <code>Scheduling project:</code>, the job is a parent such as <code>NPS_Tests/load_main_job</code> (about 70 node labels). A <code>ChildWatcher</code> thread tracks its children so a child failure can be named in the report.</li>
+    <li><strong>Classify, report, notify.</strong> Failed jobs go through <code>FailureClassifier</code>; then <code>report_to_radar()</code> posts the Test record; then the GChat card is posted; the process exits 1 if any job failed.</li>
+  </ol>
+
+  <h4>Code: the timeouts and the provisioning detector</h4>
+  <p class="code-cap"><span class="path">pdsValidation/ProTeTo/test/app/orbit/runner/job_executor.py</span> · exp-test/radar-test-tab-reporting</p>
+  <pre class="code"><code>DEFAULT_TIMEOUT_SECONDS = 60 * 60                 # 60 min OVERALL hard ceiling
+DEFAULT_STALL_THRESHOLD_SECONDS = 25 * 60         # 25 min PROVISIONING hard ceiling
+DEFAULT_POLL_INTERVAL_SECONDS = 30                # how often we check status + console
+DEFAULT_QUEUE_WAIT_SECONDS = 15 * 60              # how long we'll wait for build to START
+# …
+_PYPELINE_POD_PREFIX = "pypeline-"
+_USER_NODE_RUNNING_RE = re.compile(
+    r"INFO\s+\[node\(\)\]\s+Running on node:\s*(\S+)"
+)
+_SCHEDULING_LITERAL = "Scheduling project:"
+
+def _user_node_connected(console_text: str) -&gt; bool:
+    if not console_text:
+        return False
+    if _SCHEDULING_LITERAL in console_text:
+        return True
+    for m in _USER_NODE_RUNNING_RE.finditer(console_text):
+        name = m.group(1)
+        if not name.startswith(_PYPELINE_POD_PREFIX):
+            return True
+    return False</code></pre>
+  <p>The detector answers one question: has this build got past node provisioning? It uses exactly two signals. Signal A is the line <code>INFO [node()] Running on node: &lt;NAME&gt;</code>, which pipeline-common's <code>node()</code> prints from inside the wrapped block, so it appears only after the real build node has connected. Names starting with <code>pypeline-</code> are ignored because Orbit's two-agent design first allocates a pypeline helper pod that runs <code>provision-node</code> and <code>connect-node</code> (see <a href="#nodes-two-agents">the two-agent dance</a>), and that pod enters its own <code>node()</code> block. Signal B, <code>Scheduling project:</code>, covers fan-out parents that never allocate a node at all. Earlier versions also counted <code>[Pipeline] stage</code>, <code>Running on</code> and <code>is provisioned from template</code>; those were removed because the helper pod and the master-side <code>radar()</code> call print them while the real node is still being provisioned.</p>
+  <p>The code comment records the validation against real consoles from build #12: the healthy <code>rhel81_latest</code> child showed signal A; the stuck <code>osx12p66-x14-trellix-skyhigh-orbit</code> and <code>DockerImageUpload</code> showed neither; <code>NPS_Tests/load_main_job</code> showed signal B 67 times.</p>
+
+  <h4>Code: executor starvation is not a provisioning stall</h4>
+  <p class="code-cap"><span class="path">pdsValidation/ProTeTo/test/app/orbit/runner/job_executor.py</span> · exp-test/radar-test-tab-reporting (commit 4dc517f)</p>
+  <pre class="code"><code>_EXECUTOR_WAIT_RE = re.compile(
+    r"Waiting for next available executor on\s+['‘’\"]?([^'‘’\"\s]+)"
+)
+_EXECUTOR_ASSIGNED_MARKERS = ("Running on ", "is provisioned from template")
+# … inside the 30 s poll loop:
+current_wait = (
+    None if provisioning_phase_done else _waiting_for_executor(console)
+)
+if current_wait:
+    executor_wait_seconds += poll_delta
+waiting_label = current_wait
+provisioning_elapsed = building_elapsed - executor_wait_seconds
+# …
+if (
+    not provisioning_phase_done
+    and not current_wait
+    and provisioning_elapsed &gt; self.stall_threshold_seconds
+):
+    self._abort_build(build_number)
+    raise ProvisioningStall(
+        f"no canonical past-provisioning marker after "
+        f"{self.stall_threshold_seconds / 60:.0f}min of build time"
+    )</code></pre>
+  <p>When every pod or VM for a label is busy, Jenkins prints <code>Waiting for next available executor on '&lt;label&gt;'</code> and then nothing until one frees. That is a capacity queue, not a broken provisioner. In QA run #4 (2026-12-04) only about three <code>mlos3_latest</code> pods ran at once on ProTeTo, six healthy jobs sat in this state, and the 25-minute cap killed all of them at about 1,510 seconds. The fix attributes each poll interval to the state seen at that poll: while the last wait line has no "executor assigned" marker after it, the time is added to <code>executor_wait_seconds</code> and subtracted from the provisioning clock. The 60-minute overall cap still counts it, so a label with zero capacity cannot hang the run forever. The message "There are no nodes with the label" is deliberately not matched, because that is a real misconfiguration.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 920 300" role="img" aria-label="JobExecutor clocks: up to 15 minutes to start, a 25 minute provisioning clock that pauses while Jenkins waits for an executor, a 60 minute overall cap, and a 90 minute outer budget for the whole run.">
+      <defs>
+        <marker id="ah-quality-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      </defs>
+      <text class="t z" x="20" y="24">One job inside trigger_master_builds.py (poll every 30 s)</text>
+      <rect class="box" x="20" y="44" width="150" height="50" rx="6"/>
+      <text class="t" x="95" y="66" text-anchor="middle">Queued</text>
+      <text class="t s" x="95" y="82" text-anchor="middle">start within 15 min</text>
+      <rect class="box hot" x="200" y="44" width="200" height="50" rx="6"/>
+      <text class="t b" x="300" y="66" text-anchor="middle">Provisioning clock</text>
+      <text class="t s" x="300" y="82" text-anchor="middle">25 min of build time</text>
+      <rect class="box" x="430" y="44" width="200" height="50" rx="6"/>
+      <text class="t" x="530" y="66" text-anchor="middle">Running</text>
+      <text class="t s" x="530" y="82" text-anchor="middle">signal A or B seen</text>
+      <rect class="box" x="660" y="44" width="120" height="50" rx="6"/>
+      <text class="t" x="720" y="66" text-anchor="middle">Terminal</text>
+      <text class="t s" x="720" y="82" text-anchor="middle">SUCCESS / FAILURE</text>
+      <line class="edge" x1="170" y1="69" x2="198" y2="69" marker-end="url(#ah-quality-2)"/>
+      <line class="edge hot" x1="400" y1="69" x2="428" y2="69" marker-end="url(#ah-quality-2)"/>
+      <line class="edge" x1="630" y1="69" x2="658" y2="69" marker-end="url(#ah-quality-2)"/>
+      <rect class="box" x="200" y="130" width="200" height="44" rx="6"/>
+      <text class="t" x="300" y="150" text-anchor="middle">Waiting for executor</text>
+      <text class="t s" x="300" y="165" text-anchor="middle">clock paused</text>
+      <line class="edge dash" x1="270" y1="94" x2="270" y2="128" marker-end="url(#ah-quality-2)"/>
+      <line class="edge dash" x1="330" y1="128" x2="330" y2="96" marker-end="url(#ah-quality-2)"/>
+      <text class="t s" x="345" y="116">assigned</text>
+      <rect class="box" x="430" y="130" width="200" height="44" rx="6"/>
+      <text class="t" x="530" y="150" text-anchor="middle">STUCK_PROVISIONING</text>
+      <text class="t s" x="530" y="165" text-anchor="middle">build.stop() at 25 min</text>
+      <line class="edge" x1="390" y1="94" x2="470" y2="128" marker-end="url(#ah-quality-2)"/>
+      <rect class="box" x="660" y="130" width="240" height="44" rx="6"/>
+      <text class="t" x="780" y="150" text-anchor="middle">ABORTED_OVERALL_TIMEOUT</text>
+      <text class="t s" x="780" y="165" text-anchor="middle">build.stop() at 60 min, any phase</text>
+      <line class="edge" x1="600" y1="94" x2="700" y2="128" marker-end="url(#ah-quality-2)"/>
+      <rect class="zone" x="20" y="200" width="880" height="80" rx="8"/>
+      <text class="t z" x="36" y="222">Whole run: outer wait 90 min (OUTER_WAIT_TIMEOUT_SECONDS = 5400)</text>
+      <text class="t s" x="36" y="246">On expiry: global_cancel_event is set, every unfinished job becomes ABORTED_RUNNER_BUDGET,</text>
+      <text class="t s" x="36" y="264">and the runner still collects results, posts the Radar record and the GChat card.</text>
+    </svg>
+    <figcaption>Each job runs against three clocks: a provisioning clock that pauses while Jenkins waits for a free executor, a 60-minute overall cap, and the 90-minute budget for the whole run.</figcaption>
+  </figure>
+
+  <p>The outer wait used to be 3,600 seconds. Build #16 (full QA, 12 top-level jobs, three parents fanning out about 110 children) finished with five results missing because the long-tail signing parents legitimately needed more than an hour, and a dropped future simply vanished from the summary. Two changes fixed it: the budget was raised to 5,400 seconds so it never collides with the per-job 60-minute cap, and on expiry the runner now writes an <code>ABORTED_RUNNER_BUDGET</code> result for every in-flight job instead of losing it. The log line <code>Collected N job results (expected M, delta D)</code> makes any remaining gap visible.</p>
+
+  <h4>Runner statuses</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Status</th><th>Raised by</th><th>Means</th><th>Radar case</th></tr></thead>
+    <tbody>
+      <tr><td><code>SUCCESS</code></td><td>Jenkins</td><td>The job passed.</td><td>Passed</td></tr>
+      <tr><td><code>FAILURE</code>, <code>UNSTABLE</code>, <code>ABORTED</code></td><td>Jenkins</td><td>The job ran and failed, or someone aborted it.</td><td>Failed</td></tr>
+      <tr><td><code>STUCK_PROVISIONING</code></td><td><code>ProvisioningStall</code></td><td>No signal A or B after 25 minutes of build time (executor waits excluded).</td><td>Failed</td></tr>
+      <tr><td><code>ABORTED_OVERALL_TIMEOUT</code></td><td><code>JobTimeout</code></td><td>Still running after 60 minutes; the message names the label if it was still queued.</td><td>Failed</td></tr>
+      <tr><td><code>ABORTED_RUNNER_BUDGET</code></td><td><code>RunnerBudgetExceeded</code> or outer wait</td><td>The 90-minute run budget expired first.</td><td>Failed</td></tr>
+      <tr><td><code>HANDLER_ERROR</code></td><td>runner</td><td>The runner could not handle the job, for example <code>UnknownJob</code> when a joblist path does not exist in that product.</td><td>Failed</td></tr>
+      <tr><td><code>ERROR</code></td><td>runner</td><td>Jenkins unreachable for too many consecutive polls; the build itself is left alone.</td><td>Failed</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every non-success status maps to Failed on Radar. The module docstring states the reason: the runner validates Orbit itself, so a stuck or aborted job is an Orbit failure, not "pending".</p>
+
+  <h4>Code: one Radar case per job</h4>
+  <p class="code-cap"><span class="path">pdsValidation/ProTeTo/test/app/orbit/runner/radar_test_report.py</span> · exp-test/radar-test-tab-reporting</p>
+  <pre class="code"><code>def _case_name(job) -&gt; str:
+    """Job path, plus status and a short error reason when it didn't pass."""
+    name = job.url
+    if _case_result(job) == FAILED:
+        if job.status:
+            name = f"{name} [{job.status}]"
+        reason = _error_reason(job)
+        if reason:
+            name = f"{name} - {reason}"
+    return name[:_MAX_CASE_NAME]
+
+def build_consolidated_payload(job_results, build_record_id, release_version,
+                               platform, architecture, url=''):
+    by_product = OrderedDict()
+    for job in job_results:
+        by_product.setdefault(job.product or 'unknown', []).append(job)
+    suites = []
+    all_passed = True
+    for product, jobs in by_product.items():
+        cases = [{"TestCaseName": _case_name(j), "TestCaseResult": _case_result(j)}
+                 for j in jobs]
+        all_passed = all_passed and all(c["TestCaseResult"] == PASSED for c in cases)
+        suites.append({"TestSuiteName": product[:_MAX_SUITE_NAME],
+                       "TotalNumberOfTests": len(cases), "TestCases": cases})
+    payload = {"BuildRecordID": int(build_record_id),
+               "TestType": test_type_for(release_version),   # "Orbit Release 4.25.0"
+               "Platform": platform, "Architecture": architecture,
+               "Suites": suites,
+               "Result": PASSED if (suites and all_passed) else FAILED}</code></pre>
+  <p>There are two modes. Consolidated mode (the master build record id is known) posts one record on the master job's build record: one suite per product, one case per job. Per-job mode (no master id) posts one record per job on that job's own build record and skips jobs whose record id was never resolved. The failure reason is chosen in order: the classifier's <code>smart_error_line</code>, else the first line of the runner's abort explanation, else the last line of the error message, collapsed to one line and cut to 300 characters. <code>report_to_radar()</code> wraps everything in <code>try/except</code> and only logs <code>[RadarTest] ...</code> warnings, so reporting can never change the runner's verdict or exit code.</p>
+  <p>The weakness of this design is visible in the shape: <code>NPS_Tests/load_main_job</code> covers about 70 labels with up to 10 stages each and still reports as one case. That is the main reason OrbitRegression moved to one case per check.</p>
+
+  <h3 id="quality-triage">Telling flaky infrastructure from real failures</h3>
+  <p>Triage is the expensive part of a release run. The run on 2026-12-04 (release 0.4.0, 13 jobs) passed 1 of 13. None of the 12 failures was an Orbit code regression: six jobs were killed while queued for <code>mlos3_latest</code> capacity, AVScan hit the 60-minute cap because its downstream build never started, and a leftover joblist entry produced <code>HANDLER_ERROR</code> on signing-tests-dev. A report that says "12 failed" without that split is useless to a release owner. The suite separates failures in four layers.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Layer</th><th>Mechanism</th><th>What it separates</th></tr></thead>
+    <tbody>
+      <tr><td>Phase detection</td><td><code>JobExecutor</code> signals A and B, executor-wait exclusion</td><td>Never got a node (infrastructure) vs failed while running (could be code).</td></tr>
+      <tr><td>Signature classification</td><td><code>runner/classifier.py</code> with rules from <code>failure_signatures.py</code>: substring rules with <code>match_any</code>, <code>match_all</code>, <code>must_mention_any</code>, <code>not_match</code>, evaluated by descending priority, first match wins</td><td>Known causes (signing service errors, provisioning, credentials) with a cause, an action and a runbook pointer. Runner aborts get fixed classifications such as <code>__runner_stuck_provisioning</code>.</td></tr>
+      <tr><td>Check isolation</td><td><code>reg.check()</code> in OrbitRegression: each assertion in its own stage, failures do not stop later checks</td><td>Which exact behaviour broke, inside a job that otherwise worked.</td></tr>
+      <tr><td>Human gate</td><td>Gate 2 in <a href="#quality-release">the release flow</a>; known signatures in <span class="path">.claude/knowledge/failure-modes.md</span></td><td>Product bug, environment problem or test bug, before anything is written to Jira.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Some signals that reliably point at infrastructure rather than code:</p>
+  <ul>
+    <li>The console ends with <code>Waiting for next available executor on '&lt;label&gt;'</code>: capacity on that label.</li>
+    <li>The console has a <code>pypeline-</code> node line but no <code>INFO [node()] Running on node:</code> for a real node: the helper pod ran but CDA or NPS never delivered the VM (see <a href="#nodes-cda">CDA</a> and <a href="#nodes-failures">node failures</a>).</li>
+    <li>AVScan logs <code>Still waiting on the build with GUID ... "Not started"</code> with a Radar 404: the downstream build never started.</li>
+    <li>The same job passes on a re-run with no code change, on the same label, within the same release.</li>
+  </ul>
+  <p>Signals that point at a real regression: a check fails with an assertion message (<code>reg.require</code> text) rather than a timeout; the failure reproduces on a second label of the same OS family; the failing step's pipeline-common version changed in this release (the version is on the build record, see <a href="#lifecycle-radar-calls">Radar calls during a build</a>).</p>
+  <aside class="note warn"><strong>Retries hide flakiness.</strong> The legacy NPS child job wraps each stage in <code>retry(3)</code> plus <code>catchError</code>, so a label that fails twice and passes once reports SUCCESS, and stages that are switched off (QwietAI when <code>EnableQwietAI=false</code>, the default) also report SUCCESS. OrbitRegression records a retry that eventually passed as PASS with a note (<code>reg.passedWithNote('passed on attempt 2/3')</code>), and a stage that did not run as SKIP. The planned runner retry is for environment failures only (<code>STUCK_*</code>, executor starvation), once, never for an assertion failure.</aside>
+
+  <h3 id="quality-structure">The OrbitRegression structure</h3>
+  <p>The suite is organised in four levels, and the names are chosen so that anyone on the Orbit team can find and run a test without asking:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Level</th><th>Is</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Product</td><td><code>OrbitRegression</code>: one Radar product, one Jenkins controller</td><td><code>…/product/orbitregression</code></td></tr>
+      <tr><td>Component</td><td>One Orbit capability = one Jenkins folder = one catalog file</td><td><code>Signing</code></td></tr>
+      <tr><td>Job</td><td>One functional area on one node = one Jenkinsfile</td><td><code>Signing/Windows_Sha2</code></td></tr>
+      <tr><td>Check</td><td>One thing verified = one Radar test case, with a stable id</td><td><code>SIGN-005 files are signed with the current skyhigh certificate</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Component</th><th>Area</th><th>Proves</th></tr></thead>
+    <tbody>
+      <tr><td><code>Suites</code></td><td>—</td><td>Entry points: <code>Release_Full</code>, <code>Release_Smoke</code>, <code>Release_Hotfix</code>, <code>Nightly_Smoke</code></td></tr>
+      <tr><td><code>NodeProvisioning</code></td><td>NODE</td><td>NPS and CDA provision, connect and run builds on every node label</td></tr>
+      <tr><td><code>SourceAcquisition</code></td><td>SCM</td><td>addGit, shared repos, Git LFS, Git credentials</td></tr>
+      <tr><td><code>BuildLifecycle</code></td><td>LIFE</td><td>Stages, parameters, notifications, sanitised logs, downstream triggers</td></tr>
+      <tr><td><code>RadarIntegration</code></td><td>RADAR</td><td>Builds are recorded correctly in Radar; webhook triggers</td></tr>
+      <tr><td><code>Dependencies</code></td><td>DEP</td><td>addOrbit, addEcm, addArtifactory, MockEcm</td></tr>
+      <tr><td><code>Artifactory</code></td><td>ART</td><td>Upload, publishBuildInfo, multiple instances, Skyhigh</td></tr>
+      <tr><td><code>Signing</code></td><td>SIGN</td><td>Every signing type and configuration, plus trustedCerts</td></tr>
+      <tr><td><code>Notarization</code></td><td>NOTA</td><td>Apple notarization for Trellix and Skyhigh</td></tr>
+      <tr><td><code>DockerImages</code></td><td>DOCK</td><td>orbitDocker build, test and publish on Linux, Windows and ARM64 image builders</td></tr>
+      <tr><td><code>SymbolServer</code></td><td>SYM</td><td>uploadSymbols to the symbol store</td></tr>
+      <tr><td><code>AvScan</code></td><td>AV</td><td>The AV scan step and its status API</td></tr>
+      <tr><td><code>CodeScans</code></td><td>SCAN</td><td>QwietAI, Coverity, Protex, Bullseye</td></tr>
+      <tr><td><code>Toolchains</code></td><td>TOOL</td><td>Tools baked into node images: Visual Studio, InstallShield, Java</td></tr>
+      <tr><td><code>Credentials</code></td><td>CRED</td><td>BYOC Vault credentials resolve on build nodes</td></tr>
+      <tr><td><code>EndToEnd</code></td><td>ETE</td><td>Full product-style builds on Linux, Windows and Mac</td></tr>
+      <tr><td><code>ReleaseSpecific</code></td><td>REL</td><td>One-time checks for a single release</td></tr>
+    </tbody>
+  </table></div>
+
+  <p>The repo layout follows the levels directly: one top-level folder per component holding <code>&lt;Job&gt;.groovy</code> Jenkinsfiles, a <code>catalog/</code> folder with one YAML file per component, <code>lib/</code> with the two loaded Groovy helpers, <code>tools/</code> with three Python scripts, <code>templates/</code> with <code>Job.groovy</code> and <code>RunAll.groovy</code>, and <code>docs/</code> with the generated catalog. Every component except <code>Suites</code> and <code>ReleaseSpecific</code> also has a <code>_RunAll</code> job that runs that component's jobs and records one result per job.</p>
+
+  <h3 id="quality-catalog">The catalog: tests as data</h3>
+  <p>The catalog is the single source of truth for what the suite tests. Jenkins folders, Radar components and jobs, tier membership, the "New features" record and the generated docs are all derived from it. The reason is drift: in ProTeTo, 284 jobs accumulated over years with names like <code>general_testing_somya</code> and <code>pdsbuil-3264</code>, and nobody could say which ones mattered for a release. A catalog that a script validates on every PR cannot drift silently.</p>
+
+  <h4>Code: a catalog entry</h4>
+  <p class="code-cap"><span class="path">orbit-regression/catalog/SymbolServer.yaml</span> · local branch initial-structure (not yet pushed)</p>
+  <pre class="code"><code>component: SymbolServer
+area: SYM
+purpose: symbols.uploadSymbols publishes Windows PDBs to the Orbit symbol store.
+owner: QA (Deepanshu Aggarwal)
+jobs:
+  _RunAll:
+    purpose: Runs every SymbolServer job; one result per job.
+    node_label: rhel81_latest
+    tiers: [smoke, hf, full]
+  Upload:
+    purpose: uploadSymbols publishes x86 + x64 PDB folders and keeps its logs consistent.
+    file: SymbolServer/Upload.groovy
+    node_label: w2k16-latest-orbit
+    expected_minutes: 20
+    ported_from: orbit-validation@master:symbolJenkins (ProTeTo/GeneralTesting/SymbolServerTest)
+    checks:
+      - id: SYM-001
+        title: uploadSymbols publishes x86 + x64 symbol folders
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SYM-002
+        title: a second uploadSymbols transaction to the same store succeeds
+        status: regression
+        tiers: [full]
+      - id: SYM-003
+        title: cumulative log records every transaction with 0 errors
+        status: regression
+        tiers: [hf, full]</code></pre>
+  <p>Each field has a consumer. <code>component</code> must equal the file name and becomes the Radar component short name and the Jenkins folder. <code>area</code> is the check-id prefix and must be unique across components. <code>node_label</code> documents the default <code>buildNodeLabel</code>; Windows is required here because <code>symstore</code> is Windows-only. <code>expected_minutes</code> drives the suite timeout (3 times the estimate, at least 30 minutes). <code>ported_from</code> keeps the trail back to the old ProTeTo job. Tiers are set per check, not per job: SYM-001 is in <code>smoke</code>, so the whole <code>Upload</code> job runs in the smoke tier, and all four checks run, because a job cannot run half of itself. The tier marks why the job is in the run.</p>
+
+  <h4>Code: the validator cross-checks catalog and Jenkinsfile</h4>
+  <p class="code-cap"><span class="path">orbit-regression/tools/catalog.py</span> · local branch initial-structure</p>
+  <pre class="code"><code>RADAR_COMPONENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+RADAR_JOB_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+COMPONENT_RE = re.compile(r"^[A-Z][A-Za-z0-9]+$")
+JOB_RE = re.compile(r"^(_RunAll|[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*)$")
+BANNED_SEGMENTS = {"test", "tests", "job", "jobs", "check", "checks"}
+CHECK_CALL_RE = re.compile(r"""reg\.check\(\s*'([A-Z]{2,6}-\d{3})'\s*,\s*(['"])(.*?)\2""")
+# …
+            code_checks = {cid: title for cid, _q, title in CHECK_CALL_RE.findall(text)}
+            for cid in catalog_checks.keys() - code_checks.keys():
+                if next((c for c in checks if c["id"] == cid), {}).get("status") != "retired":
+                    err(jwhere, f"{cid} is in the catalog but has no reg.check('{cid}', ...) in {gfile.name}")
+            for cid in code_checks.keys() - catalog_checks.keys():
+                err(jwhere, f"{cid} is called in {gfile.name} but missing from the catalog")
+            for cid in catalog_checks.keys() &amp; code_checks.keys():
+                if catalog_checks[cid] != code_checks[cid]:
+                    err(jwhere, f"{cid} title differs: catalog '{catalog_checks[cid]}' vs code '{code_checks[cid]}'")
+            for marker in ("loadRegressionLib()", "reg.finish()", "env.BUILDVERSION"):
+                if marker not in text:
+                    err(jwhere, f"Jenkinsfile is missing the standard '{marker}'")
+            if re.search(r"request\.(get|post|put|call)\(\s*url:\s*['\"](?!\$\{env\.RADAR_API\}|https?:)", text):
+                err(jwhere, "request.* urls must be absolute: \"${env.RADAR_API}/&lt;path&gt;\" (request does not add a base)")
+            if "@Library" in text:
+                err(jwhere, "never use @Library: pipeline-common is the implicit global library on Orbit masters")</code></pre>
+  <p>The validator reads every Jenkinsfile as text and extracts each <code>reg.check('&lt;ID&gt;', '&lt;title&gt;')</code> call with a regex, then compares the two sets in both directions and compares titles. A check in the catalog without code, code without a catalog entry, or a renamed title all fail validation. The other rules encode lessons learned on Orbit:</p>
+  <ul>
+    <li><strong>Radar regexes.</strong> Radar's taxonomy rejects component names outside <code>NamesRegEx</code> and job names outside <code>JobNameRegEx</code> (see <a href="#radar-taxonomy">taxonomy</a>). The validator applies those, plus stricter PascalCase rules, before Radar ever sees a name.</li>
+    <li><strong>No bare Radar paths.</strong> pipeline-common's <code>request.*</code> does not prefix <code>RADAR_API</code>; only <code>global.radarUrl.*</code> entries are prefixed. A relative URL would silently call the wrong host, so it is a validation error.</li>
+    <li><strong>No <code>@Library</code>.</strong> pipeline-common is mounted on every Orbit controller and registered as the implicit global library <code>orbit</code> (see <a href="#jenkins-library">the shared library</a>). <code>@Library('pipeline-common@development')</code> fails with "Could not find any definition of libraries".</li>
+    <li><strong>Standard markers.</strong> <code>env.BUILDVERSION</code> must be set (it versions the Radar record), <code>loadRegressionLib()</code> and <code>reg.finish()</code> must appear (without them nothing reports).</li>
+    <li><strong>Incubating checks need provenance.</strong> A check with <code>status: incubating</code> must carry <code>jira</code> and <code>introduced_in</code>, so the "New features" record can be traced to tickets.</li>
+    <li><strong>_RunAll lists stay complete.</strong> Each <code>_RunAll.groovy</code> has a literal <code>final List JOBS = [...]</code>; the validator requires it to equal the catalogued jobs that still have a non-retired check.</li>
+    <li><strong>Generated files are fresh.</strong> <code>docs/catalog.json</code> must equal what <code>render</code> would produce, so the stdlib-only <code>suite.py</code> never plans from a stale copy.</li>
+  </ul>
+  <p>On 2026-12-14 the validator reports <code>17 components, 102 jobs, 331 checks, 0 errors</code>. The 102 jobs are 83 regression jobs, 4 suite entry points and 15 component runners.</p>
+
+  <h4>Code: syncing Radar from the catalog</h4>
+  <p class="code-cap"><span class="path">orbit-regression/tools/sync_radar.py</span> · local branch initial-structure</p>
+  <pre class="code"><code>    if args.env == "prod" and args.apply and not args.yes_prod:
+        sys.exit("Refusing to write to PROD Radar without --yes-prod.")
+    comps = catalog.load_catalog()
+    errors = catalog.validate(comps)
+    if errors:
+        sys.exit("Catalog is not valid; fix it first (python tools/catalog.py validate).")
+    # …
+    for j in radar.call(f"BuildSystemJob/GetBuildSystemJobsByProductId?productId={pid}") or []:
+        existing_jobs[(j["ComponentConfigShortName"], j["Name"])] = j
+    # …
+                cid = radar.call("Component/CreateConfig", {
+                    "productId": pid, "shortName": cname, "longName": long_name,
+                    "whitelistingPromotionState": None, "active": True,
+                    "whitelistingExclusions": [],  # omitting this crashes CreateConfig (null .Where)
+                })["Id"]
+    # …
+                radar.call("BuildSystemJob/Create", {
+                    "ComponentConfigId": cid, "Name": jname, "Type": "pipeline",
+                    "ScmProvider": "git", "ScmScriptPath": script, "ScmDiscovery": "branches",
+                    "ScmIncludes": args.branch, "ScmExcludes": "",
+                    "RepoName": REPO_NAME, "RepoOwner": REPO_OWNER,
+                    # …
+                    "Active": True, "BranchBuildStrategy": "Default", "NoScmTriggerBranch": "",
+                    "GithubInstanceId": GITHUB_INSTANCE_ID,
+                })</code></pre>
+  <p>The script makes Radar match the catalog and never deletes. A component maps to a Radar ComponentConfig (the unversioned parent of jobs and component versions, see <a href="#radar-data-model">the data model</a>); a job maps to a <code>BuildSystemJob</code> whose <code>ScmScriptPath</code> is <code>&lt;Component&gt;/&lt;Job&gt;.groovy</code> on branch <code>main</code> of <code>trellix-utilities/orbit-regression</code>, GitHub instance 2 (github.trellix.com). Existing jobs whose repo, script path or branch differ are printed as <code>~ drift</code>, and active Radar jobs that are not in the catalog as <code>! not in catalog</code>; a person decides what to do with them. The PROD guard (<code>--yes-prod</code> on top of <code>--apply</code>) follows the team rule that every PROD write needs an explicit confirmation. The <code>whitelistingExclusions: []</code> comment documents a real Radar bug found while creating product 554: omitting the field crashes <code>Component/CreateConfig</code> with a null reference.</p>
+
+  <h3 id="quality-checks">How a job reports what it tested</h3>
+  <p>Every job loads a small helper library from its own checkout. Each assertion runs inside a named check:</p>
+  <pre class="code"><code>reg.check('SYM-003', 'cumulative log records every transaction with 0 errors') {
+    reg.require(fileExists(COMPLETE_LOG), "${COMPLETE_LOG} was not written")
+    String completeLog = readFile(file: COMPLETE_LOG, encoding: 'UTF-8')
+    int ok = completeLog.count('Number of errors = 0')
+    reg.require(ok == 2 * symbolLocations.size(),
+                "expected ${2 * symbolLocations.size()} 'Number of errors = 0' entries, found ${ok}")
+}
+reg.finish()   // results file, Radar Test record, build verdict</code></pre>
+  <ul>
+    <li>A failing check does not stop the next one; the build fails at the end if any check failed.</li>
+    <li>A check that deliberately did not run reports SKIP with a reason, never a fake pass.</li>
+    <li>Each job archives <code>orbit-test-results.json</code> and posts a Test record on its own Radar build (unless the <code>postToRadar</code> parameter is off), so a single job run by hand shows its checks in Radar too.</li>
+    <li><code>Suites/Release_Full</code> collects every job's results and posts two records on its own build: <code>Orbit Release 4.25.0</code> (one suite per component) and <code>Orbit Release 4.25.0 - New features</code> (the release's <code>incubating</code> checks).</li>
+  </ul>
+  <aside class="note warn"><strong>Radar quirks for test records.</strong> Test records cannot be deleted, so experiments use throw-away versions such as 0.0.9x. Radar has no error field on a test case, so the one-line reason goes in the case name. The record's platform must be one of Radar's enumerated values; on QA <code>linux</code> and <code>osx</code> are accepted and no Windows spelling has been found yet.</aside>
+
+  <h4>Why the helper is a loaded script</h4>
+  <p>The helper is <span class="path">orbit-regression/lib/OrbitRegression.groovy</span> (310 lines). It is not a shared-library step because pipeline-common is the only global library on Orbit controllers and it belongs to the dev team; QA cannot add steps to it without a pipeline-common release. Instead, every job checks out its own repo into <code>.orbit-regression/</code> and calls Jenkins' <code>load</code> step, which evaluates the file and returns the script object. A change to the helper reaches every job on its next build, with no library release and no script approval. The cost is one extra checkout per job, a few seconds.</p>
+  <p class="code-cap"><span class="path">orbit-regression/templates/Job.groovy</span> · local branch initial-structure</p>
+  <pre class="code"><code>env.BUILDVERSION       = params.releaseVersion ?: '0.0.1'   // must be set before buildnode()
+env.DEBUGLEVEL         = params.debugLevel ?: '4'
+env.KeepFailedNode     = params.keepFailedNode ? 'true' : 'false'
+env.ORBIT_TEST_JOB     = 'true'
+env.skipECM            = 'true'
+env.EMAILONLYONFAILURE = 'true'
+
+def loadRegressionLib() {
+    dir('.orbit-regression') { checkout scm }
+    return load('.orbit-regression/lib/OrbitRegression.groovy')
+}</code></pre>
+  <p>These lines are the standard header that every job keeps identical. <code>BUILDVERSION</code> becomes the Radar component version of the build record, so a job started by <code>Release_Full</code> with <code>releaseVersion=4.25.0</code> appears under version 4.25.0 of its component. <code>KeepFailedNode</code> is read by pipeline-common's node teardown (see <a href="#nodes-lifecycle">node lifecycle</a>). <code>skipECM</code> skips the ECM dependency step, and <code>EMAILONLYONFAILURE</code> keeps passing runs quiet. <code>checkout scm</code> works because Radar created the job with this repo as its SCM.</p>
+
+  <h4>Code: check() records PASS, FAIL or SKIP and keeps going</h4>
+  <p class="code-cap"><span class="path">orbit-regression/lib/OrbitRegression.groovy</span> · local branch initial-structure</p>
+  <pre class="code"><code>def check(String id, String title, Map opts, Closure body) {
+    long t0 = System.currentTimeMillis()
+    String status = 'PASS'
+    String reason = ''
+    Integer limit = opts?.timeoutMinutes ? (opts.timeoutMinutes as Integer) : null
+    stage("${id} ${title}") {
+        try {
+            def out
+            if (limit) {
+                timeout(time: limit, unit: 'MINUTES') { out = body() }
+            } else {
+                out = body()
+            }
+            if (out instanceof Map &amp;&amp; out.orbitRegressionSkip) {
+                status = 'SKIP'
+                reason = out.reason ?: ''
+            } // … orbitRegressionNote: PASS with a note
+        } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException e) {
+            long elapsed = System.currentTimeMillis() - t0
+            if (limit &amp;&amp; elapsed &gt;= limit * 60000L - 5000L) {
+                status = 'FAIL'
+                reason = "timed out after ${limit} min"
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                    error("FAIL ${id}: ${reason}")
+                }
+            } else {
+                record(id, title, 'FAIL', 'aborted: ' + oneLine(e), elapsed)
+                throw e
+            }
+        } catch (Throwable e) {
+            status = 'FAIL'
+            reason = oneLine(e)
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                error("FAIL ${id}: ${reason}")
+            }
+        }
+    }
+    record(id, title, status, reason, System.currentTimeMillis() - t0)
+    return status == 'PASS'
+}</code></pre>
+  <p>Each check becomes a Jenkins stage named <code>&lt;ID&gt; &lt;title&gt;</code>, so the stage view and Blue Ocean show one box per check. The closure's return value carries intent: a map with <code>orbitRegressionSkip</code> (from <code>reg.skipped('why')</code>) records SKIP, a map with <code>orbitRegressionNote</code> records PASS with a reason. Any exception records FAIL with the first non-blank line of the message, truncated to 300 characters; <code>catchError</code> paints that stage red and marks the build FAILURE but lets execution continue to the next check.</p>
+  <p>The interesting branch is <code>FlowInterruptedException</code>. Jenkins raises it both when a <code>timeout</code> step fires and when a person clicks Abort, and the two must be handled oppositely. The helper compares elapsed time with the per-check limit: if the check ran for at least the limit minus 5 seconds, it was the check's own timeout, so the check fails and the job carries on. Otherwise someone aborted the build, so the result is recorded and the exception is re-thrown to stop the job. That is why the conventions forbid wrapping a check in your own <code>timeout()</code>: the helper could not tell it apart from an abort.</p>
+
+  <h4>Code: finish() writes the contract, then posts to Radar</h4>
+  <p class="code-cap"><span class="path">orbit-regression/lib/OrbitRegression.groovy</span> · local branch initial-structure</p>
+  <pre class="code"><code>    Map summary = [
+        schema         : SCHEMA_VERSION,           // '1'
+        product        : 'OrbitRegression',
+        component      : meta.component,
+        job            : meta.job,
+        build_url      : env.BUILD_URL,
+        build_record_id: buildRecordId(),
+        release_version: env.BUILDVERSION,
+        result         : failed ? 'FAIL' : (results ? 'PASS' : 'FAIL'),
+        totals         : [total: results.size(), passed: passed, failed: failed.size(), skipped: skippedCount],
+        checks         : results,
+    ]   // … build_number, node_label, duration_ms
+    dir(env.WORKSPACE) {
+        writeJSON(file: RESULTS_FILE, json: summary, pretty: 2)
+        archiveArtifacts(artifacts: RESULTS_FILE, allowEmptyArchive: false, fingerprint: false)
+        echo "ORBIT_REGRESSION_RESULTS_JSON: ${writeJSON(returnText: true, json: summary)}"
+    }
+    if (params.postToRadar != false) { postToRadar(summary) }
+    if (!results) { error('No checks were recorded - the job ran nothing.') }
+    if (failed) { error("${failed.size()} of ${results.size()} checks failed: ${failed.collect { it.id }.join(', ')}") }
+}
+// … private def postToRadar(Map summary):
+    Map body = [
+        BuildRecordID: brid,
+        TestType     : truncate(testType, 100),   // "Orbit Regression 4.25.0"
+        Platform     : detectPlatform(),          // 'linux' | 'osx' | 'windows'
+        Architecture : 'x64',
+        URL          : truncate(env.BUILD_URL ?: '', 1000),
+        Result       : summary.result == 'PASS' ? 'Passed' : 'Failed',
+        Suites       : [[TestSuiteName: truncate("${meta.component}/${meta.job}", 500),
+                         TotalNumberOfTests: cases.size(), TestCases: cases]],
+    ]
+    for (String platform in ([body.Platform, 'linux'] as LinkedHashSet)) {
+        body.Platform = platform
+        try {
+            def resp = request.post(url: "${env.RADAR_API}/Test/TestRecord", token: 'orbit_radar_cred', json: body,
+                                    fail: true, error: 'Failed to post the Test record to Radar.')
+            return
+        } catch (Throwable e) {
+            echo "Radar: Test record with platform '${platform}' rejected: ${oneLine(e)}"
+        }
+    }</code></pre>
+  <p>The order of operations is the important design choice. The results file is written and archived first, and the same JSON is echoed as one console line, so the results exist in two places that Jenkins keeps even if Radar is down. Radar posting comes next and is best effort: every exception is caught and logged. The verdict comes last: a job with zero recorded checks fails ("the job ran nothing"), because an empty job reporting green is the worst false pass; any FAIL fails the build with the list of failed ids.</p>
+  <p><code>buildRecordId()</code> asks pipeline-common's <code>orbit.buildRecordId()</code> first and falls back to <code>env.BUILD_RECORD_ID</code>; outside an Orbit <code>node()</code> block there is no record and posting is skipped. The platform loop exists because Radar validates <code>Platform</code> against its Enumerates table (domain 10) and no Windows spelling is accepted on QA, so Windows jobs try <code>windows</code> and then fall back to <code>linux</code>. A <code>LinkedHashSet</code> removes the duplicate when the first choice already was <code>linux</code>. Each <code>request.post</code> itself retries 3 times with a 3-minute timeout per attempt (pipeline-common <span class="path">vars/request.groovy</span>), and it reads the bearer token from the password field of <code>orbit_radar_cred</code>.</p>
+
+  <h3 id="quality-suites">Suite runs: SuiteRunner and suite.py</h3>
+  <p>A suite job is a thin Jenkinsfile (<span class="path">orbit-regression/Suites/Release_Full.groovy</span>, 51 lines) that validates <code>releaseVersion</code> against <code>\d+\.\d+\.\d+(\.\d+)?</code>, sets the standard environment, allocates <code>buildnode('rhel81_latest')</code> so pipeline-common creates a Radar build record for the suite itself, then calls <code>suite.run(tier: 'full', testTypePrefix: 'Orbit Release')</code>. The four suites differ only in tier and Test-type prefix: <code>Release_Full</code> (full), <code>Release_Smoke</code> (smoke), <code>Release_Hotfix</code> (hf, "Orbit Hotfix"), <code>Nightly_Smoke</code> (smoke, "Orbit Nightly", schedule off until the tier is green). Suite parameters add <code>components</code>, <code>jobs</code> and <code>maxParallel</code> to the standard five, and <code>disableConcurrentBuilds()</code> stops two release runs from fighting over QA capacity.</p>
+
+  <h4>Code: the Run stage, batched with a per-job timeout</h4>
+  <p class="code-cap"><span class="path">orbit-regression/lib/SuiteRunner.groovy</span> · local branch initial-structure</p>
+  <pre class="code"><code>    stage('Run') {
+        int width = Math.max(1, (params.maxParallel ?: '5') as Integer)
+        for (int i = 0; i &lt; plan.size(); i += width) {
+            List batch = plan[i..&lt;Math.min(i + width, plan.size())]
+            Map branches = [:]
+            for (def p in batch) {
+                def item = p
+                branches[item.job] = {
+                    long t0 = System.currentTimeMillis()
+                    Map out = [job: item.job, result: 'NOT_STARTED', url: '', number: 0]
+                    try {
+                        timeout(time: item.timeout_minutes as Integer, unit: 'MINUTES') {
+                            def b = build(job: "../${item.job}", wait: true, propagate: false, parameters: [
+                                string(name: 'releaseVersion', value: release),
+                                string(name: 'debugLevel', value: env.DEBUGLEVEL ?: '4'),
+                                booleanParam(name: 'keepFailedNode', value: params.keepFailedNode == true),
+                                booleanParam(name: 'postToRadar', value: params.postToRadar != false),
+                            ])
+                            out.result = b.result
+                            out.url = b.absoluteUrl
+                            out.number = b.number
+                        }
+                    } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException e) {
+                        long limitMs = (item.timeout_minutes as Long) * 60000L
+                        if (System.currentTimeMillis() - t0 &lt; limitMs - 5000L) {
+                            throw e
+                        }
+                        out.result = 'TIMEOUT'
+                        out.error = "exceeded ${item.timeout_minutes} min"
+                    } catch (Throwable e) {
+                        out.error = e.message
+                    }
+                    out.ms = System.currentTimeMillis() - t0
+                    builds &lt;&lt; out
+                }
+            }
+            parallel branches
+        }
+        writeJSON(file: 'builds.json', json: builds, pretty: 1)
+    }</code></pre>
+  <p>The loop runs <code>maxParallel</code> children at a time with the Jenkins <code>build</code> step and <code>propagate: false</code>, so a failed child returns its result instead of throwing. The job path <code>../&lt;Component&gt;/&lt;Job&gt;</code> is relative to the <code>Suites</code> folder, which works because every component is a sibling folder on the same controller. The same "own timeout vs user abort" test as in <code>check()</code> applies: a child that ran out its timeout becomes <code>TIMEOUT</code> and the suite continues; a person aborting the suite stops it. The child's own parameters pass the release down, which is how a single <code>releaseVersion</code> value ends up as the Radar version on every child build.</p>
+  <p>Batching is simple on purpose. A batch waits for its slowest member before the next batch starts, so the plan is sorted longest first to keep slow jobs from ending up alone at the tail. Per-label concurrency, which is what QA capacity actually limits, is not modelled yet; see <a href="#quality-gaps">known gaps</a>.</p>
+
+  <h4>Code: plan and report</h4>
+  <p class="code-cap"><span class="path">orbit-regression/tools/suite.py</span> · local branch initial-structure</p>
+  <pre class="code"><code>            minutes = int(job.get("expected_minutes") or 0)
+            plan.append({
+                "job": f"{comp['component']}/{jname}",
+                "component": comp["component"],
+                "timeout_minutes": max(30, minutes * 3) if minutes else DEFAULT_TIMEOUT_MIN,
+                "incubating": [c["id"] for c in checks if c.get("status") == "incubating"],
+            })
+    # Longest first so the slow jobs don't end up alone at the tail of the run.
+    plan.sort(key=lambda p: -p["timeout_minutes"])
+# … cmd_report:
+        res = fetch_results(b.get("url", "")) if b.get("number") else None
+        if not res or not res.get("checks"):
+            reason = f"{b.get('result', 'NOT_STARTED')} {b.get('url') or b.get('error') or ''}".strip()
+            regression.setdefault(comp, []).append({
+                "TestCaseName": trunc(f"{job} did not report - {reason}", 1000),
+                "TestCaseResult": "Failed",
+            })
+            continue
+        for c in res["checks"]:
+            name = f"{c['id']} {job.split('/', 1)[1]} &gt; {c['title']}"
+            if c.get("reason"):
+                name += f" - {trunc(c['reason'], REASON_MAX)}"
+            case = {"TestCaseName": trunc(name, 1000), "TestCaseResult": case_result(c.get("status", ""))}
+            target = incubating if c["id"] in incubating_ids else regression
+            target.setdefault(comp, []).append(case)</code></pre>
+  <p><code>plan</code> reads only <code>docs/catalog.json</code>, so the suite node needs nothing beyond Python's standard library; SuiteRunner finds an interpreter by trying <code>/usr/local/orbit/python/bin/python</code>, then <code>python3</code>, then <code>python</code>. The timeout is three times the catalog estimate with a 30-minute floor, or 90 minutes when no estimate exists. <code>report</code> downloads each child's <code>&lt;build&gt;/artifact/orbit-test-results.json</code> with Jenkins basic auth from <code>JENKINS_USER</code> and <code>JENKINS_TOKEN</code> (bound from <code>pdsval_test</code> by the Groovy caller). A child with no results becomes one failed case named "<code>&lt;Component&gt;/&lt;Job&gt; did not report</code>", so a crash before <code>reg.finish()</code> can never disappear from the report. Checks whose ids are in the plan's <code>incubating</code> list go to a second record, "<code>&lt;test-type&gt; - New features</code>".</p>
+  <p>The Python side builds bodies without <code>BuildRecordID</code>; the Groovy Report stage adds the suite's own id from <code>orbit.buildRecordId()</code> and posts each record with <code>request.post</code>. Splitting it this way keeps credentials for Radar inside pipeline-common's credential binding and keeps the Python testable on a laptop.</p>
+
+  <h3 id="quality-radar-contract">The Radar Test record contract</h3>
+  <p>Both runners write to the same endpoint: Radar's Test controller, the same target the radar-uploader CLI writes to with <code>test -xml=junit</code>. The Test tab on a build in radar-client reads it back. The contract below is from the radar-backend code on <code>origin/development</code> and was verified on QA (records 19575 to 19583).</p>
+
+  <h4>Code: what Radar validates</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Controllers/TestController.cs</span> · origin/development</p>
+  <pre class="code"><code>[Authorize]
+[Route("api/[controller]")]
+public class TestController(ITestService testService) : BaseController
+{
+    [HttpPost("TestRecord")]
+    [ValidateModelFilter]
+    [ProductAction(AuthorizationArgumentsType.BuildRecordIdInModel, "BuildRecordID")]
+    [ProducesResponseType(typeof(TestRecordIdDto), 200)]
+    public TestRecordIdDto TestRecord([Required] TestRecordModel model)
+    {
+        if (!testService.CheckForValidPlatformValue(model.Platform))
+            throw new BadRequestException($"Invalid test platform value: '{model.Platform}'.");
+        if (!testService.CheckForValidArchitectureValue(model.Architecture))
+            throw new BadRequestException($"Invalid test architecture value: '{model.Architecture}'.");
+        if (model.Result != null)
+        {
+            if (!testService.CheckForValidTestResult(model.Result))
+                throw new BadRequestException($"Invalid test record result '{model.Result}', use one of Passed, Failed or Pending.");
+        }
+        else { model.Result = string.Empty; }
+        // … map Suites -&gt; TestSuite, TestCases -&gt; TestCaseResult { Name, Result = c.TestCaseResult ?? "" }
+        testService.SaveTestRecord(record);
+        return new TestRecordIdDto { TestRecordId = record.TestRecordId };
+    }
+    // … POST TestRecordResult, POST TestCaseResult, GET TestResults?buildRecordId=</code></pre>
+  <p>Three checks run before anything is saved, always in this order: platform, architecture, result. Platform is looked up in the <code>Enumerates</code> table with <code>DomainId</code> equal to <code>ValidOSPlatformValuesDomain</code> (10 in appsettings), compared lowercased. Architecture is hard-coded in <code>BackendHelper.CheckForValidArchitectureValue</code>: only <code>x86</code> and <code>x64</code>. Record result is hard-coded too: <code>passed</code>, <code>failed</code> or <code>pending</code>, case-insensitive, or omitted. Test case results are not validated at all. <code>[ProductAction(BuildRecordIdInModel)]</code> checks that the caller has rights on the product that owns the build record, which is why the token must belong to an account with access to ProTeTo or OrbitRegression.</p>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Field</th><th>Rule</th><th>What the suite sends</th></tr></thead>
+    <tbody>
+      <tr><td><code>BuildRecordID</code></td><td>Required int; caller must have product rights on it</td><td>The suite's or the job's own BRID</td></tr>
+      <tr><td><code>TestType</code></td><td>Required, at most 100 characters</td><td><code>Orbit Release 4.25.0</code>, <code>... - New features</code>, <code>Orbit Regression 4.25.0</code></td></tr>
+      <tr><td><code>Platform</code></td><td>Required, must be in Enumerates domain 10</td><td><code>linux</code> (suite records); <code>linux</code>, <code>osx</code> or <code>windows</code> then <code>linux</code> (job records)</td></tr>
+      <tr><td><code>Architecture</code></td><td>Required, <code>x86</code> or <code>x64</code></td><td><code>x64</code></td></tr>
+      <tr><td><code>URL</code></td><td>Optional, at most 1,000 characters</td><td>The Jenkins <code>BUILD_URL</code></td></tr>
+      <tr><td><code>Result</code></td><td>Optional; Passed, Failed or Pending</td><td>Failed if any case failed, else Passed</td></tr>
+      <tr><td><code>TestSuiteName</code></td><td>Required, at most 500 characters</td><td>Component (suite records) or <code>Component/Job</code> (job records)</td></tr>
+      <tr><td><code>TestCaseName</code></td><td>Required, at most 1,000 characters</td><td><code>&lt;ID&gt; &lt;Job&gt; &gt; &lt;title&gt;[ - reason]</code></td></tr>
+      <tr><td><code>TestCaseResult</code></td><td>Not validated</td><td><code>Passed</code>, <code>Failed</code> or <code>Skipped</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>A real payload</h4>
+  <p>This is the body for a small <code>Release_Full</code> run in which <code>SymbolServer/Upload</code> reported with SYM-003 failing and <code>Signing/TrustedCerts</code> never started. The Signing suite is verbatim output of <code>suite.py report</code> on that input; the SymbolServer cases follow the same code path for a child that did report. SuiteRunner adds <code>BuildRecordID</code> just before posting.</p>
+  <pre class="code"><code>POST https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Test/TestRecord
+Authorization: Bearer &lt;token from orbit_radar_cred&gt;
+{
+ "BuildRecordID": 2113481,
+ "TestType": "Orbit Release 0.0.90",
+ "Platform": "linux",
+ "Architecture": "x64",
+ "URL": "https://jenkins-qa.orbit.corp.entsec.com/product/orbitregression/job/Suites/job/Release_Full/7/",
+ "Result": "Failed",
+ "Suites": [
+  {"TestSuiteName": "SymbolServer", "TotalNumberOfTests": 4, "TestCases": [
+   {"TestCaseName": "SYM-001 Upload &gt; uploadSymbols publishes x86 + x64 symbol folders", "TestCaseResult": "Passed"},
+   {"TestCaseName": "SYM-002 Upload &gt; a second uploadSymbols transaction to the same store succeeds", "TestCaseResult": "Passed"},
+   {"TestCaseName": "SYM-003 Upload &gt; cumulative log records every transaction with 0 errors - expected 4 'Number of errors = 0' entries, found 2", "TestCaseResult": "Failed"},
+   {"TestCaseName": "SYM-004 Upload &gt; per-transaction log is cleared after upload", "TestCaseResult": "Passed"}]},
+  {"TestSuiteName": "Signing", "TotalNumberOfTests": 1, "TestCases": [
+   {"TestCaseName": "Signing/TrustedCerts did not report - NOT_STARTED node label not found", "TestCaseResult": "Failed"}]}
+ ]
+}
+
+200 OK
+{"TestRecordId": 19584}</code></pre>
+  <p>The record id in the response is illustrative; the BRID and URL are examples of the real formats. On read-back, <code>GET Test/TestResults?buildRecordId=</code> returns results upper-cased, and radar-client counts a case as passed, failed or skipped by the prefix <code>pass</code>, <code>fail</code> or <code>skip</code> (case-insensitive); anything else shows as pending. That is why <code>Skipped</code> works for cases even though Radar never validates it.</p>
+  <aside class="note warn"><strong>Four things the contract does not give you.</strong> No delete: a wrong record stays on the build forever, so experiments use throw-away versions on throw-away builds. No error or log field on a case: the reason rides in the name. <code>POST Build/BuildLog</code> stores unlimited text but radar-client never shows it; the Logs tab is <code>Build/ConsoleLog</code>, a proxy of the Jenkins console. No endpoint lists the valid platforms: probe with <code>Result: "Bogus"</code>, because platform is validated first, so an "invalid result" error proves the platform was accepted without creating a record. No Windows platform value on QA yet.</aside>
+  <p>Radar also has an InterOp controller for interoperability test results. It was considered first (epic PDSBUIL-3858) and dropped on 2026-12-02 in favour of the Test tab, because the Test tab is already on every build page, takes suites and cases in one call, and is what radar-uploader writes. See <a href="#radar-results">Radar results</a> for the other result types a build can carry.</p>
+
+  <h3 id="quality-flow">How information flows through a release run</h3>
+  <p>The whole suite is a chain of identifiers handed from one system to the next. Knowing which identifier is created where is what makes a failure debuggable: if a Test record is missing, the question is always which link in this chain broke.</p>
+  <ol class="steps">
+    <li><strong>Person to suite job.</strong> The release owner (or <code>/validate-release</code>) starts <code>Suites/Release_Full</code> with <code>releaseVersion=4.25.0</code>. The Jenkinsfile validates the format and sets <code>env.BUILDVERSION</code>.</li>
+    <li><strong>Suite job to Radar.</strong> <code>buildnode()</code> runs pipeline-common's <code>node()</code>, whose <code>radar()</code> call posts <code>Build/BuildRecord</code> with product OrbitRegression, component Suites and version 4.25.0, before the pypeline version gate and node provisioning (see <a href="#radar-build-recording">build recording</a>). Radar returns the BRID; pipeline-common stores it and exposes it as <code>orbit.buildRecordId()</code> and <code>env.BUILD_RECORD_ID</code>.</li>
+    <li><strong>Catalog to plan.</strong> <code>suite.py plan --tier full</code> turns <code>docs/catalog.json</code> into <code>plan.json</code>: job paths, timeouts, incubating ids.</li>
+    <li><strong>Suite to children.</strong> The <code>build</code> step passes <code>releaseVersion</code>, <code>debugLevel</code>, <code>keepFailedNode</code> and <code>postToRadar</code>. Each child repeats step 2 for itself, so every child gets its own BRID under its own component at version 4.25.0, and a build node through Kubernetes or NPS and CDA (see <a href="#nodes-sequence">the node sequence</a>).</li>
+    <li><strong>Child to its artifacts.</strong> <code>reg.finish()</code> writes <code>orbit-test-results.json</code> (with <code>build_record_id</code>, <code>release_version</code>, <code>checks[]</code>), archives it, and echoes <code>ORBIT_REGRESSION_RESULTS_JSON:</code>.</li>
+    <li><strong>Child to Radar.</strong> The child posts <code>Test/TestRecord</code> on its own BRID with TestType <code>Orbit Regression 4.25.0</code> and one suite <code>Component/Job</code>. pipeline-common's <code>finally</code> block then posts the BUILD milestone as passed or failed (see <a href="#lifecycle-milestones">milestones</a>).</li>
+    <li><strong>Children to suite.</strong> The <code>build</code> step returns <code>result</code>, <code>absoluteUrl</code> and <code>number</code> into <code>builds.json</code>. <code>suite.py report</code> fetches each <code>&lt;absoluteUrl&gt;artifact/orbit-test-results.json</code> over Jenkins REST.</li>
+    <li><strong>Suite to Radar.</strong> SuiteRunner posts <code>Orbit Release 4.25.0</code> and <code>Orbit Release 4.25.0 - New features</code> on the suite's BRID. Radar returns a <code>TestRecordId</code> for each.</li>
+    <li><strong>Radar to people.</strong> radar-client's Test tab calls <code>GET Test/TestResults?buildRecordId=</code>. After Gate 2, <code>/release-writeback</code> copies findings to the PDSBUIL Jira tickets and to the PDSI testing document.</li>
+  </ol>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 940 400" role="img" aria-label="Identifier flow: releaseVersion goes from the suite job to each child; each child and the suite get a Radar build record id; children write orbit-test-results.json; the suite downloads them and posts consolidated Test records on its own build record.">
+      <defs>
+        <marker id="ah-quality-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      </defs>
+      <rect class="zone" x="20" y="20" width="560" height="360" rx="8"/>
+      <text class="t z" x="36" y="42">QA Jenkins controller /product/orbitregression</text>
+      <rect class="zone" x="660" y="20" width="260" height="360" rx="8"/>
+      <text class="t z" x="676" y="42">Radar QA (radar-backend)</text>
+      <rect class="box hot" x="50" y="70" width="220" height="60" rx="6"/>
+      <text class="t b" x="160" y="94" text-anchor="middle">Suites/Release_Full</text>
+      <text class="t s" x="160" y="112" text-anchor="middle">BUILDVERSION=4.25.0</text>
+      <rect class="box" x="50" y="250" width="220" height="60" rx="6"/>
+      <text class="t" x="160" y="274" text-anchor="middle">Signing/Windows_Sha2</text>
+      <text class="t s" x="160" y="292" text-anchor="middle">reg.check() x 10, reg.finish()</text>
+      <rect class="box" x="330" y="250" width="220" height="60" rx="6"/>
+      <text class="t" x="440" y="274" text-anchor="middle">orbit-test-results.json</text>
+      <text class="t s" x="440" y="292" text-anchor="middle">archived artifact</text>
+      <rect class="box" x="330" y="70" width="220" height="60" rx="6"/>
+      <text class="t" x="440" y="94" text-anchor="middle">suite.py report</text>
+      <text class="t s" x="440" y="112" text-anchor="middle">radar_records.json</text>
+      <rect class="box" x="690" y="70" width="200" height="60" rx="6"/>
+      <text class="t" x="790" y="94" text-anchor="middle">BuildRecord (suite)</text>
+      <text class="t s" x="790" y="112" text-anchor="middle">Suites @ 4.25.0</text>
+      <rect class="box" x="690" y="170" width="200" height="60" rx="6"/>
+      <text class="t" x="790" y="194" text-anchor="middle">TestRecord x 2</text>
+      <text class="t s" x="790" y="212" text-anchor="middle">Orbit Release 4.25.0</text>
+      <rect class="box" x="690" y="250" width="200" height="60" rx="6"/>
+      <text class="t" x="790" y="274" text-anchor="middle">BuildRecord (child)</text>
+      <text class="t s" x="790" y="292" text-anchor="middle">Signing @ 4.25.0</text>
+      <rect class="box" x="690" y="320" width="200" height="44" rx="6"/>
+      <text class="t" x="790" y="346" text-anchor="middle">TestRecord (child)</text>
+      <line class="edge hot" x1="160" y1="130" x2="160" y2="248" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="168" y="186">build: releaseVersion</text>
+      <text class="t s" x="168" y="202">postToRadar</text>
+      <line class="edge" x1="270" y1="280" x2="328" y2="280" marker-end="url(#ah-quality-3)"/>
+      <line class="edge" x1="440" y1="250" x2="440" y2="132" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="448" y="186">GET artifact</text>
+      <text class="t s" x="448" y="202">(pdsval_test)</text>
+      <line class="edge" x1="270" y1="80" x2="688" y2="80" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="600" y="66" text-anchor="middle">POST Build/BuildRecord</text>
+      <line class="edge dash" x1="688" y1="118" x2="272" y2="118" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="300" y="148">BRID</text>
+      <line class="edge hot" x1="550" y1="100" x2="688" y2="190" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="608" y="168" text-anchor="middle">POST Test/</text>
+      <text class="t s" x="608" y="182" text-anchor="middle">TestRecord</text>
+      <line class="edge" x1="270" y1="260" x2="688" y2="260" marker-end="url(#ah-quality-3)"/>
+      <line class="edge" x1="270" y1="300" x2="688" y2="342" marker-end="url(#ah-quality-3)"/>
+      <text class="t s" x="600" y="316" text-anchor="middle">own BRID</text>
+    </svg>
+    <figcaption>The release version flows down from the suite to every child, each build gets its own Radar build record, and results flow back up through an archived JSON file before the suite posts the consolidated records on its own build record.</figcaption>
+  </figure>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Identifier</th><th>Created by</th><th>Carried in</th><th>Consumed by</th></tr></thead>
+    <tbody>
+      <tr><td><code>releaseVersion</code> / <code>BUILDVERSION</code></td><td>person or <code>/validate-release</code></td><td>Jenkins parameter, then env var</td><td>pipeline-common <code>radar()</code> as ComponentVersion; TestType label</td></tr>
+      <tr><td>BRID (<code>BUILD_RECORD_ID</code>)</td><td>radar-backend on <code>POST Build/BuildRecord</code></td><td><code>orbit.buildRecordId()</code>, env var, results JSON</td><td><code>POST Test/TestRecord</code>; runner consolidated mode</td></tr>
+      <tr><td><code>BUILD_URL</code> / <code>absoluteUrl</code></td><td>Jenkins</td><td><code>builds.json</code>, Test record <code>URL</code></td><td><code>suite.py report</code> download; people clicking through from Radar</td></tr>
+      <tr><td>Check id (<code>SIGN-005</code>)</td><td>catalog author</td><td>catalog YAML, <code>reg.check()</code>, results JSON, case name</td><td>validator, report, people searching Radar</td></tr>
+      <tr><td><code>TestRecordId</code></td><td>radar-backend</td><td>POST response</td><td><code>TestRecordResult</code> / <code>TestCaseResult</code> updates (not used yet)</td></tr>
+      <tr><td>Correlation id</td><td><code>JobExecutor</code></td><td>runner log lines <code>[&lt;id&gt;] &lt;job&gt; #&lt;n&gt;</code></td><td>people grepping the runner log</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="quality-lifecycle">How new tests join the suite</h3>
+  <p>Tests are organised by capability, never by release; the release a check arrived in is recorded about it in the catalog (<code>introduced_in</code>, <code>jira</code>).</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>The ticket…</th><th>Goes to</th></tr></thead>
+    <tbody>
+      <tr><td>changes how an existing step behaves</td><td>a new check in the existing job</td></tr>
+      <tr><td>adds a new step, parameter set or platform</td><td>a new job in the matching component</td></tr>
+      <tr><td>adds a whole new capability</td><td>a new component</td></tr>
+      <tr><td>is a one-time verification</td><td><code>ReleaseSpecific/&lt;release&gt;_&lt;JIRA&gt;_&lt;Subject&gt;</code>, retired after the release</td></tr>
+      <tr><td>fixes a bug</td><td>a check that would have caught it</td></tr>
+    </tbody>
+  </table></div>
+  <p>New checks start as <code>incubating</code> and appear in the release's "New features" record. Once the release passes, a PR moves them to <code>regression</code> and they run in every later release. Tiers decide what runs when: <code>smoke</code> (18 jobs, critical and fast; meant for <code>Nightly_Smoke</code>, whose schedule is not switched on yet), <code>hf</code> (82 jobs, hotfixes) and <code>full</code> (83 jobs, every release).</p>
+</section>

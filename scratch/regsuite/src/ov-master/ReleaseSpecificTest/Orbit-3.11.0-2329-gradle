@@ -1,0 +1,21 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+node('mlos3_latest') {
+    prebuild {
+        buildProfile.addGIT(
+            instance: 'trellix',
+            project: 'trellix-utilities/pipeline-common',
+            branch: 'development',
+        )
+    }
+    compile {
+        gradle(
+            buildTask: 'clean build test'
+        )
+    }
+    delivery {
+        println 'This step is required to complete the build in radar'
+    }
+}

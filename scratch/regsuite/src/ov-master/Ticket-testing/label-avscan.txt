@@ -1,0 +1,25 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+buildnode('mlos3_latest') {
+    prebuild {
+        println 'prebuild'
+        sh 'wget https://files.orbit.corp.mcafee.com/cls/test/false-positives.zip'
+        withCredentials([usernamePassword(credentialsId: 'local_admin', passwordVariable: 'ADMIN_PASS', usernameVariable: 'ADMIN_USER')]) {
+            sh 'unzip -P $ADMIN_PASS false-positives.zip'
+        }
+        sh 'ls -Ra'
+        sh 'mkdir -p /tmp/dats'
+        sh 'mv false-positives/avvdat-test.zip /tmp/dats'
+        sh 'touch /tmp/dats/avvdat-test.zip'
+        sh 'ls -Ra /tmp/dats'
+        sh 'rm -f false-positives.zip'
+    }
+    compile {
+        println 'compile'
+    }
+    delivery {
+        println 'delivery'
+    }
+}

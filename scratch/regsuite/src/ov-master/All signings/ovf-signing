@@ -1,0 +1,55 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["mlos3_latest"
+] 
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+		
+      
+        prebuild() {
+           
+      def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+def downloadSpecFedXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/ovfsign/MOVE-AV-AL_SVM_OVF_4.10.0.116.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecFedXml, buildInfo)
+        def files=["MOVE-AV-AL_SVM_OVF_4.10.0.116.zip"]
+   // pypeline.signing("musarubra", "ovf_sign", files)
+    //pypeline.signing("musarubra", "ovf_sign", files)
+    signing(configuration: 'current', type: 'ovf_sign', files: files)				 }
+           
+        }    
+       
+    }

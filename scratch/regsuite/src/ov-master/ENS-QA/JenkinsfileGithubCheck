@@ -1,0 +1,67 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+//env.ARTIFACTORY_INSTANCE='MCAFEE_PROD'
+env.EMAIL_DL = "anurag.pattanayak@trellix.com" // DL AMEngine Engineering <_a30d9@trellix.com>
+
+// Send notification email only when Job fails
+env.EMAIL_ONLY_ON_FAILURE = true
+
+// If you want to be notified when Jenkins job is started
+env.EMAIL_ON_STARTED = false
+env.ORBIT_TEST_JOB=true
+env.OrbitUseProdDependencies = true
+env.BUILDVERSION = "2.2.0" // (MANDATORY) 
+
+String md5deepLocation = "E:\\Tools\\md5deep\\md5deep"
+
+buildnode("w2k16-latest",[lfsRepo: 'ENS-git-lfs-local']) {
+   
+        
+prebuild() 
+{
+    try{
+	
+		log.info("Debugging: Started printing inside try block:")
+	utils.silentCmdWithStatus("nslookup github.trellix.com")
+	utils.silentCmdWithStatus("ipconfig")
+	    
+	     buildProfile.addGIT([
+               instance: "trellix",
+               project: "/trellix-products/ENS.git",
+               branch : 'develop',
+               target : "ENS",
+               lfsRepo : "ENS-git-lfs-local"
+       ])
+	}
+	
+	catch(Exception e){
+	
+	sleep(20000)
+	}
+    
+}
+    compile() 
+    {
+            log.info("Debugging: inside compile")
+            
+	}
+
+    prepackage() 
+    {
+            
+            log.info("Debugging: Pre-packaging is done")
+    }
+    
+
+   
+    packaging() {
+
+              log.info("Debugging: Packaging stage compelted")
+
+    }
+    delivery() {
+    log.info("Artifactory upload started: ")
+}
+}

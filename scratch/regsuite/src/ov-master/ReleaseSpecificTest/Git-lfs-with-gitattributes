@@ -1,0 +1,32 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "git-lfs-with-gitattributes"
+env.DEBUGLEVEL = 4
+
+properties([
+    parameters([
+        string(
+            defaultValue: "mlos3_latest",
+            description: "Build Node Label",
+            name: "buildNodeLabel"
+        ),
+    ])
+])
+
+node(params.buildNodeLabel, [lfsRepo: 'FileMaster-local']) {
+    prebuild {
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "trellix-utilities/daggarwa-test",
+            branch: " gitlfs-with-gitattributes",
+            lfsRepo: "FileMaster-local",
+        ])
+        if (isUnix()) {
+            sh 'ls -lh'
+        } else {
+            bat 'dir'
+        }
+    }
+    delivery {
+        println 'This step is required to complete the build in radar'
+    }
+}

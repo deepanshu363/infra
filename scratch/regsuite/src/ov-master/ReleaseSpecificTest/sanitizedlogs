@@ -1,0 +1,17 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 0
+
+node('mlos3_latest') {
+    prebuild {
+        println 'AAA'
+        println 'mayday5.'
+        println 'BBB'
+    }
+    compile {
+        println "Compile."
+    }
+    delivery {
+        println 'Delivery.'
+    }
+}

@@ -1,0 +1,1314 @@
+﻿Started by user svc-pdsval-test
+Obtained GeneralTesting/DockerImageUpload from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@Pipeline-common-2.38.0
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/ProTeTo/GeneralTesting/DockerImageUpload@libs/d06c55b27069b8d9740e2cba227461d93f6911728c8582eeffc580ba0d9bc459
+Processed 112 files (0 new, 112 modified, 0 deleted)
+FSSCM.check completed in 16 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[04:07:36.201] WARN [deprecated()] [DEPRECATED] Method buildnode() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] echo
+[04:07:36.351] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:07:36.446] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-265327-request.json, --response-file, /tmp/http-265327-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/BuildConfiguration/GetValues HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:07:36.921] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:07:36.998] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-195802-request.json, --response-file, /tmp/http-195802-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/GithubInstance/getAll HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Agent pypeline-pb3vz is provisioned from template pypeline
+Running on pypeline-pb3vz in /home/jenkins/agent/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_NODE_PUBLIC_SSH
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[04:07:47.384] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [nps, -E, qa, provision-node, --label, linux-RHELS9x64-orbit-image-builder, --product-name, ProTeTo, --vsphere-folder, STAGE, --os, Linux, --build-system-login, svc-pdsval-test]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG nps -E qa provision-node --label linux-RHELS9x64-orbit-image-builder --product-name ProTeTo --vsphere-folder STAGE --os Linux --build-system-login svc-pdsval-test
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/fa/1b/58119ed5b4d33c2657b8175794b0386ad8dc31137ce670d694d11c78e3f8/bsdiff4-1.2.4-cp39-cp39-musllinux_1_1_x86_64.whl (35 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/2e/e7/a7a6147f8e3375676309cf584b25c72a3bab784ea4085b0011fa07b23aeb/charset_normalizer-3.4.7-cp39-cp39-musllinux_1_2_x86_64.whl (210 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/ef/2f/c5464532e965badff2f4c4c1a3a83f5697f0d7c407ed0cda44aaa99bb451/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.7 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+INFO:orbit-pypeline:Creating pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to CostCenter/get
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/CostCenter/get?productShortName=ProTeTo&buildSystemLogin=svc-pdsval-test HTTP/1.1" 404 None
+WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo&buildSystemLogin=svc-pdsval-test
+DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-RHELS9x64-orbit-image-builder', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+INFO:orbit-pypeline:Successfully created pod
+DEBUG:orbit-pypeline:Waiting for node to become ready...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 594
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 594
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 612
+INFO:orbit-pypeline:Getting build node information...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Metrics/CDAStatus/getPodBuildJsonForJob?JobId=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 11948
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:16.663] DEBUG [pypeline.provisionNode()] Provision node output : {"JobGuid": "c1602f5f-75e5-4a70-ae40-898e952e401c", "IpAddress": "10.17.160.33", "NodeName": "b3k-stage-20260702"}
+
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] node
+Running on b3k-stage-20260702 in /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] {
+[Pipeline] echo
+[04:11:18.960] DEBUG [radar()] Creating the build record in Radar...
+[Pipeline] echo
+[04:11:18.975] DEBUG [utils.mapReporter()] 
+Branch (java.lang.String): master
+BuildMilestone (java.lang.String): Queued
+BuildSystemJobName (java.lang.String): DockerImageUpload
+BuildSystemNumber (java.lang.String): 2
+Component (java.lang.String): GeneralTesting
+ComponentVersion (java.lang.String): 1.0.0
+Guid (null): null
+KickOffComment (null): null
+PackageToBuildNumber (null): null
+PackageToLatestBuildMilestone (null): null
+PackageType (null): null
+Parameters (null): [SkipLatestTag:false, projNodeLabel:linux-RHELS9x64-orbit-image-builder, project:test-daggarwa, image_tag:, distribution:ubuntu16]
+Product (java.lang.String): ProTeTo
+Type (java.lang.String): Default
+Url (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/
+UserInfo (java.lang.String): svc-pdsval-test
+[Pipeline] echo
+[04:11:19.001] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:11:19.068] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-174859-request.json, --response-file, /tmp/http-174859-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord", "token": "orbit_radar_cred", "master": true, "json": {"Branch": "master", "BuildMilestone": "Queued", "BuildSystemJobName": "DockerImageUpload", "BuildSystemNumber": "2", "Component": "GeneralTesting", "ComponentVersion": "1.0.0", "Guid": null, "KickOffComment": null, "PackageToBuildNumber": null, "PackageToLatestBuildMilestone": null, "PackageType": null, "Parameters": {"SkipLatestTag": false, "projNodeLabel": "linux-RHELS9x64-orbit-image-builder", "project": "test-daggarwa", "image_tag": "", "distribution": "ubuntu16"}, "Product": "ProTeTo", "Type": "Default", "Url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/", "UserInfo": "svc-pdsval-test"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildRecord HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:19.507] INFO [radar()] Creating CMDB BOM record
+[Pipeline] echo
+[04:11:19.540] INFO [bom.initBOM()] Initializing BOM for the build.
+[Pipeline] echo
+[04:11:19.566] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:11:19.627] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-971432-request.json, --response-file, /tmp/http-971432-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordId": 2102152, "BomType": "BuildSystem Environment", "BuildSystem": "Orbit", "BuildSystemVersion": "Pipeline-common-2.38.0"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/Bom HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:20.050] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:11:20.108] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-417716-request.json, --response-file, /tmp/http-417716-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2102152, "BuildMilestone": "Build started", "Username": "svcacct-orbit-build", "Comment": "Build has started"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:20.715] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:started]
+[Pipeline] echo
+[04:11:20.727] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[04:11:20.740] DEBUG [notify.notifyBuild()] email_DL: _19ad99@trellix.com
+[Pipeline] echo
+[04:11:20.749] DEBUG [notify.notifyBuild()] email_DL: _19ad99@trellix.com
+[Pipeline] echo
+[04:11:20.760] DEBUG [notify.notifyBuild()] DO NOT NOTIFY
+[Pipeline] echo
+[04:11:20.771] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[04:11:20.780] DEBUG [utils.splitJenkinsJobName()] Component : GeneralTesting
+[Pipeline] echo
+[04:11:20.790] DEBUG [utils.splitJenkinsJobName()] Component Version : 1.0.0
+[Pipeline] isUnix
+[Pipeline] sh
++ git config --global core.longpaths true
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[04:11:21.359] INFO [node()] Running on node: b3k-stage-20260702
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:21.401] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (21.3.1)
+Collecting pip
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 21.3.1
+    Uninstalling pip-21.3.1:
+      Successfully uninstalled pip-21.3.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 9.5 MB/s  0:00:00
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 12.5/12.5 MB 13.2 MB/s  0:00:00
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/2e/92/bdcf94997e06b223d826df3abed45a5ad6e17f609b7df9d25cd23b5bde30/charset_normalizer-3.4.7-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (208 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/ef/2f/c5464532e965badff2f4c4c1a3a83f5697f0d7c407ed0cda44aaa99bb451/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 53.0.0
+    Uninstalling setuptools-53.0.0:
+      Successfully uninstalled setuptools-53.0.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.7 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:38.315] INFO [node()] Orbit pypeline has been successfully installed on the node.
+[Pipeline] echo
+[04:11:38.348] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:38.427] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-980798-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-980798-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-980798-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-980798-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node", "token": "orbit_radar_cred", "json": {"buildRecordID": 2102152, "nodeName": "b3k-stage-20260702", "jobGuid": "c1602f5f-75e5-4a70-ae40-898e952e401c", "nodeLabel": "linux-RHELS9x64-orbit-image-builder", "guestNodeLabel": null, "guestImage": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/Node HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:39.466] DEBUG [utils.mapReporter()] 
+ARTIFACTORY_INSTANCE (java.lang.String): TRELLIX_PROD
+ARTIFACTORY_TIMEOUT (java.lang.String): 90
+ARTIFACTORY_URL (java.lang.String): https://artifactory.trellix.com/artifactory/
+BRANCH_NAME (java.lang.String): master
+BUILD_DISPLAY_NAME (java.lang.String): 9055
+BUILD_ID (java.lang.String): 2
+BUILD_NUMBER (java.lang.String): 2
+BUILD_PARAM_COMPONENT (java.lang.String): GeneralTesting
+BUILD_PARAM_COMPONENT_VERSION (java.lang.String): 1.0.0
+BUILD_PARAM_PRODUCT (java.lang.String): ProTeTo
+BUILD_RECORD_ID (java.lang.String): 2102152
+BUILD_TAG (java.lang.String): jenkins-ProTeTo-GeneralTesting-DockerImageUpload-2
+BUILD_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/
+BUILDVERSION (java.lang.String): 1.0.0
+CAUSECHAIN (java.lang.String): Cause chain disabled. To enable, set env.CAUSECHAIN_ENABLED = 'true'.
+CI (java.lang.String): true
+CLASSPATH (java.lang.String): 
+current_stage (java.lang.String): node
+current_task (java.lang.String): initial
+DEBUGLEVEL (java.lang.String): 4
+defaultRadarURLBase (java.lang.String): radar-qa.orbit.corp.entsec.com
+distribution (java.lang.String): ubuntu16
+EMAIL_DL (java.lang.String): _19ad99@McAfee.com
+EMAIL_ONLY_ON_FAILURE (java.lang.String): true
+GIT_CLONE_TIMEOUT (java.lang.String): 60
+HUDSON_HOME (java.lang.String): /var/lib/jenkins
+HUDSON_SERVER_COOKIE (java.lang.String): 69c30e45c185817a
+HUDSON_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+image_tag (java.lang.String): 
+JENKINS_HOME (java.lang.String): /var/lib/jenkins
+JENKINS_SERVER_COOKIE (java.lang.String): 69c30e45c185817a
+JENKINS_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+JOB_BASE_NAME (java.lang.String): DockerImageUpload
+JOB_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/display/redirect
+JOB_NAME (java.lang.String): ProTeTo/GeneralTesting/DockerImageUpload
+JOB_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/
+library.orbit.version (java.lang.String): Pipeline-common-2.38.0
+linux_signing_server (java.lang.String): https://linux-fastsigningsvr-qa.corp.entsec.com
+mac_signing_server (java.lang.String): https://mac-fastsigningsvr-qa.corp.entsec.com
+ORBIT_BUILD_ENV (java.lang.String): staging
+ORBIT_BUILD_ENV_OC (java.lang.String): QA
+ORBIT_BUILD_NUMBER (java.lang.String): 9055
+ORBIT_BUILD_NUMBER_ONLY (java.lang.String): 9055
+ORBIT_JOB_TYPE (java.lang.String): Default
+ORBIT_PYPELINE_VERSION (java.lang.String): 2.15.0.1
+project (java.lang.String): test-daggarwa
+projNodeLabel (java.lang.String): linux-RHELS9x64-orbit-image-builder
+RADAR_API (java.lang.String): https://radar-qa.orbit.corp.entsec.com:8080/v1/api
+RadarEnvironment (java.lang.String): qa
+RUN_ARTIFACTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/display/redirect?page=artifacts
+RUN_CHANGES_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/display/redirect?page=changes
+RUN_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/display/redirect
+RUN_TESTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/display/redirect?page=tests
+skipECM (java.lang.String): true
+SkipLatestTag (java.lang.String): false
+windows_signing_server (java.lang.String): https://signingpoc.corp.entsec.com
+[Pipeline] writeFile
+[Pipeline] archiveArtifacts
+Archiving artifacts
+[Pipeline] echo
+[04:11:39.688] DEBUG [jenkins.isInlineScript()] Checking if the job is using an inline script...
+[Pipeline] echo
+[04:11:39.699] INFO [jenkins.isInlineScript()] INFO: This job is using an SCM script
+[Pipeline] dir
+Running in /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/OrbitTempCheckoutDirectory
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: git
+using credential ghe_trellix_ssh
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git init /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/OrbitTempCheckoutDirectory # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/orbit-validation.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+Avoid second fetch
+Checking out Revision 0eca46a918c305ed7c950415c7c2006d1b377a72 (origin/master)
+Enabling Git LFS pull
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/orbit-validation.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 0eca46a918c305ed7c950415c7c2006d1b377a72 # timeout=90
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+Commit message: "Update triggerQwietAI"
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] echo
+[04:11:52.381] DEBUG [utils.checkoutBuildSHA()] bomtype: Build
+[Pipeline] echo
+[04:11:52.390] INFO [utils.checkoutBuildSHA()] Checked out branch: master
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[04:11:52.763] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:52.853] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-548753-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-548753-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-548753-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-548753-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "BomType": "Build", "ScmType": "GIT", "ScmVersion": " 2.47.3", "ScmCommit": "0eca46a918c305ed7c950415c7c2006d1b377a72", "ScmBranch": "master", "Credential": "UNKNOWN", "ScmUrl": "git@github.trellix.com:trellix-utilities/orbit-validation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? utils seems to be setting a field named bomResponse (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] isUnix
+[Pipeline] sh
+ > git rev-list --no-walk b003307429a34cfa4a94d4bab156e4a0043bd5f5 # timeout=10
++ rm -rf OrbitTempCheckoutDirectory OrbitTempCheckoutDirectory@tmp
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Prebuild)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[04:11:54.287] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:54.382] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-333051-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-333051-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-333051-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-333051-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "StepName": "Prebuild", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:11:55.425] INFO [stage()] Running Prebuild commands
+[Pipeline] pwd
+[Pipeline] echo
+[04:11:55.467] INFO [orbitbuild.addGIT()] Using git branch: master
+[Pipeline] echo
+[04:11:55.484] DEBUG [git.gitMain()] GIT:gitMain: Starting...
+[Pipeline] echo
+[04:11:55.541] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:55.557] DEBUG [utils.formatPathForOS()] path converted to: /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] isUnix
+[Pipeline] echo
+[04:11:55.571] DEBUG [git.gitMain()] Linux detected
+GIT:target is now /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] echo
+[04:11:55.580] DEBUG [git.gitMain()] lfsRepo not specified. Checkout with no Git LFS repo
+[Pipeline] echo
+[04:11:55.590] DEBUG [git.gitMain()] Starting Git Clone process
+[Pipeline] echo
+[04:11:55.599] DEBUG [git.gitClone()] [branch:master, credentialsId:ghe_trellix_ssh, extensions:[], cloneUrl:git@github.trellix.com:trellix-utilities/daggarwa-test.git, server:ssh://git@github.trellix.com, target:/home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload, tag:null, lfsRepo:null]
+[Pipeline] echo
+[04:11:55.608] DEBUG [git.gitClone()] Starting pipeline checkout with branchVar: master
+[Pipeline] dir
+Running in /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 2 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: NONE
+using credential ghe_trellix_ssh
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/daggarwa-test.git
+ > git init /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/daggarwa-test.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/daggarwa-test.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+Avoid second fetch
+Checking out Revision 0eca46a918c305ed7c950415c7c2006d1b377a72 (origin/master)
+Enabling Git LFS pull
+Commit message: "Update triggerQwietAI"
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[04:12:08.197] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/daggarwa-test.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 0eca46a918c305ed7c950415c7c2006d1b377a72 # timeout=90
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+ > git rev-list --no-walk b003307429a34cfa4a94d4bab156e4a0043bd5f5 # timeout=10
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:08.273] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075511-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075511-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075511-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075511-response.json
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (21.3.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 21.3.1
+    Uninstalling pip-21.3.1:
+      Successfully uninstalled pip-21.3.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/2e/92/bdcf94997e06b223d826df3abed45a5ad6e17f609b7df9d25cd23b5bde30/charset_normalizer-3.4.7-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (208 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/ef/2f/c5464532e965badff2f4c4c1a3a83f5697f0d7c407ed0cda44aaa99bb451/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 53.0.0
+    Uninstalling setuptools-53.0.0:
+      Successfully uninstalled setuptools-53.0.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.7 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "BomType": "SCM", "ScmType": "GIT", "ScmVersion": " 2.47.3", "ScmCommit": "0eca46a918c305ed7c950415c7c2006d1b377a72", "ScmBranch": "master", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/daggarwa-test.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:19.698] DEBUG [git.gitMain()] GIT:gitMain: Completed
+[Pipeline] echo
+[04:12:19.726] DEBUG [utils.checkFilesExists()] checkFilesExists running on node name: b3k-stage-20260702
+[Pipeline] fileExists
+[Pipeline] echo
+[04:12:19.762] DEBUG [utils.checkFilesExists()] "ubuntu16/version.txt" was not detected via fileExists, checking via dir/ls call.
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:19.783] DEBUG [utils.silentCmdWithStatus()] Command: ls "ubuntu16/version.txt"
+[Pipeline] isUnix
+[Pipeline] sh
+ubuntu16/version.txt
+[Pipeline] echo
+[04:12:20.080] DEBUG [utils.silentCmdWithStatus()] Return status: 0
+[Pipeline] echo
+[04:12:20.092] DEBUG [utils.checkFilesExists()] dir/ls found : "ubuntu16/version.txt"
+[Pipeline] readFile
+[Pipeline] echo
+[04:12:20.162] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:20.273] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-668910-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-668910-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-668910-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-668910-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "StepName": "Prebuild", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] withCredentials
+Masking supported pattern matches of $ART_USER or $ART_PASS
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ set +x
+Emulate Docker CLI using podman. Create /etc/containers/nodocker to quiet msg.
+Login Succeeded!
+[Pipeline] writeFile
+Warning: A secret was passed to "writeFile" using Groovy String interpolation, which is insecure.
+		 Affected argument(s) used the following variable(s): [ART_USER, ART_PASS]
+		 See https://jenkins.io/redirect/groovy-string-interpolation for details.
+[Pipeline] isUnix
+[Pipeline] sh
++ chmod 600 /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.netrc
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[04:12:24.659] DEBUG [utils.mapReporter()] 
+project (java.lang.String): test-daggarwa
+distribution (java.lang.String): ubuntu16
+image_tag (java.lang.String): daggarwa-testing-docker
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (DockerBuild)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[04:12:24.755] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:24.844] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075430-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075430-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075430-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-075430-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "StepName": "DockerBuild", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:25.869] INFO [stage()] Running DockerBuild commands
+[Pipeline] echo
+[04:12:25.883] DEBUG [utils.mapReporter()] 
+Image tag to build (java.lang.String): daggarwa-testing-docker
+project (java.lang.String): test-daggarwa
+distribution (java.lang.String): ubuntu16
+dockerName (java.lang.String): test-daggarwa/ubuntu16
+dockerRegistries (java.util.ArrayList): [artifactory.trellix.com/orbit-docker-local/<PROJECT>/<DISTRIBUTION>:<IMAGE_TAG>]
+dockerBranch (java.lang.String): master
+[Pipeline] withCredentials
+Masking supported pattern matches of $credId
+[Pipeline] {
+[Pipeline] dir
+Running in /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/ubuntu16
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
+Warning: A secret was passed to "sh" using Groovy String interpolation, which is insecure.
+		 Affected argument(s) used the following variable(s): [credId]
+		 See https://jenkins.io/redirect/groovy-string-interpolation for details.
++ docker build --build-arg credId=**** -t test-daggarwa/ubuntu16 .
+Emulate Docker CLI using podman. Create /etc/containers/nodocker to quiet msg.
+STEP 1/3: FROM artifactory.trellix.com/orbit-docker-local/orbit-slave/ubuntu1604:v1.0.0
+Trying to pull artifactory.trellix.com/orbit-docker-local/orbit-slave/ubuntu1604:v1.0.0...
+Getting image source signatures
+Copying blob sha256:ca2d6de8a0516017a50adaef938e23ccf4c7b7de18e18a532363fec8ae7603ac
+Copying blob sha256:504facff238fde83f1ca8f9f54520b4219c5b8f80be9616ddc52d31448a044bd
+Copying blob sha256:ebbcacd28e101968415b0c812b2d2dc60f969e36b0b08c073bf796e12b1bb449
+Copying blob sha256:3b37166ec61459e76e33282dda08f2a9cd698ca7e3d6bc44e6a6e7580cdeff8e
+Copying blob sha256:2e3debadcbf7e542e2aefbce1b64a358b1931fb403b3e4aeca27cb4d809d56c2
+Copying blob sha256:c7fb3351ecad291a88b92b600037e2435c84a347683d540042086fe72c902b8a
+Copying blob sha256:37d8a3d3618fc02e29669852397ba2a7506734fcd1b6c088b7bacb5d0a734f62
+Copying blob sha256:e2d6e336eb8f0e99baa7d19db7f5e87cf51df537125e80b0bb2649082b6dcc36
+Copying blob sha256:3e50484466f53e5088f2fec3b9b20c19d632bae4f22bb18ea7486173dcc9b6e3
+Copying blob sha256:b7d87e860f88f273999c0ec98b8a8d33cf7377e9802cb50902d357f60ff69526
+Copying blob sha256:82e85e45ec88133d6abaae499c9a22f45d6b8de7c0b67a335e40b74567251591
+Copying blob sha256:3d7bb99aa3c43cdacf9a4084618f16d3486f459d3b4e13f043c01e7197f0183f
+Copying blob sha256:7daa9b3a753aa45e4968f78771429ff161eea7606b670e9a1377b3b7e1a7a760
+Copying blob sha256:2780f897004137ba1e1d9d10c39b7acab1b57bffc9676d38b4d17c5315a5b4de
+Copying blob sha256:058b2cb295cf3d3681dc0ac73742f8e92b9c53d5abc7801566a580d1d2dd30af
+Copying blob sha256:47c83de0f0caf661b90209ec9dff7dcbdf6e017b33824abd63a16f0846e10640
+Copying blob sha256:3eeba9c19bfcd61458ba9508c4cde99d273bf07a10d551a825a33fdcc7050d69
+Copying blob sha256:82e85e45ec88133d6abaae499c9a22f45d6b8de7c0b67a335e40b74567251591
+Copying blob sha256:662776e65476b336a80fad0b01798dd66d88517580c3d4dacb31c5402fe4d668
+Copying blob sha256:a5465281b31cb443c0fef07ed8387049c6594001891ab91ce1258a49d717014a
+Copying blob sha256:89898ce2b1dd8d5488e77c0fdfe7862890d73b51bf9a8195947ae3f11dbc6581
+Copying blob sha256:b28a37837ccbb1343d6cb19be4031ffbf1df9ed18f8b142645ee835d05c7bba2
+Copying blob sha256:c36835da820e509564ce44a5ed985e546629f964789080124873e77565d4d0a5
+Copying blob sha256:6c085b351157bdc6d37e6c5481ab87cef5973e6bf10d592ee9b60d40f5461143
+Copying blob sha256:4bbb77c885e69eadf5f03b61d8a2acb7749372f749e3944376b537b2b9234fb1
+Copying blob sha256:9a67da9cc8a4e755493d837d35562e9828e8ef007c6be80a16ce390988d2bc76
+Copying blob sha256:a5124f5509bd5df3c0cc36e25796e80ab345efd242d6762261cf4e29dacb0a51
+Copying config sha256:01810aa42e40ad75ed54728bfe594e1f7f3175831a3c79d8d0893d7db53ed4f5
+Writing manifest to image destination
+STEP 2/3: RUN apt-get update
+Err:1 https://packagecloud.io/github/git-lfs/ubuntu xenial InRelease
+  Could not resolve proxy: proxy.ess-gslb.internalzone.com
+Err:2 http://security.ubuntu.com/ubuntu xenial-security InRelease
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:3 http://archive.ubuntu.com/ubuntu xenial InRelease
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:4 http://archive.ubuntu.com/ubuntu xenial-updates InRelease
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:5 http://archive.ubuntu.com/ubuntu xenial-backports InRelease
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Reading package lists...
+W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/xenial/InRelease  Could not resolve 'proxy.ess-gslb.internalzone.com'
+W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/xenial-updates/InRelease  Could not resolve 'proxy.ess-gslb.internalzone.com'
+W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/xenial-backports/InRelease  Could not resolve 'proxy.ess-gslb.internalzone.com'
+W: Failed to fetch http://security.ubuntu.com/ubuntu/dists/xenial-security/InRelease  Could not resolve 'proxy.ess-gslb.internalzone.com'
+W: Failed to fetch https://packagecloud.io/github/git-lfs/ubuntu/dists/xenial/InRelease  Could not resolve proxy: proxy.ess-gslb.internalzone.com
+W: Some index files failed to download. They have been ignored, or old ones used instead.
+--> befdf8c9cd64
+STEP 3/3: RUN apt-get install -y build-essential curl liblog4cpp5-dev liblog4cpp5v5 libcurl4-openssl-dev libicu55 openjdk-8-jre zip ant 
+Reading package lists...
+Building dependency tree...
+Reading state information...
+build-essential is already the newest version (12.1ubuntu2).
+zip is already the newest version (3.0-11).
+curl is already the newest version (7.47.0-1ubuntu2.19).
+openjdk-8-jre is already the newest version (8u292-b10-0ubuntu1~16.04.1).
+openjdk-8-jre set to manually installed.
+The following additional packages will be installed:
+  ant-optional
+Suggested packages:
+  ant-doc ant-gcj ant-optional-gcj antlr javacc junit jython libbcel-java
+  libbsf-java libcommons-logging-java libcommons-net-java libgnumail-java
+  libjaxp1.3-java libjdepend-java libjsch-java liblog4j1.2-java liboro-java
+  libregexp-java libxalan2-java libxml-commons-resolver1.1-java libcurl4-doc
+  libcurl3-dbg libidn11-dev libkrb5-dev libldap2-dev librtmp-dev
+The following NEW packages will be installed:
+  ant ant-optional libcurl4-openssl-dev liblog4cpp5-dev liblog4cpp5v5
+The following packages will be upgraded:
+  libicu55
+1 upgraded, 5 newly installed, 0 to remove and 138 not upgraded.
+Need to get 10.3 MB of archives.
+After this operation, 5390 kB of additional disk space will be used.
+Err:1 http://security.ubuntu.com/ubuntu xenial-security/main amd64 libicu55 amd64 55.1-7ubuntu0.5
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Ign:2 http://security.ubuntu.com/ubuntu xenial-security/universe amd64 ant all 1.9.6-1ubuntu1.1
+Ign:3 http://security.ubuntu.com/ubuntu xenial-security/universe amd64 ant-optional all 1.9.6-1ubuntu1.1
+Ign:4 http://security.ubuntu.com/ubuntu xenial-security/main amd64 libcurl4-openssl-dev amd64 7.47.0-1ubuntu2.19
+Err:5 http://archive.ubuntu.com/ubuntu xenial/universe amd64 liblog4cpp5v5 amd64 1.0-4.1
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:1 http://security.ubuntu.com/ubuntu xenial-security/main amd64 libicu55 amd64 55.1-7ubuntu0.5
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:2 http://security.ubuntu.com/ubuntu xenial-security/universe amd64 ant all 1.9.6-1ubuntu1.1
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:3 http://security.ubuntu.com/ubuntu xenial-security/universe amd64 ant-optional all 1.9.6-1ubuntu1.1
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:6 http://archive.ubuntu.com/ubuntu xenial/universe amd64 liblog4cpp5-dev amd64 1.0-4.1
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+Err:4 http://security.ubuntu.com/ubuntu xenial-security/main amd64 libcurl4-openssl-dev amd64 7.47.0-1ubuntu2.19
+  Could not resolve 'proxy.ess-gslb.internalzone.com'
+E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/i/icu/libicu55_55.1-7ubuntu0.5_amd64.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/universe/a/ant/ant_1.9.6-1ubuntu1.1_all.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/universe/a/ant/ant-optional_1.9.6-1ubuntu1.1_all.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/c/curl/libcurl4-openssl-dev_7.47.0-1ubuntu2.19_amd64.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/universe/l/log4cpp/liblog4cpp5v5_1.0-4.1_amd64.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/universe/l/log4cpp/liblog4cpp5-dev_1.0-4.1_amd64.deb  Could not resolve 'proxy.ess-gslb.internalzone.com'
+
+E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+Error: building at STEP "RUN apt-get install -y build-essential curl liblog4cpp5-dev liblog4cpp5v5 libcurl4-openssl-dev libicu55 openjdk-8-jre zip ant": while running runtime: exit status 100
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:49.961] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:50.045] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-055072-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-055072-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-055072-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-055072-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog", "token": "orbit_radar_cred", "fail": false, "json": {"buildRecordID": 2102152, "messages": [{"Level": "Error", "Type": "Generic_Stage", "Stage": "DockerBuild", "Service": "None", "Message": "script returned exit code 100"}]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildLog HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:51.075] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:51.155] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-136510-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-136510-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-136510-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-136510-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2102152, "StepName": "DockerBuild", "StepResult": "FAILED"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+ERROR: script returned exit code 100
+Setting overall build result to FAILURE
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] isUnix
+[Pipeline] sh
++ docker logout artifactory.trellix.com
+Emulate Docker CLI using podman. Create /etc/containers/nodocker to quiet msg.
+Removed login credentials for artifactory.trellix.com
+[Pipeline] sh
++ rm -f /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.netrc
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+[04:12:53.096] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:12:53.178] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-331036-request.json, --response-file, /tmp/http-331036-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2102152, "BuildMilestone": "BUILD failed", "Username": "svcacct-orbit-build", "Comment": "Build has failed"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:53.656] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:failed]
+[Pipeline] echo
+[04:12:53.666] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[04:12:53.677] DEBUG [notify.notifyBuild()] email_DL: _19ad99@trellix.com
+[Pipeline] echo
+[04:12:53.689] DEBUG [notify.notifyBuild()] email_DL: _19ad99@trellix.com
+[Pipeline] libraryResource
+[Pipeline] echo
+[04:12:53.716] DEBUG [notify.notifyBuild()] Set failed or started notification
+[Pipeline] echo
+[04:12:53.726] DEBUG [notify.notifyBuild()] subject: FAILED: GeneralTesting:DockerImageUpload 1.0.0 [9055] (STAGING)
+[Pipeline] writeFile
+[Pipeline] echo
+[04:12:53.747] DEBUG [notify.notifyBuild()] failNotify: true
+[Pipeline] echo
+[04:12:53.756] DEBUG [notify.notifyBuild()] startNotify: false
+[Pipeline] echo
+[04:12:53.765] DEBUG [notify.notifyBuild()] successNotify: false
+[Pipeline] echo
+[04:12:53.775] DEBUG [notify.notifyBuild()] buildStatus: FAILED
+[Pipeline] echo
+[04:12:53.784] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[04:12:53.794] DEBUG [notify.notifyBuild()] /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload\notifyEmail.html.template
+[Pipeline] echo
+[04:12:53.805] DEBUG [notify.notifyBuild()] notifyBuild templateFile = /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: _19ad99@trellix.com
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[04:12:55.581] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[04:12:55.726] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-182813-request.json, --response-file, /tmp/http-182813-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2102152, "BuildResult": "FAILED", "BuildComment": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildResult HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[04:12:56.580] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[04:12:56.610] DEBUG [utils.splitJenkinsJobName()] Component : GeneralTesting
+[Pipeline] echo
+[04:12:56.633] DEBUG [utils.splitJenkinsJobName()] Component Version : 1.0.0
+[Pipeline] getArtifactoryServer
+[Pipeline] echo
+[04:12:56.740] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[04:12:56.925] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-967620-request.json, --response-file, /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-967620-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-967620-request.json --response-file /home/orbit/workspace/ProTeTo/GeneralTesting/DockerImageUpload/.orbit/http-967620-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[04:12:58.154] INFO [node()] Build failed
+[Pipeline] echo
+[04:12:58.169] ERROR [node()] Error : script returned exit code 100
+[Pipeline] echo
+[04:12:58.183] ERROR [node()] Stack trace: PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.handleExit(DurableTaskStep.java:689)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.check(DurableTaskStep.java:625)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.run(DurableTaskStep.java:566)
+java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+java.base/java.lang.Thread.run(Thread.java:1583)
+[Pipeline] echo
+[04:12:58.194] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[04:12:58.207] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[04:12:58.219] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[04:12:58.266] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, c1602f5f-75e5-4a70-ae40-898e952e401c]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=c1602f5f-75e5-4a70-ae40-898e952e401c HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+ERROR: script returned exit code 100
+Finished: FAILURE
+

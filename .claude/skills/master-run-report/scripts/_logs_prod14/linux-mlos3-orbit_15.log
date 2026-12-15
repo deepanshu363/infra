@@ -1,0 +1,334 @@
+﻿Started by upstream project "ProTeTo/NPS_Tests/load_main_job" build number 14
+originally caused by:
+ Started by user Deepanshu Aggarwal
+Obtained NPS/npsbuild.txt from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@Pipeline-common-2.38.0
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit@libs/c1892ae7db3b09c97bb31ab1e50ad2f9079d3b18ba372645b3029d43a9dc1ba1
+Processed 112 files (0 new, 112 modified, 0 deleted)
+FSSCM.check completed in 95 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[09:00:26.661] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[09:00:27.258] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-073032-request.json, --response-file, /tmp/http-073032-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/BuildConfiguration/GetValues HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:00:29.434] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[09:00:29.644] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-328390-request.json, --response-file, /tmp/http-328390-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/GithubInstance/getAll HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Still waiting to schedule task
+Waiting for next available executor on ‘pypeline’
+Agent pypeline-jn1g1 is provisioned from template pypeline
+Running on pypeline-jn1g1 in /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[09:17:19.917] WARN [pypeline.provisionNode()] Could not find the user info, and it will not be passed to ePortal in relation to cost center details.
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_NODE_PUBLIC_SSH
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[09:17:19.974] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [nps, -E, prod, provision-node, --label, linux-mlos3-orbit, --product-name, ProTeTo, --vsphere-folder, PROD, --os, Linux]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG nps -E prod provision-node --label linux-mlos3-orbit --product-name ProTeTo --vsphere-folder PROD --os Linux
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/fa/1b/58119ed5b4d33c2657b8175794b0386ad8dc31137ce670d694d11c78e3f8/bsdiff4-1.2.4-cp39-cp39-musllinux_1_1_x86_64.whl (35 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/jmespath/1.1.0/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/eb/78/59344ff9a4a7b5f6530bf7bec2c980047cc42c3a616596cdbd8cb5c1a1af/charset_normalizer-3.4.9-cp39-cp39-musllinux_1_2_x86_64.whl (216 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/idna/3.18/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/certifi/2026.6.17/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six/1.17.0/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.9 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+INFO:orbit-pypeline:Creating pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to CostCenter/get
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/CostCenter/get?productShortName=ProTeTo HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '53939', 'Business_Group': 'Enterprise Shared Services', 'Business_Unit': 'Enterprise Products'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-mlos3-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'PROD', 'PUBLIC_KEY': ****}}}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 267
+INFO:orbit-pypeline:Successfully created pod
+DEBUG:orbit-pypeline:Waiting for node to become ready...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 544
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 594
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 582
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 612
+INFO:orbit-pypeline:Getting build node information...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Metrics/CDAStatus/getPodBuildJsonForJob?JobId=f980d932-5150-4bcc-8a21-7253ce0ef387 HTTP/1.1" 200 11818
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[09:31:58.874] DEBUG [pypeline.provisionNode()] Provision node output : {"JobGuid": "f980d932-5150-4bcc-8a21-7253ce0ef387", "IpAddress": "10.35.224.54", "NodeName": "nwp-prod-linux-mlos3-orbit-proteto-20260716"}
+
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] node
+Still waiting to schedule task
+‘nwp-prod-linux-mlos3-orbit-proteto-20260716’ is offline
+

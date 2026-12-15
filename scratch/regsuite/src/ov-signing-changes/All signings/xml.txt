@@ -1,0 +1,137 @@
+// Jenkins pipeline properties block
+properties([
+    parameters([
+        // Define a build parameter for the number of copies per file
+        string(
+            defaultValue: '2', // Default value if not specified
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE' // Parameter name
+        )
+    ])
+])
+
+// Instantiate a build profile object (assuming org.mcafee.orbitbuild is available)
+buildProfile = new org.mcafee.orbitbuild()
+
+// Set environment variables for the build
+env.DEBUGLEVEL = '4' // Set debug level
+env.EMAIL_ON_STARTED = true // Enable email notification on start
+env.BUILDVERSION = "1.0.0" // Set build version
+env.ORBIT_TEST_JOB = 'true' // Flag this as an Orbit test job
+
+// Determine the number of copies per file, defaulting to 2 if the parameter is not set or invalid
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+// Define the build node where the pipeline stages will execute
+buildnode("rhel81_latest") {
+
+    // Initialize Artifactory server and build info objects outside stages, but within node scope
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    // Define the download specification for the base XML file
+    def downloadSpecXML = '''{
+        "files": [
+            {
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true 
+            }
+        ]
+    }'''
+    // Download the file using the Artifactory plugin before stages that need it
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+
+    // Define the 'prebuild' stage
+    prebuild() {
+        println "Testing from inside of Prebuild()"
+        // Add any pre-build steps here if needed
+    }
+
+    // Define the 'prepackage' stage
+    prepackage() {
+        println "Testing from inside of prepackage()"
+        // Add any pre-packaging steps here if needed
+    }
+
+    // Define the 'packaging' stage
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis() // Record start time
+
+        // List of base XML file names to be signed (already downloaded)
+        def xmlFiles = ["McAfee_Cloud_Redirect_GovCloud_Prod.xml"]
+
+        // Closure to generate derived file names based on base file, suffix, and copy number
+        def generateFileNames = { baseFile, suffix ->
+            // Example: generateFileNames("base.xml", "xml_current") -> ["base_xml_current_1.xml", "base_xml_current_2.xml"]
+            (1..copiesPerFile).collect { "${baseFile.split('\\.')[0]}_${suffix}_${it}.${baseFile.split('\\.')[1]}" }
+        }
+
+        // --- Generate file lists for each configuration ---
+
+        // Standard Configurations
+        def currentFiles = xmlFiles.collect { generateFileNames(it, "xml_current") }.flatten()
+        def previousFiles = xmlFiles.collect { generateFileNames(it, "xml_previous") }.flatten()
+        def nextFiles = xmlFiles.collect { generateFileNames(it, "xml_next") }.flatten()
+        // ADDED: Generate file list for PRERELEASE configuration
+        def prereleaseFiles = xmlFiles.collect { generateFileNames(it, "xml_prerelease") }.flatten()
+
+        // Platform Custom Cert Configurations
+        def platformCurrentFiles = xmlFiles.collect { generateFileNames(it, "xml_platform_current") }.flatten()
+        def platformPreviousFiles = xmlFiles.collect { generateFileNames(it, "xml_platform_previous") }.flatten()
+        def platformNextFiles = xmlFiles.collect { generateFileNames(it, "xml_platform_next") }.flatten()
+
+        // Combine all generated file lists into one master list
+        // ADDED: Included prereleaseFiles in the list
+        def allGeneratedFiles = [
+            currentFiles, previousFiles, nextFiles, prereleaseFiles, // Standard configs
+            platformCurrentFiles, platformPreviousFiles, platformNextFiles // Platform configs
+        ].flatten()
+
+        // --- Copy base files to the generated names ---
+        allGeneratedFiles.each { fileName ->
+            // Define the base file name to copy from
+            def baseFileName = "McAfee_Cloud_Redirect_GovCloud_Prod.xml"
+            // Check if the base file exists before attempting to copy
+            if (fileExists(baseFileName)) {
+                // Execute shell command to copy the base file to the new generated name
+                sh "cp ${baseFileName} ${fileName}"
+            } else {
+                // Error out if the base file is missing (it should have been downloaded)
+                error "Base file ${baseFileName} does not exist for copying to ${fileName}"
+            }
+        }
+
+        // --- Sign files with different configurations (using xml_sign type) ---
+
+        // Standard Signing
+        signing(type: 'xml_sign', configuration: 'CURRENT', files: currentFiles)
+        signing(type: 'xml_sign', configuration: 'PREVIOUS', files: previousFiles)
+        signing(type: 'xml_sign', configuration: 'NEXT', files: nextFiles)
+        // ADDED: Signing step for PRERELEASE configuration
+        signing(type: 'xml_sign', configuration: 'PRERELEASE', files: prereleaseFiles)
+
+        // Platform Custom Cert Signing
+        signing(type: 'xml_sign', configuration: 'CURRENT', customCert: 'platform', files: platformCurrentFiles)
+        signing(type: 'xml_sign', configuration: 'PREVIOUS', customCert: 'platform', files: platformPreviousFiles)
+        signing(type: 'xml_sign', configuration: 'NEXT', customCert: 'platform', files: platformNextFiles)
+
+        // --- Archive all generated and signed files ---
+        allGeneratedFiles.each { fileName ->
+            // Archive the file using Jenkins' archive step
+            archive fileName
+        }
+
+        // Calculate and print the elapsed time for the packaging stage
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    } // End of packaging stage
+
+    // Define the 'delivery' stage
+    delivery() {
+        println "Artifactory upload"
+        // TODO: Add logic here to upload the signed files (including PRERELEASE variant) to Artifactory if needed
+    } // End of delivery stage
+} // End of buildnode block

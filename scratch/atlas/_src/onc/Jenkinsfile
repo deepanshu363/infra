@@ -1,0 +1,39 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = 'documentation'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'isecg-test-appbuild-local/documentation'
+
+properties([
+    disableConcurrentBuilds(),
+    parameters([
+        // Allow user to over-ride the log level
+        string(defaultValue: "1", name: "DEBUGLEVEL"),
+    ])
+])
+
+node('ubuntu_with_packer') {
+    prebuild {
+        buildProfile.checkoutBuildSHA('nodes')
+        buildProfile.addGIT(
+            instance: 'trellix',
+            project: 'trellix-utilities/orbit-documentation',
+            branch: 'master',
+            target: 'documentation',
+        )
+    }
+    delivery {
+        sh 'rm -rf documentation/roles/documentation/files/html/nodes'
+        sh "mkdir -p documentation/roles/documentation/files/html/nodes"
+        sh "mv nodes/osx documentation/roles/documentation/files/html/nodes/"
+        sh "mv nodes/windows documentation/roles/documentation/files/html/nodes/"
+        dir('documentation') {
+            sh 'ssh-keyscan github.trellix.com >> /home/orbit/.ssh/known_hosts'
+            sh 'git config --global user.email "noreply@trellix.com"'
+            sh 'git config --global user.name "Orbit service account"'
+            sh "git add roles/documentation/files/html/nodes"
+            sh "git commit -m 'Update for build nodes'"
+            sshagent(['ghe_trellix_ssh']) {
+                sh 'git push origin HEAD:master'
+            }
+        }
+    }
+}

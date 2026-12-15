@@ -1,0 +1,86 @@
+#!Groovy
+
+import groovy.json.JsonSlurperClassic
+
+boolean automationOn = true
+boolean runUnitTests = true
+
+buildProfile = new org.mcafee.orbitbuild()
+
+// 3 seems to be info
+env.DEBUGLEVEL = '4'
+env.EMAIL_DL = "jon.manning@trellix.com"
+String branchOverride = "Source branch to use instead of default shown"
+env.EMAIL_ONLY_ON_FAILURE = true
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = "SIEMCOLLECTOR-local/epo"
+env.skipECM = true
+
+properties([
+	buildDiscarder(logRotator(
+		artifactDaysToKeepStr: '2',
+		artifactNumToKeepStr: '',
+		daysToKeepStr: '',
+		numToKeepStr: ''
+	)
+	),
+	[$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+	parameters([
+		//Project Build node: This will help you to trigger the build using the required node from the build trigger page.
+		string(defaultValue: 'w2k8_latest', description: 'Project Build Node Label', name: 'projNodeLabel'),
+
+		// WIN_BUILD
+		string(defaultValue: "", description: "Windows Collector Build", name: 'WIN_BUILD'),
+
+		// LINUX_BUILD
+		string(defaultValue: "", description: "Linux Collector Build", name: 'LINUX_BUILD'),
+
+		// LINUX_VERSION
+		string(defaultValue: "", description: "Linux Collector Version", name: 'LINUX_VERSION'),
+
+		string( defaultValue: env.BRANCH_NAME, description: 'Give the git branch name where build is required', name: 'BRANCH_OVERRIDE'),
+
+
+		string(defaultValue: "w2k8_latest", description: "Orbit Build Node Label", name: "buildNodeLabel")
+	]),
+])
+
+env.BUILDVERSION	= "11.0.0"
+env.PRODUCTVERSION	  = "1"
+env.BUILDROOT           = "sc_inst"
+env.COMPONENTVERSION    = "11.0.0"
+
+
+buildnode(params.buildNodeLabel){
+
+	log.info("Environment is : " +  env.ORBIT_BUILD_ENV)
+	// Make Orbit global variables available
+	global()
+	// Workspace root variable
+	def buildRoot = env.WORKSPACE
+
+	prebuild() {
+		log.info("Retrieving repo")
+		String gitBranch = ""
+		if (params["BRANCH_OVERRIDE"] != "") {
+			gitBranch = params["BRANCH_OVERRIDE"]
+		} else if (env.BRANCH_ROOT != "") {
+			gitBranch = env.BRANCH_ROOT
+		} else {
+			error "FAILURE: No git branch to clone the repo"
+		}
+		buildProfile.addGIT([
+			instance: "trellix",
+			project: "/trellix-products/siem_collector_epo_extension.git",
+			branch: gitBranch,
+			lfsRepo: "windows_agent",
+			target: env.BUILDROOT
+		])
+		log.info("Retrieving repo done")
+	}
+
+	skipStage("Compile")
+
+
+	
+}
+

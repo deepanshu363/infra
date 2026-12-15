@@ -1,0 +1,68 @@
+using System.Threading.Channels;
+using RadarBackend.Configuration;
+
+namespace RadarBackend.Libraries.impl
+{
+    /// <summary>
+    /// A concurrent background service that processes queued tasks in parallel
+    /// using an unbounded channel and a dedicated pool of workers.
+    /// </summary>
+    public class BackgroundWorker(IGeneralConfiguration configuration, IServiceProvider serviceProvider, ILogger<BackgroundWorker> logger)
+        : BackgroundService,
+            IBackgroundWorker
+    {
+        private readonly Channel<IBackgroundJob> channel = Channel.CreateUnbounded<IBackgroundJob>();
+        private readonly TimeSpan Timeout = TimeSpan.FromMinutes(configuration.BackgroundThreadTimeoutMinutes);
+
+        /// <summary>
+        /// Schedules a job to be executed asynchronously by the background workers.
+        /// </summary>
+        /// <param name="job">The job to execute.</param>
+        public void Enqueue(IBackgroundJob job)
+        {
+            channel.Writer.TryWrite(job);
+        }
+
+        /// <summary>
+        /// Orchestrates the initialization and lifecycle of the parallel workers.
+        /// This method runs continuously until the application signals a shutdown.
+        /// </summary>
+        /// <param name="token">A token used to signal when processing should halt for a graceful shutdown.</param>
+        /// <returns>A task that represents the lifecycle of all the background workers.</returns>
+        protected override async Task ExecuteAsync(CancellationToken token)
+        {
+            var workers = new Task[configuration.MaximumBackgroundThreads];
+            for (int i = 0; i < configuration.MaximumBackgroundThreads; i++)
+            {
+                workers[i] = WorkerLoopAsync(token);
+            }
+            await Task.WhenAll(workers);
+        }
+
+        /// <summary>
+        /// An individual worker loop that continuously pulls tasks from the channel and executes them.
+        /// Each task is given its own DI scope to prevent multi-threading object disposal issues.
+        /// </summary>
+        /// <param name="token">A token used to signal when the loop should stop reading from the channel.</param>
+        /// <returns>A <see cref="Task"/> representing the execution loop of a single worker.</returns>
+        private async Task WorkerLoopAsync(CancellationToken token)
+        {
+            var scopeFactory = serviceProvider.GetRequiredService<IServiceScopeFactory>();
+            await foreach (var job in channel.Reader.ReadAllAsync(token))
+            {
+                try
+                {
+                    await job.ExecuteAsync(scopeFactory).WaitAsync(Timeout, token);
+                }
+                catch (TimeoutException te)
+                {
+                    logger.LogError(te, "Timed out while waiting for background task");
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "Failed to execute background task");
+                }
+            }
+        }
+    }
+}

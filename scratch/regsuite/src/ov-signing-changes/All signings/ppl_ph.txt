@@ -1,0 +1,97 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+// Define the Jenkins input parameter
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("rhel81_latest") {
+    buildProfile.addArtifactory([
+        files: ["test.exe"],
+        root: "isecg-test-appbuild-local/sign_testfiles/digitalsign/"
+    ])
+
+    prebuild() {
+        println "Testing form inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+    }
+
+    packaging() {
+        println "Testing form inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        // List of base files to sign
+        def baseFiles = ["test.exe"]
+
+        // Process each base file
+        baseFiles.each { baseFile ->
+            // Generate file names for copies
+            def fileExtensions = baseFile.split('\\.')
+            def currentFiles = (1..copiesPerFile).collect { "${fileExtensions[0]}_PPL_PH_CURRENT_${it}.${fileExtensions[1]}" }
+            def previousFiles = (1..copiesPerFile).collect { "${fileExtensions[0]}_PPL_PH_PREVIOUS_${it}.${fileExtensions[1]}" }
+            def nextFiles = (1..copiesPerFile).collect { "${fileExtensions[0]}_PPL_PH_NEXT_${it}.${fileExtensions[1]}" }
+
+            // Copy base file to generated file names
+            currentFiles.each { fileName -> sh "cp ${baseFile} ${fileName}" }
+            previousFiles.each { fileName -> sh "cp ${baseFile} ${fileName}" }
+            nextFiles.each { fileName -> sh "cp ${baseFile} ${fileName}" }
+
+            // Sign files with different configurations
+            signing.PPLSigning([
+                files: currentFiles,
+                crossSign: true,
+                pageHash: true
+            ])
+            signing.PPLSigning([
+                files: previousFiles,
+                crossSign: true,
+                pageHash: true,
+                certConfig: "PREVIOUS"
+            ])
+            signing.PPLSigning([
+                files: nextFiles,
+                crossSign: true,
+                pageHash: true,
+                certConfig: "NEXT"
+            ])
+
+            // Archive signed files
+            currentFiles.each { fileName -> archive fileName }
+            previousFiles.each { fileName -> archive fileName }
+            nextFiles.each { fileName -> archive fileName }
+        }
+
+        def endTime = System.currentTimeMillis()
+        // Calculate the elapsed time in milliseconds
+        def elapsedTime = endTime - startTime
+        // Convert milliseconds to seconds for readability
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        // Print the elapsed time
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+}

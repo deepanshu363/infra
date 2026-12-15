@@ -1,0 +1,341 @@
+using RadarBackend.Configuration;
+using RadarBackend.Exceptions.impl;
+using RadarBackend.Libraries;
+using RadarBackend.Libraries.impl;
+using RadarBackend.Models.Entities;
+using RadarBackend.Models.Local.Provision;
+using RadarBackend.Provisioner;
+using RadarBackend.Provisioner.Constants;
+using RadarBackend.Repositories;
+
+namespace RadarBackend.Services.impl
+{
+    public class ProvisioningService(
+        IBackgroundWorker backgroundWorker,
+        IMembershipService membershipService,
+        IProductService productService,
+        IProvisioner provisioner,
+        IProvisioningRepository provisioningRepository,
+        IRadarConfiguration radarConfiguration,
+        ISystemService systemService
+    ) : IProvisioningService
+    {
+        /// <summary>
+        /// Set the server status in the database
+        /// </summary>
+        /// <param name="serverId">The server id</param>
+        /// <param name="operation">The current operation</param>
+        /// <param name="status">The server status</param>
+        public void SetServerStatus(int serverId, Operation operation, string status)
+        {
+            provisioningRepository.SetServerStatus(serverId, operation, status);
+        }
+
+        /// <summary>
+        /// Set the server ip address in the database
+        /// </summary>
+        /// <param name="serverId">The server id</param>
+        /// <param name="ip">The server ip address</param>
+        public void SetServerIpAddress(int serverId, string ip)
+        {
+            provisioningRepository.SetServerIpAddress(serverId, ip);
+        }
+
+        /// <summary>
+        /// Set the server provisioning zone
+        /// </summary>
+        /// <param name="serverId">The server id</param>
+        /// <param name="zone">The server provisioning zone</param>
+        public void SetServerZone(int serverId, string zone)
+        {
+            provisioningRepository.SetServerZone(serverId, zone);
+        }
+
+        /// <summary>
+        /// Activates a standby server.
+        /// </summary>
+        /// <param name="serverId">The server id</param>
+        /// <param name="productId">The product id</param>
+        /// <param name="username">The name of the user that initiated the operation</param>
+        public async Task Activate(int serverId, int productId, string username)
+        {
+            // get all other servers for product and delete them
+            var servers = productService.GetServers(s => s.Product.ProductId == productId);
+            foreach (var server in servers)
+            {
+                if (server.ServerId != serverId)
+                {
+                    await DestroyServer(server.ServerId, username);
+                }
+            }
+            // activate selected stand-by server
+            provisioningRepository.Activate(serverId);
+        }
+
+        /// <summary>
+        /// Get server by id
+        /// </summary>
+        /// <param name="id">The server id</param>
+        /// <returns>The server</returns>
+        public Server GetServer(int id)
+        {
+            return provisioningRepository.GetServer(id);
+        }
+
+        /// <summary>
+        /// Get the server status
+        /// </summary>
+        /// <param name="serverId">The server id</param>
+        /// <returns>The server status</returns>
+        public string GetServerStatus(int serverId)
+        {
+            return provisioningRepository.GetServerStatus(serverId);
+        }
+
+        /// <summary>
+        /// Gets a list of available VM templates
+        /// </summary>
+        /// <returns>List of VM templates</returns>
+        public IEnumerable<VMTemplate> GetVmTemplates()
+        {
+            return provisioner.GetTemplates();
+        }
+
+        /// <summary>
+        /// Destroy a server
+        /// </summary>
+        /// <param name="id">The id server to be destroyed</param>
+        /// <param name="username">The name of the user that initiated the operation</param>
+        public Task DestroyServer(int id, string username)
+        {
+            var server = provisioningRepository.GetServer(id);
+            if (server == null)
+            {
+                throw new NotFoundException("server", id);
+            }
+            else if (server.Zone == null)
+            {
+                throw new BadRequestException($"The vm zone is not known for server {id}.");
+            }
+            LogInfo(Operation.Destroy, id, "Destroy server triggered by " + username);
+            var status = provisioningRepository.GetServerStatus(id);
+            // Check server status
+            if (!new List<string> { "ready", "error", "terminating" }.Contains(status))
+            {
+                var error = new InvalidServerStatusException(status);
+                LogWarn(Operation.Destroy, id, error.Message);
+                throw error;
+            }
+            var product = productService.GetProductById(server.ProductId);
+            // Destroy
+            backgroundWorker.Enqueue(
+                new BackgroundJob(async sp =>
+                    await sp.GetRequiredService<IProvisioner>().DestroyAsync(server.Id, server.VmName, server.Zone, product)
+                )
+            );
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Provision a server
+        /// </summary>
+        /// <param name="model">The server provisioning model</param>
+        /// <param name="username">The name of the user that initiated the operation</param>
+        public Task ProvisionServer(ProvisionProductModel model, string username)
+        {
+            var tasks = new List<Func<IServiceProvider, Task>>();
+            // Get the user
+            var user = membershipService.GetUser(username)!;
+            // Get the product
+            var product = productService.GetProductById(model.ProductId);
+            if (product == null)
+            {
+                throw new NotFoundException("product", model.ProductId);
+            }
+
+            // Validate template name and version
+            var templates = provisioner.GetTemplates();
+            if (!templates.Where(t => t.Name.ToLower() == model.TemplateName.ToLower() && t.Versions.Contains(model.TemplateVersion)).Any())
+            {
+                var error = new BadRequestException($"Requested template '{model.TemplateName} {model.TemplateVersion}' is not valid.");
+                throw error;
+            }
+
+            // Check VM Size is not larger than allowed
+            var vmSizes = systemService.GetEnumeratesByDomain(int.Parse(radarConfiguration.ValidVmSizeValuesDomain));
+            var maxVmSize = vmSizes.Single(v => v.Text.ToLower().Trim() == product.MaxVmsize.ToLower());
+            var selectedVmSize = vmSizes.SingleOrDefault(v => v.Text.ToLower().Trim() == model.VMSize.ToLower());
+            if (selectedVmSize == null)
+            {
+                var error = new BadRequestException($"Invalid vm size '{model.VMSize}'.");
+                throw error;
+            }
+            else if (maxVmSize.PromotionState < selectedVmSize.PromotionState)
+            {
+                var error = new BadRequestException($"The maximum VM size allowed for this product is '{product.MaxVmsize}'.");
+                throw error;
+            }
+            // If the product has a server
+            var server = productService.TryGetServer(product.ProductId);
+            if (server != null && model.Active)
+            {
+                var serverId = server.ServerId;
+                var status = provisioningRepository.GetServerStatus(serverId);
+                if (server.Zone == null)
+                {
+                    throw new BadRequestException($"The vm zone is not known for server {serverId}.");
+                }
+                LogInfo(Operation.Destroy, serverId, "Destroy server triggered by " + username);
+                // Check server status
+                if (!new List<string> { "ready", "error" }.Contains(status))
+                {
+                    var error = new InvalidServerStatusException(status);
+                    LogWarn(Operation.Destroy, serverId, error.Message);
+                    throw error;
+                }
+                // Destroy
+                tasks.Add(async sp =>
+                    await sp.GetRequiredService<IProvisioner>().DestroyAsync(server.ServerId, server.VMName, server.Zone, product)
+                );
+            }
+            // Schedule provisioning operation
+            tasks.Add(async sp =>
+                await sp.GetRequiredService<IProvisioner>()
+                    .ProvisionAsync(product, selectedVmSize.Text.Trim(), model.TemplateName, model.TemplateVersion, user.Id, model.Active)
+            );
+            backgroundWorker.Enqueue(new BackgroundPipeline(tasks));
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Get the names of active VMs
+        /// </summary>
+        /// <returns>List of VM names</returns>
+        public IEnumerable<string> GetActiveVMs()
+        {
+            return provisioningRepository.GetActiveVMs();
+        }
+
+        /// <summary>
+        /// Reconfigure a server
+        /// </summary>
+        /// <param name="id">The id of the server to be reconfigured</param>
+        /// <param name="username">The name of the user that initiated the operation</param>
+        public async Task ReconfigureServer(int id, string username)
+        {
+            var server = provisioningRepository.GetServer(id);
+            if (server == null)
+            {
+                throw new NotFoundException("server", id);
+            }
+            else if (server.Zone == null)
+            {
+                throw new BadRequestException($"The vm zone is not known for server {id}.");
+            }
+            if (!server.Active)
+            {
+                await Activate(server.Id, server.ProductId, username);
+            }
+            var product = productService.GetProductById(server.ProductId);
+            LogInfo(Operation.Reconfigure, id, "Reconfigure server triggered by " + username);
+            var status = provisioningRepository.GetServerStatus(id);
+            // Check server status
+            if (!new string[2] { "ready", "standby" }.Contains(status))
+            {
+                var error = new InvalidServerStatusException(status);
+                LogWarn(Operation.Reconfigure, id, error.Message);
+                throw error;
+            }
+            // Reconfigure
+            backgroundWorker.Enqueue(
+                new BackgroundJob(async sp =>
+                    await sp.GetRequiredService<IProvisioner>()
+                        .ConfigureAsync(
+                            product,
+                            server.Id,
+                            server.VmName,
+                            server.Zone,
+                            server.VmSize,
+                            status == "standby" ? "CONFIGURE" : "RECONFIGURE"
+                        )
+                )
+            );
+        }
+
+        /// <summary>
+        /// Reboot a server
+        /// </summary>
+        /// <param name="id">The id server to be rebooted</param>
+        /// <param name="username">The name of the user that initiated the operation</param>
+        public Task RebootServer(int id, string username)
+        {
+            var server = provisioningRepository.GetServer(id);
+            if (server == null)
+            {
+                throw new NotFoundException("server", id);
+            }
+            else if (server.Zone == null)
+            {
+                throw new BadRequestException($"The vm zone is not known for server {id}.");
+            }
+            LogInfo(Operation.Reboot, id, "Reboot server triggered by " + username);
+            var status = provisioningRepository.GetServerStatus(id);
+            // Check server status
+            if (status != "ready")
+            {
+                var error = new InvalidServerStatusException(status);
+                LogWarn(Operation.Reboot, id, error.Message);
+                throw error;
+            }
+            // Reboot
+            backgroundWorker.Enqueue(
+                new BackgroundJob(async sp => await sp.GetRequiredService<IProvisioner>().RebootAsync(id, server.VmName, server.Zone))
+            );
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Logs an info message to the provisioning log
+        /// </summary>
+        /// <param name="operation">The operation being performed</param>
+        /// <param name="serverId">The server id</param>
+        /// <param name="message">The message to log</param>
+        public void LogInfo(Operation operation, int serverId, string message)
+        {
+            provisioningRepository.LogInfo(operation, serverId, message);
+        }
+
+        /// <summary>
+        /// Logs an warning message to the provisioning log
+        /// </summary>
+        /// <param name="operation">The operation being performed</param>
+        /// <param name="serverId">The server id</param>
+        /// <param name="message">The message to log</param>
+        public void LogWarn(Operation operation, int serverId, string message)
+        {
+            provisioningRepository.LogWarn(operation, serverId, message);
+        }
+
+        /// <summary>
+        /// Logs an error message to the provisioning log
+        /// </summary>
+        /// <param name="operation">The operation being performed</param>
+        /// <param name="serverId">The server id</param>
+        /// <param name="message">The message to log</param>
+        public void LogError(Operation operation, int serverId, string message)
+        {
+            provisioningRepository.LogError(operation, serverId, message);
+        }
+
+        /// <summary>
+        /// Returns the creation time of a server or null,
+        /// if there is no server for the product that the build record belongs to.
+        /// </summary>
+        /// <param name="buildRecordId">The build record id</param>
+        /// <returns>The server creation time</returns>
+        public DateTime? GetServerCreationTime(int buildRecordId)
+        {
+            return provisioningRepository.GetServerCreationTime(buildRecordId);
+        }
+    }
+}

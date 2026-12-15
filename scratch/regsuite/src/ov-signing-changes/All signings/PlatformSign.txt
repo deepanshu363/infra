@@ -1,0 +1,100 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files : ["test.exe", "test.dll", "test.sys"],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",            
+    ])
+
+    prebuild() {
+        println "Testing from inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing from inside of prepackage()"
+    }
+
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        def generateFileNames = { baseFiles, suffix ->
+            baseFiles.collectMany { baseFile ->
+                def parts = baseFile.split('\\.')
+                def baseName = parts[0]
+                def extension = parts.size() > 1 ? parts[1] : ""
+                (1..copiesPerFile).collect { "${baseName}_${suffix}_${it}${extension ? '.' + extension : ''}" }
+            }
+        }
+
+        def baseFiles = ["test.exe", "test.dll", "test.sys"]
+        def fileTypes = [
+            "PlatformSign": "",
+            "PlatformSign_ph": "_ph",
+            "PlatformSign_cs": "_cs",
+            "PlatformSign_csph": "_csph"
+        ]
+        def configurations = ["current", "previous", "next"]
+
+        def allFiles = [:]
+        fileTypes.each { type, suffix ->
+            configurations.each { config ->
+                def key = "${type}_${config}"
+                allFiles[key] = generateFileNames(baseFiles, "${type}${suffix}_${config}")
+            }
+        }
+
+        allFiles.values().flatten().each { fileName ->
+            def baseFile = baseFiles.find { fileName.startsWith(it.split('\\.')[0]) }
+            sh "cp ${baseFile} ${fileName}"
+        }
+
+        // Sign files with different configurations
+        signing(type: 'sha2', configuration: 'CURRENT', customCert: 'platform', files: allFiles.PlatformSign_current)
+        signing(type: 'sha2', configuration: 'PREVIOUS', customCert: 'platform', files: allFiles.PlatformSign_previous)
+        signing(type: 'sha2', configuration: 'NEXT', customCert: 'platform', files: allFiles.PlatformSign_next)
+        
+        signing(type: 'sha2_ph', configuration: 'CURRENT', customCert: 'platform', files: allFiles.PlatformSign_ph_current)
+        signing(type: 'sha2_ph', configuration: 'PREVIOUS', customCert: 'platform', files: allFiles.PlatformSign_ph_previous)
+        signing(type: 'sha2_ph', configuration: 'NEXT', customCert: 'platform', files: allFiles.PlatformSign_ph_next)
+        
+        signing(type: 'sha2_cs', configuration: 'CURRENT', customCert: 'platform', files: allFiles.PlatformSign_cs_current)
+        signing(type: 'sha2_cs', configuration: 'PREVIOUS', customCert: 'platform', files: allFiles.PlatformSign_cs_previous)
+        signing(type: 'sha2_cs', configuration: 'NEXT', customCert: 'platform', files: allFiles.PlatformSign_cs_next)
+        
+        signing(type: 'sha2_csph', configuration: 'CURRENT', customCert: 'platform', files: allFiles.PlatformSign_csph_current)
+        signing(type: 'sha2_csph', configuration: 'PREVIOUS', customCert: 'platform', files: allFiles.PlatformSign_csph_previous)
+        signing(type: 'sha2_csph', configuration: 'NEXT', customCert: 'platform', files: allFiles.PlatformSign_csph_next)
+
+        allFiles.values().flatten().each { fileName ->
+            archive fileName
+        }
+
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        println "Artifactory upload"
+    }
+}

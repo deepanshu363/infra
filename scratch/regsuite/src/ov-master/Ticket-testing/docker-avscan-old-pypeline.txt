@@ -1,0 +1,91 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.ORBIT_PYPELINE_VERSION="1.6.0.81"
+env.skipECM=true
+properties([
+        buildDiscarder(
+                logRotator(
+                        artifactDaysToKeepStr: '2',
+                        artifactNumToKeepStr: '',
+                        daysToKeepStr: '3',
+                        numToKeepStr: '10'
+                )
+        ),
+        pipelineTriggers([
+                cron('H */2 * * *')
+        ])
+])
+env.DEBUGLEVEL = '4'
+nodesList = [
+"ensl_rhel9_selinux",
+"rhel7.7_latest",                   
+
+"rhel81_latest",                    
+"rhel76_latest",                       
+
+"rhel72_latest",                    
+                          
+"ole7.9_latest",                      
+"debian11_latest",                     
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	  antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				  antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+				   antivirus([env.WORKSPACE])
+				   sh 'rm -r /tmp/dats'
+         
+        }    
+       
+    }
+}

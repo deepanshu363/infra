@@ -1,0 +1,74 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.buildNodeLabel) {
+    println "Webhook Payload: "+env.payload    
+    prebuild() {
+        println "INFO: Testing from inside of prebuild()."
+
+        verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+		
+
+    }
+
+    compile() {
+		verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+		verdir.runVerdir()
+
+    }
+      prepackage(){
+       println "INFO: Testing from inside of Prepackaging()."
+		verdir.runVerdir()
+		verdir.runVerdir()
+    }
+
+    packaging() {
+
+        println "INFO: Testing from inside of packaging()."
+		verdir.runVerdir()
+		verdir.runVerdir()
+
+    }
+    
+  
+
+    delivery() {
+   
+        println "INFO: Testing from inside of delivery()."
+                verdir.runVerdir()
+		verdir.runVerdir()
+       
+        buildProfile.publishBuildInfo()
+
+    }
+}

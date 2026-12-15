@@ -1,0 +1,1363 @@
+Push event to branch sandbox/deepanshu/npsbuild-enhanced
+Connecting to https://github.trellix.com/api/v3 using Trellix Github username and password
+Obtained GeneralTesting/basicAnyNodeTest.txt from d0451142945c27ad262847c91a5df3c360bc27ba
+Loading library orbit@Pipeline-common-2.36.1
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/dbox_deepanshu_npsbuild-enhanced@libs/cfa550cf8379e3bbac973d8767940d19ba03a4e745e3bb8f4d601156c3925b2c
+Processed 112 files (0 new, 112 modified, 0 deleted)
+FSSCM.check completed in 35 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[07:52:48.540] WARN [deprecated()] [DEPRECATED] Method buildnode() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] echo
+[07:52:48.792] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] echo
+[07:52:49.225] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-691102-request.json, --response-file, /tmp/http-691102-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/BuildConfiguration/GetValues HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:52:50.262] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] echo
+[07:52:50.559] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-975473-request.json, --response-file, /tmp/http-975473-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/GithubInstance/getAll HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Agent mlos3-mlos3-latest-mlos3-stable-nr7gq is provisioned from template mlos3 mlos3_latest mlos3_stable
+Running on mlos3-mlos3-latest-mlos3-stable-nr7gq in /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] echo
+[07:52:58.077] DEBUG [radar()] Creating the build record in Radar...
+[Pipeline] echo
+[07:52:58.110] WARN [radar()] Could not find the user info, and it will not be updated in radar.
+[Pipeline] echo
+[07:52:58.150] DEBUG [utils.mapReporter()] 
+Branch (java.lang.String): sandbox/deepanshu/npsbuild-enhanced
+BuildMilestone (java.lang.String): Queued
+BuildSystemJobName (java.lang.String): BasicAnyNodeTestGITHUB
+BuildSystemNumber (java.lang.String): 2
+Component (java.lang.String): GeneralTesting
+ComponentVersion (java.lang.String): 0.0.1
+Guid (java.lang.String): 
+KickOffComment (null): null
+PackageToBuildNumber (null): null
+PackageToLatestBuildMilestone (null): null
+PackageType (null): null
+Parameters (null): [debuglevel:4, buildVersion:0.0.1, payload:, orbitGUID:, buildNodeLabel:mlos3_latest, printInCompile:true]
+Product (java.lang.String): ProTeTo
+Type (java.lang.String): Default
+Url (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/
+UserInfo (java.lang.String): 
+[Pipeline] echo
+[07:52:58.230] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] echo
+[07:52:58.670] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-567938-request.json, --response-file, /tmp/http-567938-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord", "token": "orbit_radar_cred", "master": true, "json": {"Branch": "sandbox/deepanshu/npsbuild-enhanced", "BuildMilestone": "Queued", "BuildSystemJobName": "BasicAnyNodeTestGITHUB", "BuildSystemNumber": "2", "Component": "GeneralTesting", "ComponentVersion": "0.0.1", "Guid": "", "KickOffComment": null, "PackageToBuildNumber": null, "PackageToLatestBuildMilestone": null, "PackageType": null, "Parameters": {"debuglevel": "4", "buildVersion": "0.0.1", "payload": "", "orbitGUID": "", "buildNodeLabel": "mlos3_latest", "printInCompile": true}, "Product": "ProTeTo", "Type": "Default", "Url": "https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/", "UserInfo": ""}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildRecord HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:52:59.553] INFO [radar()] Creating CMDB BOM record
+[Pipeline] echo
+[07:52:59.625] INFO [bom.initBOM()] Initializing BOM for the build.
+[Pipeline] echo
+[07:52:59.682] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/Bom'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:52:59.982] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-699915-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-699915-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-699915-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-699915-response.json
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+     ???????????????????????????????????????? 1.8/1.8 MB 4.6 MB/s eta 0:00:00
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+     ???????????????????????????????????????? 1.2/1.2 MB 5.9 MB/s  0:00:00
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+     ???????????????????????????????????????? 12.5/12.5 MB 9.6 MB/s  0:00:01
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/2e/92/bdcf94997e06b223d826df3abed45a5ad6e17f609b7df9d25cd23b5bde30/charset_normalizer-3.4.7-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (208 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/59/8c/57e832b7af6d7c5abe66eb3fbe3a3a32f4d11ea23a1aa7131371035be991/certifi-2026.5.20-py3-none-any.whl (134 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.5.20 charset-normalizer-3.4.7 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/Bom", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2029073, "BomType": "BuildSystem Environment", "BuildSystem": "Orbit", "BuildSystemVersion": "Pipeline-common-2.36.1"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/Bom HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:53:38.921] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:53:39.281] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-925385-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-925385-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-925385-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-925385-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "BuildMilestone": "Build started", "Username": "svcacct-orbit-build", "Comment": "Build has started"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:53:42.275] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:started]
+[Pipeline] echo
+[07:53:42.361] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[07:53:42.438] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+[07:53:42.515] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] libraryResource
+[Pipeline] echo
+[07:53:42.662] DEBUG [notify.notifyBuild()] Set failed or started notification
+[Pipeline] echo
+[07:53:42.727] DEBUG [notify.notifyBuild()] subject: STARTED: GeneralTesting:sandbox/deepanshu/npsbuild-enhanced 0.0.1 [10574]
+[Pipeline] writeFile
+[Pipeline] echo
+[07:53:42.829] DEBUG [notify.notifyBuild()] failNotify: false
+[Pipeline] echo
+[07:53:42.881] DEBUG [notify.notifyBuild()] startNotify: true
+[Pipeline] echo
+[07:53:42.917] DEBUG [notify.notifyBuild()] successNotify: false
+[Pipeline] echo
+[07:53:42.947] DEBUG [notify.notifyBuild()] buildStatus: STARTED
+[Pipeline] echo
+[07:53:42.981] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[07:53:43.033] DEBUG [notify.notifyBuild()] /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced\notifyEmail.html.template
+[Pipeline] echo
+[07:53:43.077] DEBUG [notify.notifyBuild()] notifyBuild templateFile = /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] echo
+[07:53:43.222] WARN [utils.emailBuilder()] The token replacement key: %CAUSECHAIN% has a null or empty value of: null
+[Pipeline] echo
+[07:53:43.281] WARN [utils.emailBuilder()] Deleting matches of the key: %CAUSECHAIN%
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[07:53:51.358] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[07:53:51.393] DEBUG [utils.splitJenkinsJobName()] Component : GeneralTesting
+[Pipeline] echo
+[07:53:51.430] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.1
+[Pipeline] isUnix
+[Pipeline] sh
++ git config --global core.longpaths true
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[07:53:52.135] INFO [node()] Running on node: mlos3-mlos3-latest-mlos3-stable-nr7gq
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[07:53:52.324] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:53:54.632] INFO [node()] Orbit pypeline has been successfully installed on the node.
+[Pipeline] echo
+[07:53:54.699] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/Node'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:53:54.948] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-949087-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-949087-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-949087-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-949087-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/Node", "token": "orbit_radar_cred", "json": {"buildRecordID": 2029073, "nodeName": "mlos3-mlos3-latest-mlos3-stable-nr7gq", "jobGuid": null, "nodeLabel": "mlos3_latest", "guestNodeLabel": null, "guestImage": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/Node HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:53:57.565] DEBUG [utils.mapReporter()] 
+ARTIFACTORY_INSTANCE (java.lang.String): TRELLIX_PROD
+ARTIFACTORY_TIMEOUT (java.lang.String): 90
+ARTIFACTORY_URL (java.lang.String): https://artifactory.trellix.com/artifactory
+BRANCH_NAME (java.lang.String): sandbox/deepanshu/npsbuild-enhanced
+BUILD_DISPLAY_NAME (java.lang.String): 10574
+BUILD_ID (java.lang.String): 2
+BUILD_NUMBER (java.lang.String): 2
+BUILD_PARAM_COMPONENT (java.lang.String): GeneralTesting
+BUILD_PARAM_COMPONENT_VERSION (java.lang.String): 0.0.1
+BUILD_PARAM_PRODUCT (java.lang.String): ProTeTo
+BUILD_RECORD_ID (java.lang.String): 2029073
+BUILD_TAG (java.lang.String): jenkins-ProTeTo-GeneralTesting-BasicAnyNodeTestGITHUB-sandbox%2Fdeepanshu%2Fnpsbuild-enhanced-2
+BUILD_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/
+buildNodeLabel (java.lang.String): mlos3_latest
+buildVersion (java.lang.String): 0.0.1
+CAUSECHAIN (java.lang.String): Cause chain disabled. To enable, set env.CAUSECHAIN_ENABLED = 'true'.
+CI (java.lang.String): true
+CLASSPATH (java.lang.String): 
+current_stage (java.lang.String): node
+current_task (java.lang.String): initial
+debuglevel (java.lang.String): 4
+defaultRadarURLBase (java.lang.String): radar.orbit.corp.entsec.com
+EMAIL_DL (java.lang.String): deepanshu.aggarwal@trellix.com
+GIT_CLONE_TIMEOUT (java.lang.String): 2400
+HUDSON_HOME (java.lang.String): /var/lib/jenkins
+HUDSON_SERVER_COOKIE (java.lang.String): 584681ae903af643
+HUDSON_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/
+JENKINS_HOME (java.lang.String): /var/lib/jenkins
+JENKINS_SERVER_COOKIE (java.lang.String): 584681ae903af643
+JENKINS_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/
+JOB_BASE_NAME (java.lang.String): sandbox%2Fdeepanshu%2Fnpsbuild-enhanced
+JOB_DISPLAY_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/display/redirect
+JOB_NAME (java.lang.String): ProTeTo/GeneralTesting/BasicAnyNodeTestGITHUB/sandbox%2Fdeepanshu%2Fnpsbuild-enhanced
+JOB_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/
+library.orbit.version (java.lang.String): Pipeline-common-2.36.1
+linux_signing_server (java.lang.String): https://linux-fastsigningsvr.corp.entsec.com
+mac_signing_server (java.lang.String): https://mac-fastsigningsvr.corp.entsec.com
+ORBIT_BUILD_ENV (java.lang.String): Prod
+ORBIT_BUILD_ENV_OC (java.lang.String): UAT
+ORBIT_BUILD_NUMBER (java.lang.String): 10574
+ORBIT_BUILD_NUMBER_ONLY (java.lang.String): 10574
+ORBIT_JOB_TYPE (java.lang.String): Default
+ORBIT_PYPELINE_VERSION (java.lang.String): 2.15.0.1
+ORBIT_TEST_JOB (java.lang.String): true
+orbitGUID (java.lang.String): 
+payload (java.lang.String): 
+printInCompile (java.lang.String): true
+RADAR_API (java.lang.String): https://radar.orbit.corp.entsec.com:8080/v1/api
+RadarEnvironment (java.lang.String): prod
+RUN_ARTIFACTS_DISPLAY_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/display/redirect?page=artifacts
+RUN_CHANGES_DISPLAY_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/display/redirect?page=changes
+RUN_DISPLAY_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/display/redirect
+RUN_TESTS_DISPLAY_URL (java.lang.String): https://jenkins.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/BasicAnyNodeTestGITHUB/job/sandbox%252Fdeepanshu%252Fnpsbuild-enhanced/2/display/redirect?page=tests
+skipECM (java.lang.String): true
+windows_signing_server (java.lang.String): https://fastsigningsvr.corp.entsec.com
+[Pipeline] writeFile
+[Pipeline] archiveArtifacts
+Archiving artifacts
+[Pipeline] echo
+[07:53:57.981] DEBUG [jenkins.isInlineScript()] Checking if the job is using an inline script...
+[Pipeline] echo
+[07:53:58.023] INFO [jenkins.isInlineScript()] INFO: This job is using an SCM script
+[Pipeline] dir
+Running in /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/OrbitTempCheckoutDirectory
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: git
+using credential git_trellix_cred
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@1a75482e; decorates RemoteLauncher[hudson.remoting.Channel@1b57b604:JNLP4-connect connection from prod-k8s-worker-centos-4.beaeng.mfeeng.org/10.25.129.107:54220] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+Cloning the remote Git repository
+Cloning with configured refspecs honoured and without tags
+Cloning repository https://github.trellix.com/trellix-utilities/orbit-validation.git
+ > git init /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/OrbitTempCheckoutDirectory # timeout=10
+Fetching upstream changes from https://github.trellix.com/trellix-utilities/orbit-validation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_ASKPASS to set credentials Trellix Github username and password
+ > git fetch --no-tags --force --progress -- https://github.trellix.com/trellix-utilities/orbit-validation.git +refs/heads/sandbox/deepanshu/npsbuild-enhanced:refs/remotes/origin/sandbox/deepanshu/npsbuild-enhanced # timeout=2400
+Avoid second fetch
+Checking out Revision d0451142945c27ad262847c91a5df3c360bc27ba (sandbox/deepanshu/npsbuild-enhanced)
+Enabling Git LFS pull
+ > git config remote.origin.url https://github.trellix.com/trellix-utilities/orbit-validation.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/sandbox/deepanshu/npsbuild-enhanced:refs/remotes/origin/sandbox/deepanshu/npsbuild-enhanced # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f d0451142945c27ad262847c91a5df3c360bc27ba # timeout=90
+Commit message: "NPS: default buildNodeLabel=mlos3_latest on canary branch"
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] echo
+[07:54:10.812] DEBUG [utils.checkoutBuildSHA()] bomtype: Build
+[Pipeline] echo
+[07:54:10.854] INFO [utils.checkoutBuildSHA()] Checked out branch: sandbox/deepanshu/npsbuild-enhanced
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
+ > git config --get remote.origin.url # timeout=10
+using GIT_ASKPASS to set credentials Trellix Github username and password
+ > git lfs pull origin # timeout=90
+ > git rev-list --no-walk d2b1b014c775403018df17f5966b1edca809a7e6 # timeout=10
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[07:54:11.711] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:12.029] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-848706-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-848706-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-848706-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-848706-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "BomType": "Build", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "d0451142945c27ad262847c91a5df3c360bc27ba", "ScmBranch": "sandbox/deepanshu/npsbuild-enhanced", "Credential": "UNKNOWN", "ScmUrl": "https://github.trellix.com/trellix-utilities/orbit-validation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? utils seems to be setting a field named bomResponse (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] isUnix
+[Pipeline] sh
++ rm -rf OrbitTempCheckoutDirectory OrbitTempCheckoutDirectory@tmp
+[Pipeline] echo
+INFO:Downloading Artifacts
+[Pipeline] getArtifactoryServer
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk'...
+[Pipeline] echo
+[07:54:19.373] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:19.715] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-959700-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-959700-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk' to '/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/SecureAssist-release-unsigned.apk'
+Finished resolving Build Info published dependencies.
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-959700-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-959700-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:54:22.529] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[test.exe], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[07:54:22.567] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [test.exe]
+[Pipeline] echo
+[07:54:22.611] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/digitalsign/
+[Pipeline] echo
+[07:54:22.647] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[07:54:22.719] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[07:54:22.831] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced, root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[test.exe]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[07:54:23.047] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[test.exe], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, target:/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced, flat:true, recursive:true]
+[Pipeline] echo
+[07:54:23.137] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.exe
+[Pipeline] echo
+[07:54:23.162] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe","recursive": "true","target":"/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/","flat": "true"}]}
+[Pipeline] echo
+[07:54:23.189] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[07:54:23.889] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[07:54:24.181] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe' to '/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/test.exe'
+Finished resolving Build Info published dependencies.
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:24.612] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-515870-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-515870-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-515870-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-515870-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2029073, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/digitalsign/", "Files": ["test.exe"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+Webhook Payload: 
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Prebuild)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[07:54:27.569] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:27.856] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-007490-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-007490-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-007490-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-007490-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Prebuild", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:54:30.442] INFO [stage()] Running Prebuild commands
+[Pipeline] echo
+INFO: Testing from inside of prebuild().
+[Pipeline] pwd
+[Pipeline] echo
+[07:54:30.544] INFO [orbitbuild.addGIT()] Using git branch: master
+[Pipeline] echo
+[07:54:30.621] DEBUG [git.gitMain()] GIT:gitMain: Starting...
+[Pipeline] echo
+[07:54:30.730] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:30.823] DEBUG [utils.formatPathForOS()] path converted to: /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:30.881] DEBUG [git.gitMain()] Linux detected
+GIT:target is now /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced
+[Pipeline] echo
+[07:54:30.967] DEBUG [git.gitMain()] lfsRepo not specified. Checkout with no Git LFS repo
+[Pipeline] echo
+[07:54:31.000] DEBUG [git.gitMain()] Starting Git Clone process
+[Pipeline] echo
+[07:54:31.029] DEBUG [git.gitClone()] [branch:master, credentialsId:ghe_trellix_ssh, extensions:[], cloneUrl:git@github.trellix.com:trellix-utilities/daggarwa-test.git, server:ssh://git@github.trellix.com, target:/home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced, tag:null, lfsRepo:null]
+[Pipeline] echo
+[07:54:31.076] DEBUG [git.gitClone()] Starting pipeline checkout with branchVar: master
+[Pipeline] dir
+Running in /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 1 day 17 hr
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: NONE
+using credential ghe_trellix_ssh
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@74602768; decorates RemoteLauncher[hudson.remoting.Channel@1b57b604:JNLP4-connect connection from prod-k8s-worker-centos-4.beaeng.mfeeng.org/10.25.129.107:54220] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/daggarwa-test.git
+ > git init /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/daggarwa-test.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+[INFO] Currently running in a labeled security context
+ > /usr/bin/chcon --type=ssh_home_t /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced@tmp/jenkins-gitclient-ssh1540347832318319221.key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/daggarwa-test.git +refs/heads/*:refs/remotes/origin/* # timeout=2400
+Avoid second fetch
+Checking out Revision 21a8362e5785b9c215e90e2db63277011e1f65aa (origin/master)
+Enabling Git LFS pull
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/daggarwa-test.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 21a8362e5785b9c215e90e2db63277011e1f65aa # timeout=90
+Commit message: "Update symbolJenkins"
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+[INFO] Currently running in a labeled security context
+ > /usr/bin/chcon --type=ssh_home_t /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced@tmp/jenkins-gitclient-ssh13119005566946952944.key
+ > git lfs pull origin # timeout=90
+ > git rev-list --no-walk 21a8362e5785b9c215e90e2db63277011e1f65aa # timeout=10
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[07:54:47.548] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:54:47.848] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-668497-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-668497-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-668497-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-668497-response.json
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/2e/92/bdcf94997e06b223d826df3abed45a5ad6e17f609b7df9d25cd23b5bde30/charset_normalizer-3.4.7-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (208 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/59/8c/57e832b7af6d7c5abe66eb3fbe3a3a32f4d11ea23a1aa7131371035be991/certifi-2026.5.20-py3-none-any.whl (134 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.5.20 charset-normalizer-3.4.7 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "BomType": "SCM", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "21a8362e5785b9c215e90e2db63277011e1f65aa", "ScmBranch": "master", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/daggarwa-test.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:55:31.807] DEBUG [git.gitMain()] GIT:gitMain: Completed
+[Pipeline] echo
+[07:55:31.873] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:32.177] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-250060-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-250060-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-250060-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-250060-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Prebuild", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Compile)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[07:55:35.547] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:36.200] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-540877-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-540877-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-540877-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-540877-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Compile", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:55:39.263] INFO [stage()] Running Compile commands
+[Pipeline] echo
+INFO: Testing from inside of compile().
+[Pipeline] echo
+INFO: Value of printInCompile checkbox: true
+[Pipeline] echo
+Test build for uploading console text to artifactory
+[Pipeline] readFile
+[Pipeline] echo
+Content of test.log: 
+
+[Pipeline] writeFile
+[Pipeline] echo
+[07:55:39.798] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:40.141] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-165877-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-165877-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-165877-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-165877-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Compile", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Package)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[07:55:43.632] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:44.047] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-011150-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-011150-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-011150-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-011150-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Package", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:55:47.071] INFO [stage()] Running Package commands
+[Pipeline] echo
+INFO: Testing from inside of packaging().
+[Pipeline] echo
+[07:55:47.280] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:47.665] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-348511-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-348511-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-348511-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-348511-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Package", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Delivery)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[07:55:51.065] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:51.530] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-876970-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-876970-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-876970-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-876970-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Delivery", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:55:54.489] INFO [stage()] Running Delivery commands
+[Pipeline] echo
+INFO: Testing from inside of delivery().
+[Pipeline] echo
+[07:55:54.576] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[07:55:54.630] DEBUG [utils.splitJenkinsJobName()] Component : GeneralTesting
+[Pipeline] echo
+[07:55:54.748] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.1
+[Pipeline] getArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[07:55:54.946] INFO [artifacts.publishBuildInfo()] Publishing build information to Artifactory
+[Pipeline] publishBuildInfo
+Deploying build info...
+Build-info successfully deployed. Browse it in Artifactory under https://artifactory.trellix.com/artifactory/webapp/builds/GeneralTesting_0.0.1/10574
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[07:55:55.698] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+Executing command: /bin/sh -c git log --pretty=format:%s -1
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:55:56.378] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-227037-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-227037-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-227037-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-227037-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "StepName": "Delivery", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+[07:55:59.610] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:56:00.037] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-813612-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-813612-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-813612-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-813612-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "BuildMilestone": "BUILD passed", "Username": "svcacct-orbit-build", "Comment": "Build has passed"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:56:02.613] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:passed]
+[Pipeline] echo
+[07:56:02.672] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[07:56:02.737] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+[07:56:02.783] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] libraryResource
+[Pipeline] echo
+[07:56:02.857] DEBUG [notify.notifyBuild()] Set successful notification
+[Pipeline] echo
+[07:56:02.908] DEBUG [notify.notifyBuild()] subject: PASSED: GeneralTesting:sandbox/deepanshu/npsbuild-enhanced 0.0.1 [10574]
+[Pipeline] writeFile
+[Pipeline] echo
+[07:56:03.064] DEBUG [notify.notifyBuild()] failNotify: false
+[Pipeline] echo
+[07:56:03.106] DEBUG [notify.notifyBuild()] startNotify: false
+[Pipeline] echo
+[07:56:03.336] DEBUG [notify.notifyBuild()] successNotify: true
+[Pipeline] echo
+[07:56:03.362] DEBUG [notify.notifyBuild()] buildStatus: PASSED
+[Pipeline] echo
+[07:56:03.398] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[07:56:03.428] DEBUG [notify.notifyBuild()] /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced\notifyEmail.html.template
+[Pipeline] echo
+[07:56:03.464] DEBUG [notify.notifyBuild()] notifyBuild templateFile = /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[07:56:11.690] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:56:12.143] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-183178-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-183178-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-183178-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-183178-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2029073, "BuildResult": "SUCCESS", "BuildComment": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildResult HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:56:14.965] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[07:56:15.059] DEBUG [utils.splitJenkinsJobName()] Component : GeneralTesting
+[Pipeline] echo
+[07:56:15.092] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.1
+[Pipeline] getArtifactoryServer
+[Pipeline] echo
+[07:56:15.261] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 15 min
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:56:15.731] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-427702-request.json, --response-file, /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-427702-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-427702-request.json --response-file /home/jenkins/agent/workspace/dbox_deepanshu_npsbuild-enhanced/.orbit/http-427702-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN ¯ uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[07:56:19.397] DEBUG [node()] Finally block of provision node
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+
+GitHub has been notified of this commit's build result
+
+Finished: SUCCESS
+

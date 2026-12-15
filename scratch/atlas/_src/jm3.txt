@@ -1,0 +1,154 @@
+﻿commit fa28e996a90dcbcb046e0fa9c717336d5d766141
+Author: Daragh OKeeffe <daragh.okeeffe@trellix.com>
+Date:   Fri May 22 12:38:31 2026 +0100
+
+    PDSBUIL-3631 Remove k8s pod resource limits (#366)
+
+diff --git a/roles/orbit/files/jcasc/kubernetes.j2 b/roles/orbit/files/jcasc/kubernetes.j2
+index 211db03..c853138 100644
+--- a/roles/orbit/files/jcasc/kubernetes.j2
++++ b/roles/orbit/files/jcasc/kubernetes.j2
+@@ -25,8 +25,6 @@ jenkins:
+             timeoutSeconds: 0
+           name: "build-container"
+           privileged: true
+-          resourceLimitCpu: "500m"
+-          resourceLimitMemory: "500Mi"
+           runAsUser: "1000"
+           workingDir: "/home/jenkins/agent"
+         activeDeadlineSeconds: 172800
+===== pre-3451
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "kubernetes"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE%
+      serverUrl: "%KUBERNETES_API_URL%"
+      templates:
+{% for template in templates %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          livenessProbe:
+            failureThreshold: 0
+            initialDelaySeconds: 0
+            periodSeconds: 0
+            successThreshold: 0
+            timeoutSeconds: 0
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        hostNetwork: true
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        volumes:
+        - hostPathVolume:
+            hostPath: "/opt/apps/uvscan/{{ template.bits }}"
+            mountPath: "/opt/apps/uvscan"
+        - hostPathVolume:
+            hostPath: "/opt/apps/coverity"
+            mountPath: "/opt/apps/coverity"
+        - hostPathVolume:
+            hostPath: "/opt/apps/gradle"
+            mountPath: "/opt/apps/gradle"
+        - hostPathVolume:
+            hostPath: "/opt/apps/orbit-pypeline"
+            mountPath: "/usr/local/orbit/pypeline"
+        yamlMergeStrategy: "override"
+{% endfor %}
+===== jcasc pre
+from .constants import TARGET_CONFIG_FOLDER
+from .jenkins import setJenkinsUrl
+from .radar import getConfigurationValue, getJenkinsConfiguration, getDockerImages, getArtifactoryInstance
+from .payload import options
+from .util import replaceInFiles
+from jinja2 import Environment, FileSystemLoader
+import glob
+import os
+
+
+def map_image(image):
+  """Maps the docker image from the format returned by Radar
+  to what is required to compile the Jinja template
+
+  Parameters:
+  image (dict): A single image object to map
+  """
+  if image["Image"] == 'orbit-slave/pypeline:latest':
+    version = getConfigurationValue("ORBIT_PYPELINE_VERSION")
+    print(f'Overriding the pypeline docker image to tag {version}')
+    image["Image"] = f'orbit-slave/pypeline:{version}'
+  return {
+    "image": image['Image'],
+    "label": image['Labels'],
+    "node": image['NodeKey'],
+    "bits": '64' if image['Is64Bit'] else '32',
+  }
+
+
+def compileDockerConfiguration():
+  """Compiles the docker configuration templates
+  """
+  file_loader = FileSystemLoader(f'{TARGET_CONFIG_FOLDER}/jcasc')
+  env = Environment(loader=file_loader, trim_blocks=True, lstrip_blocks=True)
+  images = getDockerImages()
+  images = map(lambda i: map_image(i), images)
+  template = env.get_template('kubernetes.j2')
+  output = template.render(templates=images)
+  with open(f"{TARGET_CONFIG_FOLDER}/jcasc/kubernetes.yaml", "w") as f:
+    f.write(output)
+===== radar.py getDockerImages
+origin/master:roles/orbit/files/scripts/radar.py:86:def getJenkinsConfiguration():
+origin/master:roles/orbit/files/scripts/radar.py-87-  """Returns the list of jenkins configuration values for group JENKINS_CONFIG
+origin/master:roles/orbit/files/scripts/radar.py-88-
+origin/master:roles/orbit/files/scripts/radar.py-89-  Returns:
+origin/master:roles/orbit/files/scripts/radar.py-90-  str: Key value pairs with the jenkins configuration
+origin/master:roles/orbit/files/scripts/radar.py-91-  """
+origin/master:roles/orbit/files/scripts/radar.py-92-  return getConfigurationValues('JENKINS_CONFIG')
+origin/master:roles/orbit/files/scripts/radar.py-93-
+origin/master:roles/orbit/files/scripts/radar.py-94-def getConfigurationValues(group):
+origin/master:roles/orbit/files/scripts/radar.py-95-  """Returns the list of configuration values for a group
+origin/master:roles/orbit/files/scripts/radar.py-96-
+origin/master:roles/orbit/files/scripts/radar.py-97-  Parameters:
+origin/master:roles/orbit/files/scripts/radar.py-98-  group (str): The group name
+--
+origin/master:roles/orbit/files/scripts/radar.py:122:def getDockerImages():
+origin/master:roles/orbit/files/scripts/radar.py-123-  """Returns the list of docker images for the product in radar
+origin/master:roles/orbit/files/scripts/radar.py-124-
+origin/master:roles/orbit/files/scripts/radar.py-125-  Returns:
+origin/master:roles/orbit/files/scripts/radar.py-126-  str: The list of docker images for the product in radar
+origin/master:roles/orbit/files/scripts/radar.py-127-  """
+origin/master:roles/orbit/files/scripts/radar.py-128-  print('Retrieving docker images for product...')
+origin/master:roles/orbit/files/scripts/radar.py-129-
+origin/master:roles/orbit/files/scripts/radar.py-130-  url = getUrl(
+origin/master:roles/orbit/files/scripts/radar.py-131-    'dockerImage/images?productName=' + (options.product_name if options.product_name != None else 'Orbit')
+origin/master:roles/orbit/files/scripts/radar.py-132-  )
+origin/master:roles/orbit/files/scripts/radar.py-133-  return makeGetRequest(url)
+origin/master:roles/orbit/files/scripts/radar.py-134-
+===== payload KUBERNETES
+origin/master:roles/orbit/files/scripts/jcasc.py:48:    # 'cluster' is the new field that kubernetes.j2 partitions on
+origin/master:roles/orbit/files/scripts/jcasc.py:60:  template = env.get_template('kubernetes.j2')
+origin/master:roles/orbit/files/scripts/jcasc.py:62:  with open(f"{TARGET_CONFIG_FOLDER}/jcasc/kubernetes.yaml", "w") as f:
+origin/master:roles/orbit/files/scripts/jcasc.py:90:      "kubernetes.yaml"

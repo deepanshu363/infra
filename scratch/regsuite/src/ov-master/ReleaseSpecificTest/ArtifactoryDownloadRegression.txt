@@ -1,0 +1,76 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "ArtifactoryDownloadRegression"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+	
+	def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+
+	  def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+	
+	for(int i=0;i<30000;i++){
+    artifactoryServer.download(downloadSpec, buildInfo)
+	artifactoryServer.download(downloadSpecZIP, buildInfo)
+	 artifactoryServer.download(downloadSpecXML, buildInfo)
+	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+	}
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+      println "Testing form inside of packaging()"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

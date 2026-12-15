@@ -1,0 +1,79 @@
+[pipeline-common-grounding] JENKINSFILE BODY — `buildnode(params.buildNodeLabel) { ... }` call
+  PROBLEM: vars/buildnode.groovy:3 is `@Deprecated(['node()'])` and its single `call` signature is `def call(def label, def machineAttributes = [:], def closure)`. Although `machineAttributes` has a default, Groovy method resolution for `buildnode(label) { closure }` (label + trailing closu
+  FIX: Either (a) call `node(params.buildNodeLabel) { ... }` (matching the master `npsbuild.txt` exactly), or (b) call `buildnode(params.buildNodeLabel, [:], { ... })` with the explicit empty-map middle arg. Update the header comment so it no longer presents `buildnode()` as a modernisa
+
+[pipeline-common-grounding] stageMapNetworkFolder() — `utils.mapNetworkFolder(driveLetter:, remotePath:, credentialsId
+  PROBLEM: vars/utils.groovy:674 `def mapNetworkFolder(arg)` reads `arg.remoteServer`, `arg.folderName`, `arg.credentialName`, `arg.remoteDomain`, `arg.driveLetter`, `arg.useScratchPadDrives`. The proposed call uses `driveLetter:'T:'`, `remotePath:'\\share.trellix.com\public-read'`, `creden
+  FIX: Use the documented arg shape: `utils.mapNetworkFolder(remoteServer:'share.trellix.com', folderName:'public-read', credentialName:'orbit_share_cred', driveLetter:'T', remoteDomain:'corpzone')`. Note credential lookup goes through `CredentialStore[credentialName]` (utils.groovy:705
+
+[pipeline-common-grounding] stageSymbolsUpload() — `symbols.uploadSymbols("${env.WORKSPACE}\\sym")`
+  PROBLEM: vars/symbols.groovy:19 `public void uploadSymbols(def localSymbolsLocation)` iterates the argument via `for (def item in symbolLocations.entrySet())` (line 66) — it expects a **Map<String,String>** of upload-comment → local-path. Passing a String will throw `MissingMethodExceptio
+  FIX: Pass `symbols.uploadSymbols(['smoke-test': "${env.WORKSPACE}\\sym"])`. Also verify the probe job lives under a folder so `env.JOB_NAME` contains `/`; if not, this smoke step is unsafe — gate it behind a check that splits cleanly into >=2 segments, or skip entirely on flat job nam
+
+[pipeline-common-grounding] stageManifestProcess() — `manifest.processManifestList(manifestFile:'mf/sample.manifest', 
+  PROBLEM: vars/manifest.groovy:12 signature is `public List processManifestList(String requiredManifest, String enviromentVariables)` — two **positional** String arguments, NOT a named-args Map. Groovy will pass the LinkedHashMap as the first positional arg `requiredManifest`; the second p
+  FIX: Drop this smoke test entirely (manifest.processManifestList is a Windows-only, Perl-driven, env-var-token-expansion step that cannot be exercised meaningfully outside a real build), or replace with a manifest file containing real `_<TOKEN>_` placeholders and pass matching environ
+
+[pipeline-common-grounding] stageCrossPipelineTrigger() — `orbit.triggerBuild(jobName:, wait:, parameters:)`
+  PROBLEM: vars/orbit.groovy:26 signature is positional: `Map triggerBuild(String productName, String componentName, String jobName, String branch = null, Map parameters = null, boolean wait=false, int timeout=3600)`. The proposed code passes a named-args Map `[jobName:'orbit-test-resources
+  FIX: Rewrite positionally: `orbit.triggerBuild('orbit-test-resources', 'noop-smoke', 'noop-smoke-job', 'master', [origin: "npsbuild-${params.buildNodeLabel}"], false)`. Confirm the canary product/component/job triple actually exists in Radar via `radar.getBuildSystemJobId` before enab
+
+[pipeline-common-grounding] All `execute('...')` calls used to capture stdout (stageGitVersion / stagePythonVersion / 
+  PROBLEM: vars/execute.groovy is `void call(def command)` — it returns nothing. The proposed code does `String v = execute('git --version')`, `String out = execute(cmd)`, etc. These will all bind `v` to `null` and every subsequent regex/`.readLines()`/`.contains()` will NPE — masking a rea
+  FIX: Replace every `execute('cmd')` used for capture with the platform-specific stdout-capturing form: `String v = isUnix() ? sh(returnStdout: true, script: cmd).trim() : bat(returnStdout: true, script: cmd).trim()`. Or wrap in a helper method that returns stdout (the codebase has `ut
+
+[parity-regression] stageMapNetworkFolder() - utils.mapNetworkFolder call
+  PROBLEM: Wrong API. utils.mapNetworkFolder (repos/pipeline-common/vars/utils.groovy:674) takes named args remoteServer/folderName/credentialName/remoteDomain/driveLetter/useScratchPadDrives. The proposed call uses driveLetter/remotePath/credentialsId which do not exist as keys. The functi
+  FIX: Switch to remoteServer/folderName/credentialName named args. Confirm the credentialName resolves via CredentialStore on the canary label.
+
+[parity-regression] stageCrossPipelineTrigger() - orbit.triggerBuild call
+  PROBLEM: Wrong signature. orbit.triggerBuild (repos/pipeline-common/vars/orbit.groovy:26) is positional: (String productName, String componentName, String jobName, String branch=null, Map parameters=null, boolean wait=false, int timeout=3600). Proposed call orbit.triggerBuild(jobName:...,
+  FIX: Use positional form: orbit.triggerBuild('orbit-test-resources', 'noop-component', 'noop-smoke', null, [origin: ...], false, 3600). Verify product+component+job names against Radar.
+
+[parity-regression] stageZipUtilsRoundtrip() - ziputils.unzipFile call
+  PROBLEM: Wrong arg name. ziputils.unzipFile (repos/pipeline-common/vars/ziputils.groovy:66) reads args.targetDir (line 75) defaulting to env.WORKSPACE. Proposed call passes target: 'zt/extracted' which is ignored; extraction lands in WORKSPACE root. Then readFile('zt/extracted/zt/hello.tx
+  FIX: Rename target -> targetDir. Also re-check the expected output path; with input 'zt/hello.txt' and targetDir 'zt/extracted' the extracted path is likely 'zt/extracted/hello.txt' (7z preserves the leaf only by default unless flags say otherwise).
+
+[parity-regression] stageManifestProcess() - manifest.processManifestList call
+  PROBLEM: Wrong signature. manifest.processManifestList (repos/pipeline-common/vars/manifest.groovy:12) is positional: (String requiredManifest, String enviromentVariables). Proposed named-arg call (manifestFile:..., sourceDir:...) packs the map into requiredManifest - runManifestDriver bu
+  FIX: Call as manifest.processManifestList('mf/sample', '') (no .manifest extension - the driver appends it). Provide expected env-var string per the perl driver in resources/org/mcafee/manifest/manifestDriver.pl.
+
+[parity-regression] stageSymbolsUpload() - symbols.uploadSymbols call
+  PROBLEM: Wrong arg shape. symbols.uploadSymbols (repos/pipeline-common/vars/symbols.groovy:19) expects a Map of [comment: location] (e.g. ['Release Binaries':'sdk/release/*']). Proposed passes a plain workspace path string - iteration over a String as a Map will fail.
+  FIX: Pass ["Smoke Symbols": 'sym/fake.pdb'].
+
+[parity-regression] stageArtifactoryTestPathRouting() - misuses addArtifactory as upload
+  PROBLEM: buildProfile.addArtifactory (repos/pipeline-common/src/org/mcafee/orbitbuild.groovy:561) is a DOWNLOAD (line 571 calls this.downloadFromArtifactory). Whole stage premise - 'upload then GET-200 to verify routing' - is wrong; addArtifactory will try to download rt/probe.txt FROM th
+  FIX: Use orbitbuild.stashForUpload() + uploadToArtifactory() (the actual upload path), or jfrog-cli via execute(). Also fix the header comment to stop calling addArtifactory an upload.
+
+[rollout-safety] properties([buildDiscarder + RebuildSettings + parameters])
+  PROBLEM: Original npsbuild.txt has NO buildDiscarder; proposed adds logRotator (artifactDaysToKeep=7, daysToKeep=14, numToKeep=50). properties() OVERWRITES the job's persisted config on first run. If existing child jobs have longer retention - likely, since operators triage from week-old 
+  FIX: Before the canary build, run getJobConfig on the chosen child and diff the existing logRotator + ParametersDefinitionProperty against what properties() declares. Either drop the buildDiscarder block or match the existing values exactly. Confirm TriggerJobs.txt does not pass any p
+
+[parse-error] stageCrossPipelineTrigger() helper, body of params.runCrossTrigger stage
+  PROBLEM: Calls `orbit.triggerBuild(jobName:'...', wait:false, parameters:[...])` with a named-arg Map. Actual signature in repos/pipeline-common/vars/orbit.groovy line 26 is `Map triggerBuild(String productName, String componentName, String jobName, String branch=null, Map parameters=null
+  FIX: Either drop the cross-trigger stage entirely for the canary (it adds nothing to a connectivity smoke probe) or rewrite as: `orbit.triggerBuild('OrbitTestResources', 'NoopSmoke', 'noop-smoke', null, [origin: "npsbuild-${params.buildNodeLabel}"], false, 60)` with the exact product/
+
+[parse-error] stageManifestProcess() helper
+  PROBLEM: Calls `manifest.processManifestList(manifestFile: 'mf/sample.manifest', sourceDir: 'mf')` with a Map. Real signature in repos/pipeline-common/vars/manifest.groovy line 12 is `public List processManifestList(String requiredManifest, String enviromentVariables)` — two positional St
+  FIX: Drop this stage from the canary — `manifest.processManifestList` needs a real Orbit signing manifest plus a build-env-var key. A meaningful smoke test would need a known sample manifest under the workspace; without one, the test is fictional. If you need a 'manifest exists and pa
+
+[parse-error] stageAntivirusClean() helper
+  PROBLEM: Calls `antivirus.scanWorkspace(0, "${env.WORKSPACE}/av")`. There is no `scanWorkspace` method on the antivirus step — repos/pipeline-common/vars/antivirus.groovy exposes `call(List<String> locations, Integer nodeID = null)` (i.e. `antivirus([path], nodeId)`). MissingMethodExcepti
+  FIX: Either delete the AV stage from v1 (defer to a follow-up probe) or call the real API: `antivirus(["${env.WORKSPACE}/av"])`. Wrap in `withEnv(['DISABLEAVSCAN=true'])` if you want a no-op probe that exercises the wiring without burning AV scan capacity.
+
+[parse-error] stageSymbolsUpload() helper
+  PROBLEM: Calls `symbols.uploadSymbols("${env.WORKSPACE}\\sym")`. Real signature in repos/pipeline-common/vars/symbols.groovy line 19 is `public void uploadSymbols(def localSymbolsLocation)` where the arg MUST be a Map `[uploadComment: localPath, ...]`. Passing a String coerces to a string
+  FIX: Replace with `symbols.uploadSymbols(['Smoke probe': "${env.WORKSPACE}\\sym\\*"])`. Then guard with a folder-level confirmation that the QA symbol server is the target (don't accidentally point at PROD symbols).
+
+[parse-error] stageMapNetworkFolder() helper
+  PROBLEM: Calls `utils.mapNetworkFolder(driveLetter:'T:', remotePath:'\\\\share...', credentialsId:'orbit_share_cred')`. Real signature in repos/pipeline-common/vars/utils.groovy line 674 expects keys `remoteServer`, `folderName`, `credentialName`, optional `remoteDomain`, `driveLetter` (n
+  FIX: `utils.mapNetworkFolder(remoteServer:'share.trellix.com', folderName:'public-read', credentialName:'orbit_share_cred', driveLetter:'T')` — and confirm `orbit_share_cred` is the actual configured credential name (not the artifactory id). Better: drop this stage; mapping shares is 
+
+[parity-regression] addArtifactory() — comment claims 'M8: second addArtifactory(test.exe) deleted because sig
+  PROBLEM: Original npsbuild.txt addArtifactory() does THREE uploads: SecureAssist-release-unsigned.apk to apksign/, test.exe to digitalsign/, MDCC_5.3.1.zip to epoExtSigning/. v2 deletes the middle one. The comment justifies this because signingTest() runs `buildProfile.addArtifactory(file
+  FIX: Trace `org.mcafee.orbitbuild#addArtifactory` (in src/org/mcafee/orbitbuild.groovy) to confirm upload semantics, idempotence, and whether re-uploading to the same root re-stamps the build's BOM. If addArtifactory writes a BOM entry per call, deleting one call drops a BOM row — a R
+
+[rollout-safety] Rollout step 8/9 — 'expand to full fleet via TriggerJobs.txt repointing' and 'land the v2 
+  PROBLEM: Two cascade hazards. (a) TriggerJobs.txt has NO reference to the npsbuild script path — it iterates a hardcoded list of label-named jobs and calls `build job: jobPath`. Repointing TriggerJobs.txt does NOTHING; the actual fleet-expansion vector is repointing each leaf job's SCM Pi
+  FIX: (a) Rewrite step 8 to: 'Expand to additional labels by repointing each leaf job's Pipeline SCM Script Path individually; do NOT modify TriggerJobs.txt.' (b) Replace step 9 with a two-stage land: first, merge `NPS/npsbuild_enhanced.txt` to master as a SEPARATE file (no rename). Re

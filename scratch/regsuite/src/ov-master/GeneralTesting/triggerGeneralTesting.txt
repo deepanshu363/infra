@@ -1,0 +1,168 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "MasterJobGeneral"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Helper Node Label',
+                        name: 'helperNodeLabel'
+                ),
+                string(
+                        defaultValue: '4',
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+				
+				 booleanParam(
+                        defaultValue: true,
+                        description: "Run AddOrbit tests",
+                        name: "runAddOrbit"
+                ),
+				 booleanParam(
+                        defaultValue: true,
+                        description: "Run ArtifactoryUploadDownload tests",
+                        name: "runArtifactoryUploadDownload"
+                ),
+				booleanParam(
+                        defaultValue: true,
+                        description: "Run DockerUpload tests",
+                        name: "runDockerUpload"
+                ),
+				booleanParam(
+                        defaultValue: true,
+                        description: "Run AvScanRgress tests",
+                        name: "runAvScanRgress"
+                ),
+				booleanParam(
+                        defaultValue: false,
+                        description: "Run VerdirHotfix tests",
+                        name: "runVerdirHotfix"
+                ),
+				booleanParam(
+                        defaultValue: true,
+                        description: "Run MultiArtifactory tests",
+                        name: "runMultiArtifactory"
+                )
+
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.helperNodeLabel) {
+
+    prebuild() {
+        log.info("INFO: Testing from inside of prebuild().")
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+
+        // This will kick off the build.
+ 
+        
+		String triggerAddOrbitCalls='ProTeTo/GeneralTesting/AddOrbitCalls'
+		String triggerArtifactoryUploadDownload='ProTeTo/GeneralTesting/ArtifactoryUploadDownload'
+		String triggerBasicAnyNodeTest ='ProTeTo/GeneralTesting/BasicAnyNodeTest'
+		String triggerDockerImageUpload ='ProTeTo/GeneralTesting/DockerImageUpload'
+		String triggerVerdirHotfix ='ProTeTo/GeneralTesting/VerdirHotfix'
+		String triggerRegressAvscan ='ProTeTo/GeneralTesting/RegressAvscan'
+		String triggerMultiArtifactory ='ProTeTo/GeneralTesting/MultiArtifactory'
+		
+		
+		
+		String triggerAddOrbitCalls_status=""
+		String triggerArtifactoryUploadDownload_status=""
+		String triggerBasicAnyNodeTest_status=""
+		String triggerDockerImageUpload_status=""
+		String triggerVerdirHotfix_status=""
+		String triggerRegressAvscan_status=""
+		String triggerMultiArtifactory_status=""
+		
+
+        try {            
+                parallel(
+                    
+						'triggerAddOrbitCalls': {
+                            if(params.runAddOrbit){   
+								def buildDetails = build job: triggerAddOrbitCalls, wait: true
+								triggerAddOrbitCalls_status = buildDetails.displayName
+							}
+						},
+						'triggerArtifactoryUploadDownload': {
+							if(params.runArtifactoryUploadDownload){
+								def buildDetails = build job: triggerArtifactoryUploadDownload, wait: true
+                                triggerArtifactoryUploadDownload_status = buildDetails.displayName
+							}
+						},
+						'triggerBasicAnyNodeTest': {
+							if(params.runBasicAnyNodeTest){
+								def buildDetails = build job: triggerBasicAnyNodeTest, wait: true
+                                triggerBasicAnyNodeTest_status = buildDetails.displayName
+							}
+						},
+						'triggerDockerImageUpload': {
+							if(params.runDockerUpload){
+								def buildDetails = build job: triggerDockerImageUpload, wait: true
+                                triggerDockerImageUpload_status = buildDetails.displayName
+							}
+						},
+						'triggerVerdirHotfix': {
+							if(params.runVerdirHotfix){
+								def buildDetails = build job: triggerVerdirHotfix, wait: true
+                                triggerVerdirHotfix_status = buildDetails.displayName
+							}
+						},
+						'triggerRegressAvscan': {
+							if(params.runAvScanRgress){
+								def buildDetails = build job: triggerRegressAvscan, wait: true
+                                triggerRegressAvscan_status = buildDetails.displayName
+							}
+						},
+						'triggerMultiArtifactory': {
+							if(params.runMultiArtifactory){
+								def buildDetails = build job: triggerMultiArtifactory, wait: true
+                                triggerMultiArtifactory_status = buildDetails.displayName
+							}
+						},
+                                                                 
+                        failFast: false)
+				
+                    if (utils.isNullOrEmptyString(triggerArtifactoryUploadDownload_status)) {
+						error "ERROR : ArtifactoryUploadDownload job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerBasicAnyNodeTest_status)) {
+						error "ERROR : BasicAnyNodeTest job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerDockerImageUpload_status)) {
+						error "ERROR : DockerImageUpload job failed."
+					}
+					  if (utils.isNullOrEmptyString(triggerVerdirHotfix_status)) {
+						error "ERROR : VerdirHotfix job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerRegressAvscan_status)) {
+						error "ERROR : RegressAvscanjob failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerAddOrbitCalls_status)) {
+						error "ERROR : AddOrbitCalls job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerMultiArtifactory_status)) {
+						error "ERROR : MultiArtifactory job failed."
+					}
+            
+        } catch (err) {
+            error("Master Job Failed : " + err.properties)
+        }
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

@@ -1,0 +1,59 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+datePart = null
+timePart = null
+    
+     
+
+    prebuild() {
+     println "Testing form inside of Prebuild()"
+           
+     String cmd1="mkdir ${env.WORKSPACE}\\daggarwa-testing"
+      
+        utils.silentCmdWithStatus(cmd1)
+        Date datebefore = new Date()
+        datePart = datebefore.format("dd/MM/yyyy")
+        timePart = datebefore.format("HH:mm:ss")
+        log.info(datePart+timePart+"Before")
+
+   
+      buildProfile.addArtifactory([
+     files : ["**"],
+     root : "ENSL-TOOLS-local/",
+     target : "${env.WORKSPACE}\\daggarwa-testing"
+ ])
+        Date dateafter = new Date()
+        datePart = dateafter.format("dd/MM/yyyy")
+        timePart = dateafter.format("HH:mm:ss")
+        log.info(datePart+timePart+"After")
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+   
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+        timeLimit=[time: 20, unit: 'HOURS'] 
+    }
+
+}

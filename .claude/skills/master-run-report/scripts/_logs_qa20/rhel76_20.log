@@ -1,0 +1,2000 @@
+﻿[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:27:54.048] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-707451-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-707451-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-707451-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-707451-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "QwietAI", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Add Git)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:27:55.758] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:27:55.854] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-502263-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-502263-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-502263-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-502263-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Add Git", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:27:57.418] INFO [stage()] Running Add Git commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] pwd
+[Pipeline] echo
+[10:27:57.483] INFO [orbitbuild.addGIT()] Using git branch: master
+[Pipeline] echo
+[10:27:57.498] DEBUG [git.gitMain()] GIT:gitMain: Starting...
+[Pipeline] echo
+[10:27:57.534] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] isUnix
+[Pipeline] echo
+[10:27:57.551] DEBUG [utils.formatPathForOS()] path converted to: /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] isUnix
+[Pipeline] echo
+[10:27:57.568] DEBUG [git.gitMain()] Linux detected
+GIT:target is now /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] echo
+[10:27:57.580] DEBUG [git.gitMain()] lfsRepo not specified. Checkout with no Git LFS repo
+[Pipeline] echo
+[10:27:57.592] DEBUG [git.gitMain()] Starting Git Clone process
+[Pipeline] echo
+[10:27:57.605] DEBUG [git.gitClone()] [branch:master, credentialsId:ghe_trellix_ssh, extensions:[], cloneUrl:git@github.trellix.com:trellix-utilities/daggarwa-test.git, server:ssh://git@github.trellix.com, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, tag:null, lfsRepo:null]
+[Pipeline] echo
+[10:27:57.617] DEBUG [git.gitClone()] Starting pipeline checkout with branchVar: master
+[Pipeline] dir
+Running in /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 2 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: NONE
+using credential ghe_trellix_ssh
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@6d68ead0; decorates RemoteLauncher[hudson.remoting.Channel@1e5ac957:JNLP4-connect connection from gke-orbit-qa-cluster-primary-node-poo-11ab469c-ffc6.us-central1-f.c.svc-orbit-dev-11.internal/10.17.160.81:36058] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+Fetching changes from the remote Git repository
+ > git rev-parse --resolve-git-dir /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.git # timeout=10
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/daggarwa-test.git # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/daggarwa-test.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/daggarwa-test.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+Checking out Revision 18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf (origin/master)
+Enabling Git LFS pull
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf # timeout=90
+Commit message: "Update TriggerJobs.txt"
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[10:28:11.277] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:11.380] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-548289-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-548289-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+ > git rev-list --no-walk bb0329dd7218b747f4c24c0fa4f5e43989ccc3c9 # timeout=10
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-548289-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-548289-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "BomType": "SCM", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf", "ScmBranch": "master", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/daggarwa-test.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:12.911] DEBUG [git.gitMain()] GIT:gitMain: Completed
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Add Git [SUCCESS]
+[Pipeline] echo
+DURATION: 15.533 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[10:28:13.011] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:13.119] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-063883-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-063883-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-063883-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-063883-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Add Git", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Visual Studio)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:28:14.865] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:14.955] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-597008-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-597008-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-597008-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-597008-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Visual Studio", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:16.534] INFO [stage()] Running Visual Studio commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Visual Studio [SUCCESS]
+[Pipeline] echo
+DURATION: 0.078 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[10:28:16.667] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:16.766] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-221887-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-221887-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-221887-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-221887-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Visual Studio", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Add Artifactory)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:28:18.470] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:18.564] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-754362-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-754362-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-754362-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-754362-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Add Artifactory", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:20.087] INFO [stage()] Running Add Artifactory commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:28:20.141] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:20.226] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-983351-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-983351-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-983351-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-983351-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:21.820] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[SecureAssist-release-unsigned.apk], root:isecg-test-appbuild-local/sign_testfiles/apksign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[10:28:21.831] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [SecureAssist-release-unsigned.apk]
+[Pipeline] echo
+[10:28:21.844] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/apksign/
+[Pipeline] echo
+[10:28:21.891] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:28:21.905] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:28:21.919] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/sign_testfiles/apksign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[SecureAssist-release-unsigned.apk]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:28:21.981] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[SecureAssist-release-unsigned.apk], root:isecg-test-appbuild-local/sign_testfiles/apksign/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:28:21.993] DEBUG [artifacts.createArtifactoryDownloadSpec()] SecureAssist-release-unsigned.apk
+[Pipeline] echo
+[10:28:22.003] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:28:22.015] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk'...
+[Pipeline] echo
+[10:28:23.815] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:28:23.902] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:24.011] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-964012-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-964012-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/SecureAssist-release-unsigned.apk'
+Finished resolving Build Info published dependencies.
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-964012-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-964012-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2104238, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/apksign/", "Files": ["SecureAssist-release-unsigned.apk"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:25.633] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:25.719] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-844424-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-844424-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-844424-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-844424-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:27.352] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[test.exe], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[10:28:27.364] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [test.exe]
+[Pipeline] echo
+[10:28:27.376] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/digitalsign/
+[Pipeline] echo
+[10:28:27.389] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:28:27.401] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:28:27.413] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[test.exe]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:28:27.470] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[test.exe], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:28:27.481] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.exe
+[Pipeline] echo
+[10:28:27.492] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:28:27.504] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[10:28:28.433] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:28:28.501] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:28.590] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-044313-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-044313-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/test.exe'
+Finished resolving Build Info published dependencies.
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-044313-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-044313-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2104238, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/digitalsign/", "Files": ["test.exe"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:30.193] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:30.293] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-105252-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-105252-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-105252-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-105252-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:31.871] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[MDCC_5.3.1.zip], root:isecg-test-appbuild-local/epoExtSigning/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[10:28:31.882] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [MDCC_5.3.1.zip]
+[Pipeline] echo
+[10:28:31.893] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/epoExtSigning/
+[Pipeline] echo
+[10:28:31.904] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:28:31.916] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:28:31.928] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/epoExtSigning/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[MDCC_5.3.1.zip]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:28:31.987] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[MDCC_5.3.1.zip], root:isecg-test-appbuild-local/epoExtSigning/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:28:32.000] DEBUG [artifacts.createArtifactoryDownloadSpec()] MDCC_5.3.1.zip
+[Pipeline] echo
+[10:28:32.011] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/epoExtSigning/MDCC_5.3.1.zip","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:28:32.022] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/epoExtSigning/MDCC_5.3.1.zip'...
+[Pipeline] echo
+[10:28:33.410] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:28:33.479] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:33.580] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-259104-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-259104-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
+Successfully downloaded 'isecg-test-appbuild-local/epoExtSigning/MDCC_5.3.1.zip' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/MDCC_5.3.1.zip'
+Finished resolving Build Info published dependencies.
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-259104-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-259104-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2104238, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/epoExtSigning/", "Files": ["MDCC_5.3.1.zip"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Add Artifactory [SUCCESS]
+[Pipeline] echo
+DURATION: 15.182 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[10:28:35.314] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:35.397] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-839646-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-839646-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-839646-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-839646-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Add Artifactory", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Android Signing)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:28:37.108] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:37.203] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-551073-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-551073-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-551073-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-551073-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Android Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:38.818] INFO [stage()] Running Android Signing commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] getArtifactoryServer
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[10:28:39.503] WARN [deprecated()] [DEPRECATED] Method signing.androidSign() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] echo
+[10:28:39.514] DEBUG [signing()] [certificate:null, configuration:null, files:[SecureAssist-release-unsigned.apk], type:android_sign]
+[Pipeline] echo
+[10:28:39.539] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:39.633] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-667633-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-667633-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/SecureAssist-release-unsigned.apk' exists locally.
+Finished resolving Build Info published dependencies.
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-667633-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-667633-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "android_sign", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=android_sign&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:41.201] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_42F2C'.
+[Pipeline] echo
+[10:28:41.218] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $RADAR_TOKEN or $SIGNING_SERVER_PASS or $SIGNING_SERVICE_PASSWORD
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:41.309] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, qa, sign-file, -b, 2104238, -c, Musarubra_42F2C, -t, android_sign, -n, 2179333, -f, SecureAssist-release-unsigned.apk]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG signing -E qa sign-file -b 2104238 -c Musarubra_42F2C -t android_sign -n 2179333 -f SecureAssist-release-unsigned.apk
+DEBUG:orbit-pypeline:Checking if location exists and is a file: SecureAssist-release-unsigned.apk
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=android_sign
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=android_sign HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to build/buildrecord
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/build/buildrecord?buildRecordId=2104238 HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): signingpoc.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "POST /token HTTP/1.1" 200 180
+INFO:orbit-pypeline:Submitting file 'SecureAssist-release-unsigned.apk' for signing.
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "POST /signFile?sign_cert=Musarubra_42F2C&sign_type=android_sign&host_name=rhel76-3rnfs&environment=qa&build_record_id=2104238 HTTP/1.1" 202 109
+INFO:orbit-pypeline:Submitted file 'SecureAssist-release-unsigned.apk' for signing with id 'win3220b0e85b57d04a5e8834d59d95c0822e'.
+DEBUG:orbit-pypeline:Signing client timeout is 900 seconds.
+DEBUG:orbit-pypeline:Checking status of file with id 'win3220b0e85b57d04a5e8834d59d95c0822e' from signing server.
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "GET /getSignStatus?request_id=win3220b0e85b57d04a5e8834d59d95c0822e HTTP/1.1" 200 83
+DEBUG:orbit-pypeline:Request with id win3220b0e85b57d04a5e8834d59d95c0822e is at status 'UNDER_PROCESS'...
+DEBUG:orbit-pypeline:Checking status of file with id 'win3220b0e85b57d04a5e8834d59d95c0822e' from signing server.
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "GET /getSignStatus?request_id=win3220b0e85b57d04a5e8834d59d95c0822e HTTP/1.1" 200 252
+INFO:orbit-pypeline:Retrieving file with id 'win3220b0e85b57d04a5e8834d59d95c0822e' from signing server.
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "GET /getFile?request_id=win3220b0e85b57d04a5e8834d59d95c0822e HTTP/1.1" 200 1596063
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): signingpoc.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://signingpoc.corp.entsec.com:4567 "GET /checksum?request_id=win3220b0e85b57d04a5e8834d59d95c0822e HTTP/1.1" 200 102
+DEBUG:orbit-pypeline:Successfully validated the checksum of the downloaded file.
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar POST request to buildsigning/create
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/buildsigning/create HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Android Signing [SUCCESS]
+[Pipeline] echo
+DURATION: 16.728 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[10:28:55.598] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:55.694] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-326321-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-326321-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-326321-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-326321-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Linux Kernel Signing)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:28:57.377] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:57.465] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-180610-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-180610-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-180610-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-180610-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:28:59.041] INFO [stage()] Running Linux Kernel Signing commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] getArtifactoryServer
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[10:29:00.315] DEBUG [signing()] [type:linux_kernel_sign, configuration:current, files:[mfe_aac_1007141206.ko]]
+[Pipeline] echo
+[10:29:00.343] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/mfe_aac_1007141206.ko'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/mfe_aac_1007141206.ko' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/mfe_aac_1007141206.ko'
+Finished resolving Build Info published dependencies.
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:00.448] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-715519-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-715519-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-715519-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-715519-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "linux_kernel_sign", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=linux_kernel_sign&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:02.004] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_6CB4A'.
+[Pipeline] echo
+[10:29:02.023] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $RADAR_TOKEN or $SIGNING_SERVER_PASS or $SIGNING_SERVICE_PASSWORD
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:02.121] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, qa, sign-file, -b, 2104238, -c, Musarubra_6CB4A, -t, linux_kernel_sign, -n, 2179333, -f, mfe_aac_1007141206.ko]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG signing -E qa sign-file -b 2104238 -c Musarubra_6CB4A -t linux_kernel_sign -n 2179333 -f mfe_aac_1007141206.ko
+DEBUG:orbit-pypeline:Checking if location exists and is a file: mfe_aac_1007141206.ko
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=linux_kernel_sign
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=linux_kernel_sign HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to build/buildrecord
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/build/buildrecord?buildRecordId=2104238 HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): linux-fastsigningsvr-qa.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "POST /token HTTP/1.1" 200 180
+INFO:orbit-pypeline:Submitting file 'mfe_aac_1007141206.ko' for signing.
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "POST /signFile?sign_cert=Musarubra_6CB4A&sign_type=linux_kernel_sign&host_name=rhel76-3rnfs&environment=qa&build_record_id=2104238 HTTP/1.1" 202 109
+INFO:orbit-pypeline:Submitted file 'mfe_aac_1007141206.ko' for signing with id 'linux19a4c99ed6034fc981edc1e0a68e6a28'.
+DEBUG:orbit-pypeline:Signing client timeout is 900 seconds.
+DEBUG:orbit-pypeline:Checking status of file with id 'linux19a4c99ed6034fc981edc1e0a68e6a28' from signing server.
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "GET /getSignStatus?request_id=linux19a4c99ed6034fc981edc1e0a68e6a28 HTTP/1.1" 200 83
+DEBUG:orbit-pypeline:Request with id linux19a4c99ed6034fc981edc1e0a68e6a28 is at status 'UNDER_PROCESS'...
+DEBUG:orbit-pypeline:Checking status of file with id 'linux19a4c99ed6034fc981edc1e0a68e6a28' from signing server.
+DEBUG:urllib3.connectionpool:Resetting dropped connection: linux-fastsigningsvr-qa.corp.entsec.com
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "GET /getSignStatus?request_id=linux19a4c99ed6034fc981edc1e0a68e6a28 HTTP/1.1" 200 233
+INFO:orbit-pypeline:Retrieving file with id 'linux19a4c99ed6034fc981edc1e0a68e6a28' from signing server.
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "GET /getFile?request_id=linux19a4c99ed6034fc981edc1e0a68e6a28 HTTP/1.1" 200 275663
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): linux-fastsigningsvr-qa.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://linux-fastsigningsvr-qa.corp.entsec.com:4567 "GET /checksum?request_id=linux19a4c99ed6034fc981edc1e0a68e6a28 HTTP/1.1" 200 102
+DEBUG:orbit-pypeline:Successfully validated the checksum of the downloaded file.
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar POST request to buildsigning/create
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/buildsigning/create HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+[Pipeline] echo
+DURATION: 17.613 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[10:29:16.704] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:16.786] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-752196-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-752196-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-752196-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-752196-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Add Orbit)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:29:18.419] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:18.507] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-986705-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-986705-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-986705-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-986705-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:20.028] INFO [stage()] Running Add Orbit commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:29:20.080] DEBUG [orbitbuild.addOrbit()] [project:TEST RESOURCES, component:COMPONENT_1, componentVersion:1.0.0, files:component-1.txt, milestone:RELEASED TO POINT-PRODUCTS (RTP), useExactMilestone:true, jobType:Build]
+[Pipeline] echo
+[10:29:20.092] DEBUG [utils.convertMapValuesToTypeString()] Map type is class java.util.LinkedHashMap
+[Pipeline] echo
+[10:29:20.103] DEBUG [utils.convertMapValuesToTypeString()] Listing Map and adding to temporary Map which will be returned
+[Pipeline] echo
+[10:29:20.114] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: TEST RESOURCES 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.125] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: COMPONENT_1 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.137] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 1.0.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.149] DEBUG [utils.convertMapValuesToTypeString()] key: files key type : class java.lang.String 
+ value: component-1.txt 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.160] DEBUG [utils.convertMapValuesToTypeString()] key: milestone key type : class java.lang.String 
+ value: RELEASED TO POINT-PRODUCTS (RTP) 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.172] DEBUG [utils.convertMapValuesToTypeString()] key: useExactMilestone key type : class java.lang.String 
+ value: true 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.183] DEBUG [utils.convertMapValuesToTypeString()] key: jobType key type : class java.lang.String 
+ value: Build 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.194] DEBUG [utils.convertMapValuesToTypeString()] The following value types should be of type string
+[Pipeline] echo
+[10:29:20.205] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: TEST RESOURCES 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.217] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: COMPONENT_1 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.227] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 1.0.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.265] DEBUG [utils.convertMapValuesToTypeString()] key: files key type : class java.lang.String 
+ value: component-1.txt 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.276] DEBUG [utils.convertMapValuesToTypeString()] key: milestone key type : class java.lang.String 
+ value: RELEASED TO POINT-PRODUCTS (RTP) 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.287] DEBUG [utils.convertMapValuesToTypeString()] key: useExactMilestone key type : class java.lang.String 
+ value: true 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:20.297] DEBUG [utils.convertMapValuesToTypeString()] key: jobType key type : class java.lang.String 
+ value: Build 	 value type : class java.lang.String
+Did you forget the `def` keyword? orbitbuild seems to be setting a field named files (to a value of type String) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:20.324] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:20.444] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-438710-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-438710-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-438710-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-438710-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType", "token": "orbit_radar_cred", "params": {"componentName": "COMPONENT_1", "componentVersion": "1.0.0", "milestone": "RELEASED TO POINT-PRODUCTS (RTP)", "buildNumber": "", "type": "Build", "packageType": "", "packageNumber": "", "useExactMilestone": "true", "productName": "TEST RESOURCES"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Build/BuildSearchByType?componentName=COMPONENT_1&componentVersion=1.0.0&milestone=RELEASED+TO+POINT-PRODUCTS+%28RTP%29&buildNumber=&type=Build&packageType=&packageNumber=&useExactMilestone=true&productName=TEST+RESOURCES HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:22.028] DEBUG [orbitbuild.addOrbit()] orbitDependencyBuildNumber: 4
+[Pipeline] echo
+[10:29:22.040] DEBUG [orbitbuild.addOrbit()] orbitDependencyRadarBuildRecordID: 336471
+[Pipeline] echo
+[10:29:22.052] DEBUG [orbitbuild.downloadFromArtifactory()] [component:COMPONENT_1, version:1.0.0, buildNumber:4, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, artifactType:, files:component-1.txt, flat:true, recursive:true, root:isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/, url:https://artifactory.trellix.com/artifactory, credentialsId:artifactory_trellix_cred]
+[Pipeline] echo
+[10:29:22.064] DEBUG [utils.isNullOrEmptyInMap()] key = component, value = COMPONENT_1
+[Pipeline] echo
+[10:29:22.075] DEBUG [utils.isNullOrEmptyInMap()] key = version, value = 1.0.0
+[Pipeline] echo
+[10:29:22.087] DEBUG [utils.isNullOrEmptyInMap()] key = buildNumber, value = 4
+[Pipeline] echo
+[10:29:22.098] DEBUG [utils.isNullOrEmptyInMap()] key = target, value = /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] echo
+[10:29:22.110] DEBUG [utils.isNullOrEmptyInMap()] key = artifactType, value = 
+[Pipeline] echo
+[10:29:22.121] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = component-1.txt
+[Pipeline] echo
+[10:29:22.132] DEBUG [utils.isNullOrEmptyInMap()] key = flat, value = true
+[Pipeline] echo
+[10:29:22.143] DEBUG [utils.isNullOrEmptyInMap()] key = recursive, value = true
+[Pipeline] echo
+[10:29:22.154] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/
+[Pipeline] echo
+[10:29:22.165] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:29:22.176] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:29:22.188] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:component-1.txt, flat:true, recursive:true]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:29:22.238] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[component-1.txt], root:isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:29:22.250] DEBUG [artifacts.createArtifactoryDownloadSpec()] component-1.txt
+[Pipeline] echo
+[10:29:22.260] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/component-1.txt","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:29:22.271] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[10:29:23.030] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:29:23.094] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:23.198] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-253110-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-253110-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/component-1.txt'...
+Successfully downloaded 'isecg-test-appbuild-local/COMPONENT_1_1.0.0/b4/component-1.txt' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/component-1.txt'
+Finished resolving Build Info published dependencies.
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-253110-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-253110-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "BomType": "Orbit", "DependencyBuildRecordId": "336471"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/OrbitDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:24.766] DEBUG [orbitbuild.addOrbit()] [project:orbit-product-testing-shared, component:products, componentVersion:5.0.0, buildNumber:2250]
+[Pipeline] echo
+[10:29:24.778] DEBUG [utils.convertMapValuesToTypeString()] Map type is class java.util.LinkedHashMap
+[Pipeline] echo
+[10:29:24.789] DEBUG [utils.convertMapValuesToTypeString()] Listing Map and adding to temporary Map which will be returned
+[Pipeline] echo
+[10:29:24.801] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: orbit-product-testing-shared 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.812] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: products 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.823] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 5.0.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.835] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 2250 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.847] DEBUG [utils.convertMapValuesToTypeString()] The following value types should be of type string
+[Pipeline] echo
+[10:29:24.860] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: orbit-product-testing-shared 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.871] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: products 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.884] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 5.0.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:24.896] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 2250 	 value type : class java.lang.String
+Did you forget the `def` keyword? orbitbuild seems to be setting a field named files (to a value of type String) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:24.944] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:25.046] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-867956-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-867956-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-867956-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-867956-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType", "token": "orbit_radar_cred", "params": {"componentName": "products", "componentVersion": "5.0.0", "milestone": "BUILD PASSED", "buildNumber": "2250", "type": "Build", "packageType": "", "packageNumber": "", "useExactMilestone": "true", "productName": "orbit-product-testing-shared"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Build/BuildSearchByType?componentName=products&componentVersion=5.0.0&milestone=BUILD+PASSED&buildNumber=2250&type=Build&packageType=&packageNumber=&useExactMilestone=true&productName=orbit-product-testing-shared HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:26.634] DEBUG [orbitbuild.addOrbit()] orbitDependencyBuildNumber: 2250
+[Pipeline] echo
+[10:29:26.646] DEBUG [orbitbuild.addOrbit()] orbitDependencyRadarBuildRecordID: 825366
+[Pipeline] echo
+[10:29:26.659] DEBUG [orbitbuild.downloadFromArtifactory()] [component:products, version:5.0.0, buildNumber:2250, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, artifactType:, files:**, flat:true, recursive:true, root:isecg-test-appbuild-local/products_5.0.0/b2250/, url:https://artifactory.trellix.com/artifactory, credentialsId:artifactory_trellix_cred]
+[Pipeline] echo
+[10:29:26.674] DEBUG [utils.isNullOrEmptyInMap()] key = component, value = products
+[Pipeline] echo
+[10:29:26.687] DEBUG [utils.isNullOrEmptyInMap()] key = version, value = 5.0.0
+[Pipeline] echo
+[10:29:26.699] DEBUG [utils.isNullOrEmptyInMap()] key = buildNumber, value = 2250
+[Pipeline] echo
+[10:29:26.711] DEBUG [utils.isNullOrEmptyInMap()] key = target, value = /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] echo
+[10:29:26.724] DEBUG [utils.isNullOrEmptyInMap()] key = artifactType, value = 
+[Pipeline] echo
+[10:29:26.737] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = **
+[Pipeline] echo
+[10:29:26.749] DEBUG [utils.isNullOrEmptyInMap()] key = flat, value = true
+[Pipeline] echo
+[10:29:26.760] DEBUG [utils.isNullOrEmptyInMap()] key = recursive, value = true
+[Pipeline] echo
+[10:29:26.772] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/products_5.0.0/b2250/
+[Pipeline] echo
+[10:29:26.784] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:29:26.796] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:29:26.808] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/products_5.0.0/b2250/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:**, flat:true, recursive:true]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:29:26.865] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[**], root:isecg-test-appbuild-local/products_5.0.0/b2250/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:29:26.876] DEBUG [artifacts.createArtifactoryDownloadSpec()] **
+[Pipeline] echo
+[10:29:26.886] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/products_5.0.0/b2250/**","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:29:26.896] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 13 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/publishedJars/mdcc.jar'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/publishedJars/mdcc.jar' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/mdcc.jar'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/164036.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/164036.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/164036.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/avscan292228.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/avscan292228.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/avscan292228.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/MDCC_5.0.0.zip'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/MDCC_5.0.0.zip' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/MDCC_5.0.0.zip'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/verdir.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/verdir.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/verdir.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/557985.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/557985.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/557985.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/publishedJars/common.jar'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/publishedJars/common.jar' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/common.jar'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/ConsoleText.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/ConsoleText.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/ConsoleText.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/030358.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/030358.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/030358.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/567616.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/567616.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/567616.log'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/com.mcafee_products.swidtag'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/com.mcafee_products.swidtag' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/com.mcafee_products.swidtag'
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/277824.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/277824.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/277824.log'
+[Pipeline] echo
+[10:29:31.474] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:29:31.542] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:31.642] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-181927-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-181927-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
+Downloading 'isecg-test-appbuild-local/products_5.0.0/b2250/products.log'...
+Successfully downloaded 'isecg-test-appbuild-local/products_5.0.0/b2250/products.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/products.log'
+Finished resolving Build Info published dependencies.
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-181927-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-181927-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "BomType": "Orbit", "DependencyBuildRecordId": "825366"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/OrbitDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named remediationbo (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:33.267] DEBUG [orbitbuild.addOrbit()] [project:orbit-product-testing-shared, component:products, componentVersion:10.7.5, buildNumber:56, packageNumber:1, jobType:Package]
+[Pipeline] echo
+[10:29:33.280] DEBUG [utils.convertMapValuesToTypeString()] Map type is class java.util.LinkedHashMap
+[Pipeline] echo
+[10:29:33.292] DEBUG [utils.convertMapValuesToTypeString()] Listing Map and adding to temporary Map which will be returned
+[Pipeline] echo
+[10:29:33.304] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: orbit-product-testing-shared 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.317] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: products 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.328] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 10.7.5 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.339] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 56 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.351] DEBUG [utils.convertMapValuesToTypeString()] key: packageNumber key type : class java.lang.String 
+ value: 1 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.362] DEBUG [utils.convertMapValuesToTypeString()] key: jobType key type : class java.lang.String 
+ value: Package 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.374] DEBUG [utils.convertMapValuesToTypeString()] The following value types should be of type string
+[Pipeline] echo
+[10:29:33.385] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: orbit-product-testing-shared 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.397] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: products 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.408] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 10.7.5 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.420] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 56 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.431] DEBUG [utils.convertMapValuesToTypeString()] key: packageNumber key type : class java.lang.String 
+ value: 1 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:33.443] DEBUG [utils.convertMapValuesToTypeString()] key: jobType key type : class java.lang.String 
+ value: Package 	 value type : class java.lang.String
+Did you forget the `def` keyword? orbitbuild seems to be setting a field named files (to a value of type String) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:33.475] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:33.622] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-893185-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-893185-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-893185-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-893185-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType", "token": "orbit_radar_cred", "params": {"componentName": "products", "componentVersion": "10.7.5", "milestone": "BUILD PASSED", "buildNumber": "56", "type": "Package", "packageType": "", "packageNumber": "1", "useExactMilestone": "true", "productName": "orbit-product-testing-shared"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Build/BuildSearchByType?componentName=products&componentVersion=10.7.5&milestone=BUILD+PASSED&buildNumber=56&type=Package&packageType=&packageNumber=1&useExactMilestone=true&productName=orbit-product-testing-shared HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:35.241] DEBUG [orbitbuild.addOrbit()] orbitDependencyBuildNumber: 56.1
+[Pipeline] echo
+[10:29:35.250] DEBUG [orbitbuild.addOrbit()] orbitDependencyRadarBuildRecordID: 825355
+[Pipeline] echo
+[10:29:35.260] DEBUG [orbitbuild.downloadFromArtifactory()] [component:products, version:10.7.5, buildNumber:56.1, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, artifactType:, files:**, flat:true, recursive:true, root:isecg-test-appbuild-local/products_10.7.5/b56.1/, url:https://artifactory.trellix.com/artifactory, credentialsId:artifactory_trellix_cred]
+[Pipeline] echo
+[10:29:35.270] DEBUG [utils.isNullOrEmptyInMap()] key = component, value = products
+[Pipeline] echo
+[10:29:35.280] DEBUG [utils.isNullOrEmptyInMap()] key = version, value = 10.7.5
+[Pipeline] echo
+[10:29:35.290] DEBUG [utils.isNullOrEmptyInMap()] key = buildNumber, value = 56.1
+[Pipeline] echo
+[10:29:35.299] DEBUG [utils.isNullOrEmptyInMap()] key = target, value = /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] echo
+[10:29:35.309] DEBUG [utils.isNullOrEmptyInMap()] key = artifactType, value = 
+[Pipeline] echo
+[10:29:35.319] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = **
+[Pipeline] echo
+[10:29:35.329] DEBUG [utils.isNullOrEmptyInMap()] key = flat, value = true
+[Pipeline] echo
+[10:29:35.339] DEBUG [utils.isNullOrEmptyInMap()] key = recursive, value = true
+[Pipeline] echo
+[10:29:35.349] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/products_10.7.5/b56.1/
+[Pipeline] echo
+[10:29:35.358] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:29:35.368] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:29:35.379] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/products_10.7.5/b56.1/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:**, flat:true, recursive:true]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:29:35.433] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[**], root:isecg-test-appbuild-local/products_10.7.5/b56.1/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:29:35.443] DEBUG [artifacts.createArtifactoryDownloadSpec()] **
+[Pipeline] echo
+[10:29:35.452] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/products_10.7.5/b56.1/**","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:29:35.462] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[10:29:35.991] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[10:29:36.056] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:36.146] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-366203-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-366203-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+Searching for artifacts...
+Found 0 artifacts.
+Beginning to resolve Build Info published dependencies.
+Finished resolving Build Info published dependencies.
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-366203-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-366203-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/OrbitDependency", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104238, "BomType": "Orbit", "DependencyBuildRecordId": "825355"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/OrbitDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named jcmcontent (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:37.898] DEBUG [orbitbuild.addOrbit()] [project:ProTeTo, component:GeneralTesting, componentVersion:10.7.0, buildNumber:133]
+[Pipeline] echo
+[10:29:37.907] DEBUG [utils.convertMapValuesToTypeString()] Map type is class java.util.LinkedHashMap
+[Pipeline] echo
+[10:29:37.916] DEBUG [utils.convertMapValuesToTypeString()] Listing Map and adding to temporary Map which will be returned
+[Pipeline] echo
+[10:29:37.925] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: ProTeTo 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.935] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: GeneralTesting 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.944] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 10.7.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.953] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 133 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.963] DEBUG [utils.convertMapValuesToTypeString()] The following value types should be of type string
+[Pipeline] echo
+[10:29:37.971] DEBUG [utils.convertMapValuesToTypeString()] key: project key type : class java.lang.String 
+ value: ProTeTo 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.980] DEBUG [utils.convertMapValuesToTypeString()] key: component key type : class java.lang.String 
+ value: GeneralTesting 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:37.990] DEBUG [utils.convertMapValuesToTypeString()] key: componentVersion key type : class java.lang.String 
+ value: 10.7.0 	 value type : class java.lang.String
+[Pipeline] echo
+[10:29:38.017] DEBUG [utils.convertMapValuesToTypeString()] key: buildNumber key type : class java.lang.String 
+ value: 133 	 value type : class java.lang.String
+Did you forget the `def` keyword? orbitbuild seems to be setting a field named files (to a value of type String) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[10:29:38.038] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:38.123] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-156195-request.json, --response-file, /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-156195-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-156195-request.json --response-file /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/.orbit/http-156195-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType", "token": "orbit_radar_cred", "params": {"componentName": "GeneralTesting", "componentVersion": "10.7.0", "milestone": "BUILD PASSED", "buildNumber": "133", "type": "Build", "packageType": "", "packageNumber": "", "useExactMilestone": "true", "productName": "ProTeTo"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/Build/BuildSearchByType?componentName=GeneralTesting&componentVersion=10.7.0&milestone=BUILD+PASSED&buildNumber=133&type=Build&packageType=&packageNumber=&useExactMilestone=true&productName=ProTeTo HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:39.660] DEBUG [orbitbuild.addOrbit()] orbitDependencyBuildNumber: 133
+[Pipeline] echo
+[10:29:39.671] DEBUG [orbitbuild.addOrbit()] orbitDependencyRadarBuildRecordID: 1110208
+[Pipeline] echo
+[10:29:39.682] DEBUG [orbitbuild.downloadFromArtifactory()] [component:GeneralTesting, version:10.7.0, buildNumber:133, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, artifactType:, files:**, flat:true, recursive:true, root:isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/, url:https://artifactory.trellix.com/artifactory, credentialsId:artifactory_trellix_cred]
+[Pipeline] echo
+[10:29:39.694] DEBUG [utils.isNullOrEmptyInMap()] key = component, value = GeneralTesting
+[Pipeline] echo
+[10:29:39.704] DEBUG [utils.isNullOrEmptyInMap()] key = version, value = 10.7.0
+[Pipeline] echo
+[10:29:39.715] DEBUG [utils.isNullOrEmptyInMap()] key = buildNumber, value = 133
+[Pipeline] echo
+[10:29:39.726] DEBUG [utils.isNullOrEmptyInMap()] key = target, value = /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76
+[Pipeline] echo
+[10:29:39.736] DEBUG [utils.isNullOrEmptyInMap()] key = artifactType, value = 
+[Pipeline] echo
+[10:29:39.747] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = **
+[Pipeline] echo
+[10:29:39.759] DEBUG [utils.isNullOrEmptyInMap()] key = flat, value = true
+[Pipeline] echo
+[10:29:39.769] DEBUG [utils.isNullOrEmptyInMap()] key = recursive, value = true
+[Pipeline] echo
+[10:29:39.781] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/
+[Pipeline] echo
+[10:29:39.792] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[10:29:39.802] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[10:29:39.813] DEBUG [artifacts.download()] [target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, root:isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:**, flat:true, recursive:true]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[10:29:39.870] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[**], root:isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/, target:/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76, flat:true, recursive:true]
+[Pipeline] echo
+[10:29:39.881] DEBUG [artifacts.createArtifactoryDownloadSpec()] **
+[Pipeline] echo
+[10:29:39.892] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/**","recursive": "true","target":"/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/","flat": "true"}]}
+[Pipeline] echo
+[10:29:39.902] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 33 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-21-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-21-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-21-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.6.19-200.fc31.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.6.19-200.fc31.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/5.6.19-200.fc31.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/187499.log'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/187499.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/187499.log'
+Overriding existing file: /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/ConsoleText.log
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/ConsoleText.log'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/ConsoleText.log' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/ConsoleText.log'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.161-1.el7.elrepo.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.161-1.el7.elrepo.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/5.4.161-1.el7.elrepo.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-19-amd64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-19-amd64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-19-amd64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-21-amd64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-21-amd64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-21-amd64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-18-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-18-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-18-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/artifactoryURLJSON6351.tmp'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/artifactoryURLJSON6351.tmp' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/artifactoryURLJSON6351.tmp'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-5.10.0-0.bpo.15-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-5.10.0-0.bpo.15-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-5.10.0-0.bpo.15-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.7.11-100.fc31.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.7.11-100.fc31.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/5.7.11-100.fc31.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-23-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-23-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-23-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-20-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-20-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-20-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-8-amd64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-8-amd64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-8-amd64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-22-amd64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-22-amd64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-22-amd64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-22-common.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-22-common.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-4.19.0-22-common.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.163-1.el7.elrepo.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.163-1.el7.elrepo.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/5.4.163-1.el7.elrepo.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-5.4.17-2011.1.2.el8uek.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-5.4.17-2011.1.2.el8uek.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/linux-headers-5.4.17-2011.1.2.el8uek.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.158-1.el7.elrepo.x86_64.tar.gz'...
+Successfully downloaded 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/5.4.158-1.el7.elrepo.x86_64.tar.gz' to '/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/rhel76/5.4.158-1.el7.elrepo.x86_64.tar.gz'
+Downloading 'isecg-test-appbuild-local/GeneralTesting_10.7.0/b133/Object/RELEASE/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/this_is_test/linux-headers-4.19.0-17-amd64.tar.gz'...
+

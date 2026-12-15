@@ -1,0 +1,181 @@
+#!/usr/bin/env groovy
+
+def VSPHERE_ISOS = [
+    'centos/7': "[LVSTintri13] Images/ISOs/Linux/CentOS-7-x86_64-DVD-1810.iso",
+    'centos/9': "[LVSTintri13] Images/ISOs/Linux/CentOS-Stream-9-latest-x86_64-dvd1.iso",
+    'redhat/rhel8': "[LVSTintri13] Images/ISOs/Linux/rhel-8.3-x86_64-dvd.iso",
+]
+
+properties([
+  parameters([
+    choice(
+      choices: VSPHERE_ISOS.keySet().join("\n"),
+      description: 'The OS to build', 
+      name: 'OS'
+    ),
+    string(
+      defaultValue: 'trellix-utilities/pds-k8s-setup-ansible@master',
+      description: 'SCM spec to get Ansible code from, as "ORG/REPO@BRANCH"',
+      name: 'ANSIBLE_CODE'
+    ),
+    string(
+      defaultValue: 'trellix-utilities/PDS-templates@master',
+      description: 'SCM spec to get Packer code from, as "ORG/REPO@BRANCH"',
+      name: 'PACKER_CODE'
+    ),
+    string(
+      defaultValue: 'DNV-K8-Cluster-Test',
+      name: 'VSPHERE_CLUSTER'
+    ),
+    string(
+      defaultValue: 'INTEROP',
+      name: 'VSPHERE_DATACENTER'
+    ),
+    string(
+      defaultValue: 'LVSTintri13',
+      name: 'VSPHERE_DATASTORE'
+    ),
+    string(
+      defaultValue: 'interop-vc01.beaeng.mfeeng.org',
+      name: 'VSPHERE_HOST'
+    ),
+    string(
+      defaultValue: 'VLAN3700',
+      name: 'VSPHERE_NETWORK'
+    ),
+    string(
+      defaultValue: 'PDSTemplates/centos',
+      name: 'VSPHERE_FOLDER'
+    ),
+    booleanParam(
+      defaultValue: false,
+      description: 'Increase Ansible verbosity in console logs',
+      name: 'DEBUG_ANSIBLE'
+    ),
+    booleanParam(
+      defaultValue: false,
+      description: 'Increase Packer verbosity in console logs',
+      name: 'DEBUG_PACKER'
+    ),
+    string(
+      defaultValue: '0.0.0',
+      description: 'The version for the images in vSphere',
+      name: 'BUILD_VERSION'
+    ),
+    choice(
+      choices: ['1', '2', '3', '4'].join("\n"),
+      description: '1 is quiet and 4 is noisy', 
+      name: 'ORBIT_DEBUG_LEVEL'
+    )
+  ])
+])
+
+// Orbit-specific settings
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = params.OS.replace('/', '-')
+env.DEBUGLEVEL = params.ORBIT_DEBUG_LEVEL
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = "PDS-TEMPLATES-local/${params.BUILD_VERSION}/${params.OS}"
+
+node('ubuntu_with_packer') {
+  ansiColor('xterm') {
+    prebuild {
+      // Set up git for ansible-galaxy
+      withCredentials([sshUserPrivateKey(credentialsId: 'ghe_bserver_ssh', keyFileVariable: 'SSH_KEY')]) {
+        sh 'mv $SSH_KEY ~/.ssh/id_rsa'
+        sh 'chmod 600 ~/.ssh/id_rsa'
+        sh 'ssh-keyscan -t rsa github.trellix.com >> ~/.ssh/known_hosts 2> /dev/null'
+      }
+      // Checkout source code
+      buildProfile.addGIT([
+          instance: 'trellix',
+          project: params.ANSIBLE_CODE.split('@')[0],
+          branch:  params.ANSIBLE_CODE.split('@')[1],
+          target:  'ansible',
+      ])
+      buildProfile.addGIT([
+          instance: 'trellix',
+          project: params.PACKER_CODE.split('@')[0],
+          branch:  params.PACKER_CODE.split('@')[1],
+          target:  'packer',
+      ])
+    }
+
+    stage('Build') {
+      // Set up environment variables
+      def VSPHERE_ISO = VSPHERE_ISOS[params.OS]
+      def PACKER_PATH_PREFIX = 'packer/'
+      def ANSIBLE_PATH_PREFIX = 'ansible/'
+      def HTTP_PROXY = 'http://proxy.ess.gslb.entsec.com:9090'
+      def NO_PROXY = 'localhost,127.0.0.1,.beaeng.mfeeng.org,.corp.nai.org,.internalzone.com,.corp.entsec.com,.trellix.com'
+      def PROXY_HOST_NAME='proxy.ess.gslb.entsec.com'
+      def PROXY_PORT='9090'
+      // 10 is the default timeout, it is used here because an empty argument breaks the argument parser in ansible
+      def EXTRA_ARGS = '--timeout=10'
+      if (params.DEBUG_ANSIBLE) {
+        EXTRA_ARGS = '-vvvv'
+      }
+      def DEBUG_PACKER = ''
+      if (params.DEBUG_PACKER) {
+        DEBUG_PACKER = 'PACKER_LOG=1'
+      }
+      // Set up environment variables
+      withEnv([
+        "http_proxy=$HTTP_PROXY", "HTTP_PROXY=$HTTP_PROXY",
+        "https_proxy=$HTTP_PROXY", "HTTPS_PROXY=$HTTP_PROXY",
+        "no_proxy=$NO_PROXY", "NO_PROXY=$NO_PROXY",
+        "PROXY_HOST_NAME=$PROXY_HOST_NAME", "PROXY_PORT=$PROXY_PORT",
+        "PATH+LOCAL=/home/orbit/.local/bin/",
+        "EXTRA_ARGS=$EXTRA_ARGS",
+        "VSPHERE_ISO=$VSPHERE_ISO",
+        "VSPHERE_CLUSTER=${params.VSPHERE_CLUSTER}",
+        "VSPHERE_DATACENTER=${params.VSPHERE_DATACENTER}",
+        "VSPHERE_DATASTORE=${params.VSPHERE_DATASTORE}",
+        "VSPHERE_HOST=${params.VSPHERE_HOST}",
+        "VSPHERE_NETWORK=${params.VSPHERE_NETWORK}",
+        "VSPHERE_FOLDER=${params.VSPHERE_FOLDER}",
+        "PACKER_PATH_PREFIX=${PACKER_PATH_PREFIX}",
+        "ANSIBLE_PATH_PREFIX=${ANSIBLE_PATH_PREFIX}",
+      ]) {
+        // Install dependencies on build node if the requirements file exists
+        if(fileExists('ansible/requirements.yml')) {
+            sh 'ansible-galaxy install --force -p ansible/roles -r ansible/requirements.yml'
+        }
+        // Build image template
+        withCredentials([
+          usernamePassword(
+            credentialsId: 'local_admin',
+            passwordVariable: 'ADMIN_PASS',
+            usernameVariable: 'ADMIN_USER'
+          ),
+          usernamePassword(
+            credentialsId: 'interop_vsphere',
+            passwordVariable: 'VSPHERE_PASS',
+            usernameVariable: 'VSPHERE_USER'
+          ),
+          string(
+            credentialsId: 'pds_redhat_activation_key',
+            variable: 'PDS_REDHAT_ACTIVATION_KEY'
+          ),
+          string(
+            credentialsId: 'pds_redhat_org_id',
+            variable: 'PDS_REDHAT_ORG_ID'
+          ),
+        ]) {
+          def vm_name = "${params.OS.replace('/', '-').toUpperCase()}-${params.BUILD_VERSION}.${env.ORBIT_BUILD_NUMBER}"
+          // Update variables in config file
+          sh "sed -i.bak 's/%ADMIN_USER%/${env.ADMIN_USER}/' packer/${params.OS}/*.cfg"
+          sh "sed -i.bak 's/%ADMIN_PASS%/${env.ADMIN_PASS}/' packer/${params.OS}/*.cfg"
+          sh "sed -i.bak 's/%HTTP_PROXY%/${env.HTTP_PROXY.replaceAll('([\\:\\.\\/])', '\\\\$1')}/' packer/${params.OS}/*.cfg"
+          sh "sed -i.bak 's/%NO_PROXY%/${env.NO_PROXY.replaceAll('([\\:\\.\\/])', '\\\\$1')}/' packer/${params.OS}/*.cfg"
+          // Build the image
+          sh 'ansible-galaxy collection install community.general'
+          sh "$DEBUG_PACKER packer validate -var 'vm_name=$vm_name' packer/${params.OS}/packer.json"
+          sh "$DEBUG_PACKER packer build    -var 'vm_name=$vm_name' packer/${params.OS}/packer.json"
+        }
+      }
+    }
+    delivery {
+      println 'This step is required to mark the build as complete in Radar.'
+    }
+  }
+}

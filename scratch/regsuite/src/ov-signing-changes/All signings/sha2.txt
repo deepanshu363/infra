@@ -1,0 +1,101 @@
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys"],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",         
+    ])
+
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        def filesToSign = ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys"]
+
+        def generateFileNames = { baseFile, suffix ->
+            (1..copiesPerFile).collect { "${baseFile.split('\\.')[0]}_${suffix}_${it}.${baseFile.split('\\.')[1]}" }
+        }
+
+        // Standard Configurations
+        def currentFiles = filesToSign.collect { generateFileNames(it, "current") }.flatten()
+        def previousFiles = filesToSign.collect { generateFileNames(it, "previous") }.flatten()
+        def nextFiles = filesToSign.collect { generateFileNames(it, "next") }.flatten()
+        def testFiles = filesToSign.collect { generateFileNames(it, "test") }.flatten()
+        def prereleaseFiles = filesToSign.collect { generateFileNames(it, "prerelease") }.flatten() // Added in previous step
+
+        // Skyhigh Custom Cert Configurations
+        def skyhighCurrentFiles = filesToSign.collect { generateFileNames(it, "skyhigh_current") }.flatten()
+        def skyhighPreviousFiles = filesToSign.collect { generateFileNames(it, "skyhigh_previous") }.flatten()
+        def skyhighNextFiles = filesToSign.collect { generateFileNames(it, "skyhigh_next") }.flatten()
+        // --- START: Added Skyhigh PRERELEASE ---
+        def skyhighPrereleaseFiles = filesToSign.collect { generateFileNames(it, "skyhigh_prerelease") }.flatten()
+        // --- END: Added Skyhigh PRERELEASE ---
+
+
+        // Combine all file lists
+        def allGeneratedFiles = [
+            currentFiles, previousFiles, nextFiles, testFiles, prereleaseFiles, // Standard
+            skyhighCurrentFiles, skyhighPreviousFiles, skyhighNextFiles, skyhighPrereleaseFiles // Skyhigh
+        ].flatten()
+
+        // Copy base files to generated names
+        allGeneratedFiles.each { fileName ->
+            def baseFileName = "${fileName.split('_')[0]}.${fileName.split('\\.')[1]}"
+            if (fileExists(baseFileName)) {
+                sh "cp ${baseFileName} ${fileName}"
+            } else {
+                error "Base file ${baseFileName} does not exist for copying to ${fileName}"
+            }
+        }
+
+        // Sign files with different configurations
+        // Standard Signing
+        signing(type: 'sha2', configuration: 'CURRENT', files: currentFiles)
+        signing(type: 'sha2', configuration: 'PREVIOUS', files: previousFiles)
+        signing(type: 'sha2', configuration: 'NEXT', files: nextFiles)
+        signing(type: 'sha2', configuration: 'TEST', files: testFiles)
+        signing(type: 'sha2', configuration: 'PRERELEASE', files: prereleaseFiles) // Added in previous step
+
+        // Skyhigh Custom Cert Signing
+        signing(type: 'sha2', configuration: 'CURRENT', customCert: 'skyhigh', files: skyhighCurrentFiles)
+        signing(type: 'sha2', configuration: 'PREVIOUS', customCert: 'skyhigh', files: skyhighPreviousFiles)
+        signing(type: 'sha2', configuration: 'NEXT', customCert: 'skyhigh', files: skyhighNextFiles)
+        // --- START: Added Skyhigh PRERELEASE Signing ---
+        signing(type: 'sha2', configuration: 'PRERELEASE', customCert: 'skyhigh', files: skyhighPrereleaseFiles)
+        // --- END: Added Skyhigh PRERELEASE Signing ---
+
+
+        // Archive all generated and signed files
+        allGeneratedFiles.each { fileName ->
+            archive fileName
+        }
+
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        println "Artifactory upload"
+        // Potentially add logic here to upload the signed PRERELEASE files (standard and skyhigh)
+    }
+}

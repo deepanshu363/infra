@@ -1,0 +1,104 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"rhel9"
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+	def PPL_STANDARD_1="PPL_STANDARD_1.exe";
+	def PPL_STANDARD_2="PPL_STANDARD_1.exe";
+	def PPL_PH_1="PPL_PH_1.exe";
+	def PPL_PH_2="PPL_PH_2.exe";
+	def PPL_NEXT_1="PPL_NEXT_1.exe";
+	def PPL_NEXT_2="PPL_NEXT_2.exe"
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+
+ 
+   
+
+
+
+
+   /*
+        PPL Signing
+    */
+
+    sh 'cp test.exe PPL_STANDARD_1.exe'
+    sh 'cp test.exe PPL_STANDARD_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_STANDARD_1.exe", "PPL_STANDARD_2.exe"],
+        ])
+    archive 'PPL_STANDARD_1.exe'
+    archive 'PPL_STANDARD_2.exe'
+
+    sh 'cp test.exe PPL_PH_1.exe'
+    sh 'cp test.exe PPL_PH_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_1.exe", "PPL_PH_2.exe"],
+     pageHash:true
+        ])
+    
+
+
+    sh 'cp test.exe PPL_NEXT_1.exe'
+    sh 'cp test.exe PPL_NEXT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_NEXT_1.exe", "PPL_NEXT_2.exe"],
+          certConfig: "NEXT"
+        ])
+  
+	
+	
+    
+    buildProfile.stashForUpload([includes: PPL_STANDARD_1])  
+	buildProfile.stashForUpload([includes: PPL_STANDARD_2])  
+      
+	buildProfile.stashForUpload([includes: PPL_PH_1])  
+      
+	buildProfile.stashForUpload([includes: PPL_PH_2])  
+	buildProfile.stashForUpload([includes: PPL_NEXT_1])  
+	buildProfile.stashForUpload([includes: PPL_NEXT_2])  
+	
+	buildProfile.uploadToArtifactory()
+	buildProfile.publishBuildInfo()
+      
+      
+      
+            println "###################################"
+         
+        }    
+       
+    }
+}

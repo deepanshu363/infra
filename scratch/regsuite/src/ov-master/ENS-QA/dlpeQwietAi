@@ -1,0 +1,165 @@
+#!Groovy
+import java.io.File
+import groovy.io.FileType
+import java.time.*
+import java.time.format.DateTimeFormatter
+
+// Create an Orbit build object
+// This is mandatory
+buildProfile = new org.mcafee.orbitbuild()
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "Build"
+env.KeepFailedNode=true
+env.EMAIL_ON_STARTED = false
+env.DEBUGLEVEL = "4"
+env.CAUSECHAIN_ENABLED = 'true'
+
+
+properties([
+			buildDiscarder(
+				logRotator(
+					artifactDaysToKeepStr: '20',
+					artifactNumToKeepStr: '10',
+					daysToKeepStr: '50',
+					numToKeepStr: '20')),
+			disableConcurrentBuilds(abortPrevious: true),
+			[$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+			[$class: 'JobRestrictionProperty'],
+			parameters([
+				string(
+					defaultValue        : "anurag.pattanayak@trellix.com",
+					description         : "Enter an email address to receive a notification. For ex. dlp_windows@trellix.com",
+					name                : "EMAIL_DL"
+					),
+				string (
+					defaultValue        : "dev",
+					description         : "Enter the DLPe.Agent branch to be used. This detaults to the current branch",
+					name                : "GIT_AGENT_BRANCH"
+					),
+				]),
+			pipelineTriggers([ ])
+		])
+
+env.EMAIL_DL = params.EMAIL_DL
+String agent_path
+String opg_path
+String OUTPUT_DIR
+String agent_branch
+String opg_branch
+def status
+//Major verison. For ex: 11 in 11.10.200.9
+def v_a
+
+//Minor version. For ex: 10 in 11.10.200.9
+def v_b
+
+//Patch Number. For ex: 200 in 11.10.200.9
+def v_c
+
+v_a = 0
+v_b = 69
+v_c = 1
+
+println("Major version used = " + v_a)
+println("Minor version used = " + v_b)
+println("Patch number used = " + v_c)
+
+//Global Jenkins variable - this determines the component version (folder in radar or artifactory)
+//Create component version. For example 11.10.200
+env.BUILDVERSION = "${v_a}.${v_b}.${v_c}" + "_QwietAI"
+
+def deleteFile(String filePath)
+{
+	println("Delete File " + filePath)
+	def status = utils.silentCmdWithStatus("del ${filePath}")
+	println("Delete file status " + status)
+}
+
+def deleteDirectory(String directoryPath)
+{
+	println("Delete directory " + directoryPath)
+	def status = utils.silentCmdWithStatus("rmdir /s /q ${directoryPath}")
+	println("Delete directory status " + status)
+}
+
+node("w2k16-dlp-orbit", [cpus:8, memory:32]) {
+
+    global()
+	
+	prebuild() {
+		println("*************** Prebuild started *******************")
+		agent_branch = (params.GIT_AGENT_BRANCH == null || params.GIT_AGENT_BRANCH.isEmpty()) ? env.BRANCH_NAME : params.GIT_AGENT_BRANCH
+		println("DLPe.AGENT branch (agent_branch) used = " + agent_branch)
+
+		def drive_path = env.WORKSPACE
+		
+		dir(drive_path)
+		{
+			println("Inside drive_path : " + drive_path)
+
+			agent_path = drive_path + "src\\AGENT"
+			println("Inside drive_path agent_path = " + agent_path)
+			utils.silentCmdWithStatus("mkdir ${agent_path}")
+			
+			opg_path = drive_path + "src\\OPG"	
+			println("Inside drive_path opg_path = " + opg_path)
+			utils.silentCmdWithStatus("mkdir ${opg_path}")
+			
+			parallel('Staging DLPe.Agent code' : {
+				dir(drive_path) {
+					println("Checking out Agent source code from branch = " + agent_branch)
+					bom_Agent = buildProfile.addGIT(
+					[
+						instance: "trellix",
+						project : "trellix-products/DLPe.Agent",
+						branch  : "${agent_branch}",
+						target  :"${agent_path}",
+                        returnBom : true,
+					])
+					println("Checked out Agent source code successfully from branch = " + agent_branch)
+                    println("Returned BOM = " + bom_Agent)
+					}
+				} , failFast: true
+				)
+		}
+	}
+	
+	compile()
+    {
+		
+		def excludeOption = " --exclude "
+		def doublequotes = "\""
+		def excludeAgentFilePath = excludeOption + doublequotes + agent_path + "\\Probes\\Hooks\\Common" + doublequotes + excludeOption + doublequotes + agent_path + "\\Tools" + doublequotes + excludeOption + doublequotes + agent_path + "\\Agent\\Dlp\\RightsManagementService\\soapc.cpp" + doublequotes + excludeOption + doublequotes + agent_path + "\\Probes\\Hooks\\Plugins\\CloudHook\\CloudHook\\sqlite3.c" + doublequotes
+		println("Exclude Agent path " + excludeAgentFilePath)
+		
+		deleteDirectory(agent_path + "\\Probes\\Hooks\\Common")
+		deleteDirectory(agent_path + "\\Tools")
+		deleteFile(agent_path + "\\Agent\\Dlp\\RightsManagementService\\soapc.cpp" )
+		deleteFile(agent_path + "\\Probes\\Hooks\\Plugins\\CloudHook\\CloudHook\\sqlite3.c")
+		deleteDirectory(agent_path + "\\Agent\\Dlp\\UnitTests")
+		deleteDirectory(agent_path + "\\Tools\\SanityTest")
+
+		println("Calling qwietAI for Agent repository. Branch " + agent_branch)
+		println("pathToCode " + "${agent_path}")
+		println("language c ")
+		println("appName  DLP_Agent_NightlyScan")
+
+        def agentScanStatus = qwietAI([
+			pathToCode: "${agent_path}",
+			language  : "c",
+            appName   : 'DLPe.Agent',
+            branch    : "${agent_branch}",
+            //sourceCodeId : bom_Agent.Id,
+            additionalFlags : "${excludeAgentFilePath}"
+			])
+		// customOptions : "${excludeAgentFilePath}"
+		println("agentScanStatus " + agentScanStatus)
+		if (agentScanStatus != 0)
+		{
+			currentBuild.result = 'FAILED'
+		}
+
+    }
+	
+    delivery() {}
+}

@@ -1,0 +1,43 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '7.0.0'
+env.DEBUGLEVEL = '4'
+properties([
+  parameters([
+    string(
+      defaultValue: '407794059065.dkr.ecr.us-west-2.amazonaws.com',
+      description: 'The docker repository.',
+      name: 'dockerRepository'
+    ),
+  ])
+])
+
+buildnode('w2k22-docker-orbit') {
+    prebuild {
+        utils.checkoutBuildSHA("src")
+    }
+
+    compile {
+        withCredentials([
+        usernamePassword(
+            credentialsId: 'aws_credentials',
+            passwordVariable: "AWS_SECRET_ACCESS_KEY",
+            usernameVariable: "AWS_ACCESS_KEY_ID"
+        ),
+        ]) {
+            dir("src") {
+                bat "aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin ${params.dockerRepository}"
+                bat "echo F | xcopy /F /Y ${env.WORKSPACE}\\src\\workers\\Dockerfile-Windows ${env.WORKSPACE}\\src\\workers\\Dockerfile"
+                orbitDocker([
+                    project: 'signing-win-worker',
+                    distribution: 'workers',
+                    image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+                    dockerRegistries: ["${params.dockerRepository}/signing-service-worker:windows-worker-<IMAGE_TAG>"],
+                    useDefaultRepo: false
+                ])
+            }
+        }
+    }
+
+    delivery {
+    }
+}

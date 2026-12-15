@@ -1,0 +1,119 @@
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+// Helper function to trigger signing jobs and check their status
+def runSigningJob(String jobPath) {
+    println "Running signing job: ${jobPath}"
+    def status = [success: false, message: ""]
+
+    try {
+        // Trigger the job and don't propagate failures immediately
+        def buildDetails = build job: jobPath, wait: true, propagate: false,parameters: 
+        [[$class: 'StringParameterValue', name: 'buildNodeLabel', value: jobPath],
+        [$class: 'BooleanParameterValue', name: 'EnableQwietAI', value: false]]
+        // Check build result directly from buildDetails
+        if (buildDetails.result == "SUCCESS") {
+            status.success = true
+            status.message = "Job completed successfully"
+        } else {
+            status.message = "Job failed with result: ${buildDetails.result}"
+        }
+
+        // Log job details
+        println "Completed signing job: ${jobPath}"
+        println "Build number: ${buildDetails.number}"
+        println "Build result: ${buildDetails.result}"
+        println "Status: ${status.success ? 'Success' : 'Failure'}"
+        println "Message: ${status.message}"
+        
+    } catch (Exception e) {
+        status.success = false
+        status.message = "Exception occurred: ${e.message}"
+        println "Failed to run job ${jobPath}: ${e.message}"
+    }
+
+    return status
+}
+
+// Define build job paths
+def buildJobs = [
+    'w2k16-ovf-orbit',
+    'w2k16-ens-orbit', 'w2k16-dlp-orbit', 'w2k22-docker-orbit',
+    'w2k22-orbit', 'w2k16-base-orbit', 'w2k16-unifiedendpoint-orbit',
+    'osx12p66-x14-trellix-orbit', 'osx12p66-x14-trellix-skyhigh-orbit',
+    'osx12p66-x14-unifiedendpoint-orbit', 'osx12p5-x13-orbit',
+    'osx11p65-x12-skyhigh-orbit','osx11p65-x12-orbit', 'osx11p52-x11-orbit', 'mlos3_latest',
+    'debian9_latest', 'centos7_latest', 'ubuntu1804_latest', 
+    'rhel81_latest', 'linux-mlos3-orbit', 'linux-RHELS9x64-orbit-image-builder', 
+    'amazon_linux2', 'amazon_linux2023', 'debian10', 'debian11',
+    'oel6', 'ole7.9_latest', 'rhel7.9', 'rhel72', 'rhel76', 'rhel80',
+    'rhel9', 'ubuntu1404', 'ubuntu1604', 'ubuntu2204', 'linux-centos6-orbit',
+    'ubuntu2004', 'linux-centos9x64-orbit-image-builder', 'sles12', 'sles15',
+    // Ashbourn GCP-migration labels — child jobs created via Radar 2026-06-18.
+    'w11ARM64-orbit',
+    'w2k16-avengine-orbit', 'w2k16-bfa-orbit', 'w2k16-DXL-orbit',
+    'w2k16-ensw-orbit',
+    'w2k16-latest-orbit', 'w2k16-orbit',
+    'w2k16-vscore-fips-orbit', 'w2k16-vscore-orbit',
+    'w2k22-avengine-orbit', 'w2k22-csi-orbit', 'w2k22-DLPAgent-orbit',
+     'w2k22-DXL-orbit', 'w2k22-echelon-orbit',
+    'w2k22-ensw-orbit', 'w2k22-epo-orbit', 'w2k22-JCM-orbit',
+    'w2k22-oneDLP-orbit', 'w2k22-scp-orbit',
+    'w2k22-siem-orbit',
+    'linux-centos7x64-orbit-image-builder', 'linux-mlos3-tie-orbit',
+     'linux-sles15sp6x64-orbit',
+    'linux-ubuntu22-orbit', 'linux-ubuntu24-orbit',
+    'osx14p1-x15-orbit', 'osx15-x26-skyhigh-orbit', 'osxarm-13p41-orbit'
+]
+
+// Initialize a map to store job results
+def buildJobStatus = [:]
+
+// Trigger and monitor jobs in parallel
+try {
+    // Trigger all jobs in parallel and collect their statuses
+    parallel buildJobs.collectEntries { jobName ->
+        ["$jobName": {
+            def result = runSigningJob(jobName)
+            buildJobStatus[jobName] = result
+        }]
+    }
+
+    // Check all jobs to see if any failed
+    def failedJobs = buildJobStatus.findAll { k, v -> !v.success }
+
+    if (failedJobs.size() > 0) {
+        println "Some jobs failed. Here are the details:"
+        failedJobs.each { jobName, status ->
+            println "Job ${jobName} failed with message: ${status.message}"
+        }
+        error("One or more child jobs failed.")
+    } else {
+        println "All jobs completed successfully."
+    }
+} catch (Exception e) {
+    error("Load Testing Failed: ${e.message}")
+}
+
+// Delivery function (for post-build actions like artifact upload)
+def delivery() {
+    // Archive and upload artifacts into Artifactory
+    println "INFO: Executing delivery step."
+
+}
+
+// Main build node execution
+node('mlos3_latest') {
+    stage('Prebuild') {
+        println "INFO: Executing prebuild step."
+        // Prebuild logic
+    }
+
+    stage('Compile') {
+        println "INFO: Executing compile step."
+        // Compile logic and delivery
+        delivery()
+    }
+}

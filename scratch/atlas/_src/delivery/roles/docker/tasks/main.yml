@@ -1,0 +1,62 @@
+- name: Docker-ce repo is configured
+  get_url:
+    url: https://download.docker.com/linux/centos/docker-ce.repo
+    dest: /etc/yum.repos.d/docker-ce.repo
+    mode: 0644
+
+- name: Docker is installed
+  dnf:
+    name:
+      - docker-ce
+      - python3-pip
+    state: latest
+
+- name: Install Docker SDK for Python
+  pip:
+    name: docker
+    state: present
+
+- name: Create systemd folder for docker
+  file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: 0755
+    owner: root
+    group: root
+
+- name: Docker is up
+  service:
+    name: docker
+    state: started
+    enabled: yes
+
+- name: Ensure Docker configuration is patched to listen on a loopback TCP socket
+  ini_file:
+    path: /lib/systemd/system/docker.service
+    section: Service
+    option: ExecStart
+    value: /usr/bin/dockerd -H fd:// -H tcp://127.0.0.1:2375 --containerd=/run/containerd/containerd.sock
+    mode: 0644
+    backup: no
+
+- name: Docker is started
+  service:
+    name: docker
+    state: started
+    daemon_reload: yes
+
+- name: Log in to the artifactory docker registry
+  docker_login:
+    registry_url: artifactory.trellix.com
+    username: "{{ lookup('env', 'ARTIFACTORY_USERNAME') }}"
+    password: "{{ lookup('env', 'ARTIFACTORY_PASSWORD') }}"
+
+- name: Create the orbit docker network
+  docker_network:
+    name: orbit_network
+    state: present
+
+- name: Gather facts about the specific orbit docker network
+  docker_network_info:
+    name: orbit_network
+  register: orbit_network_info

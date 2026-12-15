@@ -1,0 +1,11 @@
+unclassified:
+  artifactorybuilder:
+    useCredentialsPlugin: true
+    jfrogInstances:
+{% for instance in instances %}
+      - instanceId: {{ instance.Name }}
+        artifactoryUrl: "{{ instance.Url }}"
+        bypassProxy: true
+        deployerCredentialsConfig:
+          credentialsId: '{{ instance.CredentialId }}'
+{% endfor %}

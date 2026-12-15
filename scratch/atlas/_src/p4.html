@@ -1,0 +1,213 @@
+
+  <h3 id="kubernetes-capacity">Scaling Kubernetes capacity</h3>
+  <p>Three independent limits decide how many pod builds run at once. A build waits if any one of them is exhausted.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Limit</th><th>Where it is set</th><th>What you see when it is hit</th></tr></thead>
+    <tbody>
+      <tr><td><code>containerCap</code> per cloud</td><td>Radar <code>JENKINS_CONFIG</code> key <code>KUBERNETES_CONTAINER_CAP</code>, applied to both <code>gke</code> and <code>eks</code>. The value is not in any repo.</td><td>No pod is created. The build log shows <code>Still waiting to schedule task</code> / <code>Waiting for next available executor on 'mlos3_latest'</code>, and <code>kubectl get pods</code> shows nothing new.</td></tr>
+      <tr><td>Per-template <code>instanceCap</code></td><td>Not set in <code>kubernetes.j2</code>, so unlimited</td><td>Never the bottleneck today; one busy label can starve the others.</td></tr>
+      <tr><td>Cluster allocatable resources</td><td>Node count and size: tfvars counts (generation 1), node pool or node group bounds (generation 2)</td><td>The pod is created but stays <code>Pending</code> with an event such as <code>0/3 nodes are available: 3 Insufficient cpu</code>. The plugin keeps waiting for the agent to connect.</td></tr>
+      <tr><td><code>maxRequestsPerHost</code></td><td>Radar key <code>KUBERNETES_MAX_REQUESTS_PER_HOST</code></td><td>Concurrent HTTP calls from the plugin to the API server; too low makes pod creation and exec calls slow under load.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Pods per node, worked out from the requests</h4>
+  <p>Each build pod requests 1.2 CPU and 2.25 Gi memory (build container plus jnlp; the init container's 50m is smaller and does not add). The scheduler packs by requests, not by real use. The figures below are estimates from those requests and typical system reservations, not measured numbers.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Pool</th><th>Node size</th><th>Build pods per node (CPU-bound)</th><th>Pool total</th></tr></thead>
+    <tbody>
+      <tr><td>Gen 1 x86 vSphere worker</td><td>12 vCPU, 32 GB</td><td>about 9</td><td>QA 5 workers about 45; PROD 9 workers about 80</td></tr>
+      <tr><td>Gen 1 ARM <code>t4g.xlarge</code></td><td>4 vCPU, 16 GB</td><td>about 3</td><td>2 per env, about 6</td></tr>
+      <tr><td>Gen 2 GKE <code>e2-standard-2</code></td><td>2 vCPU (about 1.9 allocatable), 8 GB</td><td>1</td><td>3 nodes at minimum (1 per zone), 9 at maximum</td></tr>
+      <tr><td>Gen 2 EKS <code>t4g.medium</code></td><td>2 vCPU, 4 GB (about 3.3 Gi allocatable)</td><td>1</td><td>fixed at 3 (no autoscaler)</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>The QA mlos3 limit of about 3 pods.</strong> On QA ProTeTo only about three <code>mlos3_latest</code> pods ran at once (see <span class="path">failure-modes.md</span>, QA Master_Job/test #4, 2026-12-04), and the regression runner aborted the rest after 1,500 s. The arithmetic above matches a GKE pool sitting at its 3-node minimum with one build pod per node. It would equally match a <code>containerCap</code> of 3. Tell them apart: if extra pods exist and are <code>Pending</code>, it is cluster capacity (and the autoscaler did not scale up); if no extra pods exist, it is <code>containerCap</code>. This is an inference to verify, not a confirmed cause.</aside>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 300" role="img" aria-label="Builds queue in Jenkins; containerCap decides whether a pod is created; the scheduler decides whether it fits on a node; pending pods may trigger the GKE autoscaler, while kubeadm and EKS pools need manual capacity">
+      <defs><marker id="ah-kubernetes-5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="40" width="170" height="70" rx="6"/>
+      <text class="t b" x="105" y="66" text-anchor="middle">Jenkins queue</text>
+      <text class="t s" x="105" y="86" text-anchor="middle">node('mlos3_latest')</text>
+      <text class="t s" x="105" y="100" text-anchor="middle">x 10 from runner</text>
+      <rect class="box hot" x="250" y="40" width="170" height="70" rx="6"/>
+      <text class="t b" x="335" y="66" text-anchor="middle">containerCap</text>
+      <text class="t s" x="335" y="86" text-anchor="middle">pods in cloud &lt; cap?</text>
+      <rect class="box" x="480" y="40" width="190" height="70" rx="6"/>
+      <text class="t b" x="575" y="66" text-anchor="middle">scheduler</text>
+      <text class="t s" x="575" y="86" text-anchor="middle">1.2 CPU, 2.25 Gi free</text>
+      <text class="t s" x="575" y="100" text-anchor="middle">on nodeType=...?</text>
+      <rect class="box" x="740" y="40" width="200" height="70" rx="6"/>
+      <text class="t b" x="840" y="66" text-anchor="middle">Running pod</text>
+      <text class="t s" x="840" y="86" text-anchor="middle">agent connects</text>
+      <line class="edge" x1="190" y1="75" x2="248" y2="75" marker-end="url(#ah-kubernetes-5)"/>
+      <line class="edge" x1="420" y1="75" x2="478" y2="75" marker-end="url(#ah-kubernetes-5)"/>
+      <text class="t s" x="449" y="66" text-anchor="middle">yes</text>
+      <line class="edge" x1="670" y1="75" x2="738" y2="75" marker-end="url(#ah-kubernetes-5)"/>
+      <text class="t s" x="704" y="66" text-anchor="middle">fits</text>
+      <rect class="box" x="250" y="180" width="170" height="60" rx="6"/>
+      <text class="t" x="335" y="204" text-anchor="middle">wait in queue</text>
+      <text class="t s" x="335" y="222" text-anchor="middle">no pod exists</text>
+      <line class="edge dash" x1="335" y1="110" x2="335" y2="178" marker-end="url(#ah-kubernetes-5)"/>
+      <text class="t s" x="360" y="150">no</text>
+      <rect class="box" x="480" y="180" width="190" height="60" rx="6"/>
+      <text class="t" x="575" y="204" text-anchor="middle">Pod Pending</text>
+      <text class="t s" x="575" y="222" text-anchor="middle">Insufficient cpu</text>
+      <line class="edge dash" x1="575" y1="110" x2="575" y2="178" marker-end="url(#ah-kubernetes-5)"/>
+      <rect class="box" x="740" y="160" width="200" height="50" rx="6"/>
+      <text class="t" x="840" y="182" text-anchor="middle">GKE autoscaler</text>
+      <text class="t s" x="840" y="198" text-anchor="middle">adds node, up to max</text>
+      <rect class="box" x="740" y="226" width="200" height="50" rx="6"/>
+      <text class="t" x="840" y="248" text-anchor="middle">kubeadm / EKS</text>
+      <text class="t s" x="840" y="264" text-anchor="middle">operator adds nodes</text>
+      <line class="edge dash" x1="670" y1="200" x2="738" y2="186" marker-end="url(#ah-kubernetes-5)"/>
+      <line class="edge dash" x1="670" y1="220" x2="738" y2="250" marker-end="url(#ah-kubernetes-5)"/>
+      <line class="edge dash" x1="840" y1="160" x2="840" y2="112" marker-end="url(#ah-kubernetes-5)"/>
+    </svg>
+    <figcaption>A build waits either before a pod exists (containerCap) or as a Pending pod (cluster resources), and only the GKE pool adds nodes by itself.</figcaption>
+  </figure>
+  <h4>Autoscaling: present or not</h4>
+  <ul>
+    <li><strong>Generation 1 kubeadm:</strong> no autoscaling of any kind. Capacity changes only when an operator edits tfvars and runs <code>add-node.sh</code>. There is no HorizontalPodAutoscaler use either; Jenkins creates pods one per build, so pod-level autoscaling does not apply.</li>
+    <li><strong>Generation 2 GKE:</strong> yes. The node pool's <code>autoscaling</code> block turns on GKE's built-in cluster autoscaler between 1 and 3 nodes per zone. It adds a node when a pod is Pending for lack of resources and removes underused nodes after about 10 minutes (GKE default). A node running a non-replicated pod is still removable in principle; build pods are not protected by an annotation such as <code>cluster-autoscaler.kubernetes.io/safe-to-evict: "false"</code>, so scale-down could in principle evict a running build (general behaviour, not observed in Orbit).</li>
+    <li><strong>Generation 2 EKS:</strong> bounds only. A managed node group needs Cluster Autoscaler or Karpenter to change size, and neither is deployed.</li>
+  </ul>
+  <aside class="note"><strong>General practice for adding autoscaling.</strong> On EKS: install Cluster Autoscaler with IRSA (the OIDC provider already exists) and tag the node group's Auto Scaling group, or install Karpenter with a NodePool restricted to <code>arm64</code>; add <code>lifecycle { ignore_changes = [scaling_config[0].desired_size] }</code> so Terraform does not fight the autoscaler. On kubeadm over vSphere: adopt Cluster API with the vSphere provider (CAPV) so machines are Kubernetes objects, then run Cluster Autoscaler with the <code>clusterapi</code> provider. Either way, raise <code>containerCap</code> in Radar to match the new ceiling, and annotate build pods safe-to-evict false so scale-down never kills a build.</aside>
+
+  <h3 id="kubernetes-worked">Worked examples</h3>
+  <h4>Example 1: trace one pod-template build from label to running pod</h4>
+  <ol class="steps">
+    <li><strong>Confirm the label has a template.</strong> In the controller's script console run <code>Jenkins.instance.clouds.each { c -&gt; println(c.name + ': ' + c.templates*.label) }</code>. Expected shape: <code>gke: [kubernetes_agent pypeline, kubernetes_agent rhel81_latest, ...]</code> and <code>eks: [kubernetes_agent ...arm labels]</code>. If <code>rhel81_latest</code> is missing, <code>node('rhel81_latest')</code> would go to NPS instead.</li>
+    <li><strong>Start the build</strong> and watch the console. The plugin logs lines of the form <code>Created Pod: gke default/rhel81-latest-&lt;suffix&gt;</code> and <code>Agent rhel81-latest-&lt;suffix&gt; is provisioned from template rhel81_latest</code>. The underscore becomes a hyphen because pod names must be DNS labels.</li>
+    <li><strong>Watch the pod</strong> with a kubeconfig for that cluster: <code>kubectl -n default get pods -w -o wide</code>. Expected sequence: <code>Pending</code>, <code>Init:0/1</code>, <code>PodInitializing</code>, <code>Running 2/2</code>, with the NODE column showing a worker such as <code>gke-orbit-qa-cluster-primary-node-poo-&lt;hash&gt;</code>.</li>
+    <li><strong>Read the events</strong>: <code>kubectl -n default describe pod rhel81-latest-&lt;suffix&gt;</code>. In order: <code>Scheduled</code>, <code>Pulling image "artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools:latest"</code>, <code>Started container init-tools</code>, <code>Pulling</code> the build image, <code>Started container build-container</code>, <code>Started container jnlp</code>. A stuck pod shows <code>FailedScheduling</code> (capacity or selector) or <code>ErrImagePull</code> (image path or <code>artifactorycred</code>).</li>
+    <li><strong>Check the selector</strong>: <code>kubectl get pod rhel81-latest-&lt;suffix&gt; -o jsonpath='{.spec.nodeSelector}'</code> should print <code>{"nodeType":"linux-amd64"}</code>, and <code>kubectl get nodes -L nodeType</code> must show at least one Ready node with that value.</li>
+    <li><strong>Inside the pod</strong>, <code>node()</code> runs <code>container('build-container')</code>, checks that <code>orbit version</code> matches <code>ORBIT_PYPELINE_VERSION</code> (otherwise the build fails with "Unexpected version of orbit-pypeline installed on the build node."), creates the Radar node record and runs your body. When the block exits the pod disappears from <code>get pods</code> within seconds.</li>
+  </ol>
+  <h4>Example 2: add one x86 node to the QA generation 1 pool</h4>
+  <ol class="steps">
+    <li><strong>Check that QA still uses generation 1.</strong> Read Radar <code>JENKINS_CONFIG</code> value <code>KUBERNETES_API_URL_GKE</code>. If it points at GKE (QA build logs say it does), adding a kubeadm worker gives QA builds nothing; scale the GKE pool instead (Example 4). Continue only for a kubeadm-backed environment.</li>
+    <li><strong>Edit the count.</strong> In <code>QA/terraform.tfvars</code> change <code>centos7_worker_count = 3</code> to <code>4</code>. Commit on a branch.</li>
+    <li><strong>Prepare the shell.</strong> <code>source setup.sh</code> (proxy variables), export <code>TF_VAR_vsphere_user</code>, <code>TF_VAR_vsphere_password</code>, <code>TF_VAR_vm_user</code>, <code>TF_VAR_vm_password</code>, the AWS variables, <code>ROOT_PASSWORD</code>, <code>REDHAT_ACTIVATION_KEY</code>, <code>REDHAT_ORG_ID</code>, <code>DOCKER_LOGIN_USERNAME_QA</code> and <code>DOCKER_LOGIN_PASSWORD_QA</code>.</li>
+    <li><strong>Plan first, by hand.</strong> The script applies with <code>-auto-approve</code>, so run <code>cd QA; terraform plan -var 'action=add_worker'</code> yourself. Expect one create, <code>vsphere_virtual_machine.worker_centos[3]</code>, plus the always-replaced <code>null_resource.hosts_added_nodes</code> and <code>-aws</code>, and recreated <code>local_file</code> resources. Any destroy of a VM means stop.</li>
+    <li><strong>Run <code>./add-node.sh</code></strong> from the repo root and answer <code>QA</code>. Expect <code>sh: ../read_ip.sh: No such file or directory</code> (harmless), then plays against <code>hosts-nodes-added</code> containing <code>qa-k8s-worker-centos-3 ansible_host=...</code>.</li>
+    <li><strong>Verify</strong> on the master: <code>kubectl get nodes -L nodeType</code>. Expected: <code>qa-k8s-worker-centos-3   Ready   &lt;none&gt;   2m   v1.28.7   centos</code>.</li>
+    <li><strong>Make the node usable by today's templates.</strong> Current templates select <code>nodeType=linux-amd64</code>, but <code>label-nodes.yml</code> sets <code>centos</code>. Unless the environment's other nodes were already relabelled, run <code>kubectl label node qa-k8s-worker-centos-3 nodeType=linux-amd64 --overwrite</code> and fix <code>jenkins_ansible_env.tpl</code> in the same change so the next <code>label-nodes.yml</code> run does not undo it.</li>
+    <li><strong>Commit state.</strong> Commit <code>QA/terraform.tfstate</code> and <code>.backup</code> as the README requires, and push before anyone else runs Terraform.</li>
+  </ol>
+  <h4>Example 3: add a new Docker build image so it becomes a pod template</h4>
+  <ol class="steps">
+    <li><strong>Build and publish the image</strong> with the <code>orbit-docker</code> pipeline (parameters <code>distribution</code>, <code>image_tag</code>, <code>project</code> = <code>orbit-slave</code>). It pushes to <code>artifactory.trellix.com/orbit-docker-local/orbit-slave/&lt;distribution&gt;:&lt;tag&gt;</code>. For the <code>eks</code> cloud the image must be <code>linux/arm64</code>; an amd64 image on a Graviton node fails with <code>exec format error</code>.</li>
+    <li><strong>Pick a NodeKey.</strong> <code>GET api/DockerImage/Nodes</code> on Radar lists the valid keys. Use one in <code>jcasc.py</code>'s sets (<code>linux-amd64</code> or <code>centos</code>/<code>rhel</code> for x86, <code>linux-arm64</code> or <code>arm-rh</code>/<code>arm-al</code> for ARM). Any other key routes to <code>gke</code> with a <code>WARN: unknown NodeKey</code> line in the configure log.</li>
+    <li><strong>Register the image in Radar</strong>: <code>POST api/DockerImage/Create</code> with body <code>{"ProductName": "ProTeTo", "Image": "orbit-slave/rocky9:1.0.0", "Labels": "rocky9_latest", "NodeKey": "linux-amd64"}</code>. <code>Image</code> is relative to <code>orbit-docker-local</code>; <code>Labels</code> becomes both the template name and the Jenkins label. The controller rejects an unknown NodeKey or product with 404.</li>
+    <li><strong>Reconfigure the controller.</strong> Templates are rendered only at configure time. Trigger a reconfigure from Radar (see <a href="#provisioning-operations">Configure, reconfigure, rename</a>); <code>configure.py</code> reruns <code>compileDockerConfiguration()</code> and hot-reloads JCasC.</li>
+    <li><strong>Verify</strong> with the script console snippet from Example 1, then run a smoke Jenkinsfile with <code>node('rocky9_latest') { sh 'uname -m; cat /etc/os-release' }</code>. Expected output: <code>x86_64</code> and the Rocky release string. If the label is missing, <code>node()</code> silently tries NPS instead and fails with a CDA "machine not found" error.</li>
+  </ol>
+  <h4>Example 4: read a Terraform plan before you apply it</h4>
+  <p>Two changes, one safe and one dangerous. First, on the <code>GCP</code> branch, raise the QA GKE ceiling by adding <code>max_nodes = 5</code> to the <code>module "gke"</code> block in <code>QA/GCP/main.tf</code> (the root stack does not pass it today). Then <code>terraform plan</code>. Expected shape (illustrative, not captured output):</p>
+  <pre class="code"><code>  # module.gke.google_container_node_pool.primary_nodes will be updated in-place
+  ~ resource "google_container_node_pool" "primary_nodes" {
+        id   = "projects/svc-orbit-dev-11/locations/us-central1/clusters/orbit-qa-cluster/nodePools/primary-node-pool"
+        name = "primary-node-pool"
+      ~ autoscaling {
+          ~ max_node_count = 3 -&gt; 5
+            # (other attributes unchanged)
+        }
+    }
+Plan: 0 to add, 1 to change, 0 to destroy.</code></pre>
+  <p><code>~</code> means update in place: no node is replaced, running pods are untouched, and the per-zone ceiling rises from 9 to 15 nodes total. Second, on <code>master</code>, change <code>vm_cpu</code> from 12 to 16 in <code>QA/terraform.tfvars</code>:</p>
+  <pre class="code"><code>  # vsphere_virtual_machine.master will be updated in-place
+  ~ num_cpus = 12 -&gt; 16
+  # vsphere_virtual_machine.worker_centos[0] will be updated in-place
+  ~ num_cpus = 12 -&gt; 16
+  # … worker_centos[1], [2], worker_rhel[0], [1]
+  # null_resource.hosts_added_nodes must be replaced
+-/+ triggers = { "always_run" = "..." } -&gt; (known after apply) # forces replacement
+Plan: 2 to add, 6 to change, 2 to destroy.</code></pre>
+  <p>It still says "in-place", but a CPU change on a VM without CPU hot-add makes the vSphere provider shut the guest down, reconfigure it and power it on. All six VMs, the control plane included, are changed in the same apply, so the whole cluster goes down and every running build dies. The two <code>null_resource</code> replacements are the permanent noise described in <a href="#kubernetes-state">State, locking and drift</a>; ignore them, but read every other line. The safe way is <code>terraform apply -target='vsphere_virtual_machine.worker_centos[0]'</code> one node at a time after cordoning and draining it, then the master in a maintenance window. Also look for <code># forces replacement</code> on any VM: that means destroy and re-clone, and the clone has no kubeadm membership until <code>add-node.sh</code> runs.</p>
+
+  <h3 id="kubernetes-gotchas">Gotchas and defects found in the code</h3>
+  <ul>
+    <li><strong>Re-running <code>create-cluster.sh</code> wipes the cluster.</strong> <code>setup-master-node.yml</code> runs <code>kubeadm reset -f</code> before <code>kubeadm init</code>, and <code>setup-worker-node.yml</code> resets every worker. Never use it to "repair" a live cluster.</li>
+    <li><strong>Not idempotent elsewhere.</strong> <code>kubectl create serviceaccount</code> and <code>kubectl create secret</code> fail on a second run; <code>extend-disk.yml</code> adds another partition each run.</li>
+    <li><strong>Missing script.</strong> <code>add-node.sh</code> calls <code>../read_ip.sh</code>, which does not exist, and has no <code>set -e</code>.</li>
+    <li><strong>Selector mismatch.</strong> Templates since 4.21.0 select <code>nodeType=linux-amd64|linux-arm64</code>; generation 1 labels are <code>centos|rhel|arm-rh|arm-al</code>. Pods aimed at an unrelabelled kubeadm cluster stay Pending.</li>
+    <li><strong>The ARM kube-proxy DaemonSet</strong> selects <code>kubernetes.io/arch: arm</code>, which Graviton nodes do not carry (<code>arm64</code>).</li>
+    <li><strong>Firewall ports look like Flannel's</strong>, not Calico's (179/tcp and IP-in-IP are not opened).</li>
+    <li><strong>Kernel settings via <code>/proc</code></strong> do not persist across reboot unless the template persists them.</li>
+    <li><strong>Unpinned AWS provider</strong> and no <code>required_version</code> on <code>master</code>; state in git with no lock.</li>
+    <li><strong>Missing CA file breaks every controller provision.</strong> <code>Kubernetes.GetCertificate</code> throws if <code>/home/orbit/kubernetes-eks.crt</code> or <code>-gke.crt</code> is absent on the Radar host.</li>
+    <li><strong>Long-lived token.</strong> The <code>jenkins-token</code> JWT never expires; rotating it means deleting the Secret, letting it regenerate, updating the vault value in <code>orbit-delivery</code>, redeploying Radar and reconfiguring every controller.</li>
+    <li><strong>Committed key in history.</strong> The <code>GCP</code> branch README warns that a GCP service-account key file was committed and removed, so it remains in git history and must be rotated.</li>
+    <li><strong>Not documented:</strong> how kubeconfigs and tokens are copied from the clusters into <code>orbit-delivery</code>; any monitoring or alerting for cluster health; the Kubernetes upgrade procedure for generation 1 (the stock path is <code>kubeadm upgrade plan</code>/<code>apply</code> one minor version at a time on the master, then drain and upgrade kubelet node by node).</li>
+  </ul>
+
+  <h3 id="kubernetes-interview">Interview questions</h3>
+  <div class="qa">
+    <p class="q">Orbit commits terraform.tfstate to git. What can go wrong, and how would you migrate safely?</p>
+    <div class="a"><p>Git gives no locking, so two operators can apply from different copies; the later push either conflicts or drops resources from state, leaving orphan VMs that Terraform no longer manages. State also leaks addresses and resource IDs to every reader, and without <code>required_version</code> a newer Terraform silently upgrades the state format. Migrate by freezing applies, adding a <code>backend "gcs"</code> (native locking) or <code>backend "s3"</code> with <code>use_lockfile = true</code>, running <code>terraform init -migrate-state</code>, checking that <code>terraform plan</code> shows no infrastructure changes, then removing the state files from git (and from history if they are sensitive). Pin <code>required_version</code> and every provider in the same change.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">How do you detect drift in the generation 1 stack, and what makes it hard?</p>
+    <div class="a"><p><code>terraform plan -refresh-only</code> (or a normal plan) compares state with vCenter and AWS and shows changes made outside Terraform, such as a VM resized in the vSphere UI. Here every plan also replaces two <code>null_resource</code>s with <code>timestamp()</code> triggers and recreates <code>local_file</code>s that the scripts overwrite, so a plan is never empty and people stop reading it. I would remove the timestamp triggers (use triggers based on the worker list), move generated files outside Terraform or into outputs, and run a scheduled plan with <code>-detailed-exitcode</code> that alerts on exit code 2.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Workers are defined with count. Why is that a problem when you need to remove one specific node?</p>
+    <div class="a"><p>With <code>count</code>, resources are addressed by index, and lowering the count always destroys the highest indexes. To retire <code>worker_centos[0]</code> because its host is bad, Terraform would destroy the last worker instead, or you would have to shift every index and recreate VMs. <code>for_each</code> over a set of names (<code>toset(["centos-a","centos-b"])</code>) gives stable addresses, so removing one key destroys exactly that VM. Moving existing resources needs <code>moved</code> blocks or <code>terraform state mv</code> to avoid re-creation.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">The master branch has no modules and the GCP branch does. When are modules worth it?</p>
+    <div class="a"><p>On <code>master</code> three copies of <code>main.tf</code> differ only in one tag, so every fix must be made three times and they drift apart. The <code>GCP</code> branch puts the cluster logic in <code>modules/gke</code> and <code>modules/eks</code> and keeps each root stack to a provider block, a module call and tfvars; each environment and cloud also gets its own state, which limits blast radius. Modules pay off when two or more stacks share structure; the costs are an extra interface to version and the temptation to over-parameterise. I would also version modules (a git tag in <code>source</code>) so PROD can stay on a known version while QA tests a new one.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Compare Orbit's kubeadm clusters with managed GKE/EKS. What did each buy?</p>
+    <div class="a"><p>kubeadm on vSphere uses existing on-prem capacity and network, lets workers carry host tools, and has no per-cluster fee. It costs a single non-HA control-plane VM (one failure stops all pod builds), manual certificate and version upgrades (kubeadm certificates expire after a year unless renewed by an upgrade), no autoscaling, and hand-run scripts. Managed GKE/EKS gives an HA control plane, managed upgrades through release channels, built-in autoscaling (GKE), IAM-integrated identity, and Terraform-only lifecycle. The trade is cloud cost, no SSH-installed tools on nodes (hence the <code>init-tools</code> container), private-node egress that needs NAT, and cross-site calls from the cluster back to on-prem services.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Explain the kubeadm join flow Orbit uses and its security weaknesses.</p>
+    <div class="a"><p><code>kubeadm init</code> prints a join command with a bootstrap token (24-hour default lifetime) and <code>--discovery-token-ca-cert-hash</code>, the hash of the cluster CA public key, which lets the joining node verify it talks to the right API server. Orbit saves the whole init output to a local file, copies it to every worker, runs <code>tail -2</code> as a script, and for later nodes mints a fresh token with <code>kubeadm token create --print-join-command</code>. Weaknesses: the token file stays on worker disks and the operator box until deleted, the init output also contains admin hints, and nothing revokes the token after use. Better: create a token with a short <code>--ttl</code>, pass the join command through Ansible facts without writing files, and delete the token with <code>kubeadm token delete</code> afterwards.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">How does Orbit place an ARM build on an ARM node, and what breaks multi-arch scheduling?</p>
+    <div class="a"><p>Radar's image row has a NodeKey; <code>jcasc.py</code> maps <code>arm-rh</code>, <code>arm-al</code> or <code>linux-arm64</code> to the <code>eks</code> cloud with <code>nodeSelector nodeType=linux-arm64</code>, and that cloud uses <code>k8-init-tools-arm</code>. The node side needs a matching label, set by Terraform <code>node_labels</code> on generation 2 or by <code>label-nodes.yml</code> (with legacy values) on generation 1. Failures: an amd64 image on an ARM node gives <code>exec format error</code>; a label mismatch leaves pods Pending; an unknown NodeKey silently routes to x86. A more robust design uses the built-in <code>kubernetes.io/arch</code> label plus multi-arch manifest lists, so one tag works on both architectures.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">A build has printed "Waiting for next available executor on 'mlos3_latest'" for 20 minutes. Walk through your diagnosis.</p>
+    <div class="a"><p>First decide whether a pod exists: <code>kubectl -n default get pods | grep mlos3</code>. No new pod means the plugin is not creating one: count running pods in that cloud against <code>KUBERNETES_CONTAINER_CAP</code>, and check the controller log for API errors (expired token, wrong CA, unreachable URL). A Pending pod means the cluster refused it: <code>kubectl describe pod</code> shows <code>Insufficient cpu/memory</code> (capacity), <code>didn't match Pod's node affinity/selector</code> (label mismatch) or image errors. For capacity, compare <code>kubectl describe node</code> allocated requests with allocatable, and check autoscaler events (<code>NotTriggerScaleUp</code> or max reached). Then fix the right layer: raise the cap, add nodes, relabel nodes, or reduce per-pod requests.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">containerCap, instanceCap and cluster capacity: how do they interact?</p>
+    <div class="a"><p><code>containerCap</code> is a cloud-wide ceiling on agent pods that the plugin enforces before calling the API; <code>instanceCap</code> is a per-template ceiling (unset in Orbit, so unlimited); cluster capacity is what the scheduler can actually place. The effective limit is the lowest of the three. A cap far above cluster capacity creates Pending pods that hold queue slots and can hit the agent connect timeout; a cap below capacity wastes nodes. Set the cap from the arithmetic (nodes times pods-per-node), and give big labels an <code>instanceCap</code> so one label cannot starve the others.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Orbit removed CPU and memory limits from build pods. Defend or criticise that.</p>
+    <div class="a"><p>The old limits (500m CPU, 500 Mi) were lower than the requests that came later and throttled compiles and OOM-killed builds, so removing them fixed real failures. Without limits the pods are Burstable: a compile can use idle CPU, which helps throughput. The risk is noisy neighbours: several pods on one node can overcommit memory, and the kernel then OOM-kills the biggest process or the kubelet evicts pods under memory pressure, which looks like a random build failure. A balanced setting is memory limit equal to a realistic peak (memory is not compressible), no CPU limit, and requests that match typical use, enforced per namespace with a LimitRange.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">How would you add autoscaling to the EKS stack, and what Terraform pitfall follows?</p>
+    <div class="a"><p>The managed node group only has bounds. Install Cluster Autoscaler (or Karpenter) with an IAM role bound through IRSA, which the module's OIDC provider already supports, and tag the node group's Auto Scaling group for auto-discovery. Once the autoscaler changes <code>desired_size</code>, every <code>terraform apply</code> would reset it, so add <code>lifecycle { ignore_changes = [scaling_config[0].desired_size] }</code>. Then raise <code>containerCap</code> to the new maximum and mark build pods safe-to-evict false so scale-down never interrupts a build.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Jenkins authenticates with a long-lived service-account token. What would you change?</p>
+    <div class="a"><p>The <code>kubernetes.io/service-account-token</code> Secret never expires, sits in Ansible Vault, Radar's environment and every controller's credential store, and grants pod create/exec in <code>default</code>, which with privileged pods amounts to root on the nodes. Improvements: give Jenkins its own namespace so RBAC and quotas are scoped; rotate on a schedule; on GKE, use Workload Identity Federation or a short-lived token from a GCP service account (the plugin supports a Google credential type); on EKS, use EKS access entries with an IAM role and short-lived tokens. Also drop <code>privileged: true</code> unless a build needs it, or move those builds to dedicated tainted nodes.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Why did Orbit switch agents to WebSocket, and what does the agent need to reach?</p>
+    <div class="a"><p>A classic inbound agent opens TCP to the controller's agent port (50000 here). With controllers behind a path-multiplexing reverse proxy and pods in private GKE subnets or another cloud, opening that port everywhere is awkward. With <code>webSocket: true</code> the <code>jnlp</code> container connects over HTTPS to the controller URL (proxy path <code>/product/&lt;slug&gt;/wsagents</code>), so pods need only outbound HTTPS to the proxy. The API server direction is separate: the controller must reach the cluster's API endpoint, which on GKE is public with no authorized networks configured.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">What is the safe procedure to remove a worker, and how does Orbit's script differ?</p>
+    <div class="a"><p>Safe order: <code>kubectl cordon</code> so no new pods land; wait for running build pods to finish (or <code>kubectl drain --ignore-daemonsets --delete-emptydir-data --timeout=...</code> once idle); <code>kubectl delete node</code>; then destroy the VM with Terraform; for RHEL, unregister the subscription. Orbit's <code>remove-node.sh</code> destroys the VM in <code>terraform apply</code> first and drains afterwards, so builds on that node die and the drain fights a NotReady node. It also cannot choose which worker goes, because <code>count</code> removes the highest index.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Generation 1 joins AWS ARM instances to a control plane on vSphere. What are the risks of a hybrid cluster like that?</p>
+    <div class="a"><p>The kubelet-to-API, API-to-kubelet (exec, logs) and pod overlay traffic all cross the WAN link between AWS and the data centre, so latency and link outages turn ARM nodes NotReady and break <code>exec</code>-based build steps. There is one failure domain for the control plane but two for nodes, and the CNI overlay must traverse the link and security groups. Debugging needs network access to both sides (the scripts reach EC2 by private IP). Cleaner options are a separate ARM cluster in AWS (what the GCP branch does with EKS) or ARM nodes on-prem.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">Templates moved from nodeType=centos to nodeType=linux-amd64. How would you roll a selector change out without an outage?</p>
+    <div class="a"><p>Labels are additive per key only if you use a new key, so either add a second label key (<code>orbit.arch=amd64</code>) on all nodes first, or, keeping the same key, relabel nodes before the controllers render new templates. Practical sequence: relabel or add nodes that satisfy the new selector; check with <code>kubectl get nodes -l nodeType=linux-amd64</code>; reconfigure one canary controller and run a smoke build per label; then reconfigure the rest; finally retire the old label and update <code>label-nodes.yml</code>/Terraform so the next run does not revert it. Orbit changed the selector in code (4.21.0) while generation 1 labels stayed old, which is exactly the outage this sequence avoids.</p></div>
+  </div>
+  <div class="qa">
+    <p class="q">How would you upgrade the generation 1 cluster from Kubernetes 1.28 to a supported version?</p>
+    <div class="a"><p>Not documented in Orbit. Standard kubeadm practice: upgrade one minor version at a time (1.28 to 1.29 to 1.30 and so on). For each step, upgrade the <code>kubeadm</code> package on the master, run <code>kubeadm upgrade plan</code> then <code>kubeadm upgrade apply v1.29.x</code>, upgrade <code>kubelet</code> and <code>kubectl</code> and restart kubelet; then for each worker, cordon and drain, upgrade kubeadm, run <code>kubeadm upgrade node</code>, upgrade kubelet, restart and uncordon. Check Calico 3.25's supported range first (it needs an upgrade too) and replace the hand-made <code>kube-proxy-arm</code> DaemonSet, which pins the old image tag. Back up etcd (<code>etcdctl snapshot save</code>) before starting, because there is only one control-plane node.</p></div>
+  </div>
+</section>

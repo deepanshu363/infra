@@ -1,0 +1,67 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+env.BUILDVERSION = "1.0.0"
+properties([
+        parameters([
+                choice(
+                    choices: ["develop"],
+                        description: 'Git branch for building all components',
+                        name: 'gitBranch'
+                ),
+                booleanParam	(
+                        defaultValue	: false, 
+                        description	: 'Trigger EPO Package Job(Any 1 packaging Job)', 
+                        name		: "triggerEPOPackage"
+                ),
+                booleanParam	(
+                        defaultValue	: false, 
+                        description	: 'Trigger EPO Package Job', 
+                        name		: "triggerMFSPackage(Any 1 packaging Job)"
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+buildnode("w2k16_latest") {
+
+   prebuild(){
+    buildProfile.addGIT([
+            instance    : "trellix",
+            project     : "trellix-products/ENS.git",
+            branch      : "develop",
+            target      : "ensPath",
+            lfsRepo     : "ENS-git-lfs-local"
+    ])
+    buildProfile.addGIT([
+            instance    : "trellix",
+            project     : "trellix-utilities/orbit-validation.git",
+            branch      : "master",
+            target      : "valPath",
+    ])
+   }
+    compile(){
+        ziputils.unzipFile(
+    fileName: "ensPath\\buildscripts\\PowerShell-7.2.0-win-x64.zip",
+    targetDir: "pwsh",
+    )
+    buildKPIs([
+							buildCommand    : "${env.WORKSPACE}\\pwsh\\pwsh.exe -File valPath\\test_tool.ps1",
+							buildDir        : "${env.WORKSPACE}",
+							buildLog        : "tool.log",
+							errorString     : "BUILD FAIL",
+						])
+    }
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        buildProfile.stashForUpload([includes: "output_list.json", artifactType: "Build"])
+						buildProfile.uploadToArtifactory()
+						buildProfile.publishBuildInfo()
+        log.info("Executing closure inside of delivery().")
+    }
+}

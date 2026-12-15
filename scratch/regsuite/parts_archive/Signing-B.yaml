@@ -1,0 +1,374 @@
+# Signing batch B (jar / android / mac / trustedCerts / feature jobs). Merged into catalog/Signing.yaml by the lead.
+jobs:
+  Jar_Sha256:
+    purpose: "signing(type: 'jar_sign_256') signs jar/zip files with each certificate configuration."
+    file: Signing/Jar_Sha256.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/jar256.txt"
+    checks:
+      - id: SIGN-200
+        title: "jar_sign_256 signs jar files with the current certificate"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-201
+        title: "jar_sign_256 signs jar files with the next certificate"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-202
+        title: "jar_sign_256 signs jar files with the previous certificate"
+        status: regression
+        tiers: [full]
+  Jar_Android:
+    purpose: "signing(type: 'android_sign') signs apks with the default, mea, mes and mmm certificates in every configuration."
+    file: Signing/Jar_Android.groovy
+    node_label: rhel81_latest
+    expected_minutes: 20
+    ported_from: "orbit-validation@master:All signings/android.txt"
+    checks:
+      - id: SIGN-203
+        title: "android_sign signs apks with the default certificate (current)"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-204
+        title: "android_sign signs apks with the default certificate (next)"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-205
+        title: "android_sign signs apks with the default certificate (previous)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-206
+        title: "android_sign signs apks with the mea certificate (current)"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-207
+        title: "android_sign signs apks with the mea certificate (next)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-208
+        title: "android_sign signs apks with the mea certificate (previous)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-209
+        title: "android_sign signs apks with the mes certificate (current)"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-210
+        title: "android_sign accepts a mixed-case mes certificate name (next)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-211
+        title: "android_sign accepts a mixed-case mes certificate name (previous)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-212
+        title: "android_sign accepts a mixed-case mmm certificate name (current)"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-213
+        title: "android_sign accepts a mixed-case mmm certificate name (next)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-214
+        title: "android_sign accepts a mixed-case mmm certificate name (previous)"
+        status: regression
+        tiers: [full]
+  Jar_EpoExtension:
+    purpose: "signing(type: 'epo_ext_sign') signs ePO extension zips with each certificate configuration."
+    file: Signing/Jar_EpoExtension.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/epoextension.txt"
+    checks:
+      - id: SIGN-215
+        title: "epo_ext_sign signs epo extension zips with the current certificate"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-216
+        title: "epo_ext_sign signs epo extension zips with the next certificate"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-217
+        title: "epo_ext_sign signs epo extension zips with the previous certificate"
+        status: regression
+        tiers: [full]
+  Jar_EpoFipsExtension:
+    purpose: "signing(type: 'fips_sig_ext_sign') signs ePO FIPS signature-extension zips with each certificate configuration."
+    file: Signing/Jar_EpoFipsExtension.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/epofipsextension.txt"
+    checks:
+      - id: SIGN-218
+        title: "fips_sig_ext_sign signs epo fips extension zips with the current certificate"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-219
+        title: "fips_sig_ext_sign signs epo fips extension zips with the next certificate"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-220
+        title: "fips_sig_ext_sign signs epo fips extension zips with the previous certificate"
+        status: regression
+        tiers: [full]
+  Jar_FipsExtension:
+    purpose: "signing(type: 'fips_ext_sign') signs ePO FIPS extension zips with each certificate configuration."
+    file: Signing/Jar_FipsExtension.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/fipsextention.txt"
+    checks:
+      - id: SIGN-221
+        title: "deprecated epofipsextsignafile(string) overload still signs a file"
+        status: regression
+        tiers: [full]
+      - id: SIGN-222
+        title: "fips_ext_sign signs epo fips extension zips with the current certificate"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-223
+        title: "fips_ext_sign signs epo fips extension zips with the next certificate"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-224
+        title: "fips_ext_sign signs epo fips extension zips with the previous certificate"
+        status: regression
+        tiers: [full]
+  Jar_SiaExtension:
+    purpose: "signing(type: 'sia_ext_sign') signs SIA extension zips with each certificate configuration."
+    file: Signing/Jar_SiaExtension.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/siaextention.txt"
+    checks:
+      - id: SIGN-225
+        title: "sia_ext_sign signs sia extension zips with the current certificate"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-226
+        title: "sia_ext_sign signs sia extension zips with the next certificate"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-227
+        title: "sia_ext_sign signs sia extension zips with the previous certificate"
+        status: regression
+        tiers: [full]
+  Jar_SiaCsr:
+    purpose: "signing(type: 'sia_csr_sign') turns each SIA certificate signing request into a signed .pem.cer."
+    file: Signing/Jar_SiaCsr.groovy
+    node_label: rhel81_latest
+    expected_minutes: 10
+    ported_from: "orbit-validation@master:All signings/siacsrSigning.txt"
+    checks:
+      - id: SIGN-228
+        title: "sia_csr_sign returns a signed .pem.cer for each csr"
+        status: regression
+        tiers: [smoke, hf, full]
+  Mac_Codesign:
+    purpose: "signing(type: 'mac_osx_bin_sign' / 'mac_osx_pkg_sign') signs macOS binaries, a whole .app bundle and installer pkgs with the fireeye and skyhigh certs."
+    file: Signing/Mac_Codesign.groovy
+    node_label: rhel81_latest
+    expected_minutes: 25
+    ported_from: "orbit-validation@master:All signings/mac_osx_signing"
+    checks:
+      - id: SIGN-229
+        title: "mac_osx_bin_sign signs macos binaries and archives with the fireeye cert"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-230
+        title: "mac_osx_bin_sign signs macos binaries and archives with the skyhigh cert"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-231
+        title: "mac_osx_bin_sign signs a whole gzipped .app bundle"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-232
+        title: "mac_osx_pkg_sign signs installer pkgs with the fireeye cert"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-233
+        title: "mac_osx_pkg_sign signs installer pkgs with the skyhigh cert"
+        status: regression
+        tiers: [full]
+  Mac_Trellix:
+    purpose: "signing() signs Trellix macOS binaries/archives (mac_osx_bin_sign) and installer pkgs (mac_osx_pkg_sign) with the Trellix certificate."
+    file: Signing/Mac_Trellix.groovy
+    node_label: rhel81_latest
+    expected_minutes: 15
+    ported_from: "orbit-validation@master:All signings/trellix_osx_signing.txt"
+    checks:
+      - id: SIGN-234
+        title: "mac_osx_bin_sign signs trellix dylibs and tarballs"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-235
+        title: "mac_osx_pkg_sign signs trellix installer pkgs"
+        status: regression
+        tiers: [hf, full]
+  Mac_Skyhigh:
+    purpose: "signing() signs Skyhigh macOS binaries/archives (mac_osx_bin_sign) and installer pkgs (mac_osx_pkg_sign) with the Skyhigh certificate."
+    file: Signing/Mac_Skyhigh.groovy
+    node_label: rhel81_latest
+    expected_minutes: 15
+    ported_from: "orbit-validation@master:All signings/skyhigh_osx_signing.txt"
+    checks:
+      - id: SIGN-236
+        title: "mac_osx_bin_sign signs skyhigh dylibs and tarballs"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-237
+        title: "mac_osx_pkg_sign signs skyhigh installer pkgs"
+        status: regression
+        tiers: [hf, full]
+  TrustedCerts:
+    purpose: "trustedCerts.embed injects the MFEMINICERTS mini trusted-certs list into .exe files and trustedCerts.postsign gates the signed result."
+    file: Signing/TrustedCerts.groovy
+    node_label: w2k22-csi-orbit
+    expected_minutes: 30
+    ported_from: "new"
+    checks:
+      - id: SIGN-238
+        title: "embed without certcredentialid is rejected"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+      - id: SIGN-239
+        title: "embed rejects a non-.exe file"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+      - id: SIGN-240
+        title: "embed validates the vault cert and injects the mini-certs list into an exe"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [hf, full]
+      - id: SIGN-241
+        title: "embed handles several exe files in one call"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+      - id: SIGN-242
+        title: "embed, sign with an in-list cert, then postsign passes"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [smoke, hf, full]
+      - id: SIGN-243
+        title: "postsign rejects a signed exe that was never embedded"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [hf, full]
+      - id: SIGN-244
+        title: "postsign rejects an exe signed by a cert that is not in the list"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [hf, full]
+      - id: SIGN-245
+        title: "postsign rejects an unsigned exe"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+      - id: SIGN-246
+        title: "postsign rejects a non-.exe file"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+      - id: SIGN-247
+        title: "embed fails when the trusted-certs object does not exist"
+        status: incubating
+        introduced_in: 4.25.0
+        jira: PDSBUIL-3556
+        tiers: [full]
+  Feature_LargeFiles:
+    purpose: "signing() streams a multi-GB batch of large files through the signing service without timing out."
+    file: Signing/Feature_LargeFiles.groovy
+    node_label: rhel81_latest
+    expected_minutes: 45
+    ported_from: "orbit-validation@signing-changes:All signings/timeouttest"
+    checks:
+      - id: SIGN-248
+        title: "fips_sig_ext_sign signs a batch of large files without timing out"
+        status: regression
+        tiers: [hf, full]
+  Feature_Subdirectory:
+    purpose: "signing() writes masign .sig files next to inputs that live in a subdirectory, for every certificate configuration."
+    file: Signing/Feature_Subdirectory.groovy
+    node_label: rhel81_latest
+    expected_minutes: 15
+    ported_from: "orbit-validation@signing-changes:All signings/client-subdirectory-test"
+    checks:
+      - id: SIGN-249
+        title: "masign writes .sig next to files in a subdirectory (current)"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-250
+        title: "masign writes .sig next to files in a subdirectory (previous)"
+        status: regression
+        tiers: [full]
+      - id: SIGN-251
+        title: "masign writes .sig next to files in a subdirectory (next)"
+        status: regression
+        tiers: [hf, full]
+      - id: SIGN-252
+        title: "masign writes .sig next to files in a subdirectory (prerelease)"
+        status: regression
+        tiers: [full]
+  Feature_LongFileNames:
+    purpose: "signing() splits a long command line so very many files with very long names are all signed (PDSBUIL-3176)."
+    file: Signing/Feature_LongFileNames.groovy
+    node_label: rhel81_latest
+    expected_minutes: 25
+    ported_from: "orbit-validation@master:All signings/Signinglongfilesnames"
+    checks:
+      - id: SIGN-253
+        title: "one sha2 call signs all 135 long-named files"
+        status: regression
+        tiers: [smoke, hf, full]
+      - id: SIGN-254
+        title: "sha2 signs a batch of 80 medium-length names"
+        status: regression
+        tiers: [full]
+      - id: SIGN-255
+        title: "sha2 signs a batch of 40 very long names"
+        status: regression
+        tiers: [full]
+      - id: SIGN-256
+        title: "sha2 signs a batch of 10 extremely long names"
+        status: regression
+        tiers: [full]
+      - id: SIGN-257
+        title: "sha2 signs the edge-case batch of 5 extremely long names"
+        status: regression
+        tiers: [full]
+  Feature_Bulk:
+    purpose: "signing() signs a bulk batch of files in a single call."
+    file: Signing/Feature_Bulk.groovy
+    node_label: rhel81_latest
+    expected_minutes: 15
+    ported_from: "orbit-validation@master:All signings/bulk-signing"
+    checks:
+      - id: SIGN-258
+        title: "sha2 signs a bulk batch of files in one call"
+        status: regression
+        tiers: [smoke, hf, full]
+  Feature_MultiFileAws:
+    purpose: "signing(type: 'sha2') signs many files in one call whose names contain spaces, #, %, &, brackets and non-ASCII characters."
+    file: Signing/Feature_MultiFileAws.groovy
+    node_label: rhel81_latest
+    expected_minutes: 15
+    ported_from: "orbit-validation@master:ENS-QA/aws_sign_test"
+    checks:
+      - id: SIGN-259
+        title: "sha2 signs files whose names contain spaces, #, %, & and non-ascii characters"
+        status: regression
+        tiers: [smoke, hf, full]

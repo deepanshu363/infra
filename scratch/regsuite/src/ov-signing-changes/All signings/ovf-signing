@@ -1,0 +1,97 @@
+// Instantiate a build profile object (assuming org.mcafee.orbitbuild is available)
+buildProfile = new org.mcafee.orbitbuild()
+
+// Set environment variables for the build
+env.BUILDVERSION = "0.0.1" // Set build version
+env.EMAILONLYONFAILURE = 'true' // Configure email notifications for failures only
+env.ORBIT_TEST_JOB = 'true' // Flag this as an Orbit test job
+env.skipECM = true // Set skipECM flag
+
+// Jenkins pipeline properties block
+properties([
+    parameters([
+        // Define build parameters
+        string(
+            defaultValue: 'mlos3_latest', // Default build node label
+            description: 'Build Node Label',
+            name: 'buildNodeLabel' // Parameter name for build node
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"), // Define choices for debug level
+            description: 'Debug Level',
+            name: 'debuglevel' // Parameter name for debug level
+        ),
+        string(
+            defaultValue: '', // Default empty payload
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+            name: 'payload' // Parameter name for webhook payload
+        )
+    ])
+])
+
+// Set the debug level environment variable from the build parameter
+env.DEBUGLEVEL = params.debuglevel
+
+// Define the list of node labels to potentially build on (currently only one)
+// NOTE: The loop iterates over this list, but the buildNodeLabel parameter isn't currently used to select the node inside the loop.
+// Consider using params.buildNodeLabel directly in buildnode() if dynamic node selection is intended.
+nodesList = ["mlos3_latest"]
+
+// Loop through the defined node labels (currently just "mlos3_latest")
+for (nodeLabel in nodesList) {
+    println "Debugging:: will spawn a node with label: ${nodeLabel}"
+    // Define the build node where the pipeline stages will execute
+    buildnode(nodeLabel) {
+        println "Debugging:: Inside: ${nodeLabel}"
+
+        // Define the 'prebuild' stage (renamed from 'packaging' in previous examples)
+        prebuild() {
+            // Initialize Artifactory server and build info objects
+            def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+            def buildInfo = Artifactory.newBuildInfo()
+
+            // Define the download specification for the base OVF zip file
+            def downloadSpecFedXml = '''{
+                "files": [
+                    {
+                        "pattern" : "isecg-test-appbuild-local/sign_testfiles/ovfsign/MOVE-AV-MP_SVM_Manager_OVF_4.10.1.695.zip",
+                        "flat" : true 
+                    }
+                ]
+            }'''
+            // Download the file using the Artifactory plugin
+            artifactoryServer.download(downloadSpecFedXml, buildInfo)
+
+            // Define the original filename downloaded from Artifactory
+            def originalFile = "MOVE-AV-MP_SVM_Manager_OVF_4.10.1.695.zip"
+
+            // Define the list of configurations to process
+            // ADDED: 'prerelease' to the list of configurations
+            def configurations = ["current", "prerelease"]
+
+            // Iterate over each configuration in the list
+            configurations.each { config ->
+                // Construct the configuration-specific filename (e.g., MOVE-AV-AL_SVM_OVF_4.10.0.116_current.zip)
+                def configFile = "MOVE-AV-MP_SVM_Manager_OVF_4.10.1.695_${config}.zip"
+
+                // Copy the original downloaded file to the configuration-specific name
+                sh "cp ${originalFile} ${configFile}"
+
+                // Define the list of files to sign for this iteration (just the copied file)
+                def filesToSign = [configFile]
+
+                // Sign the file using the 'ovf_sign' type and the current configuration name (uppercased)
+                signing(type: 'ovf_sign', configuration: config.toUpperCase(), files: filesToSign)
+
+                // Archive the signed configuration-specific file
+                archive configFile
+            }
+        } // End of prebuild stage
+
+        // Define the 'delivery' stage (currently just logs a message)
+        delivery() {
+            println "Artifactory upload"
+            // TODO: Add logic here to upload the signed files (including PRERELEASE variant) to Artifactory if needed
+        } // End of delivery stage
+    } // End of buildnode block
+} // End of node loop

@@ -1,0 +1,268 @@
+#!Groovy
+/**
+ * TACC_eX Build : "TACC_eX - Trellix Application & Change control : MVision ePO extension"
+ * ------------------------------------------------------------------------------------------------
+ * Author: 
+ * Date: 
+ * Job:
+ * - Checks out source code and downloads required dependencies
+ * - Runs ant build and sign for ePO extension build
+ * - Allows optional running of Coverity and Bullseye builds
+ * - Runs Verdir analysis
+ * - Performs post-build signing of ePO extension builds
+ * - Uploads artifacts to Artifactory
+ * - Performs automatic AV scan of source code and artifacts
+ * - Publishes results in Radar
+ */
+
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+
+// Configure global environment variables
+env.BUILDVERSION = "9.0.0"
+env.DEBUGLEVEL = '4'
+// env.EMAILONLYONFAILURE = false
+// env.EMAIL_ON_STARTED = true
+
+//This variable should be change for each project and team too
+String ecmOverrideString = "override for an eCM dependency in the eCM format, VERSION.BUILD " +
+    "(Version, Build number) e.g. 5.1.0.523 (Version 5.1.0, Build 523)"
+String md5deepLocation = "E:\\Tools\\md5deep\\md5deep"
+
+properties(
+    [
+        buildDiscarder(
+            logRotator(
+                artifactDaysToKeepStr: '2',
+                artifactNumToKeepStr: '',
+                daysToKeepStr: '',
+                numToKeepStr: ''
+            )
+        ),
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        parameters(
+            [
+                // BUILD_NODE
+                string(defaultValue: "w2k16_latest", description: "Project Build Node Label", name: "projNodeLabel"),
+
+                // BRANCH_OVERRIDE
+                string(defaultValue: "develop", description: "Branch to build (Default:develop)", name: "BranchOverride"),
+
+                //select if you want a release or debug package
+                choice(choices:['release', 'debug'].join("\n"), description: 'Select the configuration type', name: 'CONFIGURATION_TYPE'),
+
+                //Choose release type
+                choice(choices:['Main', 'Path', 'GitMigration'].join("\n"), description: 'Select the release type', name: 'RELEASE_TYPE'),
+
+                // APISCANNER OVERRIDE
+                string(defaultValue: '', description: 'APISCANNER ' + ecmOverrideString, name: 'APISCANNER_OVERRIDE'),
+
+                // Coverity Build
+                booleanParam(defaultValue: false, description: "Create a Coverity Build", name: "COVERITY_BUILD")
+            ]
+        )
+    ]
+)
+
+buildnode(params.projNodeLabel)
+    {
+        // Make Autopath
+        _AUTOPATH_ = env.WORKSPACE + "\\Build_" + env.ORBIT_BUILD_NUMBER
+
+        // Make Orbit global variables available
+        global()
+
+        // Used in prebuild drive mapping
+        def mappedDriveLetter = utils.getAnAvailableScratchPadDriveLetter()
+
+        // Workspace root variable
+        def buildRoot = env.WORKSPACE
+
+        // Use for Verdir and Globalyzer (if ever added)
+        def thisProject = "TACC_eX"
+
+        prebuild() {
+            // Checkout source code and download dependencies (EPO and APISCANNER) from eCM
+            // Set and generate build.properties files for ant build and signing in compile stage
+            utils.printDebug([debugLevel: global.ORBIT_INFO, debugString: "Checkout source code"])
+
+            //Create the path where we will be gathering all the build files
+            bat 'mkdir ' + _AUTOPATH_
+            //Checkout the GIT code
+            buildProfile.addGIT([
+                project: "/trellix-products/TACC-MVision-Extn",
+                branch : params.BranchOverride,
+                instance : "trellix"
+            ])
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Download APISCANNER dependencies"]
+            )
+
+            buildProfile.addECM(
+                [
+                    buildOverride: params.APISCANNER_OVERRIDE,
+                    project      : 'APISCANNER',
+                    version      : '4.6.0',
+                    buildNumber  : '265',
+                    files        : [
+                        ("Release\\apiscanner.jar"): "epo\\epo\\apiscanner\\"
+                    ]
+                ]
+            )
+
+            // Set build.properties files for ePO extension ant build and sign
+            // Values need to be set as shown in build.properties
+            def ProducVersion = env.BUILDVERSION
+            def ProductBuildNumber = env.ORBIT_BUILD_NUMBER
+            def fipssignextensionskeystore = mappedDriveLetter + ":/BServer/Orion/ext-mcafee" +
+                ".keystore"
+            def fipssignbinarykeystore = mappedDriveLetter + ":/BServer/Orion/bin-sign.keystore"
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Set build.properties for ePO " +
+                    "extension build"]
+            )
+            secureenv() {
+                dir(buildRoot + "\\src\\ss-extn",) {
+                    utils.searchAndReplace(
+                        [
+                            fileToReplace  : "build.properties.cm",
+                            replacementFile: "build.properties",
+                            input          : [_VERSION_         : ProducVersion,
+                                              _BUILD_NUMBER_    : ProductBuildNumber,
+                                              _FIPSEXT_PATH_    : fipssignextensionskeystore,
+                                              _FIPSBIN_PATH_    : fipssignbinarykeystore,
+                            ]
+                        ]
+                    )
+                }
+            }
+            // Just generate build.properties from build.properties.cm (no settings need changing)
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Create build.properties for common " +
+                    "console"]
+            )
+
+            dir(buildRoot + "\\src\\common\\java\\console",) {
+                bat "copy build.properties.cm build.properties"
+            }
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "build.properties setting complete"]
+            )
+        }
+
+        compile() {
+            // Compile source code and generate required artifacts
+            // Map drive to location of the Orion key on Buildmaster, for use with the ANT script.
+            // Define all env variables needed for build
+            // Run ant builds for ePO extension build and signing
+
+            Closure preBuildClosure = {
+                utils.printDebug(
+                    [debugLevel: global.ORBIT_INFO, debugString: "Map to credential keystore on " +
+                        "buildmaster"]
+                )
+            }
+
+            // Define all env variables needed for build
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Define all env variables needed for" +
+                    " build"]
+            )
+
+            env.EPOFILES = buildRoot + "\\epo5.9"
+            String solidcore_ssextn_root = buildRoot
+            String solidcore_devtools = solidcore_ssextn_root + "\\dev-tools"
+            env.EXTN_HOME = buildRoot + "\\src\\ss-extn"
+            env.COMMON_HOME = buildRoot + "\\src\\common"
+            env.COMMON_CONSOLE_HOME = buildRoot + "\\src\\common\\java\\console"
+            env.EPO_VERSION = "5.9"
+            env.JAVA_HOME = "E:\\Tools\\JDK 1.8.0.77 x64"
+
+            env.PATH = solidcore_devtools + "\\apache-ant-1.8.0\\bin;" + env.JAVA_HOME +
+                "\\bin" + ";" + env.PATH
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "PATH has been reset to: " + env.PATH]
+            )
+
+            // Run ant builds for ePO extension build and signing
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Run ant build for mvision ePO extension " + "build"]
+            )
+
+            def antBuildCommandOne = 'ant.bat ecm-build'
+            List WIN_VARS = [
+        //'PATH+JAVA=c:\\tools\\openjdk\\bin'
+    ]
+            withEnv(WIN_VARS) {
+                 simpleworkflow(
+                [
+                    buildCommand  : antBuildCommandOne,
+                    buildDir      : buildRoot + '\\src\\ss-extn',
+                    buildLog      : 'antBuild.log',
+                    errorString   : 'BUILD FAILED',
+                    enableCoverity: params.COVERITY_BUILD
+
+                ], preBuildClosure
+            )
+            }
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Run ant build to sign mvision ePO extension" +
+                    " build"]
+            )
+        }
+
+        prepackage() {
+            // Tasks prior to packaging and delivery
+            // Post build signing of builds
+            // Stash artifacts for artifactory upload
+            // Run Verdir
+            // Post build signing of builds
+
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Sign mvision ePO extension build"]
+            )
+
+            //ePOFipsSigExtSignAFile is used to create .sig files also with FIPS signing
+
+            dir(buildRoot + "\\src\\ss-extn\\build\\release") {
+                signing.ePOFipsSigExtSignAFile(
+                    files: ["Solidcore_epo_extn_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + ".zip"]
+                )
+            }
+
+            // Stash builds for artifactory upload
+            dir(buildRoot + "\\src\\ss-extn\\build\\release") {
+                buildProfile.stashForUpload(
+                    [includes: "Solidcore_epo_extn_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER
+                        + ".zip"]
+                )
+            }
+
+            //Run md5deep on everything and log the result
+            dir(buildRoot) {
+                bat md5deepLocation + " -r *.* >> md5sumswinbuild.log"
+                archive 'md5sumswinbuild.log'
+                buildProfile.stashForUpload([includes: 'md5sumswinbuild.log'])
+            }
+
+        }
+
+        packaging() {
+            // Package artifacts for consumption or release
+            // For this product final artifacts are ready from prepackage stage, no further
+            // packaging is needed
+        }
+
+        delivery() {
+            // Upload artifacts into Artifactory
+            // Automatic AV Scan run on source code and artifacts
+            utils.printDebug([debugLevel: global.ORBIT_INFO, debugString: "Artifactory upload"])
+            buildProfile.uploadToArtifactory()
+            buildProfile.publishBuildInfo()
+        }
+}

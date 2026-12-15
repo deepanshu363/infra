@@ -1,0 +1,17 @@
+/*
+ * Signing/Linux_Kernel - signing(type: 'linux_kernel_sign') appends a module signature to kernel modules
+ * passed as relative paths in nested folders, and stays reliable over repeated requests.
+ *
+ * Checks: catalog/Signing.yaml (SIGN-071..SIGN-072).
+ * Ported from: orbit-validation@master:All signings/linuxKernalSign.txt
+ * Port notes:
+ *   - The old job copied the .ko into tempFolder/folderN/subfolderN 20 times and, inside folderN,
+ *     signed 'subfolderN/<ko>' with configuration 'current', asserting nothing. Same layout and calls
+ *     here: SIGN-071 is the first request, SIGN-072 the remaining (signingRepeats - 1).
+ *   - Added: each signed module must end with the kernel's "~Module signature appended~" marker
+ *     (read-only check of the output, no re-implementation of signing).
+ *   - utils.silentCmdWithStatus mkdir/cp/"cd ../../" -> sh 'mkdir -p'/cp; the global loop variable
+ *     'kofile' and findFiles lookup are replaced by the known path.
+ *   - Node label mlos3_latest (broken on QA) -> rhel81_latest; signing is service-side. The unused
+ *     node loop and payload/debuglevel params are dropped. println -> echo.
+ */

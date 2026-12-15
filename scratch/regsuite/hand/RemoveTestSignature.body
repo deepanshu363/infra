@@ -1,0 +1,68 @@
+
+/** Runs body; returns the error message if it failed, null if it succeeded. Aborts are re-thrown. */
+String failureOf(Closure body) {
+    try {
+        body()
+    } catch (org.jenkinsci.plugins.workflow.steps.FlowInterruptedException e) {
+        throw e
+    } catch (Throwable e) {
+        return e.message ?: e.toString()
+    }
+    return null
+}
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+final String FIXTURE = 'orbit-validation/All signings/signed-test-file.exe'   // already Authenticode-signed
+
+buildnode(params.buildNodeLabel ?: 'rhel81_latest') {
+    def reg = loadRegressionLib()
+    reg.init(
+        component: 'Signing',
+        job: 'RemoveTestSignature',
+        purpose: 'signing(removeExistingSignatures: true) re-signs an already-signed file; without it, signing an already-signed file fails.',
+        checks: [
+            ['SIGN-068', 'signing an already-signed file fails by default'],
+            ['SIGN-069', 'signing an already-signed file fails with removeExistingSignatures false'],
+            ['SIGN-070', 'removeExistingSignatures true re-signs an already-signed file'],
+        ],
+    )
+
+    prebuild() {
+        buildProfile.addGIT([
+            instance: 'trellix',
+            project : '/trellix-utilities/orbit-validation',
+            branch  : 'master',
+            target  : 'orbit-validation',
+        ])
+        if (!fileExists(FIXTURE)) {
+            error("Fixture ${FIXTURE} not found in the orbit-validation checkout.")
+        }
+        sh "cp -f '${FIXTURE}' signed-test-file.exe"
+        archiveArtifacts(artifacts: 'signed-test-file.exe', fingerprint: false)
+    }
+
+    reg.check('SIGN-068', 'signing an already-signed file fails by default') {
+        List<String> f = freshCopies(['signed-test-file.exe'], 'default')
+        String err = failureOf { signing(type: 'sha2', configuration: 'current', files: f) }
+        reg.require(err != null, 'signing() succeeded on an already-signed file; it should have been rejected')
+        echo "Rejected as expected: ${err}"
+    }
+
+    reg.check('SIGN-069', 'signing an already-signed file fails with removeExistingSignatures false') {
+        List<String> f = freshCopies(['signed-test-file.exe'], 'keep')
+        String err = failureOf {
+            signing(type: 'sha2', configuration: 'current', removeExistingSignatures: false, files: f)
+        }
+        reg.require(err != null, 'signing(removeExistingSignatures: false) succeeded on an already-signed file; it should have been rejected')
+        echo "Rejected as expected: ${err}"
+    }
+
+    reg.check('SIGN-070', 'removeExistingSignatures true re-signs an already-signed file') {
+        requireSignedInPlace(reg, freshCopies(['signed-test-file.exe'], 'resigned')) { f ->
+            signing(type: 'sha2', configuration: 'current', removeExistingSignatures: true, files: f)
+        }
+    }
+
+    reg.finish()
+}

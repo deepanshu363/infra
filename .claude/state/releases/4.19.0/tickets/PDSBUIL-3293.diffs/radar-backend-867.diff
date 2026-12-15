@@ -1,0 +1,1502 @@
+diff --git a/.husky/task-runner.json b/.husky/task-runner.json
+index e4a05f3e1..1c6c09efb 100644
+--- a/.husky/task-runner.json
++++ b/.husky/task-runner.json
+@@ -6,7 +6,7 @@
+          "group": "pre-commit",
+          "command": "dotnet",
+          "args": ["csharpier", "format", "${staged}"],
+-         "include": ["**/*.cs"]
++         "include": ["**/*.cs", "**/*.csproj"]
+       }
+    ]
+ }
+diff --git a/IssueToken/FakeContextAccessor.cs b/IssueToken/FakeContextAccessor.cs
+index cb117e7b0..c28b96fd1 100644
+--- a/IssueToken/FakeContextAccessor.cs
++++ b/IssueToken/FakeContextAccessor.cs
+@@ -4,6 +4,10 @@ namespace IssueToken
+ {
+     internal class FakeContextAccessor : IHttpContextAccessor
+     {
+-        public HttpContext? HttpContext { get => new DefaultHttpContext(); set => throw new NotImplementedException(); }
++        public HttpContext? HttpContext
++        {
++            get => new DefaultHttpContext();
++            set => throw new NotImplementedException();
++        }
+     }
+ }
+diff --git a/IssueToken/IssueToken.csproj b/IssueToken/IssueToken.csproj
+index 041f39d02..906c1b92c 100644
+--- a/IssueToken/IssueToken.csproj
++++ b/IssueToken/IssueToken.csproj
+@@ -1,5 +1,4 @@
+ ?<Project Sdk="Microsoft.NET.Sdk">
+-
+     <PropertyGroup>
+         <OutputType>Exe</OutputType>
+         <TargetFramework>net8.0</TargetFramework>
+@@ -12,7 +11,7 @@
+     </PropertyGroup>
+ 
+     <ItemGroup>
+-      <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
++        <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
+     </ItemGroup>
+ 
+     <ItemGroup>
+@@ -20,10 +19,9 @@
+     </ItemGroup>
+ 
+     <ItemGroup>
+-      <None Update="Properties\launchSettings.json">
+-        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+-        <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+-      </None>
++        <None Update="Properties\launchSettings.json">
++            <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
++            <CopyToPublishDirectory>Never</CopyToPublishDirectory>
++        </None>
+     </ItemGroup>
+-
+ </Project>
+diff --git a/IssueToken/Program.cs b/IssueToken/Program.cs
+index 8a1f8d5c5..2a0ab3e15 100644
+--- a/IssueToken/Program.cs
++++ b/IssueToken/Program.cs
+@@ -3,6 +3,8 @@
+ using Microsoft.AspNetCore.Http;
+ using Microsoft.Extensions.DependencyInjection;
+ using Microsoft.Extensions.Hosting;
++using RadarBackend.Configuration;
++using RadarBackend.Configuration.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Libraries.impl;
+ using RadarBackend.Repositories;
+diff --git a/RadarBackend/Actions/impl/TagGithub.cs b/RadarBackend/Actions/impl/TagGithub.cs
+index 09449854d..0de9570c8 100644
+--- a/RadarBackend/Actions/impl/TagGithub.cs
++++ b/RadarBackend/Actions/impl/TagGithub.cs
+@@ -1,4 +1,5 @@
+-?using RadarBackend.Libraries;
++?using RadarBackend.Configuration;
++using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Build;
+ using RadarBackend.Services;
+diff --git a/RadarBackend/Actions/impl/TriggerJob.cs b/RadarBackend/Actions/impl/TriggerJob.cs
+index 9ae9c34dd..6643780b4 100644
+--- a/RadarBackend/Actions/impl/TriggerJob.cs
++++ b/RadarBackend/Actions/impl/TriggerJob.cs
+@@ -1,4 +1,5 @@
+-?using RadarBackend.Libraries;
++?using RadarBackend.Configuration;
++using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Build;
+ using RadarBackend.Services;
+diff --git a/RadarBackend/Aws/impl/RadarAmazonBatch.cs b/RadarBackend/Aws/impl/RadarAmazonBatch.cs
+index 05f87e27b..774706d01 100644
+--- a/RadarBackend/Aws/impl/RadarAmazonBatch.cs
++++ b/RadarBackend/Aws/impl/RadarAmazonBatch.cs
+@@ -1,5 +1,5 @@
+ ?using Amazon.Batch;
+-using RadarBackend.Libraries;
++using RadarBackend.Configuration;
+ 
+ namespace RadarBackend.Aws.impl
+ {
+diff --git a/RadarBackend/Aws/impl/RadarAmazonSecretsManager.cs b/RadarBackend/Aws/impl/RadarAmazonSecretsManager.cs
+index 6df8f3e51..c8a6da6aa 100644
+--- a/RadarBackend/Aws/impl/RadarAmazonSecretsManager.cs
++++ b/RadarBackend/Aws/impl/RadarAmazonSecretsManager.cs
+@@ -1,6 +1,6 @@
+ ?using Amazon;
+ using Amazon.SecretsManager;
+-using RadarBackend.Libraries;
++using RadarBackend.Configuration;
+ 
+ namespace RadarBackend.Aws.impl
+ {
+diff --git a/RadarBackend/Libraries/IAuthenticationConfiguration.cs b/RadarBackend/Configuration/IAuthenticationConfiguration.cs
+similarity index 77%
+rename from RadarBackend/Libraries/IAuthenticationConfiguration.cs
+rename to RadarBackend/Configuration/IAuthenticationConfiguration.cs
+index e2cb5eb8a..0c12e4cf3 100644
+--- a/RadarBackend/Libraries/IAuthenticationConfiguration.cs
++++ b/RadarBackend/Configuration/IAuthenticationConfiguration.cs
+@@ -1,9 +1,10 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface IAuthenticationConfiguration
+     {
+         string CookieDomain { get; }
+         string EntityId { get; }
++        bool IsSignupEnabled { get; }
+         string OrbitServiceAccountName { get; }
+         string OrbitServiceAccountPassword { get; }
+         string SSOLoginUrl { get; }
+diff --git a/RadarBackend/Libraries/IEcmConfiguration.cs b/RadarBackend/Configuration/IEcmConfiguration.cs
+similarity index 78%
+rename from RadarBackend/Libraries/IEcmConfiguration.cs
+rename to RadarBackend/Configuration/IEcmConfiguration.cs
+index 5a9d9b826..c36784fb3 100644
+--- a/RadarBackend/Libraries/IEcmConfiguration.cs
++++ b/RadarBackend/Configuration/IEcmConfiguration.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface IEcmConfiguration
+     {
+diff --git a/RadarBackend/Libraries/IIntegrationConfiguration.cs b/RadarBackend/Configuration/IIntegrationConfiguration.cs
+similarity index 90%
+rename from RadarBackend/Libraries/IIntegrationConfiguration.cs
+rename to RadarBackend/Configuration/IIntegrationConfiguration.cs
+index 2a84997bd..315f9e245 100644
+--- a/RadarBackend/Libraries/IIntegrationConfiguration.cs
++++ b/RadarBackend/Configuration/IIntegrationConfiguration.cs
+@@ -1,4 +1,4 @@
+-namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface IIntegrationConfiguration
+     {
+diff --git a/RadarBackend/Libraries/INetworkConfiguration.cs b/RadarBackend/Configuration/INetworkConfiguration.cs
+similarity index 72%
+rename from RadarBackend/Libraries/INetworkConfiguration.cs
+rename to RadarBackend/Configuration/INetworkConfiguration.cs
+index 3e9a92981..3801b4bb6 100644
+--- a/RadarBackend/Libraries/INetworkConfiguration.cs
++++ b/RadarBackend/Configuration/INetworkConfiguration.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface INetworkConfiguration
+     {
+diff --git a/RadarBackend/Libraries/IRadarConfiguration.cs b/RadarBackend/Configuration/IRadarConfiguration.cs
+similarity index 92%
+rename from RadarBackend/Libraries/IRadarConfiguration.cs
+rename to RadarBackend/Configuration/IRadarConfiguration.cs
+index fce754082..dcf2d1c17 100644
+--- a/RadarBackend/Libraries/IRadarConfiguration.cs
++++ b/RadarBackend/Configuration/IRadarConfiguration.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface IRadarConfiguration
+     {
+diff --git a/RadarBackend/Libraries/ISmtpConfiguration.cs b/RadarBackend/Configuration/ISmtpConfiguration.cs
+similarity index 85%
+rename from RadarBackend/Libraries/ISmtpConfiguration.cs
+rename to RadarBackend/Configuration/ISmtpConfiguration.cs
+index bd2768bb4..049c9cdab 100644
+--- a/RadarBackend/Libraries/ISmtpConfiguration.cs
++++ b/RadarBackend/Configuration/ISmtpConfiguration.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface ISmtpConfiguration
+     {
+diff --git a/RadarBackend/Libraries/ITaxonomyConfiguration.cs b/RadarBackend/Configuration/ITaxonomyConfiguration.cs
+similarity index 82%
+rename from RadarBackend/Libraries/ITaxonomyConfiguration.cs
+rename to RadarBackend/Configuration/ITaxonomyConfiguration.cs
+index 2c5c5d344..a0cb10d29 100644
+--- a/RadarBackend/Libraries/ITaxonomyConfiguration.cs
++++ b/RadarBackend/Configuration/ITaxonomyConfiguration.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Libraries
++?namespace RadarBackend.Configuration
+ {
+     public interface ITaxonomyConfiguration
+     {
+diff --git a/RadarBackend/Configuration/impl/AuthenticationConfiguration.cs b/RadarBackend/Configuration/impl/AuthenticationConfiguration.cs
+new file mode 100644
+index 000000000..d3b6e5bd5
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/AuthenticationConfiguration.cs
+@@ -0,0 +1,13 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class AuthenticationConfiguration : IAuthenticationConfiguration
++    {
++        public required string CookieDomain { get; set; }
++        public required string EntityId { get; set; }
++        public required bool IsSignupEnabled { get; set; }
++        public required string OrbitServiceAccountName { get; set; }
++        public required string OrbitServiceAccountPassword { get; set; }
++        public required string SSOLoginUrl { get; set; }
++        public required string SSORadarCallback { get; set; }
++    }
++}
+diff --git a/RadarBackend/Configuration/impl/EcmConfiguration.cs b/RadarBackend/Configuration/impl/EcmConfiguration.cs
+new file mode 100644
+index 000000000..b80744b89
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/EcmConfiguration.cs
+@@ -0,0 +1,10 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class EcmConfiguration : IEcmConfiguration
++    {
++        public required string ApiPassword { get; set; }
++        public required string ApiUrl { get; set; }
++        public required string ApiUsername { get; set; }
++        public required string Url { get; set; }
++    }
++}
+diff --git a/RadarBackend/Configuration/impl/IntegrationConfiguration.cs b/RadarBackend/Configuration/impl/IntegrationConfiguration.cs
+new file mode 100644
+index 000000000..4f6eee7c8
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/IntegrationConfiguration.cs
+@@ -0,0 +1,16 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class IntegrationConfiguration : IIntegrationConfiguration
++    {
++        public required string JenkinsReverseProxy { get; set; }
++        public required string JenkinsReverseProxyAuth { get; set; }
++        public required string JiraPass { get; set; }
++        public required string JiraUrl { get; set; }
++        public required string TagGithubStatus { get; set; }
++        public required string ProvisionerApiToken { get; set; }
++        public required string ProvisionerApiUrl { get; set; }
++        public required string ProvisionerMessageQueueHostname { get; set; }
++        public required string ProvisionerMessageQueueUsername { get; set; }
++        public required string ProvisionerMessageQueuePassword { get; set; }
++    }
++}
+diff --git a/RadarBackend/Libraries/impl/NetworkConfiguration.cs b/RadarBackend/Configuration/impl/NetworkConfiguration.cs
+similarity index 52%
+rename from RadarBackend/Libraries/impl/NetworkConfiguration.cs
+rename to RadarBackend/Configuration/impl/NetworkConfiguration.cs
+index 526fe7294..89a51e25d 100644
+--- a/RadarBackend/Libraries/impl/NetworkConfiguration.cs
++++ b/RadarBackend/Configuration/impl/NetworkConfiguration.cs
+@@ -1,8 +1,8 @@
+-?namespace RadarBackend.Libraries.impl
++?namespace RadarBackend.Configuration.impl
+ {
+     public class NetworkConfiguration : INetworkConfiguration
+     {
+-        public string ProxyHost { get; set; }
++        public required string ProxyHost { get; set; }
+         public int ProxyPort { get; set; }
+     }
+ }
+diff --git a/RadarBackend/Configuration/impl/RadarConfiguration.cs b/RadarBackend/Configuration/impl/RadarConfiguration.cs
+new file mode 100644
+index 000000000..2bfe0e450
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/RadarConfiguration.cs
+@@ -0,0 +1,21 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class RadarConfiguration : IRadarConfiguration
++    {
++        public required string AVScanStatusDomain { get; set; }
++        public required string BuildConfigurationRegEx { get; set; }
++        public required string BuildSystemsListRetainPermanentlyFlag { get; set; }
++        public required string Environment { get; set; }
++        public bool IsProd => Environment.Equals("Prod", StringComparison.OrdinalIgnoreCase);
++        public required string MileStoneChangeAction { get; set; }
++        public required string MileStoneChangeValidation { get; set; }
++        public required string RadarClientUrl { get; set; }
++        public required string SCMValuesRegEx { get; set; }
++        public int TokenExpirationTime { get; set; }
++        public required string TotalNumberOfQuarters { get; set; }
++        public required string UserPermissionGroups { get; set; }
++        public required string ValidBuildTypeValuesDomain { get; set; }
++        public required string ValidOSPlatformValuesDomain { get; set; }
++        public required string ValidVmSizeValuesDomain { get; set; }
++    }
++}
+diff --git a/RadarBackend/Configuration/impl/SmtpConfiguration.cs b/RadarBackend/Configuration/impl/SmtpConfiguration.cs
+new file mode 100644
+index 000000000..e82f74714
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/SmtpConfiguration.cs
+@@ -0,0 +1,13 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class SmtpConfiguration : ISmtpConfiguration
++    {
++        public required string EmailFrom { get; set; }
++        public required string EmailServer { get; set; }
++        public required string OrbitTeamEmail { get; set; }
++        public required string RadarEmailFrom { get; set; }
++        public required string SmtpHost { get; set; }
++        public required int SmtpPort { get; set; }
++        public required string ValidEmailDomains { get; set; }
++    }
++}
+diff --git a/RadarBackend/Configuration/impl/TaxonomyConfiguration.cs b/RadarBackend/Configuration/impl/TaxonomyConfiguration.cs
+new file mode 100644
+index 000000000..39b1747e0
+--- /dev/null
++++ b/RadarBackend/Configuration/impl/TaxonomyConfiguration.cs
+@@ -0,0 +1,11 @@
++?namespace RadarBackend.Configuration.impl
++{
++    public class TaxonomyConfiguration : ITaxonomyConfiguration
++    {
++        public required string JobNameRegEx { get; set; }
++        public required string Mappers { get; set; }
++        public required string NamesRegEx { get; set; }
++        public required string OwnersNamesRegEx { get; set; }
++        public required string VersionsRegEx { get; set; }
++    }
++}
+diff --git a/RadarBackend/Controllers/BuildController.cs b/RadarBackend/Controllers/BuildController.cs
+index d9f3bf5f8..9dc1e06e4 100644
+--- a/RadarBackend/Controllers/BuildController.cs
++++ b/RadarBackend/Controllers/BuildController.cs
+@@ -3,6 +3,7 @@
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Actions;
+ using RadarBackend.Attributes;
++using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
+ using RadarBackend.Filters;
+ using RadarBackend.Helpers;
+diff --git a/RadarBackend/Controllers/MembershipController.cs b/RadarBackend/Controllers/MembershipController.cs
+index 7a090e78c..33280d0ba 100644
+--- a/RadarBackend/Controllers/MembershipController.cs
++++ b/RadarBackend/Controllers/MembershipController.cs
+@@ -4,6 +4,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
++using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
+ using RadarBackend.Filters;
+ using RadarBackend.Libraries;
+@@ -35,6 +36,7 @@ public class MembershipController(
+         IProductService productService,
+         ISamlRequestWrapper samlRequestWrapper,
+         ISamlResponseWrapper samlResponseWrapper,
++        ITokenService tokenService,
+         TimeProvider timeProvider
+     ) : BaseController
+     {
+@@ -50,13 +52,21 @@ TimeProvider timeProvider
+         [SwaggerResponse(401, "Unauthorized.", typeof(ErrorResponse))]
+         public JsonWebToken Authenticate([Required] LogInModel model)
+         {
+-            var user = authService.AuthenticateUserLDAP(model.username, model.password);
+-            if (user == null)
++            var result = authService.AuthenticateUserLDAP(model.username, model.password);
++            if (result == null)
+             {
+-                //Didn't authenticate
++                // Didn't authenticate
+                 throw new UnauthorizedException(model.username);
+             }
+-            return authService.GetToken(user);
++            var user = membershipService.EnsureUser(
++                result.username,
++                result.email,
++                result.wwid,
++                result.costCenter,
++                result.businessGroup,
++                result.businessUnit
++            );
++            return tokenService.GetToken(user.Id, user.Username, user.IsServiceAccount);
+         }
+ 
+         /// <summary>
+@@ -88,7 +98,8 @@ public JsonWebToken AuthenticateService([Required] LogInModel model)
+                 throw new UnauthorizedException(model.username);
+             }
+             //Generate the jwt token
+-            return authService.GetToken(user);
++            membershipService.UpdateLastLogin(user.Username);
++            return tokenService.GetToken(user.Id, user.Username, user.IsServiceAccount);
+         }
+ 
+         /// <summary>
+@@ -111,7 +122,7 @@ public JsonWebToken RefreshToken()
+                 membershipService.UpdateLastLogin(username);
+             }
+             var user = membershipService.GetUser(username)!;
+-            return authService.GetToken(user);
++            return tokenService.GetToken(user.Id, user.Username, user.IsServiceAccount);
+         }
+ 
+         /// <summary>
+@@ -761,14 +772,14 @@ public IActionResult SSOCallback()
+                 throw new BadRequestException("Invalid saml token.");
+             }
+ 
+-            var email = samlResponseWrapper.GetNameID();
+             var username = samlResponseWrapper.GetUsername();
++            var email = samlResponseWrapper.GetNameID();
+             var wwid = samlResponseWrapper.GetWWID();
+             var costCenter = samlResponseWrapper.GetCostCenter();
+             var businessGroup = samlResponseWrapper.GetBusinessGroup();
+             var businessUnit = samlResponseWrapper.GetBusinessUnit();
+-
+-            var token = authService.GetToken(new UserModel(username, email, wwid, costCenter, businessGroup, businessUnit));
++            var user = membershipService.EnsureUser(username, email, wwid, costCenter, businessGroup, businessUnit);
++            var token = tokenService.GetToken(user.Id, user.Username, user.IsServiceAccount);
+             backendHelper.SetCookie("AuthToken", token.Token, token.Expiry);
+             backendHelper.SetCookie("ExpiryDate", token.Expiry.ToString(), token.Expiry);
+             return Redirect(relayState);
+diff --git a/RadarBackend/Controllers/ProductController.cs b/RadarBackend/Controllers/ProductController.cs
+index 52f7ed4bd..0bd0af9d2 100644
+--- a/RadarBackend/Controllers/ProductController.cs
++++ b/RadarBackend/Controllers/ProductController.cs
+@@ -2,6 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
++using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
+ using RadarBackend.Filters;
+ using RadarBackend.Helpers;
+diff --git a/RadarBackend/Controllers/ProxyController.cs b/RadarBackend/Controllers/ProxyController.cs
+index 0fbaa3828..e8a956e9c 100644
+--- a/RadarBackend/Controllers/ProxyController.cs
++++ b/RadarBackend/Controllers/ProxyController.cs
+@@ -1,6 +1,6 @@
+ ?using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Libraries;
++using RadarBackend.Configuration;
+ using RadarBackend.Models.Output.Proxy;
+ using RadarBackend.Services;
+ 
+diff --git a/RadarBackend/Dependencies.cs b/RadarBackend/Dependencies.cs
+index cb9435826..09f6607e6 100644
+--- a/RadarBackend/Dependencies.cs
++++ b/RadarBackend/Dependencies.cs
+@@ -8,6 +8,8 @@
+ using RadarBackend.Actions.impl;
+ using RadarBackend.Aws;
+ using RadarBackend.Aws.impl;
++using RadarBackend.Configuration;
++using RadarBackend.Configuration.impl;
+ using RadarBackend.Data;
+ using RadarBackend.Libraries;
+ using RadarBackend.Libraries.impl;
+@@ -178,8 +180,12 @@ public static void Register(WebApplicationBuilder builder, bool mocked_database)
+             builder.Services.Configure<TaxonomyConfiguration>(configuration.GetSection("Taxonomy"));
+ 
+             builder.Services.AddSingleton<IAuthenticationConfiguration>(sp =>
+-                sp.GetRequiredService<IOptions<AuthenticationConfiguration>>().Value
+-            );
++            {
++                var authConfig = sp.GetRequiredService<IOptions<AuthenticationConfiguration>>().Value;
++                var radarConfig = sp.GetRequiredService<IOptions<RadarConfiguration>>().Value;
++                authConfig.IsSignupEnabled = radarConfig.IsProd || authConfig.IsSignupEnabled;
++                return authConfig;
++            });
+             builder.Services.AddSingleton<IEcmConfiguration>(sp => sp.GetRequiredService<IOptions<EcmConfiguration>>().Value);
+             builder.Services.AddSingleton<IIntegrationConfiguration>(sp =>
+                 sp.GetRequiredService<IOptions<IntegrationConfiguration>>().Value
+diff --git a/RadarBackend/Exceptions/ForbiddenException.cs b/RadarBackend/Exceptions/ForbiddenException.cs
+new file mode 100644
+index 000000000..b8d4b1082
+--- /dev/null
++++ b/RadarBackend/Exceptions/ForbiddenException.cs
+@@ -0,0 +1,11 @@
++?namespace RadarBackend.Exceptions
++{
++    public class ForbiddenException : Exception
++    {
++        public ForbiddenException()
++            : base("Forbidden.") { }
++
++        public ForbiddenException(string message)
++            : base(message) { }
++    }
++}
+diff --git a/RadarBackend/Filters/LoggingAndExceptionFilter.cs b/RadarBackend/Filters/LoggingAndExceptionFilter.cs
+index d3accde71..e3e523d08 100644
+--- a/RadarBackend/Filters/LoggingAndExceptionFilter.cs
++++ b/RadarBackend/Filters/LoggingAndExceptionFilter.cs
+@@ -4,6 +4,7 @@
+ using Microsoft.AspNetCore.Mvc.Controllers;
+ using Microsoft.AspNetCore.Mvc.Filters;
+ using RadarBackend.Attributes;
++using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
+ using RadarBackend.Libraries;
+ 
+@@ -135,6 +136,12 @@ public void OnException(ExceptionContext context)
+                 context.ExceptionHandled = true;
+                 code = HttpStatusCode.BadRequest;
+             }
++            else if (context.Exception is ForbiddenException)
++            {
++                Error(context.HttpContext, "Forbidden.", context.Exception, buildRecordId);
++                context.ExceptionHandled = true;
++                code = HttpStatusCode.Forbidden;
++            }
+             else if (context.Exception is UnauthorizedException)
+             {
+                 Error(context.HttpContext, "Unauthorized.", context.Exception, buildRecordId);
+diff --git a/RadarBackend/Libraries/impl/ApiUtils.cs b/RadarBackend/Libraries/impl/ApiUtils.cs
+index f9a779a4c..3d671cf6e 100644
+--- a/RadarBackend/Libraries/impl/ApiUtils.cs
++++ b/RadarBackend/Libraries/impl/ApiUtils.cs
+@@ -2,6 +2,7 @@
+ using System.Net.Http.Headers;
+ using System.Text.Json;
+ using System.Web;
++using RadarBackend.Configuration;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Github;
+ using RadarBackend.Models.Local.Jenkins;
+diff --git a/RadarBackend/Libraries/impl/AuthenticationConfiguration.cs b/RadarBackend/Libraries/impl/AuthenticationConfiguration.cs
+deleted file mode 100644
+index 917d36e5e..000000000
+--- a/RadarBackend/Libraries/impl/AuthenticationConfiguration.cs
++++ /dev/null
+@@ -1,12 +0,0 @@
+-?namespace RadarBackend.Libraries.impl
+-{
+-    public class AuthenticationConfiguration : IAuthenticationConfiguration
+-    {
+-        public string CookieDomain { get; set; }
+-        public string EntityId { get; set; }
+-        public string OrbitServiceAccountName { get; set; }
+-        public string OrbitServiceAccountPassword { get; set; }
+-        public string SSOLoginUrl { get; set; }
+-        public string SSORadarCallback { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/BackendHelper.cs b/RadarBackend/Libraries/impl/BackendHelper.cs
+index 690aa4ce0..202f3ca05 100644
+--- a/RadarBackend/Libraries/impl/BackendHelper.cs
++++ b/RadarBackend/Libraries/impl/BackendHelper.cs
+@@ -1,6 +1,7 @@
+ ?using System.Text;
+ using System.Text.RegularExpressions;
+ using Microsoft.Extensions.Primitives;
++using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Artifact;
+diff --git a/RadarBackend/Libraries/impl/CompleteGraphHelper.cs b/RadarBackend/Libraries/impl/CompleteGraphHelper.cs
+index 5eb51929a..39b66bdfe 100644
+--- a/RadarBackend/Libraries/impl/CompleteGraphHelper.cs
++++ b/RadarBackend/Libraries/impl/CompleteGraphHelper.cs
+@@ -1,4 +1,5 @@
+-?using RadarBackend.Repositories;
++?using RadarBackend.Configuration;
++using RadarBackend.Repositories;
+ 
+ namespace RadarBackend.Libraries.impl
+ {
+diff --git a/RadarBackend/Libraries/impl/EcmApiHelper.cs b/RadarBackend/Libraries/impl/EcmApiHelper.cs
+index 528072a75..e298f4c3b 100644
+--- a/RadarBackend/Libraries/impl/EcmApiHelper.cs
++++ b/RadarBackend/Libraries/impl/EcmApiHelper.cs
+@@ -1,4 +1,6 @@
+-?namespace RadarBackend.Libraries.impl
++?using RadarBackend.Configuration;
++
++namespace RadarBackend.Libraries.impl
+ {
+     public class EcmApiHelper(IApiUtils apiUtils, IEcmConfiguration ecmConfiguration, ILoggerWrapper<EcmApiHelper> logger) : IEcmApiHelper
+     {
+diff --git a/RadarBackend/Libraries/impl/EcmConfiguration.cs b/RadarBackend/Libraries/impl/EcmConfiguration.cs
+deleted file mode 100644
+index 09b6e8245..000000000
+--- a/RadarBackend/Libraries/impl/EcmConfiguration.cs
++++ /dev/null
+@@ -1,10 +0,0 @@
+-?namespace RadarBackend.Libraries.impl
+-{
+-    public class EcmConfiguration : IEcmConfiguration
+-    {
+-        public string ApiPassword { get; set; }
+-        public string ApiUrl { get; set; }
+-        public string ApiUsername { get; set; }
+-        public string Url { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/EcmGraphHelper.cs b/RadarBackend/Libraries/impl/EcmGraphHelper.cs
+index bb51f310e..b9e0a16b5 100644
+--- a/RadarBackend/Libraries/impl/EcmGraphHelper.cs
++++ b/RadarBackend/Libraries/impl/EcmGraphHelper.cs
+@@ -1,4 +1,5 @@
+ ?using System.Net;
++using RadarBackend.Configuration;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Bom.Graph;
+ using RadarBackend.Models.Local.BOM.Graph.Groups;
+diff --git a/RadarBackend/Libraries/impl/IntegrationConfiguration.cs b/RadarBackend/Libraries/impl/IntegrationConfiguration.cs
+deleted file mode 100644
+index d8f14a37f..000000000
+--- a/RadarBackend/Libraries/impl/IntegrationConfiguration.cs
++++ /dev/null
+@@ -1,16 +0,0 @@
+-namespace RadarBackend.Libraries.impl
+-{
+-    public class IntegrationConfiguration : IIntegrationConfiguration
+-    {
+-        public string JenkinsReverseProxy { get; set; }
+-        public string JenkinsReverseProxyAuth { get; set; }
+-        public string JiraPass { get; set; }
+-        public string JiraUrl { get; set; }
+-        public string TagGithubStatus { get; set; }
+-        public string ProvisionerApiToken { get; set; }
+-        public string ProvisionerApiUrl { get; set; }
+-        public string ProvisionerMessageQueueHostname { get; set; }
+-        public string ProvisionerMessageQueueUsername { get; set; }
+-        public string ProvisionerMessageQueuePassword { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/JiraClientWrapper.cs b/RadarBackend/Libraries/impl/JiraClientWrapper.cs
+index fc5c18611..a90322273 100644
+--- a/RadarBackend/Libraries/impl/JiraClientWrapper.cs
++++ b/RadarBackend/Libraries/impl/JiraClientWrapper.cs
+@@ -1,4 +1,5 @@
+-?using RadarBackend.Models.Entities;
++?using RadarBackend.Configuration;
++using RadarBackend.Models.Entities;
+ 
+ namespace RadarBackend.Libraries.impl
+ {
+diff --git a/RadarBackend/Libraries/impl/JiraInstance.cs b/RadarBackend/Libraries/impl/JiraInstance.cs
+index acab0352d..136a9e3e9 100644
+--- a/RadarBackend/Libraries/impl/JiraInstance.cs
++++ b/RadarBackend/Libraries/impl/JiraInstance.cs
+@@ -1,5 +1,6 @@
+ ?using Atlassian.Jira;
+ using Atlassian.Jira.Remote;
++using RadarBackend.Configuration;
+ 
+ namespace RadarBackend.Libraries.impl
+ {
+diff --git a/RadarBackend/Libraries/impl/OrbitGraphHelper.cs b/RadarBackend/Libraries/impl/OrbitGraphHelper.cs
+index 64f099d54..05504372c 100644
+--- a/RadarBackend/Libraries/impl/OrbitGraphHelper.cs
++++ b/RadarBackend/Libraries/impl/OrbitGraphHelper.cs
+@@ -1,4 +1,5 @@
+ ?using System.Net;
++using RadarBackend.Configuration;
+ using RadarBackend.Models.Local.Bom;
+ using RadarBackend.Models.Local.Bom.Graph;
+ using RadarBackend.Models.Local.BOM.Graph.Groups;
+diff --git a/RadarBackend/Libraries/impl/RadarConfiguration.cs b/RadarBackend/Libraries/impl/RadarConfiguration.cs
+deleted file mode 100644
+index efcbd54e6..000000000
+--- a/RadarBackend/Libraries/impl/RadarConfiguration.cs
++++ /dev/null
+@@ -1,21 +0,0 @@
+-?namespace RadarBackend.Libraries.impl
+-{
+-    public class RadarConfiguration : IRadarConfiguration
+-    {
+-        public string AVScanStatusDomain { get; set; }
+-        public string BuildConfigurationRegEx { get; set; }
+-        public string BuildSystemsListRetainPermanentlyFlag { get; set; }
+-        public string Environment { get; set; }
+-        public bool IsProd => Environment.Equals("Prod", StringComparison.OrdinalIgnoreCase);
+-        public string MileStoneChangeAction { get; set; }
+-        public string MileStoneChangeValidation { get; set; }
+-        public string RadarClientUrl { get; set; }
+-        public string SCMValuesRegEx { get; set; }
+-        public int TokenExpirationTime { get; set; }
+-        public string TotalNumberOfQuarters { get; set; }
+-        public string UserPermissionGroups { get; set; }
+-        public string ValidBuildTypeValuesDomain { get; set; }
+-        public string ValidOSPlatformValuesDomain { get; set; }
+-        public string ValidVmSizeValuesDomain { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/SamlRequestWrapper.cs b/RadarBackend/Libraries/impl/SamlRequestWrapper.cs
+index f26132402..9ee4ff6e6 100644
+--- a/RadarBackend/Libraries/impl/SamlRequestWrapper.cs
++++ b/RadarBackend/Libraries/impl/SamlRequestWrapper.cs
+@@ -1,4 +1,6 @@
+-?namespace RadarBackend.Libraries.impl
++?using RadarBackend.Configuration;
++
++namespace RadarBackend.Libraries.impl
+ {
+     public class SamlRequestWrapper(IAuthenticationConfiguration configuration) : ISamlRequestWrapper
+     {
+diff --git a/RadarBackend/Libraries/impl/SmtpConfiguration.cs b/RadarBackend/Libraries/impl/SmtpConfiguration.cs
+deleted file mode 100644
+index 12078eb90..000000000
+--- a/RadarBackend/Libraries/impl/SmtpConfiguration.cs
++++ /dev/null
+@@ -1,13 +0,0 @@
+-?namespace RadarBackend.Libraries.impl
+-{
+-    public class SmtpConfiguration : ISmtpConfiguration
+-    {
+-        public string EmailFrom { get; set; }
+-        public string EmailServer { get; set; }
+-        public string OrbitTeamEmail { get; set; }
+-        public string RadarEmailFrom { get; set; }
+-        public string SmtpHost { get; set; }
+-        public int SmtpPort { get; set; }
+-        public string ValidEmailDomains { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/TaxonomyConfiguration.cs b/RadarBackend/Libraries/impl/TaxonomyConfiguration.cs
+deleted file mode 100644
+index 1d378cbb9..000000000
+--- a/RadarBackend/Libraries/impl/TaxonomyConfiguration.cs
++++ /dev/null
+@@ -1,11 +0,0 @@
+-?namespace RadarBackend.Libraries.impl
+-{
+-    public class TaxonomyConfiguration : ITaxonomyConfiguration
+-    {
+-        public string JobNameRegEx { get; set; }
+-        public string Mappers { get; set; }
+-        public string NamesRegEx { get; set; }
+-        public string OwnersNamesRegEx { get; set; }
+-        public string VersionsRegEx { get; set; }
+-    }
+-}
+diff --git a/RadarBackend/Migrations/20260327181535_PermissionsReset.Designer.cs b/RadarBackend/Migrations/20260327181535_PermissionsReset.Designer.cs
+new file mode 100644
+index 000000000..4b6a3d0b5
+--- /dev/null
++++ b/RadarBackend/Migrations/20260327181535_PermissionsReset.Designer.cs
+@@ -0,0 +1,5804 @@
++?// <auto-generated />
++using System;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Metadata;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
++using RadarBackend.Data;
++
++#nullable disable
++
++namespace RadarBackend.Migrations
++{
++    [DbContext(typeof(RadarContext))]
++    [Migration("20260327181535_PermissionsReset")]
++    partial class PermissionsReset
++    {
++        /// <inheritdoc />
++        protected override void BuildTargetModel(ModelBuilder modelBuilder)
++        {
++#pragma warning disable 612, 618
++            modelBuilder
++                .HasAnnotation("ProductVersion", "9.0.5")
++                .HasAnnotation("Relational:MaxIdentifierLength", 128);
++
++            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.ArtifactoryDependency", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<int>("ArtifactoryInstanceId")
++                        .HasColumnType("int");
++
++                    b.Property<int>("BomId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Root")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<DateTime>("Timestamp")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.HasKey("Id")
++                        .HasName("PK_ArtifactoryDependency_Id");
++
++                    b.HasIndex("ArtifactoryInstanceId");
++
++                    b.HasIndex("BomId");
++
++                    b.ToTable("ArtifactoryDependency");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.ArtifactoryDependencyFile", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<int>("ArtifactoryDependencyId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Name")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.HasKey("Id")
++                        .HasName("PK_ArtifactoryDependencyFile_Id");
++
++                    b.HasIndex("ArtifactoryDependencyId");
++
++                    b.ToTable("ArtifactoryDependencyFile");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.ArtifactoryInstance", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<bool>("Active")
++                        .HasColumnType("bit");
++
++                    b.Property<string>("BuildUrlFormat")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<string>("CredentialId")
++                        .IsRequired()
++                        .HasMaxLength(35)
++                        .HasColumnType("nvarchar(35)");
++
++                    b.Property<string>("Domain")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<string>("Name")
++                        .IsRequired()
++                        .HasMaxLength(20)
++                        .HasColumnType("nvarchar(20)");
++
++                    b.Property<string>("Url")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.HasKey("Id");
++
++                    b.ToTable("ArtifactoryInstance");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.Bom", b =>
++                {
++                    b.Property<int>("BomId")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BomId"));
++
++                    b.Property<string>("AntiVirusDatVer")
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<int?>("BomLocked")
++                        .HasColumnType("int");
++
++                    b.Property<string>("BomType")
++                        .IsRequired()
++                        .HasMaxLength(200)
++                        .HasColumnType("nvarchar(200)");
++
++                    b.Property<int>("BuildRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("BuildSystem")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<string>("BuildSystemVersion")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<int?>("EcmMockMasterRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<int?>("OriginalIdentifier")
++                        .HasColumnType("int");
++
++                    b.HasKey("BomId");
++
++                    b.HasIndex("BuildRecordId");
++
++                    b.ToTable("BOM");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildArtifactArtifactory", b =>
++                {
++                    b.Property<int>("BuildRecordId")
++                        .HasColumnType("int")
++                        .HasColumnName("BuildRecordID");
++
++                    b.Property<string>("ArtifactoryBuildUrl")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)")
++                        .HasColumnName("ArtifactoryBuildURL");
++
++                    b.Property<int>("ArtifactoryInstanceId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("ArtifactoryUrl")
++                        .HasColumnType("nvarchar(max)")
++                        .HasColumnName("ArtifactoryURL");
++
++                    b.Property<string>("ArtifactsRoot")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<DateTime>("CreatedOn")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getutcdate())");
++
++                    b.HasKey("BuildRecordId")
++                        .HasName("PK_BuildArtifactArtifactory_BuildRecordId");
++
++                    b.HasIndex("ArtifactoryInstanceId");
++
++                    b.HasIndex("CreatedBy");
++
++                    b.ToTable("BuildArtifactArtifactory");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildArtifactFileshare", b =>
++                {
++                    b.Property<int>("BuildRecordId")
++                        .HasColumnType("int")
++                        .HasColumnName("BuildRecordID");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<DateTime>("CreatedOn")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getutcdate())");
++
++                    b.Property<string>("RelativePath")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<string>("Server")
++                        .IsRequired()
++                        .HasMaxLength(250)
++                        .HasColumnType("nvarchar(250)");
++
++                    b.HasKey("BuildRecordId")
++                        .HasName("PK_BuildArtifactFileshare_BuildRecordId");
++
++                    b.HasIndex("CreatedBy");
++
++                    b.ToTable("BuildArtifactFileshare");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationGroup", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<DateTime>("CreatedAt")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Description")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<string>("Name")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<DateTime>("UpdatedAt")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<int>("UpdatedBy")
++                        .HasColumnType("int");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationGroup_Id");
++
++                    b.HasIndex("CreatedBy");
++
++                    b.HasIndex("UpdatedBy");
++
++                    b.HasIndex(new[] { "Name" }, "IX_BuildConfigurationGroups_Name")
++                        .IsUnique();
++
++                    b.ToTable("BuildConfigurationGroups", t =>
++                        {
++                            t.HasTrigger("TR_BuildConfigurationGroups_DELETE");
++
++                            t.HasTrigger("TR_BuildConfigurationGroups_INSERT");
++
++                            t.HasTrigger("TR_BuildConfigurationGroups_UPDATE");
++                        });
++
++                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationGroupValue", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<int>("Group")
++                        .HasColumnType("int");
++
++                    b.Property<int>("Value")
++                        .HasColumnType("int");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationGroupValue_Id");
++
++                    b.HasIndex("Value");
++
++                    b.HasIndex(new[] { "Group", "Value" }, "IX_BuildConfigurationGroupValue_Composite")
++                        .IsUnique();
++
++                    b.ToTable("BuildConfigurationGroupValue", null, t =>
++                        {
++                            t.HasTrigger("TR_BuildConfigurationGroupValue_DELETE");
++
++                            t.HasTrigger("TR_BuildConfigurationGroupValue_INSERT");
++
++                            t.HasTrigger("TR_BuildConfigurationGroupValue_UPDATE");
++                        });
++
++                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationGroupValueAuditLog", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<string>("Action")
++                        .IsRequired()
++                        .HasMaxLength(6)
++                        .HasColumnType("nvarchar(6)");
++
++                    b.Property<string>("DbUser")
++                        .IsRequired()
++                        .ValueGeneratedOnAdd()
++                        .HasMaxLength(128)
++                        .HasColumnType("nvarchar(128)")
++                        .HasDefaultValueSql("(original_login())");
++
++                    b.Property<int>("GroupId")
++                        .HasColumnType("int");
++
++                    b.Property<int>("GroupValueId")
++                        .HasColumnType("int");
++
++                    b.Property<DateTime>("Timestamp")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<int>("ValueId")
++                        .HasColumnType("int");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationGroupValueAuditLog_Id");
++
++                    b.ToTable("BuildConfigurationGroupValueAuditLog");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationGroupsAuditLog", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<string>("Action")
++                        .IsRequired()
++                        .HasMaxLength(6)
++                        .HasColumnType("nvarchar(6)");
++
++                    b.Property<DateTime>("CreatedAt")
++                        .HasColumnType("datetime");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("DbUser")
++                        .IsRequired()
++                        .ValueGeneratedOnAdd()
++                        .HasMaxLength(128)
++                        .HasColumnType("nvarchar(128)")
++                        .HasDefaultValueSql("(original_login())");
++
++                    b.Property<string>("Description")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<int>("GroupId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Name")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<DateTime>("Timestamp")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<DateTime>("UpdatedAt")
++                        .HasColumnType("datetime");
++
++                    b.Property<int>("UpdatedBy")
++                        .HasColumnType("int");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationGroupAuditLog_Id");
++
++                    b.ToTable("BuildConfigurationGroupsAuditLog");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationValue", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<DateTime>("CreatedAt")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Description")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<string>("Key")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<DateTime>("UpdatedAt")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<int>("UpdatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Value")
++                        .HasMaxLength(1000)
++                        .HasColumnType("nvarchar(1000)");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationValue_Id");
++
++                    b.HasIndex("CreatedBy");
++
++                    b.HasIndex("UpdatedBy");
++
++                    b.HasIndex(new[] { "Key" }, "IX_BuildConfigurationValues_Key")
++                        .IsUnique();
++
++                    b.ToTable("BuildConfigurationValues", t =>
++                        {
++                            t.HasTrigger("TR_BuildConfigurationValues_DELETE");
++
++                            t.HasTrigger("TR_BuildConfigurationValues_INSERT");
++
++                            t.HasTrigger("TR_BuildConfigurationValues_UPDATE");
++                        });
++
++                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildConfigurationValuesAuditLog", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<string>("Action")
++                        .IsRequired()
++                        .HasMaxLength(6)
++                        .HasColumnType("nvarchar(6)");
++
++                    b.Property<DateTime>("CreatedAt")
++                        .HasColumnType("datetime");
++
++                    b.Property<int>("CreatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("DbUser")
++                        .IsRequired()
++                        .ValueGeneratedOnAdd()
++                        .HasMaxLength(128)
++                        .HasColumnType("nvarchar(128)")
++                        .HasDefaultValueSql("(original_login())");
++
++                    b.Property<string>("Description")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<string>("Key")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<DateTime>("Timestamp")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<DateTime>("UpdatedAt")
++                        .HasColumnType("datetime");
++
++                    b.Property<int>("UpdatedBy")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Value")
++                        .HasMaxLength(1000)
++                        .HasColumnType("nvarchar(1000)");
++
++                    b.Property<int>("ValueId")
++                        .HasColumnType("int");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildConfigurationValueAuditLog_Id");
++
++                    b.ToTable("BuildConfigurationValuesAuditLog");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildLog", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<int>("BuildRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<DateTime>("CreatedOn")
++                        .HasColumnType("datetime");
++
++                    b.Property<string>("Level")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<string>("Message")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<string>("Service")
++                        .IsRequired()
++                        .HasMaxLength(200)
++                        .HasColumnType("nvarchar(200)");
++
++                    b.Property<string>("Stage")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<string>("Type")
++                        .IsRequired()
++                        .ValueGeneratedOnAdd()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)")
++                        .HasDefaultValue("Default");
++
++                    b.HasKey("Id")
++                        .HasName("PK_BuildLog_Id");
++
++                    b.HasIndex(new[] { "BuildRecordId" }, "IX_BuildLog_BuildRecordId");
++
++                    b.HasIndex(new[] { "BuildRecordId", "Level" }, "IX_BuildLog_BuildRecordIdLevel");
++
++                    b.HasIndex(new[] { "BuildRecordId", "Type" }, "IX_BuildLog_BuildRecordIdType");
++
++                    b.HasIndex(new[] { "CreatedOn" }, "IX_BuildLog_CreatedOn");
++
++                    b.ToTable("BuildLog");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildMilestone", b =>
++                {
++                    b.Property<int>("BuildMilestoneId")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BuildMilestoneId"));
++
++                    b.Property<int>("Active")
++                        .HasColumnType("int");
++
++                    b.Property<int>("BuildMilestoneLevel")
++                        .HasColumnType("int");
++
++                    b.Property<string>("BuildMilestoneName")
++                        .IsRequired()
++                        .HasMaxLength(500)
++                        .HasColumnType("nvarchar(500)");
++
++                    b.Property<int?>("CanRepeatMilestoneLevel")
++                        .HasColumnType("int");
++
++                    b.Property<int>("PromotionState")
++                        .HasColumnType("int");
++
++                    b.Property<int>("Searchable")
++                        .HasColumnType("int");
++
++                    b.HasKey("BuildMilestoneId");
++
++                    b.ToTable("BuildMilestones");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildMilestonesAction", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
++                    b.Property<int>("BuildMilestonesRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<int?>("BuildRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Message")
++                        .IsRequired()
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<string>("Name")
++                        .IsRequired()
++                        .HasMaxLength(100)
++                        .HasColumnType("nvarchar(100)");
++
++                    b.Property<DateTime>("Timestamp")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("datetime")
++                        .HasDefaultValueSql("(getdate())");
++
++                    b.Property<string>("Type")
++                        .IsRequired()
++                        .HasMaxLength(10)
++                        .HasColumnType("nvarchar(10)");
++
++                    b.HasKey("Id");
++
++                    b.HasIndex("BuildMilestonesRecordId");
++
++                    b.HasIndex("BuildRecordId");
++
++                    b.ToTable("BuildMilestonesAction");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildMilestonesRecord", b =>
++                {
++                    b.Property<int>("BuildMilestonesRecordId")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BuildMilestonesRecordId"));
++
++                    b.Property<int>("BuildRecordId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Comment")
++                        .HasColumnType("nvarchar(max)");
++
++                    b.Property<DateTime?>("CreatedOn")
++                        .HasColumnType("datetime");
++
++                    b.Property<int>("NewBuildMilestoneId")
++                        .HasColumnType("int");
++
++                    b.Property<int>("PreviousBuildMilestoneId")
++                        .HasColumnType("int");
++
++                    b.Property<string>("Timestamp")
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.Property<string>("Username")
++                        .IsRequired()
++                        .HasMaxLength(50)
++                        .HasColumnType("nvarchar(50)");
++
++                    b.HasKey("BuildMilestonesRecordId");
++
++                    b.HasIndex("NewBuildMilestoneId");
++
++                    b.HasIndex("PreviousBuildMilestoneId");
++
++                    b.HasIndex(new[] { "BuildRecordId" }, "IX_BuildMilestoneRecord_BuildRecordId");
++
++                    b.HasIndex(new[] { "CreatedOn" }, "IX_BuildMilestonesRecord_CreatedOn");
++
++                    b.ToTable("BuildMilestonesRecord");
++                });
++
++            modelBuilder.Entity("RadarBackend.Models.Entities.BuildNode", b =>
++                {
++                    b.Property<int>("Id")
++                        .ValueGeneratedOnAdd()
++                        .HasColumnType("int");
++
++                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
++
+
+--- TRUNCATED: 20348 total lines, showing first 1500 ---

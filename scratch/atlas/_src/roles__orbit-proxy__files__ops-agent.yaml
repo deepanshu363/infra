@@ -1,0 +1,143 @@
+﻿logging:
+  receivers:
+    docker_logs:
+      type: files
+      include_paths:
+      - /var/lib/docker/containers/*/*.log
+  processors:
+    parse_docker:
+      type: parse_json
+    ensure_app_field:
+      type: modify_fields
+      fields:
+        jsonPayload.app:
+          move_from: jsonPayload.attrs.app
+          default_value: "unlabeled_container"
+        jsonPayload.log_stream:
+          move_from: jsonPayload.stream
+    exclude_stdout:
+      type: exclude_logs
+      match_any:
+        - 'jsonPayload.log_stream = "stdout"'
+    exclude_stderr:
+      type: exclude_logs
+      match_any:
+        - 'jsonPayload.log_stream = "stderr"'
+    parse_json_log:
+      type: parse_json
+      field: log
+    set_warning_severity:
+      type: modify_fields
+      fields:
+        jsonPayload.is_warning:
+          static_value: "WARNING"
+          omit_if: 'jsonPayload.status !~ "^5"'
+    set_info_severity:
+      type: modify_fields
+      fields:
+        severity:
+          move_from: jsonPayload.is_warning
+          default_value: "INFO"
+    set_gcp_http_request_fields:
+      type: modify_fields
+      fields:
+        httpRequest.requestMethod:
+          move_from: jsonPayload.request_method
+        httpRequest.requestUrl:
+          move_from: jsonPayload.request_uri
+        httpRequest.remoteIp:
+          move_from: jsonPayload.remote_addr
+        httpRequest.userAgent:
+          move_from: jsonPayload.http_user_agent
+        httpRequest.referer:
+          move_from: jsonPayload.http_referrer
+        httpRequest.latency:
+          move_from: jsonPayload.request_time
+        httpRequest.status:
+          move_from: jsonPayload.status
+          type: integer
+    parse_lua_errors:
+      type: parse_regex
+      field: log
+      regex: '^(?<nginx_time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[(?<nginx_severity>[^\]]*)\] \d+#\d+: \*\d+ \[lua\] (?<source_file>[^:]+):(?<source_line>\d+): (?<message>.*?), client: (?<client_ip>[^,]+).*?request: "(?<method>[A-Z]+) (?<url>[^ ]+) (?<protocol>[^"]+)".*?host: "(?<host>[^"]+)"'
+    parse_nginx_errors:
+      type: parse_regex
+      field: log
+      regex: '^(?:(?<nginx_time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[(?<nginx_severity>[^\]]*)\] )?\d+#\d+: \*\d+ (?<message>.*?), client: (?<client_ip>[^,]+).*?request: "(?<method>[A-Z]+) (?<url>[^ ]+) (?<protocol>[^"]+)".*?host: "(?<host>[^"]+)"(?:, referrer: "(?<referrer>[^"]+)")?.*'
+    parse_dropped_connections:
+      type: parse_regex
+      field: log
+      regex: '^(?<nginx_time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[(?<nginx_severity>[^\]]*)\] \d+#\d+: \*\d+ (?<message>.*?), client: (?<client_ip>[^,]+)'
+    parse_keepalives:
+      type: parse_regex
+      field: log
+      regex: '^(?<nginx_time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[(?<nginx_severity>[^\]]*)\] \d+#\d+: \*\d+ (?<message>.*)'
+    map_nginx_to_gcp:
+      type: modify_fields
+      fields:
+        severity:
+          move_from: jsonPayload.nginx_severity
+          map_values:
+            debug: DEBUG
+            info: INFO
+            notice: NOTICE
+            warn: WARNING
+            error: ERROR
+            crit: CRITICAL
+            alert: ALERT
+            emerg: EMERGENCY
+          default_value: INFO
+        httpRequest.remoteIp:
+          move_from: jsonPayload.client_ip
+        httpRequest.requestMethod:
+          move_from: jsonPayload.method
+        httpRequest.requestUrl:
+          move_from: jsonPayload.url
+        httpRequest.protocol:
+          move_from: jsonPayload.protocol
+        httpRequest.serverIp:
+          move_from: jsonPayload.host
+        sourceLocation.file:
+          move_from: jsonPayload.source_file
+        sourceLocation.line:
+          move_from: jsonPayload.source_line
+  service:
+    pipelines:
+      docker_stdout:
+        receivers:
+          - docker_logs
+        processors:
+          - parse_docker
+          - ensure_app_field
+          - exclude_stderr
+          - parse_json_log
+          - set_warning_severity
+          - set_info_severity
+          - set_gcp_http_request_fields
+      docker_stderr:
+        receivers:
+          - docker_logs
+        processors:
+          - parse_docker
+          - ensure_app_field
+          - exclude_stdout
+          - parse_lua_errors
+          - parse_nginx_errors
+          - parse_dropped_connections
+          - parse_keepalives
+          - map_nginx_to_gcp
+
+metrics:
+  receivers:
+    hostmetrics:
+      type: hostmetrics
+      collection_interval: 60s
+  processors:
+    metrics_filter:
+      type: exclude_metrics
+      metrics_pattern: []
+  service:
+    pipelines:
+      default_pipeline:
+        receivers: [hostmetrics]
+        processors: [metrics_filter]

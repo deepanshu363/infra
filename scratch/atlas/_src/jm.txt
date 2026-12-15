@@ -1,0 +1,308 @@
+﻿  origin/2.14.1
+  origin/2.15.0
+  origin/2.17.1
+  origin/2.21.0
+  origin/2.22.0
+  origin/2.23.1
+  origin/2.8.3
+  origin/2.x
+  origin/4.18.0
+  origin/4.18.1
+  origin/4.18.2
+  origin/4.21.0
+  origin/4.22.0
+  origin/4.23.0
+  origin/4.23.1
+  origin/4.24.0
+  origin/4.24.1
+  origin/HEAD -> origin/master
+  origin/PDSBUIL-2801-old
+  origin/PDSBUIL-2927-2.x
+  origin/PDSBUIL-3429
+  origin/PDSBUIL-3515
+  origin/PDSBUIL-3515-2
+  origin/PDSBUIL-3520-2
+  origin/PDSBUIL-3520DOK
+  origin/PDSBUIL-3532
+  origin/PDSBUIL-3560
+  origin/PDSBUIL-3630-1
+  origin/PDSBUIL-3631-gcp
+  origin/PDSBUIL-3638
+  origin/PDSBUIL-3672
+  origin/PDSBUIL-3717-2
+  origin/PDSBUIL-3803
+  origin/PDSBUIL-3814
+  origin/PDSBUIL-3859
+  origin/PDSBUIL-3916
+  origin/PDSBUIL-3962
+  origin/PDSBUIL-4010
+  origin/PDSBUIL-4010-4.24.1
+  origin/gcp_prod_firewall
+  origin/jenkinsparamspoc
+  origin/master
+  origin/permission-fix
+  origin/qa-fixes
+  origin/qa-fixes-2.x
+  origin/test-3151
+  origin/testSubmodule
+babed4e [PDSBUIL-3978] Pinned ansible packer plugin
+ae695d3 [PDSBUIL-3978] Removed sudo access for jenkins user
+446b8da [PDSBUIL-3978] Removed unused system and python packages
+17d853c [PDSBUIL-3978] Udated packer plugin version to avoid runtime download
+d242e9b [PDSBUIL-3978] Removed unused epel repository
+===== roles/orbit/files/scripts/jcasc.py
+from .constants import TARGET_CONFIG_FOLDER
+from .jenkins import setJenkinsUrl
+from .radar import getConfigurationValue, getJenkinsConfiguration, getDockerImages, getArtifactoryInstance
+from .payload import options
+from .util import replaceInFiles
+from jinja2 import Environment, FileSystemLoader
+import glob
+import os
+
+
+EKS_NODE_KEYS = {"arm-rh", "arm-al", "linux-arm64"}
+GKE_NODE_KEYS = {"centos", "rhel", "linux-amd64"}
+
+
+def _classify(nodekey):
+  """Decide which managed cluster a DockerImage row targets, based on its
+  NodeKey. Returns (cluster_name, k8s_node_selector_value).
+
+  Unknown NodeKey values fall through to GKE (amd64) with a warning — that's
+  the safer default since GKE is the larger, always-on cluster and most
+  legacy NodeKey values map to amd64 OS variants.
+  """
+  if nodekey in EKS_NODE_KEYS:
+    return "eks", "linux-arm64"
+  if nodekey in GKE_NODE_KEYS:
+    return "gke", "linux-amd64"
+  print(f"WARN: unknown NodeKey {nodekey!r} — routing to GKE (amd64) by default.")
+  return "gke", "linux-amd64"
+
+
+def map_image(image):
+  """Maps the docker image from the format returned by Radar
+  to what is required to compile the Jinja template
+
+  Parameters:
+  image (dict): A single image object to map
+  """
+  if image["Image"] == 'orbit-slave/pypeline:latest':
+    version = getConfigurationValue("ORBIT_PYPELINE_VERSION")
+    print(f'Overriding the pypeline docker image to tag {version}')
+    image["Image"] = f'orbit-slave/pypeline:{version}'
+  cluster, selector = _classify(image['NodeKey'])
+  return {
+    "image": image['Image'],
+    "label": image['Labels'],
+    # GKE / EKS node pools in orbit-terraform/k8s-clusters.
+    "node": selector,
+    # 'cluster' is the new field that kubernetes.j2 partitions on
+    "cluster": cluster,
+  }
+
+
+def compileDockerConfiguration():
+  """Compiles the docker configuration templates
+  """
+  file_loader = FileSystemLoader(f'{TARGET_CONFIG_FOLDER}/jcasc')
+  env = Environment(loader=file_loader, trim_blocks=True, lstrip_blocks=True)
+  images = getDockerImages()
+  images = list(map(lambda i: map_image(i), images))
+  template = env.get_template('kubernetes.j2')
+  output = template.render(templates=images)
+  with open(f"{TARGET_CONFIG_FOLDER}/jcasc/kubernetes.yaml", "w") as f:
+    f.write(output)
+
+
+def configureJenkins():
+  """Configures Jenkins instance
+  """
+  print('Retrieving jcasc values from Radar...')
+  jcasc_tokens = getJenkinsConfiguration()
+  print('Retrieved: ' + str(jcasc_tokens))
+  print('Configuring the docker environment...')
+  compileDockerConfiguration()
+  print('Configuring zuul...')
+  size = options.vm_size.upper()
+  replaceInFiles(
+    '{}/jcasc/zuul.yaml'.format(TARGET_CONFIG_FOLDER),
+    {
+      "CONCURRENCY": jcasc_tokens.get(f'ZUUL_CONCURRENCY_{size}', "0"),
+      "RATE": jcasc_tokens.get(f'ZUUL_RATE_{size}', "0"),
+      "LOAD": jcasc_tokens.get(f'ZUUL_LOAD_{size}', "0"),
+      "BURST": jcasc_tokens.get(f'ZUUL_BURST_{size}', "0"),
+      "MEMORY": jcasc_tokens.get(f'ZUUL_MEMORY_{size}', "0"),
+      "LOG": jcasc_tokens.get('ZUUL_LOG', "false"),
+    }
+  )
+  if options.product_name is not None:
+    setJenkinsUrl(
+      "/product/" + options.product_name.replace(' ', '_').lower() + "/",
+      "kubernetes.yaml"
+    )
+    print('Configuring AWS Secrets...')
+    replaceInFiles(
+      '{}/jcasc/aws-secrets.yaml'.format(TARGET_CONFIG_FOLDER),
+      {"PRODUCT_ID": str(options.product_id), "ENVIRONMENT": options.orbit_environment}
+    )
+  print('Configuring Artifactory instances...')
+  compileArtifactoryConfiguration()
+  print('Replacing jcasc values...')
+  replaceInFiles(
+    '{}/jcasc/*.yaml'.format(TARGET_CONFIG_FOLDER),
+    jcasc_tokens
+  )
+  print('Deleting jinja templates...')
+  for filename in glob.glob(TARGET_CONFIG_FOLDER + '/jcasc/*.j2'):
+    os.remove(filename)
+
+
+def compileArtifactoryConfiguration():
+  """Compiles the docker configuration templates
+  """
+  file_loader = FileSystemLoader(f'{TARGET_CONFIG_FOLDER}/jcasc')
+  env = Environment(loader=file_loader, trim_blocks=True, lstrip_blocks=True)
+  instances = getArtifactoryInstance()
+  template = env.get_template(f'artifactory.j2')
+  output = template.render(instances=instances)
+  with open(f'{TARGET_CONFIG_FOLDER}/jcasc/artifactory.yaml', 'w') as f:
+    f.write(output)
+===== roles/orbit/files/jcasc/kubernetes.j2
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools:latest
+              command:
+              - sh
+              - -c
+              - cp -rp /usr/local/orbit/pypeline/. /shared-pypeline/
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /shared-pypeline }
+              resources:
+                requests: { cpu: "50m", memory: "64Mi" }
+            containers:
+            # jnlp is auto-injected by the Jenkins kubernetes plugin; we
+            # define it explicitly only to set resources.
+            - name: jnlp
+              resources:
+                requests: { cpu: "200m", memory: "256Mi", ephemeral-storage: "1Gi" }
+            - name: build-container
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /usr/local/orbit/pypeline }
+              resources:
+                requests: { cpu: "1", memory: "2Gi", ephemeral-storage: "5Gi" }
+            volumes:
+            - name: shared-pypeline
+              emptyDir: {}
+        yamlMergeStrategy: "override"
+{% endfor %}
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_eks"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "eks"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_EKS%
+      serverUrl: "%KUBERNETES_API_URL_EKS%"
+      templates:
+{% for template in templates if template.cluster == 'eks' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools-arm:latest
+              command:
+              - sh
+              - -c
+              - cp -rp /usr/local/orbit/pypeline/. /shared-pypeline/
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /shared-pypeline }
+              resources:
+                requests: { cpu: "50m", memory: "64Mi" }
+            containers:
+            - name: jnlp
+              resources:
+                requests: { cpu: "200m", memory: "256Mi", ephemeral-storage: "1Gi" }
+            - name: build-container
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /usr/local/orbit/pypeline }
+              resources:
+                requests: { cpu: "1", memory: "2Gi", ephemeral-storage: "5Gi" }
+            volumes:
+            - name: shared-pypeline
+              emptyDir: {}
+        yamlMergeStrategy: "override"
+{% endfor %}

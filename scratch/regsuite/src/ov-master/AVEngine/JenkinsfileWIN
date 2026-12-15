@@ -1,0 +1,687 @@
+import groovy.json.JsonSlurper
+
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+
+// Create an Orbit build object
+// This is mandatory
+buildProfile = new org.mcafee.orbitbuild()
+
+// Log debug level (in decreasing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+env.DEBUGLEVEL = "3"
+
+// Job notifications email address (comma separated)
+env.EMAIL_DL = "_a30d9@trellix.com" // DL AMEngine Engineering <_a30d9@trellix.com>
+
+// If you want to be notified when Jenkins job is started
+env.EMAIL_ON_STARTED = false
+
+// Job properties
+properties(
+    [
+        // Job parameters
+        parameters(
+            [
+                choice(
+                    name: "CONFIG_TYPE",
+                    description: "",
+                    choices: ["All", "Debug", "Release"].join("\n")
+                ),
+                choice(
+                    name: "ENGINE_VERSION",
+                    description: "",
+                    choices: ["6720", "6710"].join("\n")
+                ),
+                choice(
+                    name: "JOB_TYPE",
+                    description: "",
+                    choices: ["BuildAndPackage", "Build", "Package"].join("\n")
+                ),
+                string(
+                    name: "buildNodeLabel",
+                    description : "Orbit Build Node Label. Change this value to fix builds to run on a specific build node",
+                    defaultValue: "w2k16_latest"
+                ),
+                booleanParam(
+                    name: "BUILD_WINDOWS",
+                    description: "Check this to build the Windows targets (32-bit, 64-bit and ARM64)",
+                    defaultValue: true
+                ),
+                choice(
+                    name: "BRANCH_NAME",
+                    description: "GIT branch to build from",
+                    choices: [env.BRANCH_NAME]
+                ),
+                booleanParam(
+                    name: "ENABLE_PGO",
+                    description: "Enable PGO build (Windows only)",
+                    defaultValue: false
+                ),
+                string(
+                    name: "BUILD_TO_PACKAGE",
+                    description : "For PACKAGE only job type, Mandatorily provide the build number",
+                    defaultValue: ""
+                ),
+                string(
+                    name: "BUILD_COMMENT",
+                    description : "",
+                    defaultValue: ""
+                ),
+                 string(
+                    name: "BUILD_NUMBER",
+                    description : "Main Orchestrator will pass this value",
+                    defaultValue: ""
+                ),
+                string(
+                        defaultValue: "",
+                        description: "Parameter for GUID dont put any value here",
+                        name: "orbitGUID"
+                )
+            ])
+    ]
+)
+
+/* *************************************************************************************************
+     ORBIT Job Steps
+     1. Set up job variables
+     2. Prebuild stage [MANDATORY]
+     3. Compile stage
+     4. Prepackage stage
+     5. Packaging stage
+     6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+env.BUILDVERSION = params.ENGINE_VERSION
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = params.JOB_TYPE
+
+// Consume the previous AVEngine version RTW package for "force" downgrade epo packages
+_AVENGINE_PREVIOUS_VER_ = "6700"
+_AVENGINE_PREVIOUS_BLD_ = "10107"
+_AVENGINE_PREVIOUS_PKG_ = "5"
+
+// Consume the Scanv package for PGO builds
+_SCANV_VER_ = "5.0.0"
+_SCANV_BLD_ = "642"
+_SCANV_PKG_ = "1"
+
+// Originally from the avengine internal packaging scripts: MIN_DAT_VER_DEFAULT
+_AVENGINE_PREVIOUS_MIN_DAT_ = "7563"
+
+// Consume the SDAT_MAN zip file
+_SDATMANVER_="2.5.0"
+_SDATMANBLD_="150"
+_SDATMANPKG_="1"
+
+
+MAJORVER = null
+MINORVER = null
+UPDATEVER = null
+
+cmdUsername = null
+cmdPassword = null
+
+if (env.ORBIT_JOB_TYPE == "Package" && params.BUILD_TO_PACKAGE)
+{
+    env.buildToPackage = params.BUILD_TO_PACKAGE.split("\\.")[0]
+}
+buildnode(params.buildNodeLabel)
+{
+    // Make Orbit global variables available
+    global()
+
+    env.TOOLSDIR = "E:\\tools"
+    env.PLINK = "${env.TOOLSDIR}\\putty\\plink -ssh -l bserver "
+    env.PSCP = "${env.TOOLSDIR}\\putty\\pscp"
+    env.PSCP_SCP = "${env.TOOLSDIR}\\putty\\pscp -scp"
+    env.DOS2UNIX = "${env.TOOLSDIR}\\cygwin\\bin\\dos2unix"
+    env.TAR = "${env.TOOLSDIR}\\cygwin\\bin\\tar"
+    env.GNU_FIND = "${env.TOOLSDIR}\\cygwin\\bin\\find"
+
+
+    prebuild()
+    {
+        env.PRODUCTID = "AVEngine"
+        env.BUILDSRC = "${env.WORKSPACE}\\${env.PRODUCTID}"
+        env.BUILDFILES_UNIX = "${env.WORKSPACE}\\${env.PRODUCTID}_unix"
+
+        if (env.ORBIT_JOB_TYPE == "BuildAndPackage" || env.ORBIT_JOB_TYPE == "Build")
+        {
+            log.info("Checkout source code and dependencies")
+
+            // Pull project source from GitHub
+            gitSHA = buildProfile.addGIT([
+                instance: "shared",
+                project: "trellix-shared/AVEngine",
+                branch : params.BRANCH_NAME,
+                target : "${env.BUILDSRC}"
+            ])
+
+            log.info("Checkout source code and dependencies. GIT SHA : " + gitSHA)
+
+            dir("${env.BUILDSRC}\\jenkins")
+            {
+                utils.searchAndReplace(
+                    fileToReplace: "GITSHA.log",
+                    input: ["COMMIT_SHA_ID" : gitSHA]
+                )
+            }
+
+            assert utils.silentCmdWithStatus("mkdir ${env.WORKSPACE}\\gitsha_temp\\buildmaster") == 0 : "Failed to create the directory ${env.WORKSPACE}\\gitsha_temp\\buildmaster"
+
+            utils.runRobocopy([
+                src: "${env.BUILDSRC}\\jenkins",
+                dest: "${env.WORKSPACE}\\gitsha_temp\\buildmaster",
+                file: "GITSHA.log"
+            ])
+
+            dir("${env.WORKSPACE}\\gitsha_temp")
+            {
+                buildProfile.stashForUpload([includes: "**"])
+            }
+
+            incrementEngineMinorVersion()
+        }
+    }
+    compile()
+    {
+        if (env.ORBIT_JOB_TYPE == "BuildAndPackage" || env.ORBIT_JOB_TYPE == "Build")
+        {
+          WINDOWS:
+            {
+                if (params.BUILD_WINDOWS == true)
+                {
+                    prebuild_windows()
+                    build_windows()
+                }
+                else
+                {
+                    log.info("Windows platform not selected for this build")
+                }
+            }
+                        buildProfile.uploadToArtifactory()
+        }
+    }
+}
+def incrementEngineMinorVersion()
+{
+    log.info("\n_MAJORNUMBER_ = " + env.BUILDVERSION)
+    log.info("\n_MINORNUMBER_ = " + env.ORBIT_BUILD_NUMBER_ONLY)
+
+    log.info("\nIncrement the minor version in apilabel.txt\n")
+
+    dir("${env.WORKSPACE}\\AVEngine")
+    {
+        utils.searchAndReplace(
+            fileToReplace: "apilabel.txt.cm",
+            replacementFile : "apilabel.txt",
+            input: [
+                    "_PRODUCT_VERSION_" : env.BUILDVERSION,
+                    "_BUILDNUM_" : env.ORBIT_BUILD_NUMBER_ONLY
+            ]
+        )
+    }
+
+    log.info("\nReplace the major and minor version in apilabel.h\n")
+
+    dir("${env.WORKSPACE}\\AVEngine\\source\\apilayer")
+    {
+        utils.searchAndReplace(
+            fileToReplace: "apilabel.h",
+            input: ["V99.999" : env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER_ONLY]
+        )
+    }
+}
+def prebuild_windows()
+{
+    env.BUILDFILES32 = "${env.WORKSPACE}\\${env.PRODUCTID}32"
+    env.BUILDFILES64 = "${env.WORKSPACE}\\${env.PRODUCTID}64"
+    env.BUILDFILESARM64 = "${env.WORKSPACE}\\${env.PRODUCTID}ARM64"
+
+    env.BUILDFILES32_D = "${env.WORKSPACE}\\${env.PRODUCTID}32_D"
+    env.BUILDFILES64_D = "${env.WORKSPACE}\\${env.PRODUCTID}64_D"
+    env.BUILDFILESARM64_D = "${env.WORKSPACE}\\${env.PRODUCTID}ARM64_D"
+
+    env.SCANVFILES32 = "${env.WORKSPACE}\\scanv-pgo32"
+    env.SCANVFILES64 = "${env.WORKSPACE}\\scanv-pgo64"
+
+    // Set the location of the avengine-pgo files for the avengine local build.pl script
+    env.TRAINING_DIR = "${env.TOOLSDIR}\\avengine-pgo_reduced"
+
+    if (params.ENABLE_PGO)
+    {
+        String SCANVZIPFILE32 = "scan_win.zip"
+        String SCANVZIPFILE64 = "scan_w64.zip"
+
+        // Download eCM build artifacts to the workspace
+        buildProfile.addECM([
+            project         : "scanv",
+            version         : _SCANV_VER_,
+            buildNumber     : _SCANV_BLD_,
+            packageNumber   : _SCANV_PKG_,
+            releaseType     : "Main",
+            language        : "ENGLISH",
+            files : [
+                        ("scan_win.zip") : "Scanv\\",
+                        ("scan_w64.zip") : "Scanv\\",
+                    ]
+        ])
+
+        log.info("Checkout of Scanv packages is successful\n")
+
+        dir(env.WORKSPACE)
+        {
+            assert utils.silentCmdWithStatus("if not exist ${env.SCANVFILES32} mkdir ${env.SCANVFILES32}") == 0 : "Failed to create a directory ${env.SCANVFILES32}"
+            assert utils.silentCmdWithStatus("if not exist ${env.SCANVFILES64} mkdir ${env.SCANVFILES64}") == 0 : "Failed to create a directory ${env.SCANVFILES64}"
+
+            ziputils.unzipFile([
+                fileName: "${env.WORKSPACE}\\Scanv\\${SCANVZIPFILE32}",
+                targetDir: env.SCANVFILES32
+            ])
+
+            ziputils.unzipFile([
+                fileName: "${env.WORKSPACE}\\Scanv\\${SCANVZIPFILE64}",
+                targetDir: env.SCANVFILES64
+            ])
+        }
+
+        dir(env.SCANVFILES32)
+        {
+            assert utils.silentCmdWithStatus("rename scanv.exe scanv-x86.exe") == 0 : "Rename failed for scanv-x86.exe"
+        }
+
+        dir(env.SCANVFILES64)
+        {
+            assert utils.silentCmdWithStatus("rename scanv.exe scanv-x64.exe") == 0 : "Rename failed for scanv-x64.exe"
+        }
+
+        // Downloads the AVV DATs through Powershell script
+        dir("${env.BUILDSRC}\\jenkins")
+        {
+            assert utils.silentCmdWithStatus("curl https://prd-av-dat-cache.orbit.corp.entsec.com/ -o avvdat.zip") == 0 : "AVV DATs download failed"
+
+            ziputils.unzipFile([
+                fileName: "avvdat.zip",
+                targetDir: "${env.BUILDSRC}\\jenkins"
+            ])
+
+            assert utils.silentCmdWithStatus("copy *.dat ${env.SCANVFILES32}") == 0 : "Failed to copy AVV DATs to ${env.SCANVFILES32}"
+            assert utils.silentCmdWithStatus("copy *.dat ${env.SCANVFILES64}") == 0 : "Failed to copy AVV DATs to ${env.SCANVFILES64}"
+        }
+
+        log.info("Download of AVV DATs ${params.AVVDAT_VERSION} is successful\n")
+    }
+
+    if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+    {
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILES32} mkdir ${env.BUILDFILES32}") == 0 : "Failed to create a directory ${env.BUILDFILES32}"
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILES64} mkdir ${env.BUILDFILES64}") == 0 : "Failed to create a directory ${env.BUILDFILES64}"
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILESARM64} mkdir ${env.BUILDFILESARM64}") == 0 : "Failed to create a directory ${env.BUILDFILESARM64}"
+
+        log.info("\nDuplicate source for Windows 32-bit release\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILES32,
+            flags: "/s"
+        ])
+
+        log.info("\nDuplicate source for Windows 64-bit release\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILES64,
+            flags: "/s"
+        ])
+
+        log.info("\nDuplicate source for Windows ARM64 release\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILESARM64,
+            flags: "/s"
+        ])
+    }
+
+    if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+    {
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILES32_D} mkdir ${env.BUILDFILES32_D}") == 0 : "Failed to create a directory ${env.BUILDFILES32_D}"
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILES64_D} mkdir ${env.BUILDFILES64_D}") == 0 : "Failed to create a directory ${env.BUILDFILES64_D}"
+        assert utils.silentCmdWithStatus("if not exist ${env.BUILDFILESARM64_D} mkdir ${env.BUILDFILESARM64_D}") == 0 : "Failed to create a directory ${env.BUILDFILESARM64_D}"
+
+        log.info("\nDuplicate source for Windows 32-bit debug\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILES32_D,
+            flags: "/s"
+        ])
+
+        log.info("\nDuplicate source for Windows 64-bit debug\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILES64_D,
+            flags: "/s"
+        ])
+
+        log.info("\nDuplicate source for Windows ARM64 debug\n")
+
+        utils.runRobocopy([
+            src: env.BUILDSRC,
+            dest: env.BUILDFILESARM64_D,
+            flags: "/s"
+        ])
+    }
+}
+def build_windows()
+{
+    env.MSVC170 = "C:\\PROGRA~1\\MIB055~1\\2022\\PROFES~1"
+    env.MSVC170VER = "14.37.32822"
+    env.MSVC170SDK = "C:\\PROGRA~2\\WINDOW~1\\10"
+    env.MSVC170SDKVER = "10.0.22621.0"
+
+    String buildCommand = ""
+
+    def WIN32_DLL = "${env.BUILDFILES32}\\build\\bin\\vs17m\\release\\mcscan32.dll"
+    def WIN64_DLL = "${env.BUILDFILES64}\\build\\bin\\vs17amd64m\\release\\mscan64a.dll"
+    def WINARM64_DLL = "${env.BUILDFILESARM64}\\build\\bin\\vs17arm64m\\release\\mscan64r.dll"
+
+    def WIN32_D_DLL = "${env.BUILDFILES32_D}\\build\\bin\\vs17m\\debug\\mcscan32.dll"
+    def WIN64_D_DLL = "${env.BUILDFILES64_D}\\build\\bin\\vs17amd64m\\debug\\mscan64a.dll"
+    def WINARM64_D_DLL = "${env.BUILDFILESARM64_D}\\build\\bin\\vs17arm64m\\debug\\mscan64r.dll"
+
+    String WIN_OUTPUT = "${env.WORKSPACE}\\windows_output"
+
+    DLL_SIGN_LIST = []
+
+    def envVariables = [
+        "AVENGINE_PATH=${env.PATH};C:\\Tools\\7-Zip;C:\\Tools\\StrawberryPerl\\perl\\bin;${MSVC170};${MSVC170}\\VC\\Tools\\MSVC\\${MSVC170VER}\\bin\\HostX86\\x86;${MSVC170}\\common7\\tools;${MSVC170SDK}\\bin\\x86"
+    ]
+    log.info("envVariables :: ${envVariables}")
+
+    log.info("\nBuildWIN:  Starting.\n")
+
+    try
+    {
+        withEnv(envVariables)
+        {
+            parallel(
+                    'Windows_32':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+                        {
+                            log.info("\nBuilding Windows-32 bit release.\n")
+
+                            buildCommand = "perl build.pl -ball -r vs17m"
+                            if (params.ENABLE_PGO)
+                            {
+                                // Set the location of the scanv-pgo files for the avengine local build.pl script
+                                env.SCANV_DIR = env.SCANV_DIR_32 = env.SCANVFILES32
+
+                                buildCommand = "perl build.pl -ball -r -q -x std vs17m"
+                            }
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILES32,
+                                buildCommand  : buildCommand,
+                                buildLog      : "Compiled-WIN32.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WIN32_DLL)
+                        }
+                    },
+                    'Windows_32_debug':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+                        {
+                            log.info("\nBuilding Windows-32 bit debug.\n")
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILES32_D,
+                                buildCommand  : 'perl build.pl -ball -d vs17m',
+                                buildLog      : "Compiled-WIN32_D.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WIN32_D_DLL)
+                        }
+                    },
+                    'Windows_64':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+                        {
+                            log.info("\nBuilding Windows-64 bit release.\n")
+
+                            buildCommand = "perl build.pl -ball -r vs17amd64m"
+                            if (params.ENABLE_PGO)
+                            {
+                                // Set the location of the scanv-pgo files for the local avengine build.pl script
+                                env.SCANV_DIR = env.SCANVFILES64
+
+                                buildCommand = "perl build.pl -ball -r -q -x std vs17amd64m"
+                            }
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILES64,
+                                buildCommand  : buildCommand,
+                                buildLog      : "Compiled-WIN64.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WIN64_DLL)
+                        }
+                    },
+                    'Windows_64_debug':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+                        {
+                            log.info("\nBuilding Windows-64 bit debug.\n")
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILES64_D,
+                                buildCommand  : 'perl build.pl -ball -d vs17amd64m',
+                                buildLog      : "Compiled-WIN64_D.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WIN64_D_DLL)
+                        }
+                    },
+                    'Windows_ARM64':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+                        {
+                            log.info("\nBuilding Windows ARM64 release.\n")
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILESARM64,
+                                buildCommand  : 'perl build.pl -ball -r vs17arm64m',
+                                buildLog      : "Compiled-WINARM64.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WINARM64_DLL)
+                        }
+                    },
+                    'Windows_ARM64_debug':
+                    {
+                        if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+                        {
+                            log.info("\nBuilding Windows ARM64 debug.\n")
+
+                            buildKPIs([
+                                buildDir      : env.BUILDFILESARM64_D,
+                                buildCommand  : 'perl build.pl -ball -d vs17arm64m',
+                                buildLog      : "Compiled-WINARM64_D.log",
+                                enableCoverity: false,
+                                enableBullseye: false,
+                                errorString   : env.failureStrings
+                            ])
+
+                            DLL_SIGN_LIST.add(WINARM64_D_DLL)
+                        }
+                    }
+            )
+
+            //Signing all the binaries sent for sign
+
+            signing([
+                type: 'sha2',
+                configuration: 'CURRENT',
+                customCert: 'platform',
+                files: DLL_SIGN_LIST,
+            ])
+
+            assert utils.silentCmdWithStatus("mkdir ${WIN_OUTPUT}\\buildmaster\\vs17m ${WIN_OUTPUT}\\buildmaster\\vs17amd64m ${WIN_OUTPUT}\\buildmaster\\vs17arm64m") == 0 : "Failed to create output directory ${WIN_OUTPUT}"
+
+            //******************************************************************************************
+
+            if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+            {
+                utils.runRobocopy([
+                    src: "${env.BUILDFILES32}\\build\\bin\\vs17m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17m",
+                    flags: "/s"
+                ])
+
+                utils.runRobocopy([
+                    src: "${env.BUILDFILES64}\\build\\bin\\vs17amd64m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17amd64m",
+                    flags: "/s"
+                ])
+
+                utils.runRobocopy([
+                    src: "${env.BUILDFILESARM64}\\build\\bin\\vs17arm64m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17arm64m",
+                    flags: "/s"
+                ])
+            }
+
+            //******************************************************************************************
+
+            if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+            {
+                utils.runRobocopy([
+                    src: "${env.BUILDFILES32_D}\\build\\bin\\vs17m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17m",
+                    flags: "/s"
+                ])
+
+                utils.runRobocopy([
+                    src: "${env.BUILDFILES64_D}\\build\\bin\\vs17amd64m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17amd64m",
+                    flags: "/s"
+                ])
+
+                utils.runRobocopy([
+                    src: "${env.BUILDFILESARM64_D}\\build\\bin\\vs17arm64m",
+                    dest: "${WIN_OUTPUT}\\buildmaster\\vs17arm64m",
+                    flags: "/s"
+                ])
+            }
+
+            //******************************************************************************************
+
+            assert utils.silentCmdWithStatus("mkdir ${WIN_OUTPUT}\\buildmaster\\SDK_Package") == 0 : "Failed to create output directory SDK_Package"
+
+            if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+            {
+                DELIVERY_ROOT = env.BUILDFILES32
+                DELIVERY_ROOT64 = env.BUILDFILES64
+                DELIVERY_ROOTARM64 = env.BUILDFILESARM64
+                REL_TYPE = "release"
+            }
+
+            if (params.CONFIG_TYPE == "Debug")
+            {
+                DELIVERY_ROOT = env.BUILDFILES32_D
+                DELIVERY_ROOT64 = env.BUILDFILES64_D
+                DELIVERY_ROOTARM64 = env.BUILDFILESARM64_D
+                REL_TYPE = "debug"
+            }
+
+            // Next, deliver the headers and other API pieces that will be used for packaging.
+            // The key is simply a number, due to the fact that we may have multiple versions of the same file (32-bit, 64-bit or ARM64)
+            // that would have the same name, but live in different locations (config.dat is an example).
+
+            def ApiDeliveryFiles = new HashMap()
+
+            ApiDeliveryFiles.put("1", ["config.dat", "${DELIVERY_ROOT}\\build\\bin\\vs17m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API"])
+            ApiDeliveryFiles.put("2", ["mcscan32.dll", "${DELIVERY_ROOT}\\build\\bin\\vs17m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API"])
+            ApiDeliveryFiles.put("3", ["config.dat", "${DELIVERY_ROOT64}\\build\\bin\\vs17amd64m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API\\X64"])
+            ApiDeliveryFiles.put("4", ["mscan64a.dll", "${DELIVERY_ROOT64}\\build\\bin\\vs17amd64m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API\\X64"])
+            ApiDeliveryFiles.put("5", ["config.dat", "${DELIVERY_ROOTARM64}\\build\\bin\\vs17arm64m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API\\ARM64"])
+            ApiDeliveryFiles.put("6", ["mscan64r.dll", "${DELIVERY_ROOTARM64}\\build\\bin\\vs17arm64m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\API\\ARM64"])
+            ApiDeliveryFiles.put("7", ["avcodes.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("8", ["avengine.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("9", ["avmacro.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("10", ["avprefix.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("11", ["avtypes.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("12", ["av_update.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("13", ["avparam.h", "${DELIVERY_ROOT}\\source\\common\\public_hdrs", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header"])
+            ApiDeliveryFiles.put("14", ["mcscan32.lib", "${DELIVERY_ROOT}\\build\\bin\\vs17m\\${REL_TYPE}", "${WIN_OUTPUT}\\buildmaster\\SDK_Package\\Header\\LIB"])
+
+            // Iterate through our indexed hash of individual items to deliver.
+            for (key in ApiDeliveryFiles.keySet())
+            {
+                def item = ApiDeliveryFiles.get(key)
+                fileName = item[0]
+                sourcePath = item[1]
+                destPath = item[2]
+
+                // Create the destination folder if it doesn't exist
+                assert utils.silentCmdWithStatus("if not exist ${destPath} mkdir ${destPath}") == 0 : "Failed to create a directory ${destPath}"
+
+                assert utils.silentCmdWithStatus("copy ${sourcePath}\\${fileName} ${destPath}") == 0 : "Failed to copy ${fileName} to ${destPath}"
+            }
+
+            //******************************************************************************************
+
+            dir("${WIN_OUTPUT}")
+            {
+                buildProfile.stashForUpload([includes: "**"])
+            }
+        }
+    }
+    catch(err)
+    {
+        log.info("\nBuild failed for Windows.\n")
+        log.error(err.properties)
+        throw err
+    }
+
+    if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Release")
+    {
+        assert utils.silentCmdWithStatus("rd /s /q ${env.BUILDFILES32} ${env.BUILDFILES64} ${env.BUILDFILESARM64}") == 0 : "Failed to delete all release build directories"
+    }
+
+    if (params.CONFIG_TYPE == "All" || params.CONFIG_TYPE == "Debug")
+    {
+        assert utils.silentCmdWithStatus("rd /s /q ${env.BUILDFILES32_D} ${env.BUILDFILES64_D} ${env.BUILDFILESARM64_D}") == 0 : "Failed to delete all debug build directories"
+    }
+
+    log.info("\nBuilding Windows complete.\n")
+}

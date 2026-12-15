@@ -1,0 +1,206 @@
+﻿<h2 id="rdp">RDP â€” Remote Desktop Protocol, explained simply</h2>
+
+<div class="story">
+<strong>â–¸ THE STORY</strong><br><br>
+SSH gives you a text terminal on a remote machine. You type <code>ls</code>, characters come back, you feel like you are at the machine. That works beautifully for Linux servers, because a Linux server is fundamentally driven by text.<br><br>
+Windows is not. Windows was built for a mouse and a screen. Half the tools a Windows admin needs, from the Event Viewer to the Certificate Manager to Visual Studio, are graphical programs. A text terminal is not enough. You need eyes on the actual desktop.<br><br>
+That is what RDP does. You sit at your laptop in Bengaluru, you type an IP address, and a second later the full Windows desktop of a machine in a data centre in Frankfurt fills your screen. Mouse moves, windows drag, right-click menus pop up. If someone were watching the physical monitor of that Frankfurt machine, they would see your cursor moving, your programs opening. You are, for all practical purposes, sitting at it.<br><br>
+Windows admins live in RDP the way Linux admins live in SSH. It is that fundamental to the Windows world.
+</div>
+
+<h3>What RDP actually is</h3>
+
+<p>RDP stands for <strong>Remote Desktop Protocol</strong>. It is a Microsoft protocol, invented in 1996 for Windows NT 4.0 Terminal Server Edition, and it has shipped built into every professional edition of Windows ever since. Windows 10 Pro, Windows 11 Pro, and every Windows Server edition can act as an RDP server out of the box. Windows Home cannot host RDP sessions (you can only connect out from Home, not in).</p>
+
+<p>The default port is <strong>3389/TCP</strong>. That number is worth memorising: if you see 3389 in a firewall rule, in a security scan, or in a URL like <code>rdp://host:3389</code>, that is RDP traffic.</p>
+
+<p>The protocol is now cross-platform on the client side. You can RDP <em>into</em> a Windows box from anywhere:</p>
+
+<ul>
+  <li><strong>Windows</strong>: <code>mstsc.exe</code> (Microsoft Terminal Services Client), which has shipped since Windows XP. Just press the Windows key, type <code>mstsc</code>, hit enter.</li>
+  <li><strong>macOS</strong>: the free <strong>Windows App</strong> (formerly called Microsoft Remote Desktop) in the Mac App Store. Microsoft ships and maintains it.</li>
+  <li><strong>Linux</strong>: <code>remmina</code> (GUI, ships with GNOME) or <code>xfreerdp</code> (command-line). Both use the open-source FreeRDP library, which reverse-engineered the protocol and is now the reference implementation on Linux.</li>
+  <li><strong>iOS / Android / browsers</strong>: Microsoft ships mobile clients, and there is a web-based <code>rdweb</code> gateway that runs in a browser.</li>
+</ul>
+
+<p>The other direction (RDP into a Mac or a Linux box) is not really a thing. Macs use their own protocol called Apple Remote Desktop; Linux uses X forwarding, VNC, or NoMachine. RDP is a Windows-server story.</p>
+
+<div class="remember">
+<strong>â˜… REMEMBER</strong><br>
+RDP: Windows GUI over the network, port 3389, client is <code>mstsc</code> on Windows, "Windows App" on Mac, <code>xfreerdp</code> or <code>remmina</code> on Linux. Only Windows can host RDP; every OS can connect to one.
+</div>
+
+<h3>RDP vs SSH â€” same intent, different worlds</h3>
+
+<p>SSH and RDP solve the same fundamental problem: "let me use a computer that is not physically in front of me". They diverge on every detail because they come from different traditions.</p>
+
+<table>
+  <tr><th>Aspect</th><th>SSH</th><th>RDP</th></tr>
+  <tr><td>Interface</td><td>Text terminal (CLI)</td><td>Full graphical desktop (GUI)</td></tr>
+  <tr><td>Default port</td><td>22/TCP</td><td>3389/TCP</td></tr>
+  <tr><td>Bandwidth</td><td>Tiny â€” kilobytes per minute of typing</td><td>Larger â€” hundreds of KB/s for active desktop use, spikes when scrolling or video</td></tr>
+  <tr><td>Latency tolerance</td><td>Very good â€” usable at 500ms+ round trip</td><td>Painful above 150ms, unusable above 300ms</td></tr>
+  <tr><td>Typical users</td><td>Linux/Unix admins, developers, DevOps</td><td>Windows admins, remote-desktop workers, VDI users</td></tr>
+  <tr><td>Auth options</td><td>Password, SSH keypair, Kerberos, PAM plugins</td><td>Local Windows account, Active Directory domain account, Azure AD, smart card, NLA-wrapped</td></tr>
+  <tr><td>Sound redirection</td><td>No (it is a text stream)</td><td>Yes â€” remote audio plays through your local speakers</td></tr>
+  <tr><td>Clipboard sharing</td><td>Only for text you copy from the terminal window</td><td>Yes â€” bidirectional, including files with drag-and-drop</td></tr>
+  <tr><td>Printer redirection</td><td>No</td><td>Yes â€” remote apps can print to your local printer</td></tr>
+  <tr><td>Drive redirection</td><td>No (use <code>scp</code>, <code>sftp</code>, <code>rsync</code>)</td><td>Yes â€” your local C: drive appears as a network drive inside the remote session</td></tr>
+  <tr><td>Session persistence</td><td>No by default â€” use <code>tmux</code> or <code>screen</code> to survive disconnects</td><td>Yes â€” you disconnect, your programs keep running, you reconnect and everything is exactly as you left it</td></tr>
+  <tr><td>Multi-user</td><td>Many independent SSH sessions to the same box, all sharing the OS</td><td>Windows Server allows many concurrent RDP users; Windows Pro/Home only ONE (a new session kicks the console user off)</td></tr>
+  <tr><td>Scripting-friendly</td><td>Excellent â€” commands and output are text</td><td>Poor â€” you are driving a mouse; use WinRM or PowerShell Remoting instead</td></tr>
+</table>
+
+<p>The one-line summary: if you can do it in a terminal, use SSH. If you need eyes on a graphical Windows program, use RDP.</p>
+
+<h3>RDP vs VNC â€” why RDP wins on slow links</h3>
+
+<p>VNC (Virtual Network Computing) is the other well-known "remote GUI" protocol. It was invented at Olivetti Research Lab in Cambridge in 1998 and is open-source. It works cross-platform (VNC servers on Linux, Mac, Windows) and it looks superficially similar to RDP â€” you see a remote desktop, you move a mouse.</p>
+
+<p>Under the hood they are very different, and it matters for performance.</p>
+
+<p><strong>VNC ships raw pixel diffs.</strong> When something on the remote screen changes, the server captures the changed pixels and sends them (compressed) to the client. It is essentially a video codec for the desktop. Simple, universal, but bandwidth-hungry: dragging a window across the screen means sending every pixel the window covered, twice.</p>
+
+<p><strong>RDP ships drawing primitives.</strong> When Windows wants to draw a button, or a line of text, or scroll a listbox, RDP sends the <em>instruction</em> ("draw text 'Hello' in Arial 12pt at position 100,200") rather than the resulting pixels. The client, which is also running on Windows (or on a client library that understands the primitives), executes the draw call locally. Vector-style graphics, not video.</p>
+
+<p>The upshot: on a slow connection, RDP feels dramatically snappier than VNC for typical office work. A page of text renders in kilobytes over RDP; over VNC it is however many pixels the text occupies. RDP also has smart caches (bitmap cache, glyph cache) so a button you have already seen never has to be re-transmitted. VNC's later variants (TightVNC, TigerVNC, RealVNC's own codecs) have narrowed the gap, but RDP still wins for the common Windows-desktop case.</p>
+
+<p>The trade-off: VNC works on anything. RDP is deeply tied to Windows's rendering model, which is why RDP servers on Linux (like <code>xrdp</code>) always feel slightly off â€” they are translating X11 into RDP primitives and losing efficiency.</p>
+
+<h3>How to actually use it</h3>
+
+<p>The quickest way to try RDP is on your own Windows machine right now.</p>
+
+<ol>
+  <li>Press the Windows key, type <code>mstsc</code>, hit enter. The Remote Desktop Connection window opens.</li>
+  <li>Type the target address in the "Computer" field â€” an IP like <code>10.25.131.26</code>, a hostname like <code>build-node-42.corp.entsec.com</code>, or a full name with port like <code>10.25.131.26:3389</code>.</li>
+  <li>Click Connect. A credentials prompt appears.</li>
+  <li>Enter credentials in one of two forms: <code>DOMAIN\username</code> for a domain account (for example <code>TRELLIX\daggarwal</code>), or <code>MACHINENAME\username</code> for a local account (for example <code>WINBUILD01\administrator</code>).</li>
+  <li>Accept the certificate warning if this is the first connection. The remote desktop appears full-screen.</li>
+</ol>
+
+<p>Common command-line invocations:</p>
+
+<pre><code># Quick launch to a specific host
+mstsc /v:10.25.131.26
+
+# Full-screen at a specific resolution
+mstsc /v:build-node-42 /w:1920 /h:1080
+
+# Load a saved connection profile (.rdp file)
+mstsc "C:\Users\daggarwal\rdp\bastion.rdp"
+
+# Admin session (Windows Server) â€” connect to session 0, the console
+mstsc /v:winserver01 /admin
+
+# From Linux, using xfreerdp
+xfreerdp /v:10.25.131.26 /u:daggarwal /d:TRELLIX /w:1920 /h:1080
+
+# From Mac, use the Windows App from the App Store â€” GUI only</code></pre>
+
+<p>Inside the session, a small blue bar at the top of your screen shows the connection. Clicking the X on the bar <strong>disconnects</strong> the session, which leaves everything running on the server. Clicking Start â†’ Sign out actually logs you off. The distinction matters: a disconnected session keeps your build script running; a signed-off session kills it.</p>
+
+<div class="diagram">
+  <span class="b">Your laptop</span>                                     <span class="b">Windows server</span>
+  +------------------+                            +--------------------+
+  |                  |     <span class="g">RDP over TLS on 3389</span>    |                    |
+  |  mstsc.exe       |&lt;=========================&gt;| Terminal Services  |
+  |  (RDP client)    |     draw primitives         | (RDP server)       |
+  |                  |     mouse/keyboard          |                    |
+  |  keyboard, mouse |     clipboard, audio        | Windows desktop    |
+  |  local speakers  |     printers, drives        | your session       |
+  +------------------+                            +--------------------+
+        |                                                 |
+        | you see a full Windows desktop                  | programs run here,
+        | in a window on your laptop                      | files live here,
+        |                                                 | CPU is here
+</div>
+
+<h3>Auth options</h3>
+
+<p>RDP does not have its own user database. It piggybacks on Windows authentication, which means whatever accounts the server trusts are the accounts you can RDP in with.</p>
+
+<ul>
+  <li><strong>Local Windows account</strong> â€” a user created on that specific machine. Format: <code>MACHINENAME\username</code>. Common for standalone servers.</li>
+  <li><strong>Active Directory (domain) account</strong> â€” the corporate directory. Format: <code>DOMAIN\username</code> or the newer UPN form <code>username@corp.trellix.com</code>. Most enterprise servers use this. The password is your corporate Windows login.</li>
+  <li><strong>Azure AD / Entra ID account</strong> â€” the cloud successor to on-prem AD. Windows 11 and Windows Server 2022 can RDP to cloud-joined machines using an Entra ID identity, often with MFA prompts.</li>
+  <li><strong>Smart card</strong> â€” a physical card with a certificate, common in defence and finance. The card reader on your local machine is redirected into the session; the remote Windows treats it as if the card were plugged into the server.</li>
+</ul>
+
+<p><strong>Network Level Authentication (NLA)</strong> is a wrapper on top of all of the above and it is worth understanding. Without NLA, the RDP server would spin up a full graphical login screen for anyone who could reach port 3389, then ask for credentials. That means attackers could exhaust server resources just by opening thousands of connections. With NLA, the client must prove valid credentials <em>before</em> the server allocates a session. It is defence-in-depth: authentication happens over the wire, not inside a session. Every modern Windows enables NLA by default, and you should never disable it.</p>
+
+<h3>Real industry use cases</h3>
+
+<ul>
+  <li><strong>Windows build servers in CI.</strong> Historically, if your build needed to sign a Windows binary or compile C++ with MSVC, you had a Windows Jenkins agent and you RDP'd into it to debug. The industry is moving away from this â€” CI now leans on headless PowerShell over WinRM, or on containerised Windows build images â€” but "RDP into the build node to see what happened" is still the fastest way to diagnose a broken agent.</li>
+  <li><strong>Developer VDI (Virtual Desktop Infrastructure).</strong> Companies give every developer a Windows desktop that lives in a data centre, not on their laptop. The developer RDPs into it and works there. This is what <strong>Citrix Virtual Apps and Desktops</strong>, <strong>VMware Horizon</strong>, <strong>Windows 365 Cloud PC</strong>, and <strong>AWS WorkSpaces</strong> sell. It is huge in banking (JPMorgan, Goldman Sachs) and pharma (Pfizer, Novartis), where sensitive code and data must never leave the corporate network.</li>
+  <li><strong>Vendor access through jump hosts.</strong> A software vendor doing on-site support cannot get direct access to a customer's internal servers. The customer sets up a <em>jump host</em> â€” a locked-down Windows server sitting in a DMZ â€” the vendor RDPs into that, and from there RDPs onward to the target machine. Every action is logged on the jump host.</li>
+  <li><strong>Sysadmins managing Windows Server 2019/2022 fleets.</strong> Configuring IIS, running SQL Server Management Studio, poking Group Policy â€” all GUI tools, all done over RDP. A single admin might have five RDP windows open across their monitors.</li>
+  <li><strong>Bastion / jump-host pattern (defensive).</strong> Only one machine (the bastion) is reachable from outside the network. You RDP in, authenticate with strong credentials plus MFA, and from that machine you RDP to whatever internal server you need. Attackers who compromise a laptop cannot pivot to internal boxes without also breaking the bastion. This is standard practice at every regulated shop.</li>
+  <li><strong>Contact-centre and back-office workers.</strong> Millions of call-centre agents worldwide connect to their work desktop over RDP or one of its VDI cousins. Their laptop is a thin client; the "desktop" is a VM in a data centre.</li>
+</ul>
+
+<h3>Security gotchas</h3>
+
+<div class="warn">
+<strong>âš  GOTCHA</strong><br><br>
+RDP is the most-attacked service on the internet. Never, ever expose port 3389 directly to the public internet without protection. Attackers run continuous scans and brute-force loops against anything responding on 3389.<br><br>
+<strong>BlueKeep (CVE-2019-0708)</strong> was a wormable pre-authentication RDP vulnerability in Windows 7, Server 2008, and earlier. A single malicious RDP packet could take over the machine and spread to every other vulnerable box on the network. Microsoft took the unusual step of shipping a patch for out-of-support Windows XP because the risk was that bad.<br><br>
+<strong>DejaBlue (CVE-2019-1181, CVE-2019-1182)</strong> followed a few months later, hitting newer Windows versions.<br><br>
+The defensive baseline for RDP: (1) never expose 3389 directly, always go through a VPN, an RD Gateway, or a bastion; (2) require NLA â€” never allow non-NLA connections; (3) enforce strong passwords and, where possible, MFA via Azure AD or a smart card; (4) put certificate-based RDP in front (the server presents a real TLS cert from your PKI, so users see no scary warnings and man-in-the-middle attacks fail); (5) rate-limit connections and lock accounts after a small number of failed attempts to blunt brute-force.
+</div>
+
+<h3>RDP alternatives â€” when NOT to use it</h3>
+
+<p>RDP is heavyweight. If all you want to do is run a script on a Windows machine, spinning up a full graphical session is overkill. The Windows world has several lighter-weight alternatives.</p>
+
+<table>
+  <tr><th>Tool</th><th>What it does</th><th>When to use it</th></tr>
+  <tr><td><strong>WinRM</strong> (Windows Remote Management)</td><td>HTTP/HTTPS-based remote management protocol (ports 5985/5986). Runs commands and returns output.</td><td>Headless automation, CI pipelines, config-management tools. This is the SSH equivalent for Windows.</td></tr>
+  <tr><td><strong>PowerShell Remoting</strong></td><td>Rides on top of WinRM. Lets you run PowerShell cmdlets on a remote box: <code>Invoke-Command -ComputerName build01 -ScriptBlock { Get-Service }</code></td><td>Anything you can express in PowerShell â€” service restarts, log queries, installs. Trellix Orbit uses this extensively.</td></tr>
+  <tr><td><strong>SSH for Windows</strong></td><td>OpenSSH now ships as an optional feature on Windows 10/11 and Server 2019+. Same syntax as Linux SSH.</td><td>When your muscle memory is SSH and you just want a shell. Increasingly preferred over WinRM for new setups.</td></tr>
+  <tr><td><strong>PsExec</strong> (Sysinternals)</td><td>Runs a process on a remote Windows box using SMB and Windows admin shares. No agent required.</td><td>Quick one-shot commands during incident response. Beloved by admins, watched by antivirus (attackers love it too).</td></tr>
+  <tr><td><strong>Windows Admin Center</strong></td><td>Browser-based GUI for managing Windows servers. Modern replacement for the old MMC snap-ins.</td><td>Managing many servers from a single pane of glass without RDP-ing into each one.</td></tr>
+  <tr><td><strong>Ansible on Windows</strong></td><td>Ansible playbooks targeting Windows hosts, using WinRM under the hood.</td><td>Fleet configuration management. Common in DevOps shops that already use Ansible for Linux.</td></tr>
+</table>
+
+<p>Rule of thumb: if the task is scripted and repeatable, use WinRM or PowerShell Remoting. If the task requires clicking through a GUI, use RDP. If you find yourself scripting a mouse over RDP, stop and rewrite it in PowerShell.</p>
+
+<div class="deep">
+<strong>â™¦ GOING DEEPER: the .rdp file format</strong><br><br>
+An RDP connection profile can be saved as a plain-text <code>.rdp</code> file. Double-clicking it launches <code>mstsc</code> with all settings pre-filled. This is the way to manage large numbers of RDP targets without re-typing.<br><br>
+The format is one <code>key:type:value</code> per line. Types are <code>s</code> for string, <code>i</code> for integer, <code>b</code> for binary (base64-wrapped credentials manager key).<br><br>
+<pre><code>full address:s:build-node-42.corp.entsec.com:3389
+username:s:TRELLIX\daggarwal
+domain:s:TRELLIX
+desktopwidth:i:1920
+desktopheight:i:1080
+session bpp:i:32
+audiomode:i:0
+redirectclipboard:i:1
+redirectprinters:i:0
+redirectdrives:i:1
+drivestoredirect:s:C:;
+authentication level:i:2
+prompt for credentials:i:0
+negotiate security layer:i:1
+enablecredsspsupport:i:1
+gatewayhostname:s:rdgateway.corp.trellix.com
+gatewayusagemethod:i:1
+gatewaycredentialssource:i:0
+password 51:b:01000000D08C9DDF...</code></pre>
+The <code>password 51:b:</code> line is your Windows password encrypted with the Data Protection API (DPAPI), keyed to your Windows user and machine. It only decrypts when the same user on the same machine opens the file â€” copy the .rdp file to another machine and the saved password is useless. Convenient and reasonably safe, but not a substitute for a proper credential store.<br><br>
+Common corporate pattern: a shared team folder full of .rdp files, one per server, all pointing through the same <code>gatewayhostname</code>. New engineers get access, drop the folder on their desktop, and can reach every server without knowing any IPs.
+</div>
+
+<div class="warn">
+<strong>âš  GOTCHA (Trellix / Orbit specific)</strong><br><br>
+Orbit's Windows build nodes are provisioned by <code>orbit-provisioner</code> in GCP and live on the corp network. You should almost never need to RDP directly into one â€” the whole point of Orbit is that Jenkins drives them headlessly.<br><br>
+When you <em>do</em> need to debug a Windows node (missing tools, weird permissions error, hung agent), the path is: connect to the corporate VPN, then RDP to the internal jump host, then RDP from there to the build node using a short-lived credential from Vault. Never enable direct 3389 from the internet on a build node, never save a build-node password in a .rdp file that lives outside your encrypted disk, and always disconnect (not sign out) if a build is still running â€” signing out kills the Jenkins agent process and fails the build.<br><br>
+If you find yourself RDP-ing into a build node repeatedly to run the same diagnostic, that is a sign it belongs as a step in the Jenkinsfile or as a PowerShell script invoked over WinRM. Manual RDP debugging does not scale to a fleet of 43 build-node labels.
+</div>
+
+<div class="remember">
+<strong>â˜… REMEMBER</strong><br>
+RDP is a Windows GUI over the network. Port 3389. Client is <code>mstsc</code> (Windows), the Windows App (Mac), <code>xfreerdp</code> or <code>remmina</code> (Linux). Prefer WinRM or PowerShell Remoting for scripted work. Never expose 3389 to the internet â€” always VPN, RD Gateway, or jump host. NLA on, strong passwords or MFA, and treat direct build-node RDP as a debugging tool of last resort.
+</div>

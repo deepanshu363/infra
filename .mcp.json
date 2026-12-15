@@ -1,0 +1,34 @@
+{
+  "_comment": "Project-scope MCP servers. Committed. SECRETS DO NOT GO HERE — .mcp.json's ${VAR} expansion reads from parent-shell env only, not from settings.local.json. RADAR_USER / RADAR_PASSWORD are set via .claude/settings.local.json env block (gitignored) and propagate to the MCP subprocess via parent-process env inheritance, so radar-mcp reads them from os.environ at startup without being named here.",
+  "_github_comment": "GitHub Enterprise access goes through REST (see .claude/skills/pr-context/scripts/pr.ps1) — github.com Copilot MCP at api.githubcopilot.com does not support GHE hosts.",
+  "mcpServers": {
+    "atlassian": {
+      "type": "http",
+      "url": "https://mcp.atlassian.com/v1/mcp/authv2"
+    },
+    "radar-qa": {
+      "command": "C:/Users/DeepanshuAggarwal/AppData/Local/Programs/Python/Python314/python.exe",
+      "args": ["-m", "radar_mcp"],
+      "cwd": "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp",
+      "env": {
+        "RADAR_BASE_URL": "https://radar-qa.orbit.corp.entsec.com",
+        "RADAR_AUTH_MODE": "auto",
+        "RADAR_LOG_LEVEL": "INFO",
+        "RADAR_AUDIT_LOG_PATH": "c:/Users/DeepanshuAggarwal/jarvis/.claude/state/radar-mcp-audit-qa.log",
+        "PYTHONPATH": "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src"
+      }
+    },
+    "radar-prod": {
+      "command": "C:/Users/DeepanshuAggarwal/AppData/Local/Programs/Python/Python314/python.exe",
+      "args": ["-m", "radar_mcp"],
+      "cwd": "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp",
+      "env": {
+        "RADAR_BASE_URL": "https://radar.orbit.corp.entsec.com",
+        "RADAR_AUTH_MODE": "auto",
+        "RADAR_LOG_LEVEL": "INFO",
+        "RADAR_AUDIT_LOG_PATH": "c:/Users/DeepanshuAggarwal/jarvis/.claude/state/radar-mcp-audit-prod.log",
+        "PYTHONPATH": "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src"
+      }
+    }
+  }
+}

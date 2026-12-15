@@ -1,0 +1,114 @@
+buildProfile = new org.mcafee.orbitbuild()
+//Adding a comment
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+   sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_CURRENT_1.apk", "apk_CURRENT_2.apk"]])
+    archive 'apk_CURRENT_1.apk'
+    archive 'apk_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_2.apk'
+    signing.androidSign([files: ["apk_NEXT_1.apk", "apk_NEXT_2.apk"], certConfig: "NEXT"])
+    archive 'apk_NEXT_1.apk'
+    archive 'apk_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_PREVIOUS_1.apk", "apk_PREVIOUS_2.apk"], certConfig: "PREVIOUS"])
+    archive 'apk_PREVIOUS_1.apk'
+    archive 'apk_PREVIOUS_2.apk'
+
+  sh 'cp SecureAssist-release-unsigned.apk apk_mea_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mea_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_mea_CURRENT_1.apk", "apk_mea_CURRENT_2.apk"],customCert:"mea"])
+    archive 'apk_mea_CURRENT_1.apk'
+    archive 'apk_mea_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mea_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mea_NEXT_2.apk'
+    signing.androidSign([files: ["apk_mea_NEXT_1.apk", "apk_mea_NEXT_2.apk"], certConfig: "NEXT",customCert:"mea"])
+    archive 'apk_mea_NEXT_1.apk'
+    archive 'apk_mea_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mea_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mea_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_mea_PREVIOUS_1.apk", "apk_mea_PREVIOUS_2.apk"], certConfig: "PREVIOUS",customCert:"mea"])
+    archive 'apk_mea_PREVIOUS_1.apk'
+    archive 'apk_mea_PREVIOUS_2.apk'
+
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_mes_CURRENT_1.apk", "apk_mes_CURRENT_2.apk"],customCert:"mes"])
+    archive 'apk_mes_CURRENT_1.apk'
+    archive 'apk_mes_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_NEXT_2.apk'
+    signing.androidSign([files: ["apk_mes_NEXT_1.apk", "apk_mes_NEXT_2.apk"], certConfig: "NEXT",customCert:"meS"])
+    archive 'apk_mes_NEXT_1.apk'
+    archive 'apk_mes_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mes_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_mes_PREVIOUS_1.apk", "apk_mes_PREVIOUS_2.apk"], certConfig: "PREVIOUS",customCert:"MeS"])
+    archive 'apk_mes_PREVIOUS_1.apk'
+    archive 'apk_mes_PREVIOUS_2.apk'
+
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_mmm_CURRENT_1.apk", "apk_mmm_CURRENT_2.apk"],customCert:"MMm"])
+    archive 'apk_mmm_CURRENT_1.apk'
+    archive 'apk_mmm_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_NEXT_2.apk'
+    signing.androidSign([files: ["apk_mmm_NEXT_1.apk", "apk_mmm_NEXT_2.apk"], certConfig: "NEXT",customCert:"mMm"])
+    archive 'apk_mmm_NEXT_1.apk'
+    archive 'apk_mmm_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_mmm_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_mmm_PREVIOUS_1.apk", "apk_mmm_PREVIOUS_2.apk"], certConfig: "PREVIOUS",customCert:"MMM"])
+    archive 'apk_mmm_PREVIOUS_1.apk'
+    archive 'apk_mmm_PREVIOUS_2.apk'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

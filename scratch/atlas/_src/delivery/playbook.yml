@@ -1,0 +1,29 @@
+- hosts: all
+  become: true
+  roles:
+    - system
+    - docker
+    - ssl
+  environment: "{{ http_proxy_env }}"
+
+- hosts: radar_servers
+  become: true
+  roles:
+    - agent
+    - provisioner
+    - radar 
+    - radar-proxy
+  environment: "{{ http_proxy_env }}"
+
+- hosts: orbit_proxies
+  become: true
+  roles:
+    - agent
+    - orbit-proxy
+    - github-runner
+  environment: "{{http_proxy_env}}"
+
+- hosts: all
+  become: true
+  roles:
+    - cleanup

@@ -1,0 +1,60 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+env.DEBUGLEVEL = '4'
+
+properties([
+    parameters([
+        string(
+            defaultValue: 'w2k22-orbit',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        string(
+            defaultValue: '',
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+            name: 'payload'
+        ),
+        booleanParam(
+            name: "coverityAllowUnsupportedOS",
+            description: "Enable unsupported os",
+            defaultValue: false
+        ),
+        // NEW: Configuration for retries
+        string(
+            name: 'stageRetryCount',
+            defaultValue: '3',
+            description: 'How many times to retry a failed stage (for network stability)'
+        )
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+def retryLimit = params.stageRetryCount.toInteger()
+node(params.buildNodeLabel){
+    buildProfile.addGIT([
+            instance: "trellix",
+            project: "trellix-utilities/orbit-pypeline",
+            branch: "master",
+            disableLfs:true,
+            returnBom:true
+        ])
+        buildKPIs([
+        buildCommand: "echo Hello World!",
+        buildLog: "buildKPI_build.log",
+        enableCoverity:        true,
+        coverityProjectName:   'orbit-pypeline',
+        coverityBranch:        "master",
+        coverityApplicationName:'orbit-coverity',
+        sourceCodeId :1,
+        coverityAllowUnsupportedOS:params.coverityAllowUnsupportedOS
+    ])
+    
+}

@@ -1,0 +1,102 @@
+#!Groovy
+
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "3.0.1"
+env.DEBUGLEVEL = '4'
+env.ORBIT_TEST_JOB = true
+env.skipECM=true
+
+// Use the COPIES_PER_FILE parameter
+def numberOfCopies = params.COPIES_PER_FILE.toInteger()
+
+buildnode("mlos3_latest") {
+    prebuild() {
+        log.info("Testing from inside of prebuild().")
+        buildProfile.addGIT([
+                instance : "trellix",
+                project: "/trellix-utilities/daggarwa-test.git",
+                branch : "master",
+        ])
+         
+        // Download the specific file from Artifactory
+       buildProfile.addArtifactory([
+        files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys" ],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+        target : "${env.WORKSPACE}\\downloaded"
+    ])
+        // Create multiple copies with diverse file names
+        def fileNames = [
+            "normal_file.exe",
+            "file with spaces.exe",
+            "file#with#hash.exe",
+            "multiple.extensions.exe",
+            'file_with_%_sign.exe',
+            "混合语言file名.exe",
+            "emojifile.exe",
+            "very_long_file_length.exe",
+            "file_with_#%_signs.exe",
+            "file with spaces and #hash.exe",
+            "file_with_%20_encoded_space.exe",
+            "file_with_&_and_#_signs.exe",
+            "#file_starting_with_hash.exe",
+            "file_ending_with_hash#.exe",
+            "file#with#multiple#hashes.exe",
+            "file_#_with_#_spaced_#_hashes.exe",
+            "%file_starting_with_percent.exe",
+            "file_ending_with_percent%.exe",
+            "file%with%multiple%percent_signs.exe",
+            "file_%_with_%_spaced_%_percents.exe",
+            "mix#of#hash#and%percent%signs.exe",
+            "#%#%alternating#%#%signs.exe",
+            "file_with_#_%_adjacent_signs.exe",
+            "####file_with_many_leading_hashes.exe",
+            "%%%%file_with_many_leading_percents.exe",
+            "file_with_many_trailing_hashes####.exe",
+            "file_with_many_trailing_percents%%%%.exe",
+            "#file#name#with#hashes#throughout#.exe",
+            "%file%name%with%percents%throughout%.exe",
+            "file_#1_%2_#3_%4_numbered.exe",
+            "#_%_#_%_#_%_pattern.exe",
+            "strange##%%##%%file%%##%%##.exe",
+            "MA-WIN%205.8.2%20Build%201010%20Package%20#1%20(ENU-LICENSED-RELEASE-MAIN-EMBEDDED).exe",
+            "TIEServerMgmt_3.4.0_Build_174_Package_%231_%28ENU-LICENSED-RELEASE-MAIN%29.exe"
+        ]
+        def sign_list = []
+        dir("multiple_copies") {
+            fileNames.each { fileName ->
+                // Create copies of each file with unique names
+                for (int i = 1; i <= 1; i++) {
+                    def newFileName = fileName.replaceFirst(/\.exe$/, "_${i}.exe")
+                    sh "cp '${env.WORKSPACE}/downloaded/test.exe' '${newFileName}'"
+                                sign_list.add(newFileName)
+
+                }
+            }
+        }
+        dir("multiple_copies"){
+            utils.silentCmdWithStatus("ls *.exe")
+            signing(files: sign_list, type: 'sha2')
+            buildProfile.stashForUpload([includes: "**"])
+        }
+        buildProfile.uploadToArtifactory()
+    }
+    compile() {
+        log.info("Testing from inside of compile().")
+    }
+    prepackage() {
+        log.info("Testing from inside of prepackage().")
+    }
+    delivery() {
+        log.info("Testing from inside of delivery().")
+    }
+}

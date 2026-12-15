@@ -1,0 +1,97 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+        buildProfile.addECM(
+    project: 'MFS',
+    buildNumber: '2288',
+    version: '5.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'TEF',
+    buildNumber: '128',
+    version: '5.3.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'McTray',
+    buildNumber: '608',
+    packageNumber: '1',
+    version: '2.2.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'MFS',
+    buildNumber: '623',
+    version: '5.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '2768',
+    version: '5.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'DXL',
+    buildNumber: '197',
+    packageNumber: '2',
+    version: '6.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'TEF',
+    buildNumber: '128',
+    packageNumber: '1',
+    version: '5.3.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'epo-openssl',
+    buildNumber: '194',
+    version: '1.0.1',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'BLF',
+    buildNumber: '106',
+    packageNumber: '1',
+    version: '10.7.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'VSCORE',
+    buildNumber: '184',
+    packageNumber: '4',
+    version: '20.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '3790',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

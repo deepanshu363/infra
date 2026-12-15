@@ -1,0 +1,426 @@
+#!Groovy
+
+env.BUILDVERSION = "5.5.0"
+env.EMAIL_DL = "vijayvargiyasagar.r@trellix.com"
+
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+soak_common=null
+
+properties([
+        parameters([
+                choice(
+                    choices: ['BuildAndPackage', 'Package'].join("\n"), 
+                    description: 'Job Type',
+                    name: 'JOB_TYPE'
+                ),
+                string(
+                    defaultValue: "FRP-11293",
+                    description: "Branch to build (Specify the branch which you want to build. Even if it is master branch, please specify)",
+                    name: "BRANCH_OVERRIDE"
+                ),
+                string(
+                    defaultValue: "",
+                    description: "Build override for Build To Package i.e. BuildVersion,BuildNumber (Only use when Job Type is set to Package)", 
+                    name: "BUILD_TO_PACKAGE"
+                )
+            ])
+    ]
+)
+
+assert !utils.isNullOrEmptyString(params.BRANCH_OVERRIDE): "ERROR: Please provide the branch name always, even if it is master branch"
+
+//Set the job type according to the passed parameters from UI
+String jobType = params.JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+
+// reflect input branch name on Radar UI in Job Name column inside square brackets
+def v = env.BUILD_URL.split("\\/")
+def PRODUCT = v[-6]
+def COMPONENT = v[-4]
+def JOB = v[-2]
+env.JOB_NAME = PRODUCT + "/" + COMPONENT + "/" + JOB + " [" + params.BRANCH_OVERRIDE + "]"
+
+// This is require after Notarization gets complete.
+if (jobType == "Package") {
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the version along with build number (Example - 5.4.3,35)"
+    List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+    env.buildToPackage = buildNumber[1]
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+
+fmp_build_version       = "10.7.10"
+fmp_build_no            = "1372"
+fmp_pkg_no              = "2"
+
+mscui_build_version     = "10.7.10"
+mscui_build_no          = "573"
+mscui_pkg_no            = "2"
+
+osx_3rd_party_location = "osxclient_components/3rdParty/"
+
+fmp_location        = "FMP-ENTR-local/FMP-Entr_" + fmp_build_version + "/b" + fmp_build_no
+fmp_sdk_location    = fmp_location + "/output/FMP"
+fmp_pkg_location    = fmp_location + "." + fmp_pkg_no + "/Package"
+fmp_pkg_name        = "FMP-" + fmp_build_version + "-" + fmp_build_no + ".pkg.tar.gz"
+
+mscui_location      = "UIFRAMEWORK-ENTR-local/UIFramework-Entr_" + mscui_build_version + "/b" + mscui_build_no
+mscui_sdk_location  = mscui_location + "/output/UIFRAMEWORK"
+mscui_pkg_location  = mscui_location + "." + mscui_pkg_no + "/Package"
+mscui_pkg_name      = "MSCUI-" + mscui_build_version + "-" + mscui_build_no + ".pkg.tar.gz"
+
+buildnode("osx11p65-x12-orbit") {
+    global()
+
+    String buildRoot        = env.WORKSPACE
+    String osxClientHome    = buildRoot + "/osxclient_components"
+    String scriptsFolder    = osxClientHome + "/scripts" // this folder contains all shell script files
+    String outputFolder     = osxClientHome + "/output"
+    String releaseFolder    = outputFolder + "/Build/Products/Release"
+    String signingFolder    = releaseFolder + "/BinToSign"
+    String tempFile         = "abc.tar.gz"
+    String buildFolder      = osxClientHome + "/Build"
+    String targetNotarizeFile = env.WORKSPACE + "/targetNotarizeFiles"
+
+    prebuild() {
+
+        stage("Git checkout") {
+           
+            commitID = buildProfile.addGIT (
+                        instance    :   "trellix",
+                        project     :   "trellix-products/bri-frp-main",
+                        branch      :   params.BRANCH_OVERRIDE,
+                        lfsRepo     :   "FRP-main-git-lfs"
+                    ) 
+
+            CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath        
+
+            // utils.silentCmdWithStatus('echo ' + commitID + ' > commitIdFile.txt')
+            // buildProfile.stashForUpload([includes: 'commitIdFile.txt'])
+        }
+ 
+        stage("Download dependencies") {
+
+            def DependencyVersionReplacement =
+                [
+                    "_ORBIT_FMP_BUILD_NUM_"         : fmp_build_no,
+                    "_ORBIT_FMP_VERSION_NUMM_"      : fmp_build_version,
+                    "_ORBIT_UI_BUILD_NUM_"          : mscui_build_no,
+                    "_ORBIT_UI_VERSION_NUM_"        : mscui_build_version
+                ]
+        
+            utils.searchAndReplace(
+                        fileToReplace: osx_3rd_party_location + "package-versions.sh",
+                        input: DependencyVersionReplacement,
+                        output: osx_3rd_party_location + "package-versions.sh"
+                    )
+
+            buildProfile.addArtifactory([
+                    // files  : ["FMP-SDK.tar.gz", "FMP-Enterprise-SDK.tar.gz"],
+                    files  : ["**"],
+                    root   : fmp_sdk_location,
+                    target : osx_3rd_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                    // files  : [fmp_pkg_name],
+                    files  : ["**"],
+                    root   : fmp_pkg_location,
+                    target : osx_3rd_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                    // files  : ["MSCUI-SDK.tar.gz"],
+                    files  : ["**"],
+                    root   : mscui_sdk_location,
+                    target : osx_3rd_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                    // files  : [mscui_pkg_name],
+                    files  : ["**"],
+                    root   : mscui_pkg_location,
+                    target : osx_3rd_party_location
+            ])
+
+            dir(osx_3rd_party_location) {
+                    sh "ls -lrt"
+            } 
+        }
+
+        stage("Extract dependencies") {
+
+            dir(scriptsFolder) {
+                // Set the version number we want to build and here "false" means that this is Orbit build
+                setVersionCommand = "sh set-version ${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER} false"
+                utils.silentCmdWithStatus("${setVersionCommand}")
+
+                // Here "false" means that this is Orbit build
+                extractDependencyCommand = "sh extract-dependencies false"
+                utils.silentCmdWithStatus("${extractDependencyCommand}")
+            }
+        }
+    }
+
+    if(jobType == "BuildAndPackage")
+    {
+        compile() {
+
+            dir(scriptsFolder) {
+
+                runPathCommand = "sh runpath-fixup"
+                utils.silentCmdWithStatus("${runPathCommand}")
+
+                cleanCommand = "sh clean-other-components"
+                utils.silentCmdWithStatus("${cleanCommand}")
+
+                buildCommand = "sh build"
+                utils.silentCmdWithStatus("${buildCommand}")
+                
+                buildTestTargetsCommand = "sh build-test-targets"
+                utils.silentCmdWithStatus("${buildTestTargetsCommand}")
+            }
+            
+            // deploying dlp files to artifactory
+            dir(releaseFolder) {
+                sh "mkdir DlpFiles"
+                sh "cp libFrpDlpLib.a DlpFiles"
+                sh "cp include/FrpDlp.h DlpFiles"
+                sh "zip -r DlpFiles.zip DlpFiles"
+
+                buildProfile.stashForUpload([includes: "DlpFiles.zip"])
+            }
+        }
+
+        stage("Static analysis") {
+
+            dir(scriptsFolder) {
+                analyzeCommand = "sh analyze"
+                utils.silentCmdWithStatus("${analyzeCommand}")
+            }
+
+            dir(outputFolder) {
+                if (fileExists('StaticAnalysisReports.zip')) {
+                    // Stash the static analysis reports for uploading to Artifactory
+                    buildProfile.stashForUpload([includes: "StaticAnalysisReports.zip"])
+                }
+            }
+        }
+
+        testing("Unit Test", true) {
+            sh "osxclient_components/scripts/run-unit-tests"
+        }
+
+        stage("Sign binaries") {
+
+            dir(scriptsFolder) {
+                beforeCodeSignCommand = "sh before-code-bin-sign ${signingFolder} ${tempFile} ${releaseFolder}"
+                utils.silentCmdWithStatus("${beforeCodeSignCommand}")
+                
+                dir(signingFolder) {
+                    signing (
+                        type            : 'mac_osx_bin_sign', 
+                        configuration   : 'CURRENT', 
+                        customCert      : 'fireeye', 
+                        files           : ["${tempFile}"]
+                    )
+                    utils.silentCmdWithStatus("cp ${tempFile} ${releaseFolder}")
+                }
+
+                afterCodeSignCommand = "sh after-code-bin-sign ${tempFile} ${releaseFolder}"
+                utils.silentCmdWithStatus("${afterCodeSignCommand}")
+            }
+
+            dir(releaseFolder) {
+                sh "mkdir FRPHost_MASign"
+                sh "/opt/apps/masign/masign -prep -dir . -name FRPHost -out FRPHost_MASign/"
+                
+                signing (
+                type    : 'masign',
+                files   : ["FRPHost_MASign/ma_msgbus_auth.xml"]
+                )
+            }
+        }
+        
+        stage("Package") {
+            
+            // Package up the offline browser for publication to Artifactory
+            dir(releaseFolder) {
+                sh "zip -r OfflineBrowser.zip \"McAfee Removable Media Protection.app\""
+                buildProfile.stashForUpload([includes: "OfflineBrowser.zip"])
+            }
+
+            dir(scriptsFolder) {
+                buildInstallerCommand = "sh build-installer-package"
+                utils.silentCmdWithStatus("${buildInstallerCommand}")
+
+                // Here "false" means that this is Orbit build
+                buildMetaInstallerCommand = "sh build-meta-package false"
+                utils.silentCmdWithStatus("${buildMetaInstallerCommand}")
+            }
+
+            dir("osxclient_components/Package/build") {
+
+                signing (
+                    type            : 'mac_osx_pkg_sign', 
+                    configuration   : 'CURRENT', 
+                    customCert      : 'fireeye', 
+                    files           : ["FRP.pkg"]
+                )
+            }
+
+            dir("osxclient_components/output") {
+                signing (
+                    type            : 'mac_osx_pkg_sign', 
+                    configuration   : 'CURRENT', 
+                    customCert      : 'fireeye', 
+                    files           : ["FRP.pkg"]
+                )
+            }
+
+            dir(osxClientHome) {
+                
+                sh "mkdir output_tmp"
+                sh "cp output/FRP.pkg output_tmp"
+                sh "cp Package/ePO/FRPDetect.McS.new output_tmp"
+                sh "cp Package/ePO/FRPDetect.McS output_tmp"
+                sh "cp Package/ePO/frp-install.sh output_tmp"
+                sh "cp Package/ePo/PkgCatalog.xml.new output_tmp"
+                sh "cp scripts/generate-epo-package-catalog-jenkins output_tmp"
+        
+                dir("output_tmp") {
+                    sh "ls -lrt"
+                    buildProfile.stashForUpload([includes: "**"])
+                }
+            }
+        }
+
+        dir("osxclient_components/output_tmp") {
+            log.info("Sending FRP.pkg file for Notarization. Please look into Notarization job on Orbit")
+            stage("Notarization") {
+                // Here "true" is wait parameter. FRP Mac build will wait till Notarization gets complete.
+                signing.notarizeFiles([
+                    files           : "FRP.pkg",
+                    mailDL          : "vijayvargiyasagar.r@trellix.com"
+                ],true)
+            }
+        }
+    }
+    
+    if(jobType == "Package")
+    {
+	    stage("EPO Package") {
+
+            assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged along with Build Version"
+
+	        addOrbitBuild1=[
+                                        buildOverride   : params.BUILD_TO_PACKAGE,
+                                        project         : "SoakTests",
+                                        component       : "UpdatedSoak",
+                                        componentVersion: "5.5.0",
+                                        targetLocation  : "deploy",
+                                        files           : ""
+      		                        ]
+                    
+                                        soak_common.download_artifact(addOrbitBuild1)
+
+            addOrbitBuild2=[
+                                        buildOverride   : params.BUILD_TO_PACKAGE,
+                                        project         : "SoakTests",
+                                        component       : "UpdatedSoak",
+                                        componentVersion: "5.5.0",
+                                        targetLocation  : "deploy",
+                                        files           : "notarizedFiles*/**"
+                                    ]
+                                        soak_common.download_artifact(addOrbitBuild2)
+            
+            // notarizeFile_loc = "isecg-test-appbuild-local/UpdatedSoak_5.5.0/b" + env.ORBIT_BUILD_NUMBER_ONLY + ".1"
+            
+            // buildProfile.addArtifactory([
+            //         // files  : ["FMP-SDK.tar.gz", "FMP-Enterprise-SDK.tar.gz"],
+            //         files  : ["notarizedFiles*/**"],
+            //         root   : notarizeFile_loc,
+            //         target : "deploy"
+            // ])
+
+
+            dir("deploy") {
+                echo "Inside Package"
+                sh "ls -lrt"
+                sh "spctl -a -vvv -t install FRP.pkg"
+            }
+
+            dir("deploy") {
+                
+                // Gather the files that go into the ePO package
+                sh "mkdir deploy_tmp"
+                sh "cp FRP.pkg deploy_tmp"
+                sh "cp FRPDetect.McS.new deploy_tmp/FRPDetect.McS"
+                sh "cp frp-install.sh deploy_tmp"
+
+                dir("deploy_tmp") {
+                    echo "Before generate-epo-package-catalog-jenkins"
+                    sh "pwd"
+                    sh "ls -lrt"
+                    sh "cat FRPDetect.McS | grep gPointProductSoftwareID"
+
+                    signing.epoSign46([
+                        signType: "encrypt", 
+                        fileToEncrypt: "FRPDetect.McS"
+                    ])
+                    
+                    sh "chmod 755 ../generate-epo-package-catalog-jenkins"
+                    sh "../generate-epo-package-catalog-jenkins"
+                    
+                    echo "After generate-epo-package-catalog-jenkins"
+                    sh "pwd"
+                    sh "ls -lrt"
+                    sh "cat PkgCatalog.xml"
+                    
+                    signing.epoSign46([signType:"autopackage"])
+                    sh "zip -r MfeFRP_Client_OSX.zip *"
+                    sh "mv MfeFRP_Client_OSX.zip ../"
+                }
+                buildProfile.stashForUpload([includes: "MfeFRP_Client_OSX.zip"])
+            }
+        } 
+    }
+    
+    delivery() {
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+
+        if(jobType == "BuildAndPackage")
+        {
+            // Retrieving job name
+            // List jobParameterList = env.JOB_NAME.split("/")
+            // String jobName = jobParameterList[2]
+
+            orbit.triggerBuild(
+                "SoakTests",
+                "UpdatedSoak",
+                "frpmac",
+                null,
+                [
+                    "JOB_TYPE": "Package",
+                    "BRANCH_OVERRIDE": "master",
+                    "BUILD_TO_PACKAGE": "${env.BUILDVERSION},${env.ORBIT_BUILD_NUMBER_ONLY}"
+                ]
+            )
+        }
+
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+    }
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}

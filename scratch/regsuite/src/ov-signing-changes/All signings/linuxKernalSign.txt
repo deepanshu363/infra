@@ -1,0 +1,107 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+    parameters([
+        string(
+            defaultValue: 'mlos3_latest',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        string(
+            defaultValue: '', 
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+            name: 'payload'
+        )
+    ]),
+    pipelineTriggers([
+        cron('H */1 * * *')
+    ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["mlos3_latest"]
+
+for (nodeLabel in nodesList) {
+    println "Debugging:: will spawn a node with label: ${nodeLabel}"
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: ${nodeLabel}"
+        
+        prebuild() {
+            def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+            def buildInfo = Artifactory.newBuildInfo()
+            def downloadSpecFedXml = '''{
+                "files": [
+                    { 
+                        "pattern" : "isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/mfe_aac_1007141206.ko",
+                        "flat" : true
+                    }
+                ]
+            }'''
+            artifactoryServer.download(downloadSpecFedXml, buildInfo)
+            
+            def originalFile = "mfe_aac_1007141206.ko"
+            def signingFolder = "tempFolder"
+            
+            // Debug: Print current working directory and list its contents
+            sh "pwd && ls -la"
+            
+            // Create signing folder and debug
+            sh "mkdir -p ${signingFolder} && ls -la ${signingFolder}"
+            
+            for (i = 0; i < 1; i++) {
+                println "Processing iteration: ${i}"
+                def tarfolder = "folder${i}"
+                def subfolder = "subfolder${i}"
+                
+                // Create subfolder structure and debug
+                sh "mkdir -p ${signingFolder}/${tarfolder}/${subfolder} && ls -la ${signingFolder}/${tarfolder}/${subfolder}"
+                
+                // Create three copies of the file for each configuration
+                def currentFile = "${signingFolder}/${tarfolder}/${subfolder}/current_${originalFile}"
+                def previousFile = "${signingFolder}/${tarfolder}/${subfolder}/previous_${originalFile}"
+                def nextFile = "${signingFolder}/${tarfolder}/${subfolder}/next_${originalFile}"
+                
+                // Copy files and debug
+                sh """
+                cp ${originalFile} ${currentFile}
+                cp ${originalFile} ${previousFile}
+                cp ${originalFile} ${nextFile}
+                ls -la ${signingFolder}/${tarfolder}/${subfolder}
+                """
+                
+                // Sign files
+                dir("${signingFolder}/${tarfolder}") {
+                    // Debug: Print current directory before signing
+                    sh "pwd && ls -la"
+                    
+                    // Sign CURRENT configuration
+                    signing(type: 'linux_kernel_sign', configuration: 'CURRENT', files: ["${subfolder}/current_${originalFile}"])
+                    
+                    // Sign PREVIOUS configuration
+                    signing(type: 'linux_kernel_sign', configuration: 'PREVIOUS', customCert: '', files: ["${subfolder}/previous_${originalFile}"])
+                    
+                    // Sign NEXT configuration
+                    signing(type: 'linux_kernel_sign', configuration: 'NEXT', files: ["${subfolder}/next_${originalFile}"])
+                }
+                
+                // Debug: Check if files exist after signing
+                sh """
+                ls -la ${signingFolder}/${tarfolder}/${subfolder}
+                file ${currentFile}
+                file ${previousFile}
+                file ${nextFile}
+                """
+                
+                // Archive each signed file separately
+                archiveArtifacts artifacts: "${signingFolder}/${tarfolder}/${subfolder}/*_${originalFile}", fingerprint: true, onlyIfSuccessful: true
+            }
+        }    
+    }
+}

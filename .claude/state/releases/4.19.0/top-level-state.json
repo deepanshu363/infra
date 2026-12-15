@@ -1,0 +1,57 @@
+{
+  "release_version": "4.19.0",
+  "total_tickets": 14,
+  "ticket_keys": [
+    "PDSBUIL-3293",
+    "PDSBUIL-3357",
+    "PDSBUIL-3416",
+    "PDSBUIL-3462",
+    "PDSBUIL-3504",
+    "PDSBUIL-3515",
+    "PDSBUIL-3531",
+    "PDSBUIL-3561",
+    "PDSBUIL-3573",
+    "PDSBUIL-3605",
+    "PDSBUIL-3612",
+    "PDSBUIL-3627",
+    "PDSBUIL-3632",
+    "PDSBUIL-3663"
+  ],
+  "components_touched": [
+    "orbit-provisioner (Provisioner/GCP/*, Libraries/Gce/*, Processors/*, Factories/Ssh*, Libraries/impl/Settings.cs, TemplateUtils.cs, appsettings.json, Models/ConfigurationSecretsPayload.cs)",
+    "orbit-delivery (group_vars/{dev,qa,prod}/provisioner.yml, provisioner_secrets.yml, roles/provisioner/files/provisioner.env.j2, roles/orbit-proxy/files/ops-agent.yaml, roles/radar/files/ops-agent.yaml)",
+    "orbit-terraform (env/dev/main.tf, resources/service-accounts.tf, static/file-server/terraform/*)",
+    "orbit-jenkins-master-legacy (Jenkinsfile, packer.pkr.hcl, roles/agent/*, roles/jenkins/files/jenkins.logrotate, roles/orbit/files/jobs/removeIdleNodes.groovy, jcasc/admin-jobs.yaml)",
+    "radar-backend (Controllers/{Build,Bom,Credential,Membership,Provisioning,Product}Controller.cs, Services/{Provisioning,Build,Notification}Service.cs, Models/Entities/Server.cs + ServerIpConfig removal, Migrations/2026050* DroppedIpConfig + ServerVmNameIsNotNull, Middlewares/* logging enrichers, Libraries/impl/BuildsForComponentTableTools.cs)",
+    "radar-client (src/routes/Build/Defects/*, src/routes/Product/Advanced/* danger zone, src/routes/Admin/Users/*, src/redux/epics/build/* defects epics)",
+    "pipeline-common (vars/git.groovy, vars/radar.groovy, vars/utils.groovy)",
+    "orbit-reverse-proxy (src/nginx.conf JSON logging)",
+    "radar-uploader (radar-uploader.go + parsers/*)"
+  ],
+  "pr_count_per_repo": {
+    "radar-backend": 12,
+    "orbit-provisioner": 10,
+    "orbit-delivery": 6,
+    "orbit-jenkins-master-legacy": 4,
+    "radar-client": 3,
+    "orbit-reverse-proxy": 2,
+    "pipeline-common": 2,
+    "radar-uploader": 1,
+    "orbit-terraform": 1
+  },
+  "prior_plan_summary": "plan.json proposes 19 Jenkins jobs against QA (13 qa-doc baseline + 6 rule-matched, 0 LLM-novel). All under jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/. Rule-matched additions: BOM Lifecycle, JenkinsServerProvisioning (heavy emphasis - 60+ rule hits across PDSBUIL-3605/-3612/-3632), VaultValidation, AuthValidation, PipelineCommonSpock, RadarUiSmoke. 769 changed files evaluated, only 78 hit a rule (691 unmatched - large infra/ansible/terraform/test-files tail). Plan is Jenkins-trigger-only with no Radar-API assertions and no per-ticket functional cases - exactly the gap this functional plan must fill. No jobs have been fired yet; Phase 4 (writebacks) has not run. Deep writeups exist for all 14 tickets (deep-review -Mode deep already executed).",
+  "gates_already_passed": [
+    "Phase 1 discovery (Jira + GHE PRs + Confluence pages parsed)",
+    "Phase 2 deep-review writeups (14/14 generated under tickets/)"
+  ],
+  "open_blockers": [
+    "Gate-1 (plan approval) has NOT been crossed - no Jenkins jobs fired yet",
+    "Gate-2 (writeback approval) not reached - no Jira comments or Confluence updates posted",
+    "6 HIGH-risk tickets still in flight: PDSBUIL-3462 (reverse-proxy GCP migration, no PRs linked), PDSBUIL-3605 (IP allocation removal), PDSBUIL-3612 (provisioner rework, 7 PRs, 231+ files), PDSBUIL-3627 (artifactory auth in new provisioner), PDSBUIL-3632 (jenkins logs to GCP + service accounts), PDSBUIL-3663 (Proteto provisioning failure - currently broken in QA, blocks any provisioning-dependent test)",
+    "3 tickets have NO linked PRs (PDSBUIL-3416, 3462, 3663) - cannot derive code-level edge cases from diff; needs Confluence/Jira context or manual exploration",
+    "Release/QA dates still TBD on dev page",
+    "124 outstanding dev questions + 98 QA questions across writeups (per progress.md) - some may need answers before functional cases can be finalized",
+    "Tests with no job_url in QA doc (Jenkins Validation, Radar Validation, Bulls eye, QwietAI, gpg signing, Symbol server, Visual studio) need MANUAL/HYBRID mapping",
+    "PDSBUIL-3663 is a known provisioning failure - if not resolved, JenkinsServerProvisioning + dependent BOM/Signing/Notarization cases will all be blocked"
+  ]
+}

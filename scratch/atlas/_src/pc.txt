@@ -1,0 +1,18 @@
+﻿origin/development:vars/node.groovy-39-    def extensions = options.remove('extensions') ?: []
+origin/development:vars/node.groovy-40-    def runOnDockerhost = options.remove('runOnDockerhost')
+origin/development:vars/node.groovy-41-    String guestLabel = label
+origin/development:vars/node.groovy:42:    Map cloudTemplateDetails = utils.getCloudTemplateDetails(guestLabel)
+origin/development:vars/node.groovy-43-    String guestNodeLabel = null
+origin/development:vars/node.groovy-44-    String guestImage = null
+origin/development:vars/node.groovy-45-    timeout([time: 1, unit: 'DAYS']) {
+origin/development:vars/node.groovy-46-        def nps = null
+origin/development:vars/node.groovy-47-        if (!env.DEBUGLEVEL) {
+origin/development:vars/node.groovy-48-            env.DEBUGLEVEL = "1"
+origin/development:vars/node.groovy-49-        }
+origin/development:vars/node.groovy-50-        try {
+origin/development:vars/node.groovy-51-            //Orbit requires a node from ePortal if the label is not cloud configured
+origin/development:vars/node.groovy-52-            //or when the label is cloud configured with the run on dockerhost flag turned on
+origin/development:vars/node.groovy-53-            if (!cloudTemplateDetails || (cloudTemplateDetails && runOnDockerhost )) {
+origin/development:vars/node.groovy-54-                label = (cloudTemplateDetails && runOnDockerhost) ? 
+origin/development:vars/node.groovy-55-                                        config("DOCKERHOST_"+cloudTemplateDetails["NodeSelector"]) : label
+origin/development:vars/node.groovy-56-                // Label is not configured in kubernetes, use NPS for provisioning

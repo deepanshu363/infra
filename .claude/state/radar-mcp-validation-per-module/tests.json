@@ -1,0 +1,154 @@
+﻿{
+    "module":  "tests_tools",
+    "module_summary":  {
+                           "total_tools":  6,
+                           "exact":  0,
+                           "partial":  4,
+                           "mismatch":  1,
+                           "not_found":  0,
+                           "critical_count":  2
+                       },
+    "radar_client_quirks_observed":  [
+                                         "Base URL (VITE_API_SERVER) is `https://radar-dev.orbit.corp.entsec.com:8080/v1/api/` — so paths the client constructs (e.g. `Test/TestResults?...`) resolve to `/v1/api/Test/TestResults`. The MCP base_url ends in `/v1` and paths add `/api/...`, which yields the same final URL — consistent.",
+                                         "All query string params are PascalCase: `BuildRecordId` (NOT `buildRecordId`). MCP uses `buildRecordId` everywhere — ASP.NET model binding is case-insensitive by default, so it still works in practice, but the convention differs.",
+                                         "Bearer token in Authorization header (token from a cookie via getToken()) — never relies on a session cookie. Matches MCP\u0027s RadarClient pattern.",
+                                         "All response payloads are PascalCase. Long-form URL field is consistently `URL` (all caps) for Coverity/Coverage/TestRecord, but `Url` (PascalCase) for QwietAi scans and Artifacts. MCP aliases `Url` everywhere — Pydantic will silently miss the `URL`-cased field for Coverity, Coverage, TestRecord.",
+                                         "Client uses `Build/BuildRecord` (with capital-B `BuildRecordId` param) as THE endpoint for BuildRecord lookup; no `Build/Get` exists in the BuildController (verified against radar-backend BuildController.cs - the controller exposes BuildRecord, BuildMilestone, BuildMilestoneHistory, etc., but not `Get`).",
+                                         "Coverity response field is `OutstandingDefectsFound` (per radar-client mock + slice type), NOT `OutstandingDefects` (which is what MCP CoverityResultDto aliases). Same for `URL` vs `Url`.",
+                                         "The Artifacts/Artifacts endpoint exists in radar-backend (ArtifactsController.cs `[HttpGet(\"Artifacts\")]` returns `ScannedArtifactsDto`), but radar-client never calls it — the UI reads ArtifactoryURL/ArtifactsRoot directly off the BuildRecord. So MCP\u0027s choice to call it adds a real round-trip the UI doesn\u0027t exercise; semantics are confirmed by backend but not battle-tested through the UI."
+                                     ],
+    "tools_validated":  [
+                            {
+                                "tool_name":  "radar_get_test_results",
+                                "mcp_endpoint":  "GET /api/Test/TestResults?buildRecordId=N",
+                                "mcp_request_shape":  "Query: buildRecordId (camelCase, int)",
+                                "mcp_response_shape":  "list[TestRecordDto] with TestRecordId/BuildRecordId/TestType/Platform/Architecture/Url/Result/TestSuites[{TestSuiteId,TestSuiteName,TotalNumberOfTests,TestCaseResults[{TestResultId,Name,Result}]}]",
+                                "match_status":  "partial",
+                                "severity":  "warn",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/fetchTestsEpic.ts:9-16",
+                                                              "actual_endpoint":  "GET Test/TestResults?BuildRecordId=N (resolves to /v1/api/Test/TestResults)",
+                                                              "actual_request_shape":  "Query: BuildRecordId (PascalCase, int)",
+                                                              "actual_response_shape":  "list[TestRecord] with TestRecordId/BuildRecordId/TestType/Platform/Architecture/Result/URL (ALL CAPS)/TestSuites[{TestSuiteId,TestRecordId,TestSuiteName,Result,Passed,Pending,Failed,Skipped,TotalTests,TotalNumberOfTests,TestCaseResults[{TestResultId,Name,Result}]}]",
+                                                              "mock_or_test_file":  "src/test/network/build.ts:54, src/test/mocks/build.ts:566-688"
+                                                          },
+                                "discrepancies":  [
+                                                      "Query string casing: MCP sends `buildRecordId`, client sends `BuildRecordId`. ASP.NET binding is case-insensitive so still works, but convention differs.",
+                                                      "TestRecordDto.url alias is `Url`; actual client/server field is `URL` (all uppercase) per radar-client mock + slice type. Pydantic with alias `Url` will NOT pick up `URL` — `url` will silently be None on every record returned by Radar. extra=\u0027allow\u0027 preserves the raw value but it\u0027s not surfaced through the typed field.",
+                                                      "TestSuiteDto is missing several real fields the server returns: `Result`, `Passed`, `Pending`, `Failed`, `Skipped`, `TotalTests` (extra=\u0027allow\u0027 tolerates them but they\u0027re not typed/queryable)."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/schemas/tests.py",
+                                "recommended_fix":  "Change TestRecordDto.url alias from \u0027Url\u0027 to \u0027URL\u0027 (line 74). Also add validation_alias = AliasChoices(\u0027URL\u0027,\u0027Url\u0027) if you want to tolerate both. Optionally extend TestSuiteDto with the result/count fields the client mock confirms (Passed, Pending, Failed, Skipped, TotalTests, Result). Also consider switching the buildRecordId query-param case to `BuildRecordId` in tools_tests.py:71 for client-symmetry."
+                            },
+                            {
+                                "tool_name":  "radar_get_avscan_results",
+                                "mcp_endpoint":  "GET /api/Build/Get?buildRecordId=N  +  GET /api/Artifacts/Artifacts?buildRecordId=N",
+                                "mcp_request_shape":  "Two query: buildRecordId on both",
+                                "mcp_response_shape":  "Build dict: picks AvScanStatus/AVScanStatus, AvScanError/AVScanError, AvScanDatVersion/AVScanDatVersion, AvScanJobId/AVScanJobId. Artifacts: {Url|ArtifactoryUrl, Root, Artifacts:[{Id,Path,Checksum}]}",
+                                "match_status":  "mismatch",
+                                "severity":  "critical",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/fetchBuildRecordEpic.ts (Build/BuildRecord); no client epic calls /api/Build/Get",
+                                                              "actual_endpoint":  "GET Build/BuildRecord?BuildRecordId=N (NOT Build/Get). The Artifacts/Artifacts endpoint exists on the backend (ArtifactsController) but no radar-client epic uses it — UI reads ArtifactoryURL/ArtifactsRoot directly off the BuildRecord response.",
+                                                              "actual_request_shape":  "Query: BuildRecordId (PascalCase, int)",
+                                                              "actual_response_shape":  "BuildRecord per src/redux/slices/build/types.ts:209-249 + mock_build_record (src/test/mocks/build.ts:77-132). Fields include AVScanStatus (all caps, NOT AvScanStatus), AvScanError, AvScanDatVersion, ArtifactoryURL (all caps), ArtifactoryServer, ArtifactsRoot, ArtifactoryBuildURL. There is NO AvScanJobId field in the BuildRecord type — MCP looking for AvScanJobId/AVScanJobId will always get None.",
+                                                              "mock_or_test_file":  "src/test/mocks/build.ts:77-132 (mock_build_record); src/test/network/build.ts:34-46 (mocked endpoint)"
+                                                          },
+                                "discrepancies":  [
+                                                      "BLOCKER: MCP calls /api/Build/Get — this route does NOT exist on radar-backend BuildController (verified Controllers/BuildController.cs: BuildController only exposes BuildRecord, BuildMilestone*, HighLevelBuildReport, Logs, ConsoleLog, GetParameters, GetBuildByGuid, BuildSearch* — no plain \u0027Get\u0027). This will return 404 always, so the tool will ALWAYS return not_found=True with status=None.",
+                                                      "Even if the Build/BuildRecord endpoint is substituted in: the actual field name in the BuildRecord response is `AVScanStatus` (all caps AV). The MCP\u0027s `_pick(\u0027AvScanStatus\u0027,\u0027AVScanStatus\u0027)` already tolerates this, but the docstring still implies AvScanStatus is canonical.",
+                                                      "AvScanJobId is NOT a field on BuildRecord in radar-client types — picking it from Build/BuildRecord will always yield None. May live on a different endpoint or have been removed.",
+                                                      "Artifacts/Artifacts: endpoint and shape are correct per backend (ScannedArtifactsDto returns {ArtifactoryInstanceId, ArtifactoryInstanceName, ArtifactoryInstanceUrl, ArtifactoryCredentialId, Root, Url, Artifacts:[{Id,Path,Checksum}]}). MCP reads Url/Root/Artifacts correctly. MCP\u0027s ArtifactoryUrl fallback alias is dead code (backend never returns that key).",
+                                                      "Composite consequence: any_failures will undercount because av.status will always be None (build call 404s before status can be derived)."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/tools/tests_tools.py (line 120-123)",
+                                "recommended_fix":  "Change `/api/Build/Get` to `/api/Build/BuildRecord` (tests_tools.py:121). Optionally also switch params to `BuildRecordId` (capital B) for radar-client parity even though ASP.NET binding is case-insensitive. Drop or move the AvScanJobId fields — confirm with backend whether it lives on a different model; if not, remove from AvScanResultsOutput to avoid misleading \u0027None\u0027 values. Drop the `ArtifactoryUrl` fallback in artifactory_url assignment (line 144-146) since backend always returns `Url`."
+                            },
+                            {
+                                "tool_name":  "radar_get_defects",
+                                "mcp_endpoint":  "GET /api/Coverity/CoverityResults?buildRecordId=N",
+                                "mcp_request_shape":  "Query: buildRecordId (camelCase, int)",
+                                "mcp_response_shape":  "list[CoverityResultDto{CoverityResultId,BuildRecordId,FilesAnalyzed,TotalLOCAnalyzed,FunctionsAnalyzed,PathsAnalyzed,Duration,Url,NewDefectsFound,OutstandingDefects,BuildTarget,DefectsList[{CoverityFailureId,Cid,Severity,Classification,Impact,File,Category,Type}]}]; aggregates total_outstanding/new",
+                                "match_status":  "partial",
+                                "severity":  "critical",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/fetchCoverityEpic.ts:9-16",
+                                                              "actual_endpoint":  "GET Coverity/CoverityResults?BuildRecordId=N",
+                                                              "actual_request_shape":  "Query: BuildRecordId (PascalCase, int)",
+                                                              "actual_response_shape":  "list[Coverity] per src/redux/slices/build/types.ts:103-126 and mock src/test/mocks/build.ts:468-502. Field is `OutstandingDefectsFound` (NOT `OutstandingDefects`) and `URL` (all caps, NOT `Url`). CoverityDefect entries do NOT include CoverityFailureId in the slice type (Category, Cid, Classification, File, Impact, Severity, Type only).",
+                                                              "mock_or_test_file":  "src/test/mocks/build.ts:468-502; src/test/network/build.ts:53"
+                                                          },
+                                "discrepancies":  [
+                                                      "BLOCKER for the totals aggregate: MCP CoverityResultDto.outstanding_defects has alias `OutstandingDefects` but actual server returns `OutstandingDefectsFound`. Pydantic will leave outstanding_defects=None for every row, so total_outstanding_coverity_defects will always be 0 and any_failures in the composite tool will never trigger on Coverity even when defects exist.",
+                                                      "Url alias is `Url`; actual server returns `URL` (all uppercase) — same Pydantic silent-miss as TestRecord. url field always None.",
+                                                      "CoverityFailureDto includes `CoverityFailureId` and the radar-client mock/type does not — extra=\u0027allow\u0027 tolerates the absence (defaults to None) but signals MCP may have inferred a backend field name that isn\u0027t actually sent over the wire to clients."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/schemas/tests.py (lines 167-185)",
+                                "recommended_fix":  "Change CoverityResultDto.outstanding_defects alias from \u0027OutstandingDefects\u0027 to \u0027OutstandingDefectsFound\u0027 (schemas/tests.py:181). Change CoverityResultDto.url alias from \u0027Url\u0027 to \u0027URL\u0027 (line 179). Consider using AliasChoices([\u0027OutstandingDefectsFound\u0027,\u0027OutstandingDefects\u0027]) and ([\u0027URL\u0027,\u0027Url\u0027]) for defense-in-depth. Verify the backend actually serializes CoverityFailureId — if not, drop the field."
+                            },
+                            {
+                                "tool_name":  "radar_get_code_coverage",
+                                "mcp_endpoint":  "GET /api/CodeCoverage/CodeCoverageResults?buildRecordId=N",
+                                "mcp_request_shape":  "Query: buildRecordId (camelCase, int)",
+                                "mcp_response_shape":  "list[CodeCoverageResultDto{CodeCoverageResultId,BuildRecordId,FunctionCoverage,UncoveredFunctions,DecisionCoverage,UncoveredDecision,CoverageType,CoverageTool,CoverageToolVersion,Url}]",
+                                "match_status":  "partial",
+                                "severity":  "warn",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/fetchCoverageEpic.ts:9-16",
+                                                              "actual_endpoint":  "GET CodeCoverage/CodeCoverageResults?BuildRecordId=N",
+                                                              "actual_request_shape":  "Query: BuildRecordId (PascalCase, int)",
+                                                              "actual_response_shape":  "list[Coverage] per types.ts:159-170 and mock build.ts:453-466. Fields: BuildRecordId, CodeCoverageResultId, CoverageTool, CoverageToolVersion, CoverageType, DecisionCoverage, FunctionCoverage, URL (all caps), UncoveredDecision, UncoveredFunctions.",
+                                                              "mock_or_test_file":  "src/test/mocks/build.ts:453-466; src/test/network/build.ts:56"
+                                                          },
+                                "discrepancies":  [
+                                                      "Url alias is `Url`; actual server response field is `URL` (uppercase) per radar-client. Pydantic will silently set url=None. Same fix as Coverity/TestRecord.",
+                                                      "Query string casing differs (`buildRecordId` vs `BuildRecordId`) — works due to ASP.NET case-insensitive binding."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/schemas/tests.py (line 226)",
+                                "recommended_fix":  "Change CodeCoverageResultDto.url alias from \u0027Url\u0027 to \u0027URL\u0027 on schemas/tests.py:226. Optionally use AliasChoices([\u0027URL\u0027,\u0027Url\u0027])."
+                            },
+                            {
+                                "tool_name":  "radar_get_security_scan",
+                                "mcp_endpoint":  "GET /api/QwietAi/Scans?buildRecordId=N",
+                                "mcp_request_shape":  "Query: buildRecordId (camelCase, int)",
+                                "mcp_response_shape":  "list[QwietAiScanDto{Id,AppName,Branch,Timestamp,Location,BuildRecordId,SourceCodeId,Url}]",
+                                "match_status":  "partial",
+                                "severity":  "warn",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/fetchQwietAiEpic.ts:9-16",
+                                                              "actual_endpoint":  "GET QwietAi/Scans?BuildRecordId=N",
+                                                              "actual_request_shape":  "Query: BuildRecordId (PascalCase, int)",
+                                                              "actual_response_shape":  "list[QwietAiScan] per mock build.ts:522-547. Fields: AppName, Id, Url (PascalCase, NOT URL), Location, SourceCode (nested object {GithubInstanceName, Id, Hash, Path, Url} — NOT a flat SourceCodeId), Timestamp, Branch.",
+                                                              "mock_or_test_file":  "src/test/mocks/build.ts:522-547; src/test/network/build.ts:58"
+                                                          },
+                                "discrepancies":  [
+                                                      "MCP\u0027s QwietAiScanDto.source_code_id (alias \u0027SourceCodeId\u0027) is wrong — the client mock shows a NESTED `SourceCode` object (with GithubInstanceName, Id, Hash, Path, Url) or null. MCP\u0027s flat SourceCodeId int will always be None. The composite GitCheckouts in build.ts:402-428 also shows the same nested-object shape under `QwietAIScans`.",
+                                                      "Url alias HERE is correctly `Url` (not URL) per client — this one is right. Good catch.",
+                                                      "Query string casing differs (works regardless)."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/schemas/tests.py (lines 247-259)",
+                                "recommended_fix":  "Replace QwietAiScanDto.source_code_id with a nested optional submodel `source_code: SourceCodeRefDto | None = Field(default=None, alias=\u0027SourceCode\u0027)` where SourceCodeRefDto holds GithubInstanceName/Id/Hash/Path/Url. If you want a flat id, derive it post-validation from source_code.id. Verify with backend QwietAiController whether SourceCodeId is also sent at top-level — current radar-client evidence says no."
+                            },
+                            {
+                                "tool_name":  "radar_get_full_quality_summary",
+                                "mcp_endpoint":  "Composite — fans out radar_get_test_results, radar_get_avscan_results, radar_get_defects, radar_get_code_coverage, radar_get_security_scan via asyncio.gather",
+                                "mcp_request_shape":  "BuildRecordIdInput",
+                                "mcp_response_shape":  "FullQualitySummary{tests, av_scan, defects, coverage, security, any_failures, fetch_errors}",
+                                "match_status":  "not_applicable",
+                                "severity":  "critical",
+                                "radar_client_evidence":  {
+                                                              "epic_file":  "src/redux/epics/build/loadAllDataEpics.ts (parallel multi-fetch pattern in the UI is comparable)",
+                                                              "actual_endpoint":  "N/A — no single backend endpoint",
+                                                              "actual_request_shape":  "",
+                                                              "actual_response_shape":  "",
+                                                              "mock_or_test_file":  ""
+                                                          },
+                                "discrepancies":  [
+                                                      "Inherits every sub-tool defect. Most severe knock-on effects: (1) av.status will ALWAYS be None because the underlying /api/Build/Get path doesn\u0027t exist → any_failures will never trigger on AV. (2) defects.total_outstanding_coverity_defects will ALWAYS be 0 because OutstandingDefects alias is wrong (server sends OutstandingDefectsFound) → any_failures will never trigger on Coverity. (3) Test-record `result` field is unaffected (no alias change needed there), so the failed-test path of any_failures is the ONLY working signal of failure today.",
+                                                      "Concretely: a build with AV=Failed and 50 outstanding Coverity defects will return any_failures=False unless a TestRecord also has Result=\u0027Failed\u0027. Composite is functionally broken until the avscan + defects fixes land."
+                                                  ],
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/tools/tests_tools.py + schemas/tests.py",
+                                "recommended_fix":  "Land the fixes for radar_get_avscan_results (switch Build/Get → Build/BuildRecord) and radar_get_defects (OutstandingDefects → OutstandingDefectsFound) first. After those, this composite tool will start producing accurate any_failures values. No code change in this tool itself is needed beyond what those root fixes provide."
+                            }
+                        ]
+}

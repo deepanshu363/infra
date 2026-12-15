@@ -1,0 +1,134 @@
+import groovy.json.JsonSlurper
+import groovy.json.JsonSlurperClassic
+import groovy.json.JsonOutput
+import jenkins.model.Jenkins
+import hudson.model.User
+import hudson.util.Secret
+import java.net.HttpURLConnection
+import java.net.URL
+
+// API URLs
+def apiUrl = "https://radar-qa.orbit.corp.entsec.com:8080/v1/"
+
+node("mlos3_latest") {
+    prebuild {
+        // Main execution
+        def authToken = getQAToken()
+
+        def headers = [
+            'Authorization': "Bearer ${authToken}",
+            'Content-Type': 'application/json'
+        ]
+
+        def buildRecordId = "1657588" // Parameterize this variable
+        def urls = [
+            "/api/Bom/BuildDependencyGraph?buildRecordId=${buildRecordId}",
+            "/api/Proxy/Settings",
+            "/api/Provisioning/UnassignedIPs",
+            "/api/Provisioning/GetActiveVMs",
+            "/api/Provisioning/Templates",
+            "/api/Protex/ProtexResults?buildRecordId=1656451",
+            "/api/Product/Servers",
+            "/api/Product/Server?productId=365",
+            "/api/Product/GetProductByShortName?shortName=ProTeTo",
+            "/api/Product/GetAllProducts",
+            "/api/Bom/ArtifactoryDependencies?buildRecordId=${buildRecordId}",
+            "/api/Bom/BuildDependencyTable?buildRecordId=${buildRecordId}",
+            "/api/Build/BuildRecord?buildRecordId=${buildRecordId}",
+            "/api/Build/BuildMilestoneHistory?buildRecordId=${buildRecordId}",
+            "/api/Build/BuildMilestoneProgressions?buildRecordId=${buildRecordId}",
+            "/api/DockerImage/Images?productName=ProTeTo",
+            "/api/JobTriggerConfig/JobTriggerConfig?productId=365",
+            "/api/JobTriggerConfig/Triggers?productId=365",
+            "/api/Membership/Groups",
+            "/api/Build/HighLevelBuildReport?productName=ProTeTo&componentName=NPS_Tests&componentVersion=0.0.1&buildNumber=20872&branch=Orbit_Test",
+            "/api/Build/BuildSearch?productName=ProTeTo&componentName=NPS_Tests&componentVersion=0.0.1&milestone=Build%20Passed&useExactMilestone=false",
+            "/api/Build/Logs?buildRecordId=${buildRecordId}",
+            "/api/Build/BuildRecord?BuildRecordId=1656064",
+            "/api/Build/BuildRecords?BuildRecordId=${buildRecordId}",
+            "/api/Build/GetLatestPromotedBuilds?minutes=30",
+            "/api/Build/BuildSearchByType?productName=ProTeTo&componentName=NPS_Tests&componentVersion=0.0.1",
+            "/api/Build/GetBuildsByComponentForAllVersion?componentName=NPS_Tests",
+            "/api/Build/GetBuildsWithIDsByComponentForAllVersions?componentName=NPS_Tests",
+            "/api/Build/ConsoleLog?buildRecordId=${buildRecordId}",
+            "/api/Build/GetParameters?buildRecordId=${buildRecordId}"
+        ]
+
+        urls.each { url ->
+            println(url)
+            def apiResponse = sendRequestGet(url, headers)
+            println("Response Code: ${apiResponse.code}")
+
+            if (url == "/api/Build/BuildRecord?BuildRecordId=1656064") {
+                println("Response Body: ${apiResponse.body}")
+            }
+        }
+    }
+}
+
+// Function to send GET request
+def sendRequestGet(url, headers) {
+def apiUrl = "https://radar-qa.orbit.corp.entsec.com:8080/v1/"
+
+    def connection = new URL(apiUrl + url).openConnection() as HttpURLConnection
+    connection.setRequestMethod("GET")
+    headers.each { key, value -> connection.setRequestProperty(key, value) }
+    
+    def responseCode = connection.responseCode
+    def responseBody = responseCode == 200 ? connection.inputStream.text : connection.errorStream?.text ?: "Error reading response"
+    
+    return [code: responseCode, body: responseBody]
+}
+
+// Function to get auth token
+def getQAToken() {
+    String cmdUsername = null
+    String cmdPassword = null
+    def api_url = 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/membership/authenticate'
+
+    withCredentials([usernamePassword(credentialsId: 'anuragcred', passwordVariable: 'pwd', usernameVariable: 'username')]) {
+        cmdUsername = username
+        cmdPassword = pwd
+    }
+
+    def json_body = [
+        username: cmdUsername,
+        password: cmdPassword
+    ]
+
+    def json_string = JsonOutput.toJson(json_body)
+    HttpURLConnection connection = null
+    def response = null
+
+    try {
+        connection = new URL(api_url).openConnection() as HttpURLConnection
+        connection.setRequestMethod("POST")
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setDoOutput(true)
+
+        // Write the JSON string to the output stream
+        OutputStream os = connection.getOutputStream()
+        os.write(json_string.getBytes("UTF-8"))
+        os.flush()
+        os.close() // Close output stream after writing
+
+        def responseCode = connection.responseCode
+        if (responseCode == 200) {
+            response = connection.inputStream.text
+        } else {
+            response = connection.errorStream?.text ?: "Unknown error"
+            throw new Exception("Error authenticating: ${response}")
+        }
+    } catch (Exception e) {
+        println("Exception occurred: ${e.message}")
+        throw e
+    } finally {
+        if (connection != null) {
+            connection.disconnect()
+        }
+    }
+
+    def parsedResponse = new JsonSlurperClassic().parseText(response)
+    return parsedResponse.Token
+}
+

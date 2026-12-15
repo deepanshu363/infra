@@ -1,0 +1,260 @@
+﻿<h2 id="kubernetes-basics">Kubernetes basics â€” the container orchestration layer that runs your Orbit pods</h2>
+
+<div class="story">
+<strong>THE STORY.</strong> Imagine you run a small pizza shop with one oven. Easy â€” you load pizzas, they come out, you serve them. Now imagine you run a chain of 500 ovens across 20 kitchens. Some ovens die. Some are overloaded on Friday night. When you release a new recipe, you cannot walk to every oven to update it. Customers still want their pizza in ten minutes. You need a robot manager who knows where every oven is, restarts dead ones, spreads new orders to whichever kitchen has capacity, upgrades recipes without dropping any orders, and gives every oven a stable phone number so the delivery drivers can find it.
+<br><br>
+That robot manager is <strong>Kubernetes</strong>. The ovens are <strong>containers</strong>. Containers by themselves solved <em>packaging</em> â€” bundle an app with its dependencies so it runs the same on every machine. But packaging one app is easy; running 500 containers across 20 machines, some crashing, some needing more capacity, some talking to each other, all being upgraded on Tuesday â€” that is impossible by hand. Kubernetes is the operations layer that watches your containers and keeps them in the shape you asked for.
+<br><br>
+When you see a pod name like <code>mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-2p6v4</code> in a Jenkins console, you are looking at one container Kubernetes spun up on some machine to run one Orbit build. When the build ends, Kubernetes deletes it. Ten seconds later a fresh one appears for the next build. You never SSH to a build agent because there is no permanent agent â€” just a stream of short-lived pods.
+</div>
+
+<h3>Why it exists â€” Google's Borg, then the world</h3>
+
+<p>Google had this problem before anyone else. By the mid-2000s they were running billions of containers a week across hundreds of thousands of machines to power Search, Gmail, and YouTube. Internally they built a system called <strong>Borg</strong> to schedule these workloads. Borg was a closely-held secret weapon for a decade.</p>
+
+<p>In 2014 Google released a cleaned-up, open-source rewrite of Borg's ideas and called it <strong>Kubernetes</strong> (Greek for "helmsman" â€” the K in K8s is the first letter, the 8 counts the letters between K and s). They donated it to the Cloud Native Computing Foundation in 2015. Within four years Kubernetes had become the default container orchestrator across the entire industry â€” Amazon, Microsoft, IBM, Red Hat, and every startup adopted it. Docker's own orchestrator (Swarm) lost decisively.</p>
+
+<p>Today when someone says "we run in the cloud" they usually mean "we run on Kubernetes on top of AWS or GCP or Azure." Netflix, Spotify, Reddit, Airbnb, Shopify, Pinterest all run their user-facing microservices on Kubernetes. Every SaaS product built after roughly 2018 assumes Kubernetes underneath. Data teams run Apache Spark on Kubernetes. ML teams run distributed training with Kubeflow or Ray on Kubernetes. CI/CD systems (including Orbit's Jenkins build agents) run on Kubernetes.</p>
+
+<h3>The core objects â€” the seven nouns you need</h3>
+
+<p>Kubernetes is a big system but its vocabulary is surprisingly small. Learn these seven objects and 80% of what people say about Kubernetes will make sense.</p>
+
+<table>
+<tr><th>Object</th><th>What it is</th><th>Orbit analogy</th></tr>
+<tr><td><strong>Pod</strong></td><td>One or more containers that share a network address and a filesystem. The smallest thing Kubernetes will schedule. Usually one container per pod.</td><td>One Jenkins build agent (that <code>mlos3-...-5pgx2</code> thing)</td></tr>
+<tr><td><strong>Node</strong></td><td>A physical or virtual machine that pods run on. Has a name like <code>gke-orbit-qa-cluster-primary-node-poo-d02fc73c-7q54</code>.</td><td>One GCP VM in the Orbit QA cluster</td></tr>
+<tr><td><strong>Cluster</strong></td><td>A collection of nodes managed by one control plane. Pods are scheduled across the cluster's nodes.</td><td>The whole "orbit-qa" GKE cluster</td></tr>
+<tr><td><strong>Deployment</strong></td><td>"Run N copies of this pod, keep them healthy, roll out new versions safely."</td><td>Radar backend running 3 replicas</td></tr>
+<tr><td><strong>Service</strong></td><td>A stable network name (DNS entry + virtual IP) that routes traffic to whichever pods currently exist. Pods come and go; the Service address does not.</td><td><code>http://radar-backend.orbit-qa.svc.cluster.local</code></td></tr>
+<tr><td><strong>Namespace</strong></td><td>A logical partition inside a cluster. Objects in different namespaces can share names without colliding.</td><td><code>orbit-qa</code>, <code>orbit-prod</code>, <code>kube-system</code></td></tr>
+<tr><td><strong>ConfigMap / Secret</strong></td><td>Key-value blobs that get injected into pods as environment variables or files. ConfigMap for non-sensitive config, Secret for passwords/tokens.</td><td>Jenkins URL in ConfigMap, service-account token in Secret</td></tr>
+</table>
+
+<p>A useful mental picture: a <strong>Deployment</strong> tells Kubernetes "keep three copies of this Pod running." Kubernetes decides which <strong>Nodes</strong> to place them on. A <strong>Service</strong> in front of them gives clients a stable address, so when one pod dies and Kubernetes replaces it (with a new IP), clients do not notice.</p>
+
+<div class="remember">
+<strong>REMEMBER.</strong> Pods are cattle, not pets. They are cheap, disposable, and get random names with random suffixes. Never grow attached to one. If you find yourself SSHing into a pod to "fix" it, you are doing it wrong â€” kill it and let Kubernetes make a new one.
+</div>
+
+<h3>kubectl â€” the one command you drive it with</h3>
+
+<p><code>kubectl</code> (pronounced "cube-cuttle" or "cube-control", nobody agrees) is the CLI that talks to a cluster's API server. Every action goes through it or through YAML you feed to it.</p>
+
+<pre><code># Show all pods in the current namespace
+kubectl get pods
+
+# All pods in the orbit-qa namespace
+kubectl get pods -n orbit-qa
+
+# All pods in every namespace
+kubectl get pods --all-namespaces
+
+# Details about one pod â€” the ground truth for "why is this broken?"
+kubectl describe pod mlos3-mlos3-latest-abc-5pgx2 -n orbit-qa
+
+# Stream its logs
+kubectl logs -f mlos3-mlos3-latest-abc-5pgx2 -n orbit-qa
+
+# Get a shell inside the running container
+kubectl exec -it mlos3-mlos3-latest-abc-5pgx2 -n orbit-qa -- bash
+
+# Show nodes and their capacity
+kubectl get nodes -o wide
+
+# Apply a YAML file (create or update)
+kubectl apply -f deployment.yaml
+
+# Watch a rollout finish
+kubectl rollout status deploy/radar-backend -n orbit-qa
+
+# Delete a pod (Kubernetes will replace it if a Deployment owns it)
+kubectl delete pod mlos3-mlos3-latest-abc-5pgx2 -n orbit-qa
+</code></pre>
+
+<p>The two commands you will use most as a QA engineer are <code>kubectl logs</code> and <code>kubectl describe pod</code>. Logs give you the app's stdout/stderr; <code>describe</code> gives you Kubernetes' own account of what happened (image pull failures, scheduling errors, OOMKills, restart counts).</p>
+
+<h3>YAML manifests â€” declarative, not imperative</h3>
+
+<p>You do not tell Kubernetes "start a pod." You write a YAML file describing what should exist, hand it to Kubernetes, and Kubernetes figures out how to make reality match. This is called <strong>declarative</strong> configuration and it is the core mental shift.</p>
+
+<pre><code># radar-backend.yaml â€” a real Deployment + Service pair
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radar-backend
+  namespace: orbit-qa
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: radar-backend
+  template:
+    metadata:
+      labels:
+        app: radar-backend
+    spec:
+      containers:
+      - name: api
+        image: gcr.io/orbit-qa/radar-backend:1.42.0
+        ports:
+        - containerPort: 8080
+        env:
+        - name: JENKINS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: orbit-config
+              key: jenkins-url
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-creds
+              key: token
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radar-backend
+  namespace: orbit-qa
+spec:
+  selector:
+    app: radar-backend
+  ports:
+  - port: 80
+    targetPort: 8080
+  type: ClusterIP
+</code></pre>
+
+<p>You <code>kubectl apply -f radar-backend.yaml</code> once. Kubernetes creates three pods running the <code>radar-backend:1.42.0</code> image, injects the Jenkins URL and token, and puts a Service in front. Later you edit the image to <code>1.43.0</code> and <code>apply</code> again â€” Kubernetes rolls out new pods one at a time, killing old ones only after new ones are healthy. Zero downtime, no scripts.</p>
+
+<h3>The control loop â€” the pattern behind everything</h3>
+
+<p>Every piece of Kubernetes follows the same pattern, called the <strong>control loop</strong> or <strong>reconciliation loop</strong>:</p>
+
+<div class="diagram">
+   <span class="b">DESIRED STATE</span>              <span class="b">ACTUAL STATE</span>
+   (your YAML)                (what's really running)
+        |                            |
+        +------------+---------------+
+                     |
+                     v
+           +-------------------+
+           |    CONTROLLER     |    reads both, every few seconds
+           +-------------------+
+                     |
+                     v
+             <span class="g">take action to</span>
+             <span class="g">close the gap</span>
+        (start pod, kill pod, scale up,
+         update image, reroute traffic)
+</div>
+
+<p>You said "3 replicas." One dies. The Deployment controller notices actual=2, desired=3, starts a new pod. You changed image tag to <code>1.43.0</code>. The controller notices the running pods are on <code>1.42.0</code>, starts a new pod on <code>1.43.0</code>, waits for it to be healthy, then kills one <code>1.42.0</code> pod, and repeats until all three are on the new version.</p>
+
+<p>This is why Kubernetes feels magical. You never write "if crashed, restart" logic. You declare the end state and the controllers converge to it forever.</p>
+
+<h3>Where Orbit fits â€” Jenkins agents as pods</h3>
+
+<p>Now the payoff. When you see this in a Jenkins console log:</p>
+
+<pre><code>Running on mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-2p6v4 in /home/jenkins/agent/workspace/...
+</code></pre>
+
+<p>Here is what happened. Jenkins' <strong>kubernetes-plugin</strong> saw a build queued for label <code>mlos3-latest</code>. It looked up the pod template for that label (defined in Jenkins' cloud config), which says "run image <code>gcr.io/orbit/mlos3:latest</code> with these resources." The plugin called the Kubernetes API and said "please create a pod from this template." Kubernetes' scheduler picked a node with capacity (say <code>gke-orbit-qa-cluster-primary-node-poo-d02fc73c-7q54</code>) and started the pod. The pod's container ran a Jenkins agent process, which connected back to the Jenkins master and identified itself. Jenkins assigned it the build. When the build finished, the plugin deleted the pod. All that happened in about 30 seconds.</p>
+
+<p>The trailing <code>-2p6v4</code> is a random 5-character suffix Kubernetes adds so multiple pods from the same template do not collide. If two mlos3 builds run at the same time you get two pods, one <code>...-2p6v4</code> and one <code>...-x8kqm</code>. They land on different (or the same) nodes and never see each other.</p>
+
+<p>Contrast with an <strong>NPS</strong> build (the other Orbit path, covered in <code>orbit-node-execution.md</code>): NPS provisions a whole VM per build. K8s pods spin up in seconds and share the node's kernel; NPS VMs take minutes and boot a fresh kernel. Pods win for anything that can run in Linux containers; VMs win for Windows, macOS, and kernel-level tests.</p>
+
+<h3>Managed Kubernetes â€” GKE, EKS, AKS</h3>
+
+<p>Running the Kubernetes control plane yourself is painful (etcd backups, certificate rotation, upgrades). So the cloud providers offer <strong>managed Kubernetes</strong> where they run the control plane for you and you only care about your workloads:</p>
+
+<table>
+<tr><th>Service</th><th>Provider</th><th>You see it in Orbit as</th></tr>
+<tr><td><strong>GKE</strong> (Google Kubernetes Engine)</td><td>Google Cloud (GCP)</td><td>Orbit QA and PROD clusters. Nodes named <code>gke-orbit-qa-cluster-...</code></td></tr>
+<tr><td><strong>EKS</strong> (Elastic Kubernetes Service)</td><td>Amazon Web Services</td><td>Not used by Orbit; you may see it in vendor tools</td></tr>
+<tr><td><strong>AKS</strong> (Azure Kubernetes Service)</td><td>Microsoft Azure</td><td>Not used by Orbit</td></tr>
+</table>
+
+<p>All three run standard Kubernetes underneath â€” the same <code>kubectl</code> commands work everywhere. The differences are billing, integration with the cloud's other services (IAM, load balancers, DNS), and how you provision nodes.</p>
+
+<h3>Networking â€” every pod gets an IP</h3>
+
+<p>One of the surprising things about Kubernetes: every pod gets its own IP address on a flat cluster-wide network. Two pods on different nodes can talk to each other by IP as if they were on the same LAN. No port mapping, no NAT (usually).</p>
+
+<p>This is implemented by a <strong>CNI plugin</strong> (Container Network Interface) â€” Calico, Flannel, or Cilium are the popular ones. GKE has its own. You rarely deal with them directly.</p>
+
+<p>A <strong>Service</strong> gets a stable virtual IP (called a ClusterIP) plus a DNS name like <code>radar-backend.orbit-qa.svc.cluster.local</code>. When a pod inside the cluster hits that DNS name, a component called <strong>kube-proxy</strong> load-balances the connection to one of the backing pods. Pods can come and go; the Service address is stable forever.</p>
+
+<p>For external traffic (users hitting a UI from the internet) you use a Service of type <code>LoadBalancer</code> or an <strong>Ingress</strong>, which provisions a real cloud load balancer (a GCP L7 LB, an AWS ALB) and points it at the pods.</p>
+
+<h3>Storage â€” Persistent Volumes and StatefulSets</h3>
+
+<p>Pods are ephemeral. Their local disk is wiped when the pod dies. So how do databases run on Kubernetes?</p>
+
+<p>The answer is <strong>PersistentVolumeClaims</strong> (PVCs). A pod says "I need 20GB of storage." Kubernetes provisions a cloud disk (a GCP Persistent Disk, an AWS EBS volume), mounts it into the pod, and remembers the association even if the pod restarts on a different node.</p>
+
+<p>For workloads that need stable identity (databases, message queues, anything with peer-to-peer replication), you use a <strong>StatefulSet</strong> instead of a Deployment. StatefulSet pods get predictable names (<code>postgres-0</code>, <code>postgres-1</code>, <code>postgres-2</code>) and each one has its own PVC that follows it around.</p>
+
+<p>Orbit's build pods do not use persistent storage â€” they are stateless, each build starts from a fresh image. This is why they can be killed and replaced freely.</p>
+
+<div class="warn">
+<strong>GOTCHA â€” pods evict without warning.</strong> Kubernetes will evict pods for many reasons: the node is being drained for maintenance, another pod needs the memory more, an autoscaler is shrinking the cluster, a node just crashed. Design assuming any pod can disappear at any moment. If your test writes state to <code>/tmp</code> and reads it 10 minutes later, you may find yourself in a new pod with an empty <code>/tmp</code>.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” image pull failures are silent in some UIs.</strong> If you push a Deployment with a typo in the image name (<code>orbi/radar-backend</code> instead of <code>orbit/radar-backend</code>), the pods will sit in <code>ImagePullBackOff</code> forever. Some dashboards show them as "Pending" with no explanation. Always <code>kubectl describe pod &lt;name&gt;</code> â€” the Events section at the bottom tells you exactly why.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” resource requests vs limits.</strong> Every container declares <code>requests</code> (what Kubernetes reserves for it) and <code>limits</code> (the hard ceiling). Set requests too low, the scheduler packs the node too tight and pods get OOMKilled under load. Set limits too high, you waste cluster capacity. Set no requests at all, the scheduler assumes zero and packs the node like sardines. When an Orbit build mysteriously dies with exit code 137, that is <code>SIGKILL</code> from the OOM killer â€” the container exceeded its memory limit.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” namespaces are logical, not physical.</strong> Putting pods in different namespaces does <em>not</em> stop them from stealing each other's CPU and memory on a shared node. To actually cap a namespace's resource use, you need a <code>ResourceQuota</code> object.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” <code>kubectl exec</code> is not SSH.</strong> It uses your Kubernetes RBAC credentials (not SSH keys), leaves no session record on the pod, and dies the instant you disconnect. If you exec in and start a long-running command without <code>nohup</code>, it will die when your <code>kubectl</code> connection times out. Do all real work through jobs, not interactive shells.
+</div>
+
+<h3>Container runtime â€” Kubernetes does not build images</h3>
+
+<p>A subtle but important point: Kubernetes does not build container images. It only runs them. The building happens in your CI (in Orbit's case, Jenkins jobs that call <code>docker build</code> or <code>kaniko</code>), which pushes the resulting image to a <strong>container registry</strong> (Google Container Registry, Docker Hub, Harbor). Kubernetes pulls the image from the registry when it starts a pod.</p>
+
+<p>The component on each node that actually runs containers is the <strong>container runtime</strong>. It used to be Docker Engine; now it is almost always <strong>containerd</strong> (which was extracted from Docker) or <strong>CRI-O</strong>. This transition happened in 2020-2022 and made no visible difference â€” the OCI image format is the same.</p>
+
+<div class="deep">
+<strong>GOING DEEPER â€” the control plane, one paragraph each.</strong>
+
+<p>Every Kubernetes cluster has five control-plane components. Managed services (GKE, EKS) run them for you; if you run Kubernetes on bare metal you have to babysit them yourself.</p>
+
+<p><strong>API server</strong> (<code>kube-apiserver</code>) â€” the front door. Every <code>kubectl</code> command, every controller, every kubelet talks HTTPS to the API server. It validates requests, checks RBAC, and writes accepted changes to etcd. If the API server is down, you cannot make any changes (but existing pods keep running).</p>
+
+<p><strong>etcd</strong> â€” a distributed key-value store that holds the entire state of the cluster: every pod, every Service, every ConfigMap, every secret. Kubernetes is effectively "a bunch of controllers watching etcd through the API server and taking action." If etcd is corrupted, your cluster is dead â€” this is why every serious cluster runs etcd on three or five machines with snapshot backups. Losing etcd without a backup means rebuilding the cluster from your YAML manifests.</p>
+
+<p><strong>controller-manager</strong> (<code>kube-controller-manager</code>) â€” one binary that runs many controllers: the Deployment controller that reconciles ReplicaSets, the Node controller that marks unresponsive nodes as NotReady, the ServiceAccount controller, the Namespace controller, and about thirty others. Each one is a control loop watching its slice of state.</p>
+
+<p><strong>scheduler</strong> (<code>kube-scheduler</code>) â€” watches for pods in state "Pending" (no node assigned) and decides which node to place them on. Filters nodes by capacity, taints, affinity rules, then scores the remaining candidates and picks the best. This is a hot topic for optimization; the default scheduler is fine for 99% of workloads.</p>
+
+<p><strong>kubelet</strong> â€” the agent that runs on every node (not in the control plane, but paired with it). Watches the API server for pods assigned to its node and tells the container runtime to start them. Reports back node and pod health. When a pod dies, kubelet is the thing that notices.</p>
+
+<p>There is also <strong>kube-proxy</strong> on every node, which programs iptables (or IPVS) rules so Service virtual IPs route to pod IPs. And on GKE specifically, Google runs a fleet of extra components (metadata server, node problem detector, logging agent) that you rarely see but that make the cluster feel managed.</p>
+</div>
+
+<div class="remember">
+<strong>REMEMBER â€” the four-line summary.</strong>
+<br>
+1. Kubernetes runs containers on a fleet of machines and keeps them alive.<br>
+2. You write YAML describing the desired state; controllers converge reality to match.<br>
+3. Pods are disposable, get random suffixes, and die freely. Services give stable addresses.<br>
+4. Orbit's Jenkins agents are pods scheduled by the kubernetes-plugin â€” that is what those <code>mlos3-...-5pgx2</code> names mean.
+</div>

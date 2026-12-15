@@ -1,0 +1,82 @@
+diff --git a/roles/orbit/files/jcasc/admin-jobs.yaml b/roles/orbit/files/jcasc/admin-jobs.yaml
+index 3fdca885..d48f6374 100644
+--- a/roles/orbit/files/jcasc/admin-jobs.yaml
++++ b/roles/orbit/files/jcasc/admin-jobs.yaml
+@@ -16,21 +16,19 @@ jobs:
+                 verboseLogging(false)
+                 path('/var/jenkins_config/jobs')
+               }
+-              scriptPath('uploadConsoleTextToArtifactory.groovy')
+             }
+-            lightweight(false)
++            scriptPath('uploadConsoleTextToArtifactory.groovy')
++            lightweight(true)
+           }
+         }
+       }
+   - script: >
+       pipelineJob('ADMIN/removeIdleNodes'){
++        logRotator {
++          numToKeep(30)
++        }
+         triggers {
+-          hudsonStartupTrigger {
+-            nodeParameterName("master")
+-            label("master")
+-            quietPeriod("0")
+-            runOnChoice("False")
+-          }
++          cron('H */2 * * *')
+         }
+         definition {
+           cpsScm {
+@@ -42,11 +40,9 @@ jobs:
+                 verboseLogging(false)
+                 path('/var/jenkins_config/jobs')
+               }
+-              scriptPath('removeIdleNodes.groovy')
+-            }
+-            triggers {
+-                cron('H 23 * * *')
+             }
++            scriptPath('removeIdleNodes.groovy')
++            lightweight(true)
+           }
+         }
+       }
+diff --git a/roles/orbit/files/jobs/removeIdleNodes.groovy b/roles/orbit/files/jobs/removeIdleNodes.groovy
+index c0f1f49a..81f0f29b 100644
+--- a/roles/orbit/files/jobs/removeIdleNodes.groovy
++++ b/roles/orbit/files/jobs/removeIdleNodes.groovy
+@@ -1,15 +1,16 @@
+-properties([pipelineTriggers([cron('H 23 * * *')])])
+-steps.node('OrbitBuildNode') {
+-	stage('Remove offline/Idle nodes') {
+-		def allNodes = jenkins.model.Jenkins.instance.nodes
+-		def epoch_milis = System.currentTimeMillis()
+-		for (def node in allNodes) {
+-			if (node.getComputer().isOffline()) {
+-				hours_idle = ((epoch_milis - node.getComputer().getIdleStartMilliseconds() )/ (1000*60*60))
+-				if (hours_idle >= 1.0){
+-					 agent.RemoveNodeFromMaster(node.nodeName)
+-				}
+-			}
+-		}
+-	}
++properties([buildDiscarder(logRotator(numToKeepStr: '30'))])
++stage('Remove offline and idle nodes') {
++  def allNodes = jenkins.model.Jenkins.instance.nodes
++  def epoch_milis = System.currentTimeMillis()
++  println "There are a total of ${allNodes.size()} connected agents."
++  for (def node in allNodes) {
++    if (node.computer.offline) {
++      def hours_idle = (epoch_milis - node.computer.idleStartMilliseconds ) / (1000 * 60 * 60)
++      println "Agent '${node.nodeName}' is offline for ${hours_idle} hours."
++      if (hours_idle >= 1.0) {
++        println "Removing agent '${node.nodeName}' due to inactivity."
++        agent.RemoveNode(node.nodeName)
++      }
++    }
++  }
+ }
+

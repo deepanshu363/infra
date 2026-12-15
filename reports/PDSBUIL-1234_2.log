@@ -1,0 +1,1325 @@
+﻿Started by user radarserviceaccount(proteto)
+ > git rev-parse --resolve-git-dir /var/lib/jenkins/caches/git-5bbbb5e33630acd66d2766a066289163/.git # timeout=10
+Setting origin to git@github.trellix.com:trellix-utilities/signing_automation.git
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/signing_automation.git # timeout=10
+Fetching origin...
+Fetching upstream changes from origin
+ > git --version # timeout=10
+ > git --version # 'git version 2.52.0'
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+[INFO] Currently running in a labeled security context
+[INFO] Currently SELinux is 'enforcing' on the host
+ > /usr/bin/chcon --type=ssh_home_t /var/lib/jenkins/caches/git-5bbbb5e33630acd66d2766a066289163@tmp/jenkins-gitclient-ssh3995528861628129542.key
+ > git fetch --no-tags --force --progress -- origin +refs/heads/*:refs/remotes/origin/* # timeout=10
+Seen branch in repository origin/ORST-4141
+Seen branch in repository origin/PDSBUIL-1234
+Seen branch in repository origin/check_notarization
+Seen branch in repository origin/deepanshu_fix
+Seen branch in repository origin/deepanshu_skyhigh_fix
+Seen branch in repository origin/main
+Seen branch in repository origin/master
+Seen branch in repository origin/notary_tool
+Seen branch in repository origin/skyhigh_notarization
+Seen 9 remote branches
+Obtained orbit_jobs/NotarizationJob.groovy from 7bae8e93a6961951ec7b53bbbfcb86ac6c23a522
+Loading library orbit@Pipeline-common-2.38.0
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/on_Notarization_Job_PDSBUIL-1234@libs/6631648c53d48972325b6ba5326f6b69cd91e2cd75121d9f52ef10d5293d4da7
+Processed 112 files (0 new, 112 modified, 0 deleted)
+FSSCM.check completed in 17 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[12:03:05.690] WARN [deprecated()] [DEPRECATED] Method buildnode() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] echo
+[12:03:06.115] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:03:06.304] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-941116-request.json, --response-file, /tmp/http-941116-response.json]
+[Pipeline] echo
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:07.134] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:03:07.218] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-564574-request.json, --response-file, /tmp/http-564574-response.json]
+[Pipeline] echo
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Agent mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2 is provisioned from template mlos3 mlos3_latest mlos3_latest-old mlos3_stable
+Running on mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2 in /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] echo
+[12:03:14.763] DEBUG [radar()] Creating the build record in Radar...
+[Pipeline] echo
+[12:03:14.782] DEBUG [utils.mapReporter()] 
+Branch (java.lang.String): PDSBUIL-1234
+BuildMilestone (java.lang.String): Queued
+BuildSystemJobName (java.lang.String): Notarization_Job
+BuildSystemNumber (java.lang.String): 2
+Component (java.lang.String): MAC_Notarization
+ComponentVersion (java.lang.String): 1.0.0
+Guid (java.lang.String): bd2360f4-a535-48a3-a6b8-127e1ee7ad27
+KickOffComment (null): null
+PackageToBuildNumber (null): null
+PackageToLatestBuildMilestone (null): null
+PackageType (null): null
+Parameters (null): [orbitComponentName:Notarization, ecmBuildOverrride:, artifactoryRepository:isecg-test-appbuild-local/Notarization_notarization, ecmProjectName:, customBuildParameters:, orbitGUID:bd2360f4-a535-48a3-a6b8-127e1ee7ad27, helperNodeLabel:mlos3_latest, files:McAfee-MacInstaller-3.3-700.dmg,files/toNotarize/DynamicBranding.pkg, orbitBuildOverrride:notarization,3897, jobType:ORBIT, execute:true, devEmailDL:deepanshu.aggarwal@trellix.com]
+Product (java.lang.String): Notarization
+Type (java.lang.String): Build
+Url (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/
+UserInfo (java.lang.String): radarserviceaccount(proteto)
+[Pipeline] echo
+[12:03:14.821] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:03:14.901] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-505451-request.json, --response-file, /tmp/http-505451-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord", "token": "orbit_radar_cred", "master": true, "json": {"Branch": "PDSBUIL-1234", "BuildMilestone": "Queued", "BuildSystemJobName": "Notarization_Job", "BuildSystemNumber": "2", "Component": "MAC_Notarization", "ComponentVersion": "1.0.0", "Guid": "bd2360f4-a535-48a3-a6b8-127e1ee7ad27", "KickOffComment": null, "PackageToBuildNumber": null, "PackageToLatestBuildMilestone": null, "PackageType": null, "Parameters": {"orbitComponentName": "Notarization", "ecmBuildOverrride": "", "artifactoryRepository": "isecg-test-appbuild-local/Notarization_notarization", "ecmProjectName": "", "customBuildParameters": "", "orbitGUID": "bd2360f4-a535-48a3-a6b8-127e1ee7ad27", "helperNodeLabel": "mlos3_latest", "files": "McAfee-MacInstaller-3.3-700.dmg,files/toNotarize/DynamicBranding.pkg", "orbitBuildOverrride": "notarization,3897", "jobType": "ORBIT", "execute": true, "devEmailDL": "deepanshu.aggarwal@trellix.com"}, "Product": "Notarization", "Type": "Build", "Url": "https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/", "UserInfo": "radarserviceaccount(proteto)"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildRecord HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:15.470] INFO [radar()] Creating CMDB BOM record
+[Pipeline] echo
+[12:03:15.545] INFO [bom.initBOM()] Initializing BOM for the build.
+[Pipeline] echo
+[12:03:15.586] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:03:15.665] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-309297-request.json, --response-file, /tmp/http-309297-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordId": 2103489, "BomType": "BuildSystem Environment", "BuildSystem": "Orbit", "BuildSystemVersion": "Pipeline-common-2.38.0"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/Bom HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:16.225] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:03:16.309] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-295882-request.json, --response-file, /tmp/http-295882-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2103489, "BuildMilestone": "Build started", "Username": "svcacct-orbit-build", "Comment": "Build has started"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:17.055] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:started]
+[Pipeline] echo
+[12:03:17.072] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[12:03:17.090] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] echo
+[12:03:17.102] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] libraryResource
+[Pipeline] echo
+[12:03:17.122] DEBUG [notify.notifyBuild()] Set failed or started notification
+[Pipeline] echo
+[12:03:17.136] DEBUG [notify.notifyBuild()] subject: STARTED: MAC_Notarization:PDSBUIL-1234 1.0.0 [331] (STAGING)
+[Pipeline] writeFile
+[Pipeline] echo
+[12:03:17.164] DEBUG [notify.notifyBuild()] failNotify: false
+[Pipeline] echo
+[12:03:17.175] DEBUG [notify.notifyBuild()] startNotify: true
+[Pipeline] echo
+[12:03:17.186] DEBUG [notify.notifyBuild()] successNotify: false
+[Pipeline] echo
+[12:03:17.197] DEBUG [notify.notifyBuild()] buildStatus: STARTED
+[Pipeline] echo
+[12:03:17.208] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[12:03:17.219] DEBUG [notify.notifyBuild()] /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234\notifyEmail.html.template
+[Pipeline] echo
+[12:03:17.231] DEBUG [notify.notifyBuild()] notifyBuild templateFile = /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] echo
+[12:03:17.332] WARN [utils.emailBuilder()] The token replacement key: %CAUSECHAIN% has a null or empty value of: null
+[Pipeline] echo
+[12:03:17.346] WARN [utils.emailBuilder()] Deleting matches of the key: %CAUSECHAIN%
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: null
+Could not be sent to the following addresses: null
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[12:03:18.462] DEBUG [utils.splitJenkinsJobName()] Product : Notarization
+[Pipeline] echo
+[12:03:18.473] DEBUG [utils.splitJenkinsJobName()] Component : MAC_Notarization
+[Pipeline] echo
+[12:03:18.488] DEBUG [utils.splitJenkinsJobName()] Component Version : 1.0.0
+[Pipeline] isUnix
+[Pipeline] sh
++ git config --global core.longpaths true
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[12:03:19.246] INFO [node()] Running on node: mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:19.313] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.8/1.8 MB 4.5 MB/s eta 0:00:00
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/4b/c1/14c9dab6f24012773d9058c159dd788a3277738152fa9069c7ec71c744b8/bsdiff4-1.2.4-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (31 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 9.4 MB/s  0:00:00
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 12.5/12.5 MB 24.5 MB/s  0:00:00
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/6d/46/79847edd07244a4a2d443c6655a7b6ee94203c21539414b059f32713c357/charset_normalizer-3.4.9-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (214 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/ef/2f/c5464532e965badff2f4c4c1a3a83f5697f0d7c407ed0cda44aaa99bb451/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.9 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:38.420] INFO [node()] Orbit pypeline has been successfully installed on the node.
+[Pipeline] echo
+[12:03:38.458] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:38.559] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-700829-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-700829-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-700829-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-700829-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node", "token": "orbit_radar_cred", "json": {"buildRecordID": 2103489, "nodeName": "mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2", "jobGuid": null, "nodeLabel": "mlos3_latest", "guestNodeLabel": null, "guestImage": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/Node HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:40.522] DEBUG [utils.mapReporter()] 
+ARTIFACTORY_INSTANCE (java.lang.String): TRELLIX_PROD
+ARTIFACTORY_TIMEOUT (java.lang.String): 90
+ARTIFACTORY_URL (java.lang.String): https://artifactory.trellix.com/artifactory/
+artifactoryRepository (java.lang.String): isecg-test-appbuild-local/Notarization_notarization
+BRANCH_NAME (java.lang.String): PDSBUIL-1234
+BUILD_DISPLAY_NAME (java.lang.String): 331
+BUILD_ID (java.lang.String): 2
+BUILD_NUMBER (java.lang.String): 2
+BUILD_PARAM_COMPONENT (java.lang.String): MAC_Notarization
+BUILD_PARAM_COMPONENT_VERSION (java.lang.String): 1.0.0
+BUILD_PARAM_PRODUCT (java.lang.String): Notarization
+BUILD_RECORD_ID (java.lang.String): 2103489
+BUILD_TAG (java.lang.String): jenkins-Notarization-MAC_Notarization-Notarization_Job-PDSBUIL-1234-2
+BUILD_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/
+BUILDVERSION (java.lang.String): 1.0.0
+CAUSECHAIN (java.lang.String): Cause chain disabled. To enable, set env.CAUSECHAIN_ENABLED = 'true'.
+CI (java.lang.String): true
+CLASSPATH (java.lang.String): 
+current_stage (java.lang.String): node
+current_task (java.lang.String): initial
+DEBUGLEVEL (java.lang.String): 4
+defaultRadarURLBase (java.lang.String): radar-qa.orbit.corp.entsec.com
+devEmailDL (java.lang.String): deepanshu.aggarwal@trellix.com
+execute (java.lang.String): true
+files (java.lang.String): McAfee-MacInstaller-3.3-700.dmg,files/toNotarize/DynamicBranding.pkg
+GIT_CLONE_TIMEOUT (java.lang.String): 60
+HUDSON_HOME (java.lang.String): /var/lib/jenkins
+HUDSON_SERVER_COOKIE (java.lang.String): 19082533cc6d7b48
+HUDSON_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/
+JENKINS_HOME (java.lang.String): /var/lib/jenkins
+JENKINS_SERVER_COOKIE (java.lang.String): 19082533cc6d7b48
+JENKINS_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/
+JOB_BASE_NAME (java.lang.String): PDSBUIL-1234
+JOB_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/display/redirect
+JOB_NAME (java.lang.String): Notarization/MAC_Notarization/Notarization_Job
+JOB_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/
+library.orbit.version (java.lang.String): Pipeline-common-2.38.0
+linux_signing_server (java.lang.String): https://linux-fastsigningsvr-qa.corp.entsec.com
+mac_signing_server (java.lang.String): https://mac-fastsigningsvr-qa.corp.entsec.com
+ORBIT_BUILD_ENV (java.lang.String): staging
+ORBIT_BUILD_ENV_OC (java.lang.String): QA
+ORBIT_BUILD_NUMBER (java.lang.String): 331
+ORBIT_BUILD_NUMBER_ONLY (java.lang.String): 331
+ORBIT_JOB_TYPE (java.lang.String): Build
+ORBIT_PYPELINE_VERSION (java.lang.String): 2.15.0.1
+orbitBuildOverrride (java.lang.String): notarization,3897
+orbitComponentName (java.lang.String): Notarization
+orbitGUID (java.lang.String): bd2360f4-a535-48a3-a6b8-127e1ee7ad27
+RADAR_API (java.lang.String): https://radar-qa.orbit.corp.entsec.com:8080/v1/api
+RadarEnvironment (java.lang.String): qa
+RUN_ARTIFACTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/display/redirect?page=artifacts
+RUN_CHANGES_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/display/redirect?page=changes
+RUN_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/display/redirect
+RUN_TESTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/job/MAC_Notarization/job/Notarization_Job/job/PDSBUIL-1234/2/display/redirect?page=tests
+SIGNING_SERVER (java.lang.String): 10.37.115.9
+skipECM (java.lang.String): true
+windows_signing_server (java.lang.String): https://signingpoc.corp.entsec.com
+[Pipeline] writeFile
+[Pipeline] archiveArtifacts
+Archiving artifacts
+[Pipeline] echo
+[12:03:40.899] DEBUG [jenkins.isInlineScript()] Checking if the job is using an inline script...
+[Pipeline] echo
+[12:03:40.925] INFO [jenkins.isInlineScript()] INFO: This job is using an SCM script
+[Pipeline] dir
+Running in /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/OrbitTempCheckoutDirectory
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: NONE
+using credential ghe_trellix_ssh
+Warning: JENKINS-30600: special launcher org.csanchez.jenkins.plugins.kubernetes.pipeline.ContainerExecDecorator$1@43aea986; decorates RemoteLauncher[hudson.remoting.Channel@234bf9bd:JNLP4-connect connection from gke-orbit-qa-cluster-primary-node-poo-d02fc73c-7q54.us-central1-c.c.svc-orbit-dev-11.internal/10.17.160.28:47124] will be ignored (a typical symptom is the Git executable not being run inside a designated container)
+Cloning the remote Git repository
+Cloning with configured refspecs honoured and without tags
+Cloning repository git@github.trellix.com:trellix-utilities/signing_automation.git
+ > git init /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/OrbitTempCheckoutDirectory # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/signing_automation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --no-tags --force --progress -- git@github.trellix.com:trellix-utilities/signing_automation.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/signing_automation.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+Checking out Revision 7bae8e93a6961951ec7b53bbbfcb86ac6c23a522 (PDSBUIL-1234)
+Enabling Git LFS pull
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 7bae8e93a6961951ec7b53bbbfcb86ac6c23a522 # timeout=90
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+Commit message: "Update NotarizationJob.groovy"
+First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] echo
+[12:03:45.840] DEBUG [utils.checkoutBuildSHA()] bomtype: Build
+[Pipeline] echo
+[12:03:45.851] INFO [utils.checkoutBuildSHA()] Checked out branch: PDSBUIL-1234
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[12:03:46.572] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:46.678] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-433236-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-433236-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-433236-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-433236-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103489, "BomType": "Build", "ScmType": "GIT", "ScmVersion": " 1.8.3.1", "ScmCommit": "7bae8e93a6961951ec7b53bbbfcb86ac6c23a522", "ScmBranch": "PDSBUIL-1234", "Credential": "UNKNOWN", "ScmUrl": "git@github.trellix.com:trellix-utilities/signing_automation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? utils seems to be setting a field named bomResponse (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] isUnix
+[Pipeline] sh
++ rm -rf OrbitTempCheckoutDirectory OrbitTempCheckoutDirectory@tmp
+[Pipeline] echo
+[12:03:48.919] DEBUG [utils.silentCmdWithStatus()] Command: mkdir -p upload/notarizedFiles-b331
+[Pipeline] isUnix
+[Pipeline] sh
+[Pipeline] echo
+[12:03:49.518] DEBUG [utils.silentCmdWithStatus()] Return status: 0
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Prebuild)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[12:03:49.763] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:49.874] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-881548-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-881548-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-881548-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-881548-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103489, "StepName": "Prebuild", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:51.553] INFO [stage()] Running Prebuild commands
+[Pipeline] sshagent
+[ssh-agent] Using credentials orbit (The ssh key for the mac signing server)
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" 
+exit
+SSH_AUTH_SOCK=/tmp/ssh-Wk4tNTJQHWrf/agent.238; export SSH_AUTH_SOCK;
+SSH_AGENT_PID=239; export SSH_AGENT_PID;
+echo Agent pid 239;
+SSH_AUTH_SOCK=/tmp/ssh-Wk4tNTJQHWrf/agent.238
+SSH_AGENT_PID=239
+Running ssh-add (command line suppressed)
+Identity added: /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_2861605460868107983.key (/home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_2861605460868107983.key)
+[ssh-agent] Started.
+[Pipeline] {
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named createDir (to a value of type GStringImpl) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[12:03:52.340] INFO [WorkflowScript.run()] Creating process directory on the server: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 /bin/mkdir -p /Users/orbit/Notarization_Job_Orbit_5371
+[Pipeline] echo
+[12:03:52.357] DEBUG [utils.silentCmdWithStatus()] Command: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 /bin/mkdir -p /Users/orbit/Notarization_Job_Orbit_5371
+[Pipeline] isUnix
+[Pipeline] sh
+Warning: Permanently added '10.37.115.9' (ECDSA) to the list of known hosts.
+Permission denied, please try again.
+Received disconnect from 10.37.115.9 port 22:2: Too many authentication failures
+Authentication failed.
+[Pipeline] echo
+[12:03:53.521] DEBUG [utils.silentCmdWithStatus()] Return status: 255
+[Pipeline] }
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" "-k" 
+exit
+unset SSH_AUTH_SOCK;
+unset SSH_AGENT_PID;
+echo Agent pid 239 killed;
+[ssh-agent] Stopped.
+[Pipeline] // sshagent
+[Pipeline] echo
+[12:03:53.874] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:53.891] DEBUG [utils.formatPathForOS()] path converted to: McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] echo
+[12:03:53.904] INFO [WorkflowScript.getFileName()] getFileName: McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] echo
+[12:03:53.915] INFO [WorkflowScript.run()] Checking for the extension of file...
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Notarization: File-1)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[12:03:54.024] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:54.136] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-518100-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-518100-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-518100-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-518100-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103489, "StepName": "Notarization: File-1", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:03:55.787] INFO [stage()] Running Notarization: File-1 commands
+[Pipeline] echo
+[12:03:55.800] DEBUG [utils.splitOrbitOverride()] listSize = 2
+[Pipeline] echo
+[12:03:55.811] DEBUG [utils.splitOrbitOverride()] sortList = [notarization, 3897]
+[Pipeline] echo
+[12:03:55.823] DEBUG [utils.splitOrbitOverride()] Overrides : [component:notarization, build:3897, package:null]
+[Pipeline] echo
+[12:03:55.843] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] isUnix
+[Pipeline] echo
+[12:03:55.861] DEBUG [utils.formatPathForOS()] path converted to: McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] echo
+[12:03:56.036] DEBUG [artifacts.download()] [component:Notarization, artifactoryInstance:TRELLIX_PROD, version:notarization, buildNumber:3897, files:[McAfee-MacInstaller-3.3-700.dmg], target:source]
+[Pipeline] getArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[12:03:56.116] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[McAfee-MacInstaller-3.3-700.dmg], component:Notarization, version:notarization, buildNumber:3897, target:source, flat:true, recursive:true]
+[Pipeline] echo
+[12:03:56.131] DEBUG [artifacts.createArtifactoryDownloadSpec()] McAfee-MacInstaller-3.3-700.dmg
+[Pipeline] echo
+[12:03:56.145] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/Notarization_notarization/b3897/McAfee-MacInstaller-3.3-700.dmg","recursive": "true","target":"source/","flat": "true"}]}
+[Pipeline] echo
+[12:03:56.162] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/Notarization_notarization/b3897/McAfee-MacInstaller-3.3-700.dmg'...
+[Pipeline] echo
+[12:04:00.289] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] sshagent
+[ssh-agent] Using credentials orbit (The ssh key for the mac signing server)
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" 
+exit
+SSH_AUTH_SOCK=/tmp/ssh-ukeeYpPoCLV7/agent.309; export SSH_AUTH_SOCK;
+SSH_AGENT_PID=310; export SSH_AGENT_PID;
+echo Agent pid 310;
+SSH_AUTH_SOCK=/tmp/ssh-ukeeYpPoCLV7/agent.309
+SSH_AGENT_PID=310
+Successfully downloaded 'isecg-test-appbuild-local/Notarization_notarization/b3897/McAfee-MacInstaller-3.3-700.dmg' to '/home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/source/McAfee-MacInstaller-3.3-700.dmg'
+Finished resolving Build Info published dependencies.
+Running ssh-add (command line suppressed)
+Identity added: /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_8375474281314421662.key (/home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_8375474281314421662.key)
+[ssh-agent] Started.
+[Pipeline] {
+[Pipeline] echo
+[12:04:01.129] DEBUG [utils.silentCmdWithStatus()] Command: scp -r "./source/McAfee-MacInstaller-3.3-700.dmg" orbit@10.37.115.9:/Users/orbit/Notarization_Job_Orbit_5371
+[Pipeline] isUnix
+[Pipeline] sh
+Permission denied, please try again.
+Received disconnect from 10.37.115.9 port 22:2: Too many authentication failures
+Authentication failed.
+lost connection
+[Pipeline] echo
+[12:04:02.050] DEBUG [utils.silentCmdWithStatus()] Return status: 1
+[Pipeline] withCredentials
+Masking supported pattern matches of $USERNAME or $PASSWORD
+[Pipeline] {
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named cmd (to a value of type GStringImpl) which could lead to memory leaks or other issues.
+[Pipeline] echo
+[12:04:02.153] INFO [WorkflowScript.run()] Executing the command: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 xcrun notarytool submit '"/Users/orbit/Notarization_Job_Orbit_5371/McAfee-MacInstaller-3.3-700.dmg"' --no-progress --team-id P2BNL68L2C --wait --apple-id "****" --password "****"  > notarize_7521.log 2>&1
+[Pipeline] echo
+[12:04:02.169] DEBUG [utils.silentCmdWithStatus()] Command: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 xcrun notarytool submit '"/Users/orbit/Notarization_Job_Orbit_5371/McAfee-MacInstaller-3.3-700.dmg"' --no-progress --team-id P2BNL68L2C --wait --apple-id "****" --password "****"  > notarize_7521.log 2>&1
+[Pipeline] isUnix
+[Pipeline] sh
+[Pipeline] echo
+[12:04:03.075] DEBUG [utils.silentCmdWithStatus()] Return status: 255
+[Pipeline] readFile
+[Pipeline] echo
+[12:04:03.104] INFO [WorkflowScript.run()] Output returned from the execution of Notarization command:
+ Permission denied, please try again.
+Received disconnect from 10.37.115.9 port 22:2: Too many authentication failures
+Authentication failed.
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" "-k" 
+exit
+unset SSH_AUTH_SOCK;
+unset SSH_AGENT_PID;
+echo Agent pid 310 killed;
+[ssh-agent] Stopped.
+[Pipeline] // sshagent
+[Pipeline] echo
+[12:04:03.587] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:03.698] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-297824-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-297824-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-297824-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-297824-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog", "token": "orbit_radar_cred", "fail": false, "json": {"buildRecordID": 2103489, "messages": [{"Level": "Error", "Type": "Generic_Stage", "Stage": "Notarization: File-1", "Service": "None", "Message": "McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command"}]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildLog HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:04:05.490] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:05.611] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-629907-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-629907-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-629907-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-629907-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103489, "StepName": "Notarization: File-1", "StepResult": "FAILED"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+Also:   org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 430907b6-0f41-48ce-8c44-7501514a8d71
+java.lang.RuntimeException: McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command
+	at WorkflowScript.run(WorkflowScript:224)
+	at ___cps.transform___(Native Method)
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+	at org.codehaus.groovy.reflection.CachedConstructor.invoke(CachedConstructor.java:83)
+	at org.codehaus.groovy.runtime.callsite.ConstructorSite$ConstructorSiteNoUnwrapNoCoerce.callConstructor(ConstructorSite.java:105)
+	at org.codehaus.groovy.runtime.callsite.CallSiteArray.defaultCallConstructor(CallSiteArray.java:59)
+	at org.codehaus.groovy.runtime.callsite.AbstractCallSite.callConstructor(AbstractCallSite.java:238)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:230)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.GroovyInterceptor.onNewInstance(GroovyInterceptor.java:42)
+	at PluginClassLoader for script-security//org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SandboxInterceptor.onNewInstance(SandboxInterceptor.java:196)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:227)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker.checkedConstructor(Checker.java:232)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.sandbox.SandboxInvoker.constructorCall(SandboxInvoker.java:21)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.LoggingInvoker.constructorCall(LoggingInvoker.java:131)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.dispatchOrArg(FunctionCallBlock.java:103)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.fixArg(FunctionCallBlock.java:87)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.ContinuationPtr$ContinuationImpl.receive(ContinuationPtr.java:71)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock$LocalVariable.get(LocalVariableBlock.java:39)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$GetAdapter.receive(LValueBlock.java:30)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock.evalLValue(LocalVariableBlock.java:28)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$BlockImpl.eval(LValueBlock.java:54)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock.eval(LValueBlock.java:16)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Next.step(Next.java:84)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Continuable.run0(Continuable.java:142)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.access$001(SandboxContinuable.java:17)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.run0(SandboxContinuable.java:48)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThread.runNextChunk(CpsThread.java:188)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup.run(CpsThreadGroup.java:464)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:372)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:302)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$wrap$4(CpsVmExecutorService.java:143)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at hudson.remoting.SingleLaneExecutorService$1.run(SingleLaneExecutorService.java:139)
+	at jenkins.util.ContextResettingExecutorService$1.run(ContextResettingExecutorService.java:28)
+	at jenkins.security.ImpersonatingExecutorService$1.run(ImpersonatingExecutorService.java:68)
+	at jenkins.util.ErrorLoggingExecutorService.lambda$wrap$0(ErrorLoggingExecutorService.java:51)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:53)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:50)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport$ThreadCategoryInfo.use(GroovyCategorySupport.java:136)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport.use(GroovyCategorySupport.java:275)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$categoryThreadFactory$0(CpsVmExecutorService.java:50)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Setting overall build result to FAILURE
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] emailext
+Sending email to: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+[12:04:09.025] INFO [WorkflowScript.run()] Adding build signing information to Radar for Notarization Job
+[Pipeline] echo
+[12:04:09.062] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] echo
+[12:04:09.089] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/buildsigning/create'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:09.201] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-879216-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-879216-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-879216-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-879216-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/buildsigning/create", "token": "orbit_radar_cred", "json": {"buildRecordID": 2103489, "CertificateIdentity": "notarizeFiles", "Tool": "Notarization_Job", "Status": "Failure", "Message": "java.lang.RuntimeException: McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command", "FileName": "McAfee-MacInstaller-3.3-700.dmg", "BuildNode": 2178614}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/buildsigning/create HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] sshagent
+[ssh-agent] Using credentials orbit (The ssh key for the mac signing server)
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" 
+exit
+SSH_AUTH_SOCK=/tmp/ssh-YmzOWVZ6hSfd/agent.467; export SSH_AUTH_SOCK;
+SSH_AGENT_PID=468; export SSH_AGENT_PID;
+echo Agent pid 468;
+SSH_AUTH_SOCK=/tmp/ssh-YmzOWVZ6hSfd/agent.467
+SSH_AGENT_PID=468
+Running ssh-add (command line suppressed)
+Identity added: /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_9987355466434798574.key (/home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234@tmp/private_key_9987355466434798574.key)
+[ssh-agent] Started.
+[Pipeline] {
+[Pipeline] echo
+[12:04:12.217] INFO [WorkflowScript.run()] Cleaning the directory: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 rm -rf /Users/orbit/Notarization_Job_Orbit_5371
+[Pipeline] echo
+[12:04:12.234] DEBUG [utils.silentCmdWithStatus()] Command: ssh -o StrictHostKeychecking=no orbit@10.37.115.9 rm -rf /Users/orbit/Notarization_Job_Orbit_5371
+[Pipeline] isUnix
+[Pipeline] sh
+Permission denied, please try again.
+Received disconnect from 10.37.115.9 port 22:2: Too many authentication failures
+Authentication failed.
+[Pipeline] echo
+[12:04:13.170] DEBUG [utils.silentCmdWithStatus()] Return status: 255
+[Pipeline] }
+Executing sh script inside container build-container of pod mlos3-mlos3-latest-mlos3-latest-old-mlos3-stable-5pgx2
+Executing command: "ssh-agent" "-k" 
+exit
+unset SSH_AUTH_SOCK;
+unset SSH_AGENT_PID;
+echo Agent pid 468 killed;
+[ssh-agent] Stopped.
+[Pipeline] // sshagent
+[Pipeline] echo
+[12:04:13.563] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:13.868] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-268780-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-268780-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-268780-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-268780-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildLog", "token": "orbit_radar_cred", "fail": false, "json": {"buildRecordID": 2103489, "messages": [{"Level": "Error", "Type": "Generic_Stage", "Stage": "Prebuild", "Service": "None", "Message": "McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command"}]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildLog HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:04:15.696] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:15.866] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-214269-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-214269-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-214269-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-214269-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2103489, "StepName": "Prebuild", "StepResult": "FAILED"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+Also:   org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 430907b6-0f41-48ce-8c44-7501514a8d71
+java.lang.RuntimeException: McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command
+	at WorkflowScript.run(WorkflowScript:224)
+	at ___cps.transform___(Native Method)
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+	at org.codehaus.groovy.reflection.CachedConstructor.invoke(CachedConstructor.java:83)
+	at org.codehaus.groovy.runtime.callsite.ConstructorSite$ConstructorSiteNoUnwrapNoCoerce.callConstructor(ConstructorSite.java:105)
+	at org.codehaus.groovy.runtime.callsite.CallSiteArray.defaultCallConstructor(CallSiteArray.java:59)
+	at org.codehaus.groovy.runtime.callsite.AbstractCallSite.callConstructor(AbstractCallSite.java:238)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:230)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.GroovyInterceptor.onNewInstance(GroovyInterceptor.java:42)
+	at PluginClassLoader for script-security//org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SandboxInterceptor.onNewInstance(SandboxInterceptor.java:196)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:227)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker.checkedConstructor(Checker.java:232)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.sandbox.SandboxInvoker.constructorCall(SandboxInvoker.java:21)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.LoggingInvoker.constructorCall(LoggingInvoker.java:131)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.dispatchOrArg(FunctionCallBlock.java:103)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.fixArg(FunctionCallBlock.java:87)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.ContinuationPtr$ContinuationImpl.receive(ContinuationPtr.java:71)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock$LocalVariable.get(LocalVariableBlock.java:39)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$GetAdapter.receive(LValueBlock.java:30)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock.evalLValue(LocalVariableBlock.java:28)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$BlockImpl.eval(LValueBlock.java:54)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock.eval(LValueBlock.java:16)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Next.step(Next.java:84)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Continuable.run0(Continuable.java:142)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.access$001(SandboxContinuable.java:17)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.run0(SandboxContinuable.java:48)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThread.runNextChunk(CpsThread.java:188)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup.run(CpsThreadGroup.java:464)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:372)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:302)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$wrap$4(CpsVmExecutorService.java:143)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at hudson.remoting.SingleLaneExecutorService$1.run(SingleLaneExecutorService.java:139)
+	at jenkins.util.ContextResettingExecutorService$1.run(ContextResettingExecutorService.java:28)
+	at jenkins.security.ImpersonatingExecutorService$1.run(ImpersonatingExecutorService.java:68)
+	at jenkins.util.ErrorLoggingExecutorService.lambda$wrap$0(ErrorLoggingExecutorService.java:51)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:53)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:50)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport$ThreadCategoryInfo.use(GroovyCategorySupport.java:136)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport.use(GroovyCategorySupport.java:275)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$categoryThreadFactory$0(CpsVmExecutorService.java:50)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+[12:04:17.982] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:04:18.098] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-872329-request.json, --response-file, /tmp/http-872329-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2103489, "BuildMilestone": "BUILD failed", "Username": "svcacct-orbit-build", "Comment": "Build has failed"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:04:18.876] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:failed]
+[Pipeline] echo
+[12:04:18.893] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[12:04:18.910] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+[12:04:18.923] DEBUG [notify.notifyBuild()] email_DL: deepanshu.aggarwal@trellix.com
+[Pipeline] libraryResource
+[Pipeline] echo
+[12:04:18.950] DEBUG [notify.notifyBuild()] Set failed or started notification
+[Pipeline] echo
+[12:04:18.966] DEBUG [notify.notifyBuild()] subject: FAILED: MAC_Notarization:PDSBUIL-1234 1.0.0 [331] (STAGING)
+[Pipeline] writeFile
+[Pipeline] echo
+[12:04:19.003] DEBUG [notify.notifyBuild()] failNotify: true
+[Pipeline] echo
+[12:04:19.018] DEBUG [notify.notifyBuild()] startNotify: false
+[Pipeline] echo
+[12:04:19.032] DEBUG [notify.notifyBuild()] successNotify: false
+[Pipeline] echo
+[12:04:19.050] DEBUG [notify.notifyBuild()] buildStatus: FAILED
+[Pipeline] echo
+[12:04:19.064] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[12:04:19.079] DEBUG [notify.notifyBuild()] /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234\notifyEmail.html.template
+[Pipeline] echo
+[12:04:19.097] DEBUG [notify.notifyBuild()] notifyBuild templateFile = /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: deepanshu.aggarwal@trellix.com
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[12:04:20.286] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[12:04:20.382] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-534654-request.json, --response-file, /tmp/http-534654-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2103489, "BuildResult": "FAILED", "BuildComment": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildResult HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[12:04:21.233] DEBUG [utils.splitJenkinsJobName()] Product : Notarization
+[Pipeline] echo
+[12:04:21.249] DEBUG [utils.splitJenkinsJobName()] Component : MAC_Notarization
+[Pipeline] echo
+[12:04:21.264] DEBUG [utils.splitJenkinsJobName()] Component Version : 1.0.0
+[Pipeline] getArtifactoryServer
+[Pipeline] echo
+[12:04:21.354] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[12:04:21.510] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-219601-request.json, --response-file, /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-219601-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-219601-request.json --response-file /home/jenkins/agent/workspace/on_Notarization_Job_PDSBUIL-1234/.orbit/http-219601-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[12:04:24.059] INFO [node()] Build failed
+[Pipeline] echo
+[12:04:24.080] ERROR [node()] Error : McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command
+[Pipeline] echo
+[12:04:24.094] ERROR [node()] Stack trace: WorkflowScript.run(WorkflowScript:224)
+___cps.transform___(Native Method)
+java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+org.codehaus.groovy.reflection.CachedConstructor.invoke(CachedConstructor.java:83)
+org.codehaus.groovy.runtime.callsite.ConstructorSite$ConstructorSiteNoUnwrapNoCoerce.callConstructor(ConstructorSite.java:105)
+org.codehaus.groovy.runtime.callsite.CallSiteArray.defaultCallConstructor(CallSiteArray.java:59)
+org.codehaus.groovy.runtime.callsite.AbstractCallSite.callConstructor(AbstractCallSite.java:238)
+PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:230)
+PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.GroovyInterceptor.onNewInstance(GroovyInterceptor.java:42)
+PluginClassLoader for script-security//org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SandboxInterceptor.onNewInstance(SandboxInterceptor.java:196)
+PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:227)
+PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker.checkedConstructor(Checker.java:232)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.sandbox.SandboxInvoker.constructorCall(SandboxInvoker.java:21)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.LoggingInvoker.constructorCall(LoggingInvoker.java:131)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.dispatchOrArg(FunctionCallBlock.java:103)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.fixArg(FunctionCallBlock.java:87)
+java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+java.base/java.lang.reflect.Method.invoke(Method.java:580)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.ContinuationPtr$ContinuationImpl.receive(ContinuationPtr.java:71)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock$LocalVariable.get(LocalVariableBlock.java:39)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$GetAdapter.receive(LValueBlock.java:30)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock.evalLValue(LocalVariableBlock.java:28)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$BlockImpl.eval(LValueBlock.java:54)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock.eval(LValueBlock.java:16)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Next.step(Next.java:84)
+PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Continuable.run0(Continuable.java:142)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.access$001(SandboxContinuable.java:17)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.run0(SandboxContinuable.java:48)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThread.runNextChunk(CpsThread.java:188)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup.run(CpsThreadGroup.java:464)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:372)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:302)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$wrap$4(CpsVmExecutorService.java:143)
+java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+hudson.remoting.SingleLaneExecutorService$1.run(SingleLaneExecutorService.java:139)
+jenkins.util.ContextResettingExecutorService$1.run(ContextResettingExecutorService.java:28)
+jenkins.security.ImpersonatingExecutorService$1.run(ImpersonatingExecutorService.java:68)
+jenkins.util.ErrorLoggingExecutorService.lambda$wrap$0(ErrorLoggingExecutorService.java:51)
+java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:53)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:50)
+org.codehaus.groovy.runtime.GroovyCategorySupport$ThreadCategoryInfo.use(GroovyCategorySupport.java:136)
+org.codehaus.groovy.runtime.GroovyCategorySupport.use(GroovyCategorySupport.java:275)
+PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$categoryThreadFactory$0(CpsVmExecutorService.java:50)
+java.base/java.lang.Thread.run(Thread.java:1583)
+[Pipeline] echo
+[12:04:24.108] DEBUG [node()] Finally block of provision node
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Also:   org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 430907b6-0f41-48ce-8c44-7501514a8d71
+java.lang.RuntimeException: McAfee-MacInstaller-3.3-700.dmg not notarized successfully, error in executing notarization command
+	at WorkflowScript.run(WorkflowScript:224)
+	at ___cps.transform___(Native Method)
+	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62)
+	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:502)
+	at java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:486)
+	at org.codehaus.groovy.reflection.CachedConstructor.invoke(CachedConstructor.java:83)
+	at org.codehaus.groovy.runtime.callsite.ConstructorSite$ConstructorSiteNoUnwrapNoCoerce.callConstructor(ConstructorSite.java:105)
+	at org.codehaus.groovy.runtime.callsite.CallSiteArray.defaultCallConstructor(CallSiteArray.java:59)
+	at org.codehaus.groovy.runtime.callsite.AbstractCallSite.callConstructor(AbstractCallSite.java:238)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:230)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.GroovyInterceptor.onNewInstance(GroovyInterceptor.java:42)
+	at PluginClassLoader for script-security//org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SandboxInterceptor.onNewInstance(SandboxInterceptor.java:196)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker$3.call(Checker.java:227)
+	at PluginClassLoader for script-security//org.kohsuke.groovy.sandbox.impl.Checker.checkedConstructor(Checker.java:232)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.sandbox.SandboxInvoker.constructorCall(SandboxInvoker.java:21)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.LoggingInvoker.constructorCall(LoggingInvoker.java:131)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.dispatchOrArg(FunctionCallBlock.java:103)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.FunctionCallBlock$ContinuationImpl.fixArg(FunctionCallBlock.java:87)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.ContinuationPtr$ContinuationImpl.receive(ContinuationPtr.java:71)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock$LocalVariable.get(LocalVariableBlock.java:39)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$GetAdapter.receive(LValueBlock.java:30)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.impl.LocalVariableBlock.evalLValue(LocalVariableBlock.java:28)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock$BlockImpl.eval(LValueBlock.java:54)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.LValueBlock.eval(LValueBlock.java:16)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Next.step(Next.java:84)
+	at PluginClassLoader for workflow-cps//com.cloudbees.groovy.cps.Continuable.run0(Continuable.java:142)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.access$001(SandboxContinuable.java:17)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.SandboxContinuable.run0(SandboxContinuable.java:48)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThread.runNextChunk(CpsThread.java:188)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup.run(CpsThreadGroup.java:464)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:372)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThreadGroup$2.call(CpsThreadGroup.java:302)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$wrap$4(CpsVmExecutorService.java:143)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at hudson.remoting.SingleLaneExecutorService$1.run(SingleLaneExecutorService.java:139)
+	at jenkins.util.ContextResettingExecutorService$1.run(ContextResettingExecutorService.java:28)
+	at jenkins.security.ImpersonatingExecutorService$1.run(ImpersonatingExecutorService.java:68)
+	at jenkins.util.ErrorLoggingExecutorService.lambda$wrap$0(ErrorLoggingExecutorService.java:51)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:53)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:50)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport$ThreadCategoryInfo.use(GroovyCategorySupport.java:136)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport.use(GroovyCategorySupport.java:275)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$categoryThreadFactory$0(CpsVmExecutorService.java:50)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Finished: FAILURE
+

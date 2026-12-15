@@ -1,0 +1,82 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files : ["test.cab","test.cat"],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+    ])
+
+    packaging() {
+        println "Testing form inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        // List of files to be signed
+        def filesToSign = ["test.cab","test.cat"]
+
+        // Determine configuration-specific file names
+        def currentFiles = filesToSign.collect { "${it.split('\\.')[0]}_csph_current.${it.split('\\.')[1]}" }
+        def nextFiles = filesToSign.collect { "${it.split('\\.')[0]}_csph_NEXT.${it.split('\\.')[1]}" }
+        def previousFiles = filesToSign.collect { "${it.split('\\.')[0]}_csph_PREVIOUS.${it.split('\\.')[1]}" }
+
+        // Copy files with custom names
+        currentFiles.each { fileName ->
+            sh "cp test.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        nextFiles.each { fileName ->
+            sh "cp test.${fileName.split('\\.')[1]} ${fileName}"
+        }
+        previousFiles.each { fileName ->
+            sh "cp test.${fileName.split('\\.')[1]} ${fileName}"
+        }
+
+        // Sign files with different configurations
+        
+        signing(files: currentFiles, type: 'sha2_csph')
+        signing(files: nextFiles, type: 'sha2_csph', configuration: 'next')
+        signing(files: previousFiles, type: 'sha2_csph', configuration: 'previous')
+
+        // Default Signing
+        signing.digitalSignSHA256(files: currentFiles, crossSign: true, pageHash: true)
+
+        // Signing with certConfig: PREVIOUS, NEXT
+        signing.digitalSignSHA256(files: nextFiles, crossSign: true, pageHash: true, certConfig: "NEXT")
+        signing.digitalSignSHA256(files: previousFiles, crossSign: true, pageHash: true, certConfig: "PREVIOUS")
+
+        // Archive signed files
+        currentFiles.each { fileName ->
+            archive fileName
+        }
+        nextFiles.each { fileName ->
+            archive fileName
+        }
+        previousFiles.each { fileName ->
+            archive fileName
+        }
+
+        def endTime = System.currentTimeMillis()
+        // Calculate the elapsed time in milliseconds
+        def elapsedTime = endTime - startTime
+
+        // Convert milliseconds to seconds for readability
+        def elapsedTimeInSeconds = elapsedTime / 1000
+
+        // Print the elapsed time
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+}

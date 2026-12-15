@@ -1,0 +1,46 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 0
+
+node('mlos3_latest') {
+    global()
+    prebuild {
+        println 'This step is required to set up the build in radar'
+    }
+    stage('trellix') {
+        withCredentials([
+            usernamePassword(
+                credentialsId: global.GITHUB_INSTANCES.trellix.tokenCredentialId,
+                passwordVariable: "PASS",
+                usernameVariable: "USER",
+            )
+        ]) {
+            sh 'curl https://$USER:$PASS@github.trellix.com/api/v3/'
+        }
+    }
+    stage('mcafee') {
+        withCredentials([
+            usernamePassword(
+                credentialsId: global.GITHUB_INSTANCES.mcafee.tokenCredentialId,
+                passwordVariable: "PASS",
+                usernameVariable: "USER",
+            )
+        ]) {
+            sh 'curl https://$USER:$PASS@github-lvs.corpzone.internalzone.com/api/v3/'
+        }
+    }
+    stage('shared') {
+        withCredentials([
+            usernamePassword(
+                credentialsId: global.GITHUB_INSTANCES.shared.tokenCredentialId,
+                passwordVariable: "PASS",
+                usernameVariable: "USER",
+            )
+        ]) {
+            sh 'curl https://$USER:$PASS@api.github.com/orgs/trellix-shared/issues'
+        }
+    }
+    delivery {
+        println 'This step is required to complete the build in radar'
+    }
+}

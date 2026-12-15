@@ -1,0 +1,92 @@
+#!groovy
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION='0.0.0'
+properties([
+  pipelineTriggers([
+    // Run daily within the midnight hour; `H` spreads the load instead of firing at exactly 00:00.
+    cron('H 0 * * *'),
+  ]),
+  parameters([
+    booleanParam(
+      defaultValue: false,
+      description: 'List the templates that would be deleted without deleting them',
+      name: 'DRY_RUN',
+    ),
+  ])
+])
+
+node('packer_and_gcloud') {
+  // Templates older than this many days are deleted
+  def cutoff = java.time.Instant.now().minus(90, java.time.temporal.ChronoUnit.DAYS).toString()
+
+  stage('Auth') {
+    withCredentials([
+      string(
+        credentialsId: 'gcp_service_account',
+        variable: 'GCP_SERVICE_ACCOUNT_JSON',
+      ),
+    ]) {
+      // Authenticate with GCP
+      writeFile(file: 'gcp-creds.json', text: env.GCP_SERVICE_ACCOUNT_JSON)
+      sh 'gcloud auth activate-service-account --key-file=gcp-creds.json'
+      sh 'gcloud config set project "svc-orbit-dev-11"'
+    }
+  }
+
+  // Instance-templates reference the image, so they are deleted before the images.
+  stage('Delete instance templates') {
+    echo "Looking up instance-templates created before ${cutoff}"
+    def instanceTemplates = sh(
+      returnStdout: true,
+      script: """
+        gcloud compute instance-templates list --project=svc-orbit-dev-11 \
+          --filter="properties.labels.name=orbit-jenkins AND creationTimestamp<${cutoff}" \
+          --format="value(name,region.basename())"
+      """,
+    ).trim()
+
+    if (!instanceTemplates) {
+      echo "No instance-templates older than 90 days; nothing to clean up."
+    } else {
+      for (line in instanceTemplates.split('\n')) {
+        def parts = line.trim().split('\\s+')
+        def name = parts[0]
+        def region = parts[1]
+        if (params.DRY_RUN) {
+          echo "[DRY_RUN] would delete instance-template ${name} (region ${region})"
+        } else {
+          echo "Deleting instance-template ${name} (region ${region})"
+          sh "gcloud compute instance-templates delete ${name} --project=svc-orbit-dev-11 --region=${region} --quiet"
+        }
+      }
+    }
+  }
+
+  stage('Delete images') {
+    echo "Looking up images created before ${cutoff}"
+    def images = sh(
+      returnStdout: true,
+      script: """
+        gcloud compute images list --project=svc-orbit-dev-11 \
+          --filter="family=orbit-jenkins-server AND creationTimestamp<${cutoff}" \
+          --format="value(name)"
+      """,
+    ).trim()
+
+    if (!images) {
+      echo "No images older than 90 days; nothing to clean up."
+    } else {
+      for (name in images.split('\n')) {
+        name = name.trim()
+        if (params.DRY_RUN) {
+          echo "[DRY_RUN] would delete image ${name}"
+        } else {
+          echo "Deleting image ${name}"
+          sh "gcloud compute images delete ${name} --project=svc-orbit-dev-11 --quiet"
+        }
+      }
+    }
+  }
+}

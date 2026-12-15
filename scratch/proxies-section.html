@@ -1,0 +1,325 @@
+<h2 id="proxies">Proxies and reverse proxies — the middlemen of the internet</h2>
+
+<p>You have already met almost every layer of a real HTTPS conversation — TCP, TLS, mutual auth, HTTP, status codes. There is one architectural piece we have skipped that shows up <em>everywhere</em> in real corporate networks: the proxy. Two flavours, sitting on opposite sides of the conversation, both called "proxy," both easy to confuse. Getting them straight will explain a huge amount of what you see day-to-day at Trellix — including at least three of the failure modes we chased in today's outage.</p>
+
+<div class="story">
+<p>Imagine a big office building. Two mail-rooms sit at opposite ends of the lobby.</p>
+<p>The <strong>outbound mail-room</strong>, near the exit, opens every envelope employees try to send to the outside world. It checks the destination isn't blacklisted, stamps the return address with the company's PO box instead of your desk, keeps a copy for the compliance archive, and drops the letter in the postal service's van. Nobody in the building talks directly to the postal service — every outgoing letter goes through this mail-room.</p>
+<p>The <strong>inbound mail-room</strong>, near the reception desk, receives everything the postal service delivers to the company. It looks at each letter's "Attention:" line, decides whether it should go to Sales, Legal, or HR, checks that the sender isn't on a blocklist, and hand-delivers it to the correct department. Postal workers never wander the halls looking for the right person — they hand everything to this single desk and leave.</p>
+<p>The <strong>outbound mail-room is a forward proxy.</strong> The <strong>inbound mail-room is a reverse proxy.</strong> Same job title, opposite direction. Learn to spot which one you are looking at and half of enterprise networking suddenly makes sense.</p>
+</div>
+
+<h3>Forward proxy: sits in front of the client</h3>
+
+<p>A <strong>forward proxy</strong> is a server that sits between <em>your applications</em> and <em>the internet</em>. Your applications don't connect directly to <code>github.com</code>; they hand the request to the proxy, and the proxy connects to <code>github.com</code> on their behalf.</p>
+
+<div class="diagram">
+       <span class="p">┌──────────────────── your company network ────────────────────┐</span>
+       <span class="p">│</span>                                                              <span class="p">│</span>
+  <span class="b">Your app</span> <span class="g">──►</span> <span class="b">Forward proxy</span> <span class="g">──────────────────►</span> <span class="b">github.com</span>
+       <span class="p">│</span>       (proxy.ess-gslb                                       <span class="p">│</span>
+       <span class="p">│</span>        .internalzone.com)                                    <span class="p">│</span>
+       <span class="p">└──────────────────────────────────────────────────────────────┘</span>
+</div>
+
+<p>Why organisations run one:</p>
+
+<ul>
+<li><strong>Egress control.</strong> The company can allow/deny outbound destinations at one central point. If some developer accidentally installs a package that phones home to a shady analytics service, the proxy blocks it.</li>
+<li><strong>Compliance and logging.</strong> Every outbound HTTP request gets logged with who made it, when, to where, and how many bytes. Auditors love this.</li>
+<li><strong>Caching.</strong> If 500 build machines all download the same NPM package in the same hour, the proxy fetches it from the real registry once and serves the other 499 from cache. Saves egress bandwidth and speeds builds up.</li>
+<li><strong>Authentication injection.</strong> The proxy can add or remove auth headers, present internal certs, translate between protocols.</li>
+<li><strong>Egress IP consolidation.</strong> The whole company appears on the internet as one or two IP addresses (the proxy's), which vendors can whitelist.</li>
+</ul>
+
+<div class="remember">
+The word "proxy" alone almost always means <strong>forward proxy</strong> when a developer or sysadmin says it in a corp context. If they mean the other kind they will say "load balancer," "ingress," "gateway," or explicitly "reverse proxy."
+</div>
+
+<h3>How your app tells the proxy about itself: the environment variables</h3>
+
+<p>On Linux, the near-universal convention is that command-line tools honour a small set of environment variables:</p>
+
+<pre><code><span class="cmt"># Route all HTTP/HTTPS requests through the corp proxy</span>
+<span class="cmd">export</span> HTTP_PROXY=<span class="str">"http://proxy.ess-gslb.internalzone.com:9090"</span>
+<span class="cmd">export</span> HTTPS_PROXY=<span class="str">"http://proxy.ess-gslb.internalzone.com:9090"</span>
+
+<span class="cmt"># Same in lowercase (some tools only look at one form; setting both is safe)</span>
+<span class="cmd">export</span> http_proxy=<span class="str">"http://proxy.ess-gslb.internalzone.com:9090"</span>
+<span class="cmd">export</span> https_proxy=<span class="str">"http://proxy.ess-gslb.internalzone.com:9090"</span>
+
+<span class="cmt"># NO_PROXY = list of hostnames/domains that should BYPASS the proxy
+# (internal services on your own LAN don't need the proxy)</span>
+<span class="cmd">export</span> NO_PROXY=<span class="str">"localhost,127.0.0.1,.corp.entsec.com,.internalzone.com,10.0.0.0/8"</span>
+</code></pre>
+
+<p>Once those are set, <code>curl</code>, <code>wget</code>, <code>pip</code>, <code>apt-get</code>, <code>git</code>, <code>docker pull</code> and about a hundred other tools will silently route through the proxy. Anything on the NO_PROXY list connects directly.</p>
+
+<h3>How the proxy actually works over the wire</h3>
+
+<p>Two very different mechanisms depending on whether the traffic is plain HTTP or HTTPS.</p>
+
+<h4>Plain HTTP through a proxy</h4>
+
+<p>The client rewrites the request line to include the full URL and sends it straight to the proxy:</p>
+
+<pre><code><span class="cmt"># Without proxy:</span>
+GET /api/thing HTTP/1.1
+Host: internal-service.example
+
+<span class="cmt"># With proxy (client sends this TO THE PROXY, not to the service):</span>
+GET http://internal-service.example/api/thing HTTP/1.1
+Host: internal-service.example
+</code></pre>
+
+<p>The proxy sees the full URL, opens its own TCP connection to <code>internal-service.example</code>, forwards the request, forwards the response back. The proxy can read every byte because plain HTTP is unencrypted.</p>
+
+<h4>HTTPS through a proxy: the CONNECT tunnel</h4>
+
+<p>This one is more subtle. TLS is end-to-end encrypted between client and destination server. A proxy in the middle cannot decrypt without the destination's private key. So the client and proxy negotiate a <em>tunnel</em>: the client asks the proxy for a raw TCP pipe to the destination, and once open, does its TLS handshake through that pipe.</p>
+
+<pre><code><span class="cmt"># Step 1: client -> proxy (plain HTTP)</span>
+CONNECT github.com:443 HTTP/1.1
+Host: github.com:443
+Proxy-Authorization: Basic aGVsbG86d29ybGQ=
+
+<span class="cmt"># Step 2: proxy opens TCP to github.com:443 and answers</span>
+HTTP/1.1 200 Connection Established
+
+<span class="cmt"># Step 3: from here on, client and github.com talk TLS through the tunnel.
+# The proxy just shuffles encrypted bytes back and forth. It cannot read them.</span>
+</code></pre>
+
+<div class="deep">
+Some enterprises want to inspect HTTPS traffic anyway (for DLP, malware scanning). They install a corporate root CA on every employee laptop, then run a proxy that <em>terminates</em> your TLS on one side, inspects the plaintext, and re-encrypts to the destination on the other side. Your browser trusts the corp CA and does not scream, so the interception is invisible. This is called <strong>TLS inspection</strong> or <strong>SSL bump</strong>. It is technically a man-in-the-middle done with the organisation's blessing. Highly common in banks, defence contractors, and healthcare.
+</div>
+
+<div class="warn">
+Environment variables are per-process. If you <code>export HTTPS_PROXY</code> in your terminal, only shells and children of that shell see it. A <code>systemd</code> service started by root at boot time will NOT see your interactive env — you have to set the proxy in the service's unit file (<code>Environment=HTTPS_PROXY=...</code>) or via <code>systemctl set-environment</code>. This bites everyone eventually.
+</div>
+
+<h3>PAC files and WPAD — the browser's auto-discovery</h3>
+
+<p>Browsers in corp environments usually don't hardcode a proxy. Instead they fetch a small JavaScript file called a <strong>PAC file</strong> (Proxy Auto-Config) that decides, per URL, which proxy to use. The browser evaluates a function <code>FindProxyForURL(url, host)</code> for every request:</p>
+
+<pre><code><span class="cmt">// simplified PAC file example</span>
+function FindProxyForURL(url, host) {
+  <span class="cmt">// internal hosts bypass the proxy</span>
+  if (dnsDomainIs(host, <span class="str">".corp.entsec.com"</span>)) return <span class="str">"DIRECT"</span>;
+  if (dnsDomainIs(host, <span class="str">".internalzone.com"</span>)) return <span class="str">"DIRECT"</span>;
+  if (isPlainHostName(host)) return <span class="str">"DIRECT"</span>;
+
+  <span class="cmt">// everything else through the corp proxy</span>
+  return <span class="str">"PROXY proxy.ess-gslb.internalzone.com:9090"</span>;
+}</code></pre>
+
+<p>The browser finds the PAC file via <strong>WPAD</strong> (Web Proxy Auto-Discovery Protocol) — usually a URL like <code>http://wpad.corp.entsec.com/wpad.dat</code> hardcoded by IT. That's why on your work laptop, browsers "just know" to use the proxy without any config.</p>
+
+<h3>Reverse proxy: sits in front of the server</h3>
+
+<p>A <strong>reverse proxy</strong> is a server that sits between the <em>public internet</em> and <em>your internal services</em>. Clients don't connect directly to your app servers; they connect to the reverse proxy, which decides which internal server should handle the request and forwards it.</p>
+
+<div class="diagram">
+                                <span class="p">┌────── your internal network ──────┐</span>
+                                <span class="p">│</span>                                   <span class="p">│</span>
+  <span class="b">User</span> <span class="g">──►</span> <span class="b">Reverse proxy</span> <span class="g">──►</span> <span class="p">│</span> <span class="b">app-server-1</span>  <span class="b">app-server-2</span> <span class="p">│</span>
+        (nginx / HAProxy         <span class="p">│</span> <span class="b">app-server-3</span>  <span class="b">app-server-4</span> <span class="p">│</span>
+         / F5 / AWS ALB)         <span class="p">│</span>                                   <span class="p">│</span>
+                                <span class="p">└───────────────────────────────────┘</span>
+</div>
+
+<p>Why organisations run one:</p>
+
+<ul>
+<li><strong>Load balancing.</strong> Ten app servers behind one reverse proxy — it round-robins requests across them, drops any that stop responding.</li>
+<li><strong>TLS termination.</strong> The reverse proxy holds the site's TLS cert + private key. It handles all the CPU-expensive TLS work and forwards plain HTTP to the app servers inside the trusted network. App developers never have to touch a cert.</li>
+<li><strong>Path routing.</strong> One hostname, many backends. <code>example.com/api/*</code> goes to the API cluster; <code>example.com/blog/*</code> goes to the WordPress cluster; <code>example.com/*</code> goes to the marketing site.</li>
+<li><strong>Rate limiting and WAF.</strong> One central point to block abuse, block SQL injection patterns, cap requests per IP.</li>
+<li><strong>Zero-downtime deploys.</strong> Drain one backend, upgrade it, put it back in the pool. Repeat. Users never see downtime.</li>
+<li><strong>Hiding your topology.</strong> The internet only ever learns one IP — the reverse proxy's. Your actual application servers stay invisible on private IPs.</li>
+</ul>
+
+<div class="remember">
+Rule of thumb: if the middlebox exists to <strong>let internal apps reach out</strong>, it's a forward proxy. If it exists to <strong>let outsiders reach in</strong>, it's a reverse proxy. The proxy doesn't know the difference — it forwards bytes either way — but the operational purpose determines the name.
+</div>
+
+<h3>Common reverse-proxy software you'll meet</h3>
+
+<table>
+<tr><th>Tool</th><th>What it is</th><th>Where you find it</th></tr>
+<tr><td><code>nginx</code></td><td>Free, extremely fast HTTP/HTTPS reverse proxy and web server. Runs the largest sites on Earth.</td><td>Everywhere. Almost every containerised deployment includes it as the "front".</td></tr>
+<tr><td><code>HAProxy</code></td><td>Reverse proxy laser-focused on load balancing. Handles both HTTP and raw TCP/UDP.</td><td>High-throughput setups, financial services.</td></tr>
+<tr><td><code>Envoy</code></td><td>Modern L7 proxy from Lyft. Programmable, first-class HTTP/2 + gRPC + observability.</td><td>Kubernetes ingress controllers, Istio service mesh.</td></tr>
+<tr><td><code>Traefik</code></td><td>Cloud-native reverse proxy with auto-discovery of Docker/K8s services.</td><td>Docker Compose and small K8s clusters.</td></tr>
+<tr><td><code>F5 BIG-IP</code></td><td>Hardware appliance. Reverse proxy + load balancer + WAF, extremely expensive, extremely bulletproof.</td><td>Traditional enterprises and government.</td></tr>
+<tr><td><code>AWS ALB / CloudFront</code></td><td>Managed reverse proxies in AWS. ALB for internal load balancing, CloudFront for global CDN edge.</td><td>Anything hosted on AWS.</td></tr>
+<tr><td><code>Cloudflare</code></td><td>Reverse proxy running at 300+ edge sites worldwide. Also does DNS + DDoS mitigation.</td><td>Enormous share of the public web.</td></tr>
+</table>
+
+<h3>A minimal nginx reverse proxy config, annotated</h3>
+
+<pre><code><span class="cmt"># /etc/nginx/nginx.conf — the shape you'll see everywhere</span>
+
+http {
+  <span class="cmt"># A pool of upstream (real backend) servers</span>
+  upstream jenkins_backend {
+    server <span class="num">10.244.11.10</span>:<span class="num">8080</span>;
+    server <span class="num">10.244.11.11</span>:<span class="num">8080</span>;
+    server <span class="num">10.244.11.12</span>:<span class="num">8080</span>;
+  }
+
+  server {
+    listen <span class="num">443</span> ssl;
+    server_name jenkins-qa.orbit.corp.entsec.com;
+
+    <span class="cmt"># TLS terminates HERE — private key lives on the proxy, not on Jenkins</span>
+    ssl_certificate     /etc/ssl/certs/jenkins.crt;
+    ssl_certificate_key /etc/ssl/private/jenkins.key;
+
+    <span class="cmt"># Every path under /product/proteto/... goes to the Jenkins pool</span>
+    location /product/proteto/ {
+      proxy_pass         http://jenkins_backend;
+      proxy_set_header   Host              $host;
+      proxy_set_header   X-Real-IP         $remote_addr;
+      proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+      proxy_set_header   X-Forwarded-Proto https;
+    }
+
+    <span class="cmt"># Different path could go to a completely different backend</span>
+    location /product/notarization/ {
+      proxy_pass http://<span class="num">10.244.11.20</span>:<span class="num">8080</span>;
+    }
+  }
+}</code></pre>
+
+<div class="deep">
+Notice <code>X-Forwarded-For</code>. Because the app server only ever sees the reverse proxy's IP as the client, the proxy stamps the original user's IP into this header so the app can still log it. Same idea for <code>X-Forwarded-Proto</code> (was the original request HTTP or HTTPS?) and <code>X-Real-IP</code>. When you see these headers in an application log, they exist because a reverse proxy put them there.
+</div>
+
+<h2 id="proxies-at-trellix">How Trellix and Orbit actually use proxies</h2>
+
+<p>Now the payoff. Here is where every proxy concept above shows up in your daily work at Trellix.</p>
+
+<h3>The corp forward proxy: <code>proxy.ess-gslb.internalzone.com:9090</code></h3>
+
+<p>This is the outbound gateway from every corp machine (laptops, build nodes, Jenkins masters) to the public internet. Every <code>pip install</code>, <code>docker pull</code>, <code>apt-get update</code>, <code>curl https://public-thing.com</code> from inside the corp network is meant to route through this hostname on port 9090.</p>
+
+<p>You saw it referenced in the Jenkinsfile helper we wrote:</p>
+
+<pre><code><span class="cmt">// masterjob-gchat Jenkinsfile</span>
+def withProxyEnv(Closure body) {
+    withEnv([
+        <span class="str">"HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090"</span>,
+        <span class="str">"HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090"</span>,
+        <span class="str">"https_proxy=http://proxy.ess-gslb.internalzone.com:9090"</span>,
+        <span class="str">"http_proxy=http://proxy.ess-gslb.internalzone.com:9090"</span>
+    ]) {
+        body()
+    }
+}</code></pre>
+
+<p>Any command wrapped inside <code>withProxyEnv { ... }</code> inherits those four env vars and routes its outbound traffic through the corp gateway. Anything <em>outside</em> that wrapper talks directly (or fails if the destination requires the proxy).</p>
+
+<p>The <code>ess-gslb</code> in the name is a hint: it means "Enterprise Shared Services — Global Server Load Balancer." So the hostname itself is round-robin DNS pointing at a farm of proxy servers around the world, each terminating outbound traffic for whichever region requested it.</p>
+
+<h3>Failure mode we hit today #1: Docker apt through a proxy that could not be resolved</h3>
+
+<p>The <a href="https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/DockerImageUpload/2/consoleText"><code>DockerImageUpload</code></a> job runs a Dockerfile that does <code>RUN apt-get install build-essential …</code>. Inside that container the corp proxy env vars were set, so <code>apt-get</code> tried to contact <code>proxy.ess-gslb.internalzone.com</code>. But the container had no DNS entry for <code>.internalzone.com</code>, so:</p>
+
+<pre><code>Could not resolve 'proxy.ess-gslb.internalzone.com'
+E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+Error: building at STEP "RUN apt-get install ...": exit status 100</code></pre>
+
+<p>Root cause: proxy set but proxy hostname not resolvable inside the container's network namespace. Fix would be either (a) making the proxy hostname resolvable inside container builds, (b) passing <code>--build-arg NO_PROXY=...</code> to <code>docker build</code>, or (c) mirroring the apt sources internally so no public-internet reach is needed. Owned by the build-infra team.</p>
+
+<h3>Failure mode we hit today #2: Mac nodes cannot reach the corp proxy at all</h3>
+
+<p>Six OSX jobs (<code>osx11p52-x11-orbit</code>, <code>osx11p65-x12-*</code>, <code>osx12p5-x13-*</code>, <code>osx14p1-x15-*</code>, <code>osx15-x26-*</code>) all failed the same way. Their <code>pip install orbit_pypeline==2.15.0.1</code> tried to reach the corp proxy — but on those subnets the proxy hostname either doesn't resolve or the network path to it is broken:</p>
+
+<pre><code>WARNING: Retrying after connection broken by
+  'NewConnectionError(...proxy.ess.gslb.entsec.com...timeout')' :
+  /simple/orbit-pypeline/
+ERROR: Could not install packages due to an OSError:
+  HTTPSConnectionPool(host='proxy.ess.gslb.entsec.com', port=443): Max retries exceeded
+...
+ModuleNotFoundError: No module named 'orbit_pypeline'</code></pre>
+
+<p>Because pip could not reach the proxy, it could not reach Artifactory, could not install <code>orbit_pypeline</code>, so every subsequent <code>orbit</code> CLI call crashed with "module not found." One broken proxy hop caused a cascade of six false-looking Python errors. This is exactly why "read the error at the top of the stack" is misleading — the true cause was six layers up.</p>
+
+<div class="warn">
+Notice the hostname is subtly different: <code>proxy.ess.gslb.entsec.com</code> on the Mac side vs <code>proxy.ess-gslb.internalzone.com</code> in the Jenkinsfile. That could be intentional (different proxy for Mac subnet) or a stale config that never got updated. Either way, when you see "proxy" in a stack trace, cross-check the exact hostname against what should actually be reachable from that subnet.
+</div>
+
+<h3>Reverse proxy at work: Jenkins path multiplexing</h3>
+
+<p>Look carefully at Jenkins URLs at Trellix:</p>
+
+<pre><code>https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/...
+https://jenkins-qa.orbit.corp.entsec.com/product/notarization/job/Notarization/...
+https://jenkins-qa.orbit.corp.entsec.com/product/scanmore/job/ScanMore/...</code></pre>
+
+<p>Same hostname, but the <code>/product/&lt;name&gt;/</code> prefix routes to a completely separate Jenkins instance behind the scenes. There is a reverse proxy at <code>jenkins-qa.orbit.corp.entsec.com</code> that reads the first path segment after <code>/product/</code> and forwards the request to whichever internal Jenkins master serves that team.</p>
+
+<p>This gives Trellix a big win: one public hostname, one TLS cert, one place to log in — but each team gets their own isolated Jenkins master that can crash, be upgraded, or be reconfigured without affecting anyone else. Without a reverse proxy you'd need <code>jenkins-proteto.orbit.corp.entsec.com</code>, <code>jenkins-notarization.orbit.corp.entsec.com</code>, etc., with a cert for each. The reverse proxy makes it disappear.</p>
+
+<h3>Reverse proxy at work: Radar on port 8080</h3>
+
+<p>Every Radar API call in the console logs looks like:</p>
+
+<pre><code>POST https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult</code></pre>
+
+<p>Port 8080 is non-standard for HTTPS. That is almost always because a reverse proxy is fronting the actual Radar C# backend (which listens on a plain HTTP port internally like 5000). The reverse proxy on 8080 handles the TLS + hostname mapping, then forwards the decrypted request to the app server on the internal port. Radar's dev team never has to think about certs.</p>
+
+<h3>Reverse proxy at work: Fortanix regional routing (the one that just bit us)</h3>
+
+<p>Recall the outage story: our config pointed at <code>apps.smartkey.io</code>, curl worked, but the driver failed. The fix was to update to <code>apps.amer.smartkey.io</code>. Under the hood:</p>
+
+<div class="diagram">
+  <span class="b">Your driver</span>
+      <span class="p">│</span> https://apps.smartkey.io/sys/v1/session/auth
+      <span class="p">▼</span>
+  <span class="b">Fortanix's global reverse proxy</span>  (apps.smartkey.io — a routing front)
+      <span class="p">│</span> reads the cert, looks up which account, sees "AMER region"
+      <span class="p">│</span> forwards internally to...
+      <span class="p">▼</span>
+  <span class="b">Fortanix AMER regional cluster</span>  (apps.amer.smartkey.io — the real backend)
+      <span class="p">│</span>
+      <span class="p">▼</span>
+  <span class="b">HSM fleet in AMER data centre</span>
+</div>
+
+<p><code>apps.smartkey.io</code> is a reverse proxy that dispatches auth requests to the right region. But it does <em>not</em> proxy the follow-up operational calls (list keys, sign data) — those go directly to the regional endpoint. That is why one hostname worked for auth and a different one was needed for the actual crypto work.</p>
+
+<h3>Diagnostic playbook for proxy problems</h3>
+
+<p>When something that "should work" is failing and you suspect a proxy is in the mix, this sequence will find it in under a minute:</p>
+
+<pre><code><span class="cmt"># 1. What proxy env vars is the current shell using?</span>
+<span class="cmd">env</span> | <span class="cmd">grep</span> <span class="flag">-i</span> proxy
+
+<span class="cmt"># 2. What proxy env vars did the DAEMON get at startup?
+#    (Different from your shell if the daemon was started by systemd or root.)</span>
+<span class="cmd">sudo cat</span> /proc/$(pgrep <span class="flag">-f</span> fastsigningsvr)/environ | <span class="cmd">tr</span> <span class="str">'\0'</span> <span class="str">'\n'</span> | <span class="cmd">grep</span> <span class="flag">-i</span> proxy
+
+<span class="cmt"># 3. Can I even reach the proxy?</span>
+<span class="cmd">nc</span> <span class="flag">-zv</span> proxy.ess-gslb.internalzone.com <span class="num">9090</span>
+
+<span class="cmt"># 4. Does the proxy actually forward this URL?</span>
+<span class="cmd">curl</span> <span class="flag">-v -x</span> http://proxy.ess-gslb.internalzone.com:<span class="num">9090</span> https://github.com
+
+<span class="cmt"># 5. Bypass the proxy just to be sure the destination is not the problem</span>
+<span class="cmd">curl</span> <span class="flag">--noproxy</span> <span class="str">'*'</span> <span class="flag">-v</span> https://github.com
+
+<span class="cmt"># 6. Check that NO_PROXY is not excluding the destination unintentionally</span>
+<span class="cmd">echo</span> <span class="str">"$NO_PROXY"</span></code></pre>
+
+<div class="remember">
+When any tool that used to work suddenly cannot reach an external URL, and you can't ping the destination directly either, ask the four proxy questions in order: <strong>is a proxy set? which one? can I reach it? does it actually forward what I'm asking for?</strong> Ninety per cent of corp-network debugging is those four questions.
+</div>
+
+<h3>The two-sentence summary you can quote back to anyone</h3>
+
+<div class="remember">
+A <strong>forward proxy</strong> stands between your apps and the outside world; it exists to control and log outbound traffic. A <strong>reverse proxy</strong> stands between the outside world and your servers; it exists to load-balance, terminate TLS, and route incoming requests. Every enterprise runs at least one of each, and half of "why does this URL not work?" tickets come down to one of the two behaving in a way somebody forgot about.
+</div>
+

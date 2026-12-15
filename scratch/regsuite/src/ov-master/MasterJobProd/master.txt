@@ -1,0 +1,108 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "MasterJobProd"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Helper Node Label',
+                        name: 'helperNodeLabel'
+                ),
+                string(
+                        defaultValue: '4',
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+				
+				 booleanParam(
+                        defaultValue: true,
+                        description: "Run all indivisual signing tests",
+                        name: "runAllSigningJobs"
+                ),
+				 booleanParam(
+                        defaultValue: true,
+                        description: "Run Notarization tests",
+                        name: "runNotarization"
+                ),
+				booleanParam(
+                        defaultValue: true,
+                        description: "Run PreReleaseSpotCheck tests",
+                        name: "runPreReleaseSpotCheck"
+                )
+
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.helperNodeLabel) {
+
+    prebuild() {
+        log.info("INFO: Testing from inside of prebuild().")
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+
+        // This will kick off the build.
+ 
+        
+		String triggerAllSigningJob='ProTeTo/AllSigningJob/KickOffSignings'
+		String triggerNotarizationJob='ProTeTo/Notarization/triggerNotarization'
+		String triggerPreReleaseSpotCheck ='ProTeTo/PreReleaseSpotChek/TriggerSpotChek'
+		
+		
+		String triggerAllSigningJob_status=""
+		String triggerNotarizationJob_status=""
+		String triggerPreReleaseSpotCheck_status=""
+		
+
+        try {            
+                parallel(
+                    
+						'triggerAllSigningJob': {
+                            if(params.runAllSigningJobs){   
+								def buildDetails = build job: triggerAllSigningJob, wait: true
+								triggerAllSigningJob_status = buildDetails.displayName
+							}
+						},
+						'triggerNotarizationJob': {
+							if(params.runNotarization){
+								def buildDetails = build job: triggerNotarizationJob, wait: true
+                                triggerNotarizationJob_status = buildDetails.displayName
+							}
+						},
+						'triggerPreReleaseSpotCheck': {
+							if(params.runPreReleaseSpotCheck){
+								def buildDetails = build job: triggerPreReleaseSpotCheck, wait: true
+                                triggerPreReleaseSpotCheck_status = buildDetails.displayName
+							}
+						},
+                                                                 
+                        failFast: false)
+				
+                    if (utils.isNullOrEmptyString(triggerAllSigningJob_status)) {
+						error "ERROR : AllSigning job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerNotarizationJob_status)) {
+						error "ERROR : Notarization job failed."
+					}
+					 if (utils.isNullOrEmptyString(triggerPreReleaseSpotCheck_status)) {
+						error "ERROR : PreReleaseSpotCheck job failed."
+					}
+            
+        } catch (err) {
+            error("Master Job Failed : " + err.properties)
+        }
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

@@ -1,0 +1,30 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+
+namespace RadarBackend.Models.Entities;
+
+[Table("MilestoneValidatorConfig")]
+[Index("Name", Name = "UC_MilestoneValidator_Name", IsUnique = true)]
+public partial class MilestoneValidatorConfig
+{
+    [Key]
+    public int Id { get; set; }
+
+    [StringLength(30)]
+    public string Name { get; set; } = null!;
+
+    [StringLength(100)]
+    public string Description { get; set; } = null!;
+
+    [StringLength(100)]
+    public string ClassInfo { get; set; } = null!;
+
+    public int MinPromotionState { get; set; }
+
+    /// <summary>
+    /// The build system this validator applies to, or null to apply to all build systems.
+    /// </summary>
+    [StringLength(50)]
+    public string? BuildSystem { get; set; }
+}

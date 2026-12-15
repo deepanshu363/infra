@@ -1,0 +1,705 @@
+<section class="chapter" id="credentials">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 8</p>
+    <h2>Credentials and trust</h2>
+    <p class="lede">Every Orbit build talks to systems that want proof of identity: GitHub Enterprise, Artifactory, Radar, CDA, the signing services, Kubernetes. Orbit splits those secrets into two scopes with different owners, storage and delivery paths. This chapter traces each path from the person who creates a secret to the build step that uses it, and lists every service account involved. It never shows secret values.</p>
+  </header>
+
+  <h3 id="credentials-vocabulary">Vocabulary for this chapter</h3>
+  <dl class="terms">
+    <dt>Radar</dt><dd>Orbit's control-plane web application (<code>radar-backend</code> in ASP.NET Core with MSSQL, <code>radar-client</code> in React/TypeScript). It records builds, holds configuration, and fronts the per-product credential store.</dd>
+    <dt>Vault</dt><dd>The per-product "Vault" tab in the Radar UI. It is a thin wrapper around <strong>AWS Secrets Manager</strong> (AWS SM). It is not HashiCorp Vault and has nothing to do with Ansible Vault (which also shows up in this chapter).</dd>
+    <dt>BYOC</dt><dd>"Bring Your Own Credentials". Each product team owns its own service accounts and tokens and stores them in its Radar Vault. Orbit IT keeps no record of them.</dd>
+    <dt>GcpProvisioner</dt><dd>The in-process provisioner inside radar-backend (<span class="path">radar-backend/RadarBackend/Provisioner/</span>) that creates and configures per-product Jenkins controller VMs in GCP. <code>ProvisioningService</code> queues each operation on an <code>IBackgroundWorker</code>. It replaced the standalone <code>orbit-provisioner</code> service and its RabbitMQ queue (PDSBUIL-3653, first on PROD with Orbit 4.21.0). The old service is not deployed in any environment.</dd>
+    <dt>payload.json</dt><dd>The JSON file radar-backend uploads to a fresh Jenkins VM. It carries the Orbit-owned secrets that VM needs.</dd>
+    <dt>JCasC</dt><dd>Jenkins Configuration as Code. A plugin that configures Jenkins from YAML files at boot or on reload.</dd>
+    <dt>CDA / ePortal</dt><dd>Cloud Deployment API, the internal service that clones and leases build-node VMs. Orbit calls it through ePortal.</dd>
+    <dt>NPS</dt><dd>Node Provisioning Service. The orbit-pypeline code path (<code>orbit nps provision-node</code>) that asks CDA for a build-node VM.</dd>
+    <dt>fastsigningsvr</dt><dd>The on-premises "fast signing" servers, one per platform (Windows, macOS, Linux). There is also a centralized cloud signing service hosted in AWS.</dd>
+  </dl>
+
+  <h3 id="credentials-scopes">The two scopes of secrets</h3>
+  <p>People often call both scopes "the Vault", which causes confusion. They differ in who owns the secret, where it is stored, and how it reaches Jenkins.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th></th><th>Scope A: team-owned (BYOC)</th><th>Scope B: Orbit-owned</th></tr></thead>
+    <tbody>
+      <tr><td>Owner</td><td>The product team</td><td>The Orbit platform team</td></tr>
+      <tr><td>Examples</td><td><code>ghe_trellix_ssh</code>, <code>git_trellix_cred</code>, <code>artifactory_trellix_cred</code>, <code>shiftleft_token</code></td><td>AWS keys, LDAP bind account, Kubernetes tokens, JCasC reload token, CDA API account, signing service secret, pypeline Artifactory token, BMPM share account</td></tr>
+      <tr><td>Entered through</td><td>Radar UI, Product, Vault</td><td>Ansible Vault files in <code>orbit-delivery</code> (<code>group_vars/{all,dev,qa,prod}/*_secrets.yml</code>, for example <code>provisioner_secrets.yml</code> and <code>radar_secrets.yml</code>), rendered into radar-backend's environment file</td></tr>
+      <tr><td>Stored in</td><td>AWS SM at <code>{env}/{productId}/{credentialId}</code>; the username and type live in AWS SM tags. Nothing is written to MSSQL.</td><td>radar-backend's <code>Provisioner</code> settings section (<code>appsettings.json</code> overridden by <code>Provisioner__*</code> variables in <code>radar-backend.env</code>), plus values radar-backend mints per product at configure time</td></tr>
+      <tr><td>Reaches Jenkins by</td><td>Listed by tag through the AWS Secrets Manager credentials provider plugin (configured with <code>cache: true</code>)</td><td><code>payload.json</code> uploaded over SFTP, then written into JCasC credential files by <code>configure.py</code></td></tr>
+      <tr><td>Visible to</td><td>That product only (filtered by tag <code>orbit:product:id</code>)</td><td>Every controller gets its own copy; some values are per-product, some are shared</td></tr>
+      <tr><td>Rotation</td><td>Team edits the Vault entry; no Jenkins restart needed (the plugin's cache can delay the new value)</td><td>Not documented; changes need a radar-backend redeploy and a reconfigure of each controller</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 440" role="img" aria-label="Team-owned secrets flow from Radar Vault through AWS Secrets Manager to the Jenkins credential store at build time, while Orbit-owned secrets flow from Ansible Vault through radar-backend's GcpProvisioner and payload.json into JCasC files at configure time.">
+      <defs><marker id="ah-credentials-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="20" y="20" width="420" height="300" rx="8"/>
+      <text class="t z" x="36" y="42">Scope A: team-owned (BYOC)</text>
+      <rect class="zone" x="480" y="20" width="460" height="300" rx="8"/>
+      <text class="t z" x="496" y="42">Scope B: Orbit-owned</text>
+
+      <rect class="box" x="60" y="60" width="340" height="44" rx="6"/>
+      <text class="t" x="230" y="80" text-anchor="middle">Team service accounts</text>
+      <text class="t s" x="230" y="96" text-anchor="middle">svc-ghe-&lt;team&gt;, JFrog token, Qwiet token</text>
+      <rect class="box" x="60" y="140" width="340" height="44" rx="6"/>
+      <text class="t" x="230" y="160" text-anchor="middle">Radar Vault (CredentialController)</text>
+      <text class="t s" x="230" y="176" text-anchor="middle">type checked against CredentialConfig</text>
+      <rect class="box" x="60" y="220" width="340" height="44" rx="6"/>
+      <text class="t" x="230" y="240" text-anchor="middle">AWS Secrets Manager</text>
+      <text class="t s" x="230" y="256" text-anchor="middle">{env}/{productId}/{id} + jenkins:* tags</text>
+      <line class="edge" x1="230" y1="104" x2="230" y2="138" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="240" y="125">paste value in UI</text>
+      <line class="edge" x1="230" y1="184" x2="230" y2="218" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="240" y="205">CreateSecret / PutSecretValue</text>
+
+      <rect class="box" x="520" y="60" width="380" height="44" rx="6"/>
+      <text class="t" x="710" y="80" text-anchor="middle">Ansible Vault (orbit-delivery)</text>
+      <text class="t s" x="710" y="96" text-anchor="middle">group_vars/&lt;env&gt;/secrets.yml</text>
+      <rect class="box" x="520" y="140" width="380" height="44" rx="6"/>
+      <text class="t" x="710" y="160" text-anchor="middle">radar-backend GcpProvisioner</text>
+      <text class="t s" x="710" y="176" text-anchor="middle">Provisioner__* env + mints CDA / signing creds</text>
+      <rect class="box" x="520" y="220" width="380" height="44" rx="6"/>
+      <text class="t" x="710" y="240" text-anchor="middle">/home/orbit/payload.json on VM</text>
+      <text class="t s" x="710" y="256" text-anchor="middle">configure.py fills %PLACEHOLDER% in JCasC YAML</text>
+      <line class="edge" x1="710" y1="104" x2="710" y2="138" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="720" y="125">radar-backend.env.j2 at deploy</text>
+      <line class="edge" x1="710" y1="184" x2="710" y2="218" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="720" y="205">SFTP upload (background job)</text>
+
+      <rect class="box hot" x="280" y="360" width="400" height="56" rx="6"/>
+      <text class="t b" x="480" y="384" text-anchor="middle">Per-product Jenkins controller credential store</text>
+      <text class="t s" x="480" y="402" text-anchor="middle">withCredentials([...credentialsId...]) resolves here</text>
+      <path class="edge" d="M230,264 L230,340 L400,340 L400,358" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="60" y="300">listed by tag at lookup (plugin cache on)</text>
+      <path class="edge" d="M710,264 L710,340 L560,340 L560,358" marker-end="url(#ah-credentials-1)"/>
+      <text class="t s" x="720" y="300">written at CONFIGURE / RECONFIGURE</text>
+    </svg>
+    <figcaption>The two trust scopes converge in the same Jenkins credential store, but team secrets are read from AWS Secrets Manager by a plugin while Orbit secrets are baked in when the controller is configured.</figcaption>
+  </figure>
+
+  <h3 id="credentials-vault">How Radar Vault stores a credential</h3>
+  <p>The Vault is implemented by <span class="path">radar-backend/RadarBackend/Controllers/CredentialController.cs</span> (routes <code>GET api/Credential/All</code>, <code>POST api/Credential/Create</code>, <code>POST api/Credential/Update</code>, <code>POST api/Credential/Delete</code>) and <span class="path">radar-backend/RadarBackend/Aws/impl/AwsSecretService.cs</span>. When a team saves a credential:</p>
+  <ol class="steps">
+    <li><strong>Validate against CredentialConfig.</strong> <code>CredentialConfigService</code> checks that the product exists and, if the id matches a row in the MSSQL <code>CredentialConfig</code> table (the global list of pre-configured ids with type, description, access and an optional flag), that the type matches. Username/password and SSH types need a username. Saving a credential writes nothing to MSSQL; the value, username and type all live in AWS SM.</li>
+    <li><strong>Value to AWS SM.</strong> <code>AwsSecretService</code> creates or updates a secret named <code>{RadarEnvironment}/{ProductId}/{CredentialId}</code>, for example <code>prod/123/artifactory_trellix_cred</code>. If the description is empty, it defaults to <code>Credential '&lt;id&gt;' for product id '&lt;productId&gt;'.</code></li>
+    <li><strong>Tags for Jenkins.</strong> The secret is tagged <code>orbit:product:id</code> = product id, <code>jenkins:credentials:type</code> = one of <code>usernamePassword</code>, <code>sshUserPrivateKey</code>, <code>string</code> or <code>file</code>, and, for the first two types, <code>jenkins:credentials:username</code> (<code>file</code> gets <code>jenkins:credentials:filename</code>). These tag names are the convention of the open-source AWS Secrets Manager Credentials Provider plugin for Jenkins.</li>
+    <li><strong>Listing merges and filters by environment.</strong> When Radar lists credentials it filters AWS SM by the <code>orbit:product:id</code> tag and keeps only names that start with its own <code>RadarEnvironment</code>. It then merges the result with the <code>CredentialConfig</code> rows, so pre-configured ids that have no secret yet still show up as missing. A QA Radar never shows a PROD secret.</li>
+  </ol>
+  <p>Radar uses the AWS SDK with keys from its own configuration. Encryption is the AWS SM default (KMS-managed). Radar does not cache secrets: every Vault read is a live AWS SM call. If AWS SM is unavailable, credential reads fail and so do builds that need them. There is no fallback.</p>
+  <aside class="note warn"><strong>Delete is permanent.</strong> <code>AwsSecretService</code> deletes with <code>ForceDeleteWithoutRecovery = true</code>. AWS SM's normal 7 to 30 day recovery window is skipped, so a deleted Vault entry cannot be restored. Recreate it from the source system.</aside>
+  <aside class="note"><strong>The <code>file</code> type is new.</strong> PDSBUIL-3272 (radar-backend PR #910, 2026-08-27) added <code>file</code> credentials, stored as AWS SM <code>SecretBinary</code>; the client sends base64. Its first user is <code>trustedCerts.embed</code>'s <code>certCredentialId</code>. Older local checkouts of radar-backend do not contain this branch yet.</aside>
+
+  <h3 id="credentials-flow">Worked example: <code>artifactory_trellix_cred</code> from Vault to a build node</h3>
+  <p><code>artifactory_trellix_cred</code> is the credential teams rotate most often, because Trellix JFrog identity tokens expire every year. Following it end to end shows how every piece connects.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 330" role="img" aria-label="A team pastes a new token into the Radar Vault UI; radar-backend checks the id and type against MSSQL and writes the value and tags to AWS Secrets Manager; the Jenkins AWS SM credentials provider reads it by product tag; withCredentials binds it into the build step on the node; orbit-pypeline uses it to PUT to Artifactory.">
+      <defs><marker id="ah-credentials-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="160" y="30" width="340" height="100" rx="8"/>
+      <text class="t z" x="172" y="48">Radar server (GCP)</text>
+      <rect class="zone" x="330" y="190" width="380" height="110" rx="8"/>
+      <text class="t z" x="342" y="208">Product Jenkins (GCP)</text>
+
+      <rect class="box" x="20" y="60" width="120" height="50" rx="6"/>
+      <text class="t" x="80" y="82" text-anchor="middle">Team admin</text>
+      <text class="t s" x="80" y="98" text-anchor="middle">new JFrog token</text>
+      <rect class="box" x="175" y="60" width="140" height="50" rx="6"/>
+      <text class="t" x="245" y="82" text-anchor="middle">radar-client</text>
+      <text class="t s" x="245" y="98" text-anchor="middle">Product, Vault</text>
+      <rect class="box" x="345" y="60" width="140" height="50" rx="6"/>
+      <text class="t" x="415" y="82" text-anchor="middle">radar-backend</text>
+      <text class="t s" x="415" y="98" text-anchor="middle">CredentialController</text>
+      <rect class="box hot" x="540" y="60" width="170" height="50" rx="6"/>
+      <text class="t b" x="625" y="82" text-anchor="middle">AWS Secrets Manager</text>
+      <text class="t s" x="625" y="98" text-anchor="middle">prod/&lt;id&gt;/artifactory_...</text>
+      <rect class="box" x="760" y="60" width="180" height="50" rx="6"/>
+      <text class="t" x="850" y="82" text-anchor="middle">MSSQL</text>
+      <text class="t s" x="850" y="98" text-anchor="middle">CredentialConfig (read only)</text>
+
+      <line class="edge" x1="140" y1="85" x2="173" y2="85" marker-end="url(#ah-credentials-2)"/>
+      <line class="edge" x1="315" y1="85" x2="343" y2="85" marker-end="url(#ah-credentials-2)"/>
+      <text class="t s" x="330" y="140" text-anchor="middle">POST Credential/Update</text>
+      <line class="edge" x1="485" y1="85" x2="538" y2="85" marker-end="url(#ah-credentials-2)"/>
+      <text class="t s" x="512" y="150" text-anchor="middle">value + tags</text>
+      <path class="edge dash" d="M415,60 L415,20 L850,20 L850,58" marker-end="url(#ah-credentials-2)"/>
+      <text class="t s" x="640" y="15" text-anchor="middle">id and type check (read)</text>
+
+      <rect class="box" x="540" y="225" width="160" height="60" rx="6"/>
+      <text class="t" x="620" y="248" text-anchor="middle">AWS SM credentials</text>
+      <text class="t" x="620" y="264" text-anchor="middle">provider plugin</text>
+      <text class="t s" x="620" y="279" text-anchor="middle">aws-secrets.yaml</text>
+      <rect class="box" x="345" y="225" width="160" height="60" rx="6"/>
+      <text class="t" x="425" y="248" text-anchor="middle">withCredentials</text>
+      <text class="t s" x="425" y="264" text-anchor="middle">on build node</text>
+      <text class="t s" x="425" y="279" text-anchor="middle">env vars U / P</text>
+      <rect class="box" x="175" y="225" width="140" height="60" rx="6"/>
+      <text class="t" x="245" y="250" text-anchor="middle">orbit-pypeline</text>
+      <text class="t s" x="245" y="268" text-anchor="middle">ARTIFACTORY_* env</text>
+      <rect class="box" x="20" y="225" width="120" height="60" rx="6"/>
+      <text class="t" x="80" y="250" text-anchor="middle">Artifactory</text>
+      <text class="t s" x="80" y="268" text-anchor="middle">PUT, Basic auth</text>
+
+      <line class="edge hot" x1="625" y1="110" x2="625" y2="223" marker-end="url(#ah-credentials-2)"/>
+      <text class="t s" x="635" y="170">list by orbit:product:id tag,</text>
+      <text class="t s" x="635" y="184">strip &lt;ENV&gt;/&lt;PRODUCT_ID&gt;/</text>
+      <line class="edge hot" x1="540" y1="255" x2="507" y2="255" marker-end="url(#ah-credentials-2)"/>
+      <line class="edge hot" x1="345" y1="255" x2="317" y2="255" marker-end="url(#ah-credentials-2)"/>
+      <line class="edge hot" x1="175" y1="255" x2="142" y2="255" marker-end="url(#ah-credentials-2)"/>
+    </svg>
+    <figcaption>A rotated Artifactory token travels from the team through Radar into AWS Secrets Manager, and Jenkins reads it back by product tag the next time a build asks for it.</figcaption>
+  </figure>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Step</th><th>Actor</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>JFrog</td><td>Sends a 30-day expiry warning email to the team's service account owner.</td></tr>
+      <tr><td>2</td><td>Team</td><td>Logs into <code>artifactory.trellix.com</code> as the team service account, opens User Profile, and generates a new Identity Token.</td></tr>
+      <tr><td>3</td><td>Team</td><td>Radar UI, Product, Vault, edit <code>artifactory_trellix_cred</code>, paste the token as the password, save.</td></tr>
+      <tr><td>4</td><td>radar-backend</td><td><code>CredentialController.Update()</code> calls <code>CredentialConfigService.Update()</code>: type check against <code>CredentialConfig</code>, then value to AWS SM <code>prod/&lt;productId&gt;/artifactory_trellix_cred</code> with tags refreshed.</td></tr>
+      <tr><td>5</td><td>Jenkins controller</td><td>The AWS Secrets Manager credentials provider plugin (configured by <code>aws-secrets.yaml</code> to list secrets tagged with this product's <code>orbit:product:id</code>, strip the <code>&lt;ENV&gt;/&lt;PRODUCT_ID&gt;/</code> prefix from the name, and cache results) sees the new value once its cache refreshes. No restart.</td></tr>
+      <tr><td>6</td><td>Jenkinsfile</td><td><code>withCredentials([usernamePassword(credentialsId: 'artifactory_trellix_cred', usernameVariable: 'U', passwordVariable: 'P')])</code> binds the values into the step's environment on the build node.</td></tr>
+      <tr><td>7</td><td>orbit-pypeline</td><td><span class="path">orbit_pypeline/lib/artifactory/artifactory_credentials.py</span> reads <code>ARTIFACTORY_USERNAME_&lt;INSTANCE&gt;</code> and <code>ARTIFACTORY_PASSWORD_&lt;INSTANCE&gt;</code>.</td></tr>
+      <tr><td>8</td><td>Artifactory</td><td>Accepts <code>PUT artifactory.trellix.com/&lt;repo&gt;/...</code> with HTTP Basic auth.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Missed rotation.</strong> JFrog has no grace period. If steps 2 and 3 do not happen before expiry, uploads fail with 401 or 403. Vault has no expiry tracking, so the only reminder is the JFrog email and the team's own calendar.</aside>
+
+  <h3 id="credentials-payload">payload.json: what radar-backend ships to a fresh Jenkins VM</h3>
+  <p>When an admin provisions (with <code>active=true</code>), reconfigures or renames a product's controller, radar-backend's <code>ProvisioningService</code> queues a background job that calls <code>GcpProvisioner.ConfigureAsync()</code> in <span class="path">radar-backend/RadarBackend/Provisioner/GcpProvisioner.cs</span>. That method mints a Radar token for the product's service account, then calls <code>Ssh.UploadAsync()</code> in <span class="path">RadarBackend/Provisioner/Libraries/impl/Ssh.cs</span>, which builds a <code>ConfigurationSshPayload</code>, serializes it and uploads it over SFTP to <code>/home/orbit/payload.json</code>. <code>ConfigureAsync()</code> then runs <code>chmod 600 /home/orbit/payload.json</code> and <code>cd /home/orbit &amp;&amp; ./configure.py | tee /tmp/configure.log</code> over SSH. The real shape, from <span class="path">RadarBackend/Models/Local/Provisioner/ConfigurationSshPayload.cs</span> and <span class="path">ConfigurationSecretsPayload.cs</span> (origin/development), is below. Values are shown as their source, never as data.</p>
+  <pre class="code"><code>{
+  "action":            "CONFIGURE | RECONFIGURE | RENAME",
+  "orbit_environment": "dev | qa | prod",          // Provisioner:OrbitEnvironment
+  "ip_address":        "&lt;private IP of the VM&gt;",
+  "product_id":        &lt;int&gt;,
+  "product_name":      "&lt;product&gt;",
+  "vm_size":           "small | medium | large",
+  "secrets": {
+    "AWS_ACCESS_KEY / AWS_SECRET_KEY":            settings (shared),
+    "CDA_USERNAME / CDA_PASSWORD":                minted per product via CDA CreateForOrbit,
+    "ECM_LOCAL_CRED":                             settings (shared),
+    "JCASC_RELOAD_TOKEN":                         settings (shared),
+    "KUBERNETES_SERVER_CERTIFICATE_GKE / _EKS":   read from /home/orbit/kubernetes-gke.crt / -eks.crt,
+    "KUBERNETES_TOKEN_GKE / KUBERNETES_TOKEN_EKS": settings (shared),
+    "LDAP_BIND_USERNAME / LDAP_BIND_PASSWORD":    settings (shared),
+    "ORBIT_BMPM_SERVICE_ACC_USERNAME / _PASSWORD": settings (shared),
+    "PYPELINE_ARTIFACTORY_USERNAME / _TOKEN":     settings (shared),
+    "RADAR_TOKEN":                                10-year JWT minted for RadarServiceAccount(&lt;product&gt;),
+    "SENDGRID_API_KEY / SENDGRID_FROM_EMAIL":     settings (shared),
+    "SIGNING_SERVICE_USERNAME":                   the product name,
+    "SIGNING_SERVICE_PASSWORD":                   SHA-256 token derived per product,
+    "TRELLIX_SIGNING_SERVER_USERNAME / _PASSWORD": fetched per product from fastsigningsvr
+  }
+}</code></pre>
+  <h4>Four secrets are minted per product, not copied</h4>
+  <ul>
+    <li><strong>Radar token.</strong> <code>MembershipService.GetServiceAccountForProduct()</code> returns the product's service account, creating <code>RadarServiceAccount(&lt;product&gt;)</code> on first use, and <code>TokenService.GetToken()</code> issues a non-expiring (10-year) JWT for it. This becomes <code>RADAR_TOKEN</code> and the Jenkins credential <code>orbit_radar_cred</code>.</li>
+    <li><strong>CDA account.</strong> <span class="path">RadarBackend/Provisioner/Libraries/impl/Cda.cs</span> reads <code>CDA_URL</code> from Radar configuration, then calls <code>POST {CDA_URL}/Services/CDA/Users/CreateForOrbit</code> with <code>userName={env}_{product}_Orbit</code>, authenticating with radar-backend's own CDA API account (<code>Provisioner:CdaUsername</code>/<code>CdaPassword</code>) in <code>apiUsername</code>/<code>apiToken</code> headers. The returned domain user and token go into the payload.</li>
+    <li><strong>Fast-sign server account.</strong> <span class="path">RadarBackend/Provisioner/Libraries/impl/Signing.cs</span> reads <code>FS_WINDOWS_SIGNING_SERVER</code> from Radar configuration, gets an access token from <code>https://&lt;server&gt;:4567/token</code> with the Fastsign account in settings, then sends <code>POST /retrievecredentials?username={env}_{product}_Orbit</code> with that bearer token.</li>
+    <li><strong>Cloud signing service token.</strong> <code>GenerateSigningServiceToken()</code> computes a SHA-256 hex digest of the string <code>{product}-{env}-{SigningServiceSecret}</code>, where the secret must be 32 characters. The raw shared secret never leaves radar-backend. The signing service can recompute the same digest to verify the product.</li>
+  </ul>
+  <p>Everything else comes from radar-backend's <code>Provisioner</code> settings section. In deployment those settings arrive as about 30 <code>Provisioner__*</code> environment variables in <code>radar-backend.env</code>, rendered by orbit-delivery from Ansible Vault. The SSH session uses the Orbit SSH key that orbit-delivery's <code>system</code> role installs at <code>/home/orbit/.ssh/orbit.key</code> on the radar server (<code>Provisioner__SshKeyPath</code>). <code>SshTimeout</code> has no code default; orbit-delivery sets 360 seconds (<code>provisioner_ssh_timeout</code>). Each SSH command and the SFTP upload must finish inside it.</p>
+  <aside class="note"><strong>Team secrets are not in payload.json.</strong> <code>ghe_trellix_ssh</code>, <code>artifactory_trellix_cred</code> and the other BYOC entries never pass through the provisioner. Jenkins reads them from AWS SM through the plugin.</aside>
+  <aside class="note warn"><strong>payload.json stays on disk.</strong> Neither radar-backend nor <code>configure.py</code> deletes <code>/home/orbit/payload.json</code> afterwards (the last step only deletes <code>authorization.yaml</code>). radar-backend sets 600 permissions on it after upload. The file holds long-lived shared secrets, so treat any controller disk image as sensitive.</aside>
+
+  <h3 id="credentials-jenkins">Jenkins-side credential resolution</h3>
+  <p>Jenkins controllers are baked from <code>orbit-jenkins-master-legacy</code> (Packer plus Ansible on Rocky Linux 9). The image ships JCasC templates with <code>%PLACEHOLDER%</code> tokens in <code>/home/orbit/jenkins_config/jcasc/</code>. When radar-backend runs <code>configure.py</code>, it reads <code>payload.json</code> and makes 11 calls, in order (<span class="path">orbit-jenkins-master-legacy/roles/orbit/files/configure.py</span>, master): <code>configureSecrets()</code> (copies the templates to <code>/var/jenkins_config/jcasc/</code>, replaces placeholders with secrets and generates an RSA-4096 key pair for node SSH), <code>fixJavaOptions()</code> (sets the real JCasC reload token), <code>configureHeapSize()</code>, <code>configureAuthMatrix()</code>, <code>configureUrlAndUrlPrefix()</code>, <code>configureOpsAgentMetricsPath()</code>, <code>configureJenkins()</code>, <code>restartJenkins()</code> (a JCasC hot reload when the action is RECONFIGURE), <code>configureJobs()</code>, <code>installPypeline()</code> and <code>deleteAuthMatrix()</code>. The old <code>extendDisk()</code> step was removed in PDSBUIL-3638.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>JCasC file</th><th>Credentials it defines</th></tr></thead>
+    <tbody>
+      <tr><td><code>ssh-credentials.yaml</code></td><td><code>orbit_node_ssh</code>, the RSA-4096 key generated at boot, used to reach Unix build nodes</td></tr>
+      <tr><td><code>string-credentials.yaml</code></td><td><code>kubernetes_token_gke</code> and <code>kubernetes_token_eks</code> (the self-managed kubeadm "GKE" x86 vSphere pool and "EKS" ARM AWS pool), <code>orbit_node_public_ssh</code></td></tr>
+      <tr><td><code>username-password-credentials.yaml</code></td><td><code>bmpm_cred</code> (BMPM drive mapping), <code>ecm_local_cred</code>, <code>orbit_radar_cred</code>, <code>cda_cred</code>, <code>trellix_signing_server</code>, <code>signing_service_credential</code>, <code>orbit_pypeline_artifactory</code>, <code>sendgrid_smtp_cred</code></td></tr>
+      <tr><td><code>aws-secrets.yaml</code></td><td>The AWS Secrets Manager credentials provider (region <code>us-west-2</code>, <code>cache: true</code>). It lists secrets that carry the tag keys <code>orbit:product:id</code> and <code>jenkins:credentials:type</code> and the tag value <code>%PRODUCT_ID%</code>, then strips the <code>%ENVIRONMENT%/%PRODUCT_ID%/</code> prefix so the Jenkins id is the bare key. This is how BYOC entries appear.</td></tr>
+      <tr><td><code>security.yaml</code></td><td>LDAP authentication against the corporate LDAP VIP using the LDAP bind account; CSRF crumb issuer on</td></tr>
+    </tbody>
+  </table></div>
+  <p>When a Jenkinsfile asks for a credential id, Jenkins searches its providers: the built-in store populated by JCasC first, then the AWS SM provider. The plugin is listed in the controller's plugin set as <code>aws-secrets-manager-credentials-provider</code>, which settles an older open question about which plugin reads the tags. Lookups are scoped to the product because the controller's provider only sees secrets tagged with its own product id. The tag filter matches the product id only, not the environment, so isolation between environments depends on the AWS keys each environment's controllers receive. Whether those keys are scoped per environment is not documented.</p>
+  <aside class="note"><strong>Source disagreement resolved.</strong> An older note described <code>orbit_node_ssh</code> as a team-generated key and said orbit-provisioner builds build-agent VMs. The code says otherwise: controller provisioning creates Jenkins <em>controller</em> VMs (the payload carries the JCasC reload token and LDAP bind account, which only a controller needs), and <code>orbit_node_ssh</code> is generated on each controller during configure. orbit-provisioner never built build agents, and today radar-backend's GcpProvisioner does the controller work. Build nodes come from NPS/CDA or Kubernetes pod templates.</aside>
+
+  <h3 id="credentials-taxonomy">Credential type taxonomy</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Type</th><th>Examples</th><th>Issuer</th><th>Lifetime</th><th>Storage</th><th>How a build uses it</th></tr></thead>
+    <tbody>
+      <tr><td>Long-lived JWT</td><td><code>orbit_radar_cred</code>, <code>RADAR_TOKEN</code></td><td>radar-backend <code>TokenService</code> at controller configure time, for <code>RadarServiceAccount(&lt;product&gt;)</code>; the <code>IssueToken</code> console app can mint tokens by hand</td><td>10 years (<code>nonExpiring=true</code>)</td><td>JCasC credential on the controller</td><td>Env var for <code>orbit radar *</code> and <code>orbit http</code></td></tr>
+      <tr><td>Interactive JWT</td><td>UI session</td><td><code>POST Membership/Authenticate</code></td><td>Browser session</td><td>Cookie <code>AuthToken</code>, domain <code>.orbit.corp.entsec.com</code></td><td>Not used by builds</td></tr>
+      <tr><td>SSH key</td><td><code>ghe_trellix_ssh</code>, <code>ghe_shared_ssh</code>, <code>orbit_node_ssh</code></td><td>Team (<code>ssh-keygen -t ed25519</code>) or controller boot</td><td>Until rotated</td><td>Radar Vault, or JCasC</td><td>SSH credentials plugin, git checkout</td></tr>
+      <tr><td>API token / PAT</td><td><code>git_trellix_cred</code>, <code>artifactory_trellix_cred</code>, <code>shiftleft_token</code>, <code>artifactory_api_token</code></td><td>Target system, by the team's service account</td><td>JFrog about 1 year; others until rotated</td><td>Radar Vault</td><td><code>withCredentials</code> with <code>usernamePassword</code> or <code>string</code></td></tr>
+      <tr><td>File</td><td>Trusted-cert public certs</td><td>Team</td><td>Until replaced</td><td>Radar Vault as <code>SecretBinary</code></td><td><code>trustedCerts.embed</code> via <code>certCredentialId</code></td></tr>
+      <tr><td>Basic auth account</td><td>CDA, LDAP bind, BMPM share</td><td>CDA / LDAP admins, or minted by radar-backend at configure time</td><td>Long-lived</td><td>radar-backend <code>Provisioner</code> settings, then payload.json</td><td>Env var in a build step</td></tr>
+      <tr><td>Cloud keys</td><td>AWS access keys (radar-backend's own, plus the separate keys it forwards to controllers); GCP service accounts</td><td>AWS IAM, GCP IAM</td><td>Org cadence, not documented</td><td>Service settings</td><td>Not used by Jenkinsfiles directly; the AWS keys are forwarded to controllers</td></tr>
+      <tr><td>Kubernetes bearer token</td><td><code>KubernetesTokenGke</code>, <code>KubernetesTokenEks</code></td><td>Cluster admin</td><td>Per token</td><td>radar-backend <code>Provisioner</code> settings</td><td>Controller's Kubernetes cloud config</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="credentials-census">Service-account census</h3>
+  <p>Three families of accounts coexist with similar names. Mixing them up is the most common credential mistake.</p>
+  <h4>Orbit-managed accounts</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Account</th><th>System</th><th>What it does</th><th>Credential and location</th></tr></thead>
+    <tbody>
+      <tr><td><code>svc-ghe-orbit-build</code></td><td>GHE (<code>github.trellix.com</code>)</td><td>Tags team repos during release</td><td>SSH key and PAT in Orbit's own scope. Teams grant write via Okta group <code>grp-ud-gh_orbit-svcacct_write</code>.</td></tr>
+      <tr><td><code>RadarServiceAccount(&lt;product&gt;)</code></td><td>Radar</td><td>Per-product service account that builds act as (older notes call the build identity <code>svcacct-orbit-build</code>)</td><td>10-year JWT minted at configure time, Jenkins credential <code>orbit_radar_cred</code></td></tr>
+      <tr><td><code>svc-orbit-radar</code></td><td>Each Jenkins controller</td><td>The account radar-backend uses to call controllers: it mints and stores a Jenkins API token per server, then runs script-console Groovy, triggers jobs and manages folders</td><td>radar-backend settings <code>Authentication:OrbitServiceAccountName</code>/<code>OrbitServiceAccountPassword</code></td></tr>
+      <tr><td>GCP service accounts</td><td>GCP Compute Engine (projects <code>svc-orbit-dev-11</code>, <code>svc-orbit-prod-11</code>)</td><td><code>orbit-jenkins-&lt;env&gt;-sa@...</code> is attached to each controller VM. radar-backend creates and deletes the VMs through <code>InstancesClient.Create()</code> with default application credentials.</td><td><code>Provisioner:ServiceAccountEmail</code>; which identity radar-backend itself runs as is not documented</td></tr>
+      <tr><td>Radar AWS identity</td><td>AWS Secrets Manager</td><td>Read and write Vault entries</td><td>radar-backend configuration, one per environment</td></tr>
+      <tr><td>RabbitMQ account (retired)</td><td>RabbitMQ</td><td>Used by the old orbit-provisioner path</td><td>Not deployed; orbit-delivery's <code>provisioner</code> role only stops and disables the old units</td></tr>
+      <tr><td>LDAP bind account</td><td>Corporate LDAP</td><td>Jenkins login lookups</td><td>radar-backend <code>Provisioner</code> settings, then <code>security.yaml</code></td></tr>
+      <tr><td>Fastsign account</td><td>fastsigningsvr</td><td>Lets radar-backend retrieve per-product signing server accounts</td><td><code>Provisioner:FastsignUsername</code>/<code>FastsignPassword</code></td></tr>
+      <tr><td><code>{env}_{product}_Orbit</code></td><td>CDA and fastsigningsvr</td><td>Per-product identities minted at configure time</td><td>payload.json, then JCasC</td></tr>
+      <tr><td>Kubernetes service accounts</td><td>Orbit K8s pools</td><td>Pod-template builds</td><td><code>KubernetesToken</code> values</td></tr>
+      <tr><td>JCasC reloader</td><td>Each controller</td><td>Hot reload after RECONFIGURE</td><td><code>JcascReloadToken</code></td></tr>
+      <tr><td>BMPM share account</td><td>BuildMaster/PackageMaster shares</td><td>Drive mapping in <code>pipeline-common/vars/ecm.groovy</code></td><td>Jenkins id <code>bmpm_cred</code></td></tr>
+      <tr><td>Shared github.com accounts</td><td>github.com (SaaS)</td><td>External integrations, open-source mirroring</td><td><code>ghe_shared_ssh</code>, <code>shared_github_api_token</code>, managed centrally</td></tr>
+      <tr><td><code>local_admin</code>, <code>radar_ssh</code></td><td>orbit-delivery Jenkins job</td><td>Ansible Vault password and SSH to control-plane hosts</td><td>Jenkins credentials on the delivery controller</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Team-managed accounts (BYOC)</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Pattern</th><th>System</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>svc-ghe-&lt;team&gt;@trellix.com</code></td><td>GHE</td><td>Team creates it and owns its SSH key and PAT. No central registry.</td></tr>
+      <tr><td><code>svc-artifactory-&lt;team&gt;</code> (convention not enforced)</td><td>Trellix Artifactory</td><td>Annual token rotation</td></tr>
+      <tr><td><code>&lt;team&gt;_ci_token</code></td><td>Qwiet AI (<code>app.shiftleft.io</code>)</td><td>Requested through the Qwiet form; stored as <code>shiftleft_token</code></td></tr>
+    </tbody>
+  </table></div>
+  <h4>External accounts used by validation</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Account</th><th>System</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>svc-pdsval-test</code></td><td>Jenkins API token user</td><td>One token works on both Jenkins hosts and every instance path. <code>/me/api/json</code> returns 404 for it; use <code>/whoAmI/api/json</code>.</td></tr>
+      <tr><td><code>pdsval_test</code> (Jenkins credential)</td><td>Radar QA</td><td>Accepted by <code>Membership/Authenticate</code>; used by the master runner since 2026-12-03</td></tr>
+      <tr><td><code>svcpdsvaltestingokta</code></td><td>Radar QA</td><td>Rejected by <code>Membership/Authenticate</code> on QA; do not use for the runner</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="credentials-byoc">BYOC onboarding checklist and naming</h3>
+  <ol class="steps">
+    <li><strong>Create the GHE service account.</strong> <code>svc-ghe-&lt;team&gt;@trellix.com</code>, collaborator on the team's repos.</li>
+    <li><strong>Generate an SSH key.</strong> <code>ssh-keygen -t ed25519 -C svc-ghe-&lt;team&gt;@trellix.com</code>; upload the public half to the account.</li>
+    <li><strong>Generate a PAT.</strong> Classic token with <code>repo</code> and <code>project</code> scopes (optionally <code>write:org</code>). No expiry if team policy allows.</li>
+    <li><strong>Generate an Artifactory identity token.</strong> As the service account in <code>artifactory.trellix.com</code>. Set a reminder for about 11 months.</li>
+    <li><strong>Request a Qwiet CI token</strong> named <code>&lt;team&gt;_ci_token</code>, if the team runs static analysis.</li>
+    <li><strong>Populate Radar Vault.</strong> <code>ghe_trellix_ssh</code> (SSH private key, username = service account), <code>git_trellix_cred</code> (username plus PAT), <code>artifactory_trellix_cred</code> (username plus JFrog token), <code>shiftleft_token</code> (string). Add <code>artifactory_skyhigh_cred</code> for the Skyhigh Artifactory if needed.</li>
+    <li><strong>Grant Orbit tagging access.</strong> Add Okta group <code>grp-ud-gh_orbit-svcacct_write</code> or user <code>svc-ghe-orbit-build</code> to the repos.</li>
+    <li><strong>Verify.</strong> Run a build that clones, uploads to Artifactory and resolves each credential id.</li>
+  </ol>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Object</th><th>Pattern</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>GHE service account</td><td><code>svc-ghe-&lt;team&gt;@trellix.com</code></td><td><code>svc-ghe-radar@trellix.com</code></td></tr>
+      <tr><td>Team Okta write group</td><td><code>grp-ud-gh_&lt;team&gt;-svcacct_write</code> (inferred; confirm with IT)</td><td><code>grp-ud-gh_radar-svcacct_write</code></td></tr>
+      <tr><td>Orbit tagging group</td><td><code>grp-ud-gh_orbit-svcacct_write</code> (fixed)</td><td></td></tr>
+      <tr><td>Vault key</td><td>Fixed names, no team prefix. pipeline-common steps hard-code these ids.</td><td><code>artifactory_trellix_cred</code> in every team's Vault</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>No inventory, no escrow.</strong> IT keeps no record of team service accounts. If the person who created one leaves, only the team knows it exists. A lost PAT or key cannot be recovered, only regenerated. Teams should audit their accounts periodically.</aside>
+
+  <h3 id="credentials-rotation">Rotation cheat sheet</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Credential</th><th>Symptom when stale</th><th>Recovery</th></tr></thead>
+    <tbody>
+      <tr><td><code>ghe_trellix_ssh</code></td><td><code>Permission denied (publickey)</code> on clone or push</td><td>New key pair, upload public half to GHE, update Vault</td></tr>
+      <tr><td><code>git_trellix_cred</code></td><td>401 on branch or PR fetch, webhooks stop</td><td>New PAT, update Vault</td></tr>
+      <tr><td><code>artifactory_trellix_cred</code></td><td>401 or 403 on Artifactory PUT; JFrog email 30 days before</td><td>Regenerate before expiry, update Vault</td></tr>
+      <tr><td><code>shiftleft_token</code></td><td>Qwiet scan fails 401 or 403</td><td>Regenerate in Qwiet, update Vault</td></tr>
+      <tr><td>Team GHE account deleted</td><td>Every GHE operation fails</td><td>New account, new key and PAT, update Vault, re-grant repos</td></tr>
+      <tr><td>Orbit-owned shared secrets</td><td>Varies (LDAP login fails, CDA 401, signing 401)</td><td>Update Ansible Vault, redeploy radar-backend with orbit-delivery, then reconfigure each controller from Radar. Cadence not documented.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="credentials-environments">Per-environment differences</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Environment</th><th>Radar</th><th>AWS SM prefix</th><th>GCP project</th></tr></thead>
+    <tbody>
+      <tr><td>DEV</td><td><code>radar-dev.orbit.corp.entsec.com</code></td><td><code>dev/&lt;productId&gt;/&lt;key&gt;</code></td><td><code>svc-orbit-dev-11</code></td></tr>
+      <tr><td>QA</td><td><code>radar-qa.orbit.corp.entsec.com</code></td><td><code>qa/&lt;productId&gt;/&lt;key&gt;</code></td><td><code>svc-orbit-dev-11</code></td></tr>
+      <tr><td>PROD</td><td><code>radar.orbit.corp.entsec.com</code></td><td><code>prod/&lt;productId&gt;/&lt;key&gt;</code></td><td><code>svc-orbit-prod-11</code></td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>Each environment is a separate Radar with its own JWT signing secret and AWS SM prefix. A token issued by one does not authenticate to another.</li>
+    <li>Product ids differ across environments (for example ProTeTo is product 365 on QA and 250 on PROD), so the AWS SM path for "the same" credential differs too.</li>
+    <li>A team that stores <code>artifactory_trellix_cred</code> in DEV, QA and PROD Vaults has three separate AWS SM entries. Rotating one does not touch the others.</li>
+    <li><code>RADAR_ACCOUNT=USER|SERVICE</code>, read by <span class="path">orbit-pypeline/orbit_pypeline/lib/radar/common/auth.py</span>, switches between interactive and service-account login. It does not make a credential portable.</li>
+    <li>The per-product CDA and signing accounts are named <code>{env}_{product}_Orbit</code>, so they are environment-specific by construction.</li>
+  </ul>
+
+  <h3 id="credentials-signing">Signing-service trust</h3>
+  <p>Code signing is the most sensitive trust relationship in Orbit: product teams never hold signing keys. They ask a service to sign files with a certificate that Radar chooses.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 330" role="img" aria-label="A signing call on a build node asks Radar to resolve type, configuration and custom cert to a certificate name and a signing service; orbit-pypeline then calls either the cloud signing service in AWS with basic auth or an on-premises fastsigningsvr with a bearer token.">
+      <defs><marker id="ah-credentials-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="40" width="210" height="60" rx="6"/>
+      <text class="t" x="125" y="64" text-anchor="middle">signing(type, configuration,</text>
+      <text class="t" x="125" y="82" text-anchor="middle">customCert, files)</text>
+      <rect class="box" x="370" y="40" width="240" height="60" rx="6"/>
+      <text class="t" x="490" y="62" text-anchor="middle">Radar Signing config</text>
+      <text class="t s" x="490" y="80" text-anchor="middle">Service, Type, TypeConfig, Certificate</text>
+      <text class="t s" x="490" y="94" text-anchor="middle">GET Signing/Config?Type&amp;Config&amp;CustomCert</text>
+      <rect class="box hot" x="20" y="170" width="210" height="60" rx="6"/>
+      <text class="t b" x="125" y="194" text-anchor="middle">orbit signing sign-file</text>
+      <text class="t s" x="125" y="212" text-anchor="middle">orbit-pypeline on the node</text>
+      <rect class="box" x="370" y="150" width="260" height="60" rx="6"/>
+      <text class="t" x="500" y="172" text-anchor="middle">Cloud signing service (AWS)</text>
+      <text class="t s" x="500" y="190" text-anchor="middle">create/{group}/{type}/{cert}, status/{group}</text>
+      <text class="t s" x="500" y="204" text-anchor="middle">Basic: SIGNING_SERVICE_USERNAME / _PASSWORD</text>
+      <rect class="box" x="370" y="240" width="260" height="60" rx="6"/>
+      <text class="t" x="500" y="262" text-anchor="middle">fastsigningsvr (on-prem)</text>
+      <text class="t s" x="500" y="280" text-anchor="middle">:4567/token, then Bearer</text>
+      <text class="t s" x="500" y="294" text-anchor="middle">SIGNING_SERVER_USER / _PASS</text>
+      <rect class="box" x="720" y="150" width="220" height="60" rx="6"/>
+      <text class="t" x="830" y="174" text-anchor="middle">HSM-backed certificates</text>
+      <text class="t s" x="830" y="192" text-anchor="middle">e.g. Fortanix on Linux signer</text>
+      <line class="edge" x1="230" y1="70" x2="368" y2="70" marker-end="url(#ah-credentials-3)"/>
+      <text class="t s" x="299" y="62" text-anchor="middle">getSigningConfiguration</text>
+      <path class="edge" d="M490,100 L490,130 L125,130 L125,168" marker-end="url(#ah-credentials-3)"/>
+      <text class="t s" x="300" y="124" text-anchor="middle">cert name, IsCloud, Url</text>
+      <path class="edge hot" d="M230,190 L300,190 L300,180 L368,180" marker-end="url(#ah-credentials-3)"/>
+      <text class="t s" x="300" y="172" text-anchor="middle">IsCloud=true</text>
+      <path class="edge" d="M230,210 L300,210 L300,270 L368,270" marker-end="url(#ah-credentials-3)"/>
+      <text class="t s" x="296" y="290" text-anchor="middle">IsCloud=false</text>
+      <line class="edge" x1="630" y1="180" x2="718" y2="180" marker-end="url(#ah-credentials-3)"/>
+      <path class="edge" d="M630,270 L830,270 L830,212" marker-end="url(#ah-credentials-3)"/>
+    </svg>
+    <figcaption>Radar decides which certificate and which service sign a file; the build node only authenticates as its product to that service.</figcaption>
+  </figure>
+  <h4>How a signing call is resolved</h4>
+  <ol class="steps">
+    <li><strong>Resolve the certificate.</strong> <code>signing()</code> in <span class="path">pipeline-common/vars/signing.groovy</span> (origin/development) defaults to <code>type: 'sha2'</code> and <code>configuration: 'current'</code>, then calls <code>radar.getSigningConfiguration(type, configuration, customCert)</code>. Radar's signing model chains <code>SigningService</code>, <code>SigningType</code>, <code>SigningTypeConfig</code> (with <code>Name</code> and <code>CustomCert</code>) and <code>Certificate</code>, returned as <code>SigningConfigDto</code>. The step keeps <code>Certificate.Name</code>. Type <code>eposign46</code> is certless and skips this lookup.</li>
+    <li><strong>Pick the service.</strong> orbit-pypeline's <span class="path">orbit_pypeline/lib/signing/signers/sign_file.py</span> asks Radar for the service behind the sign type. If <code>IsCloud</code> is true it sets <code>SIGNING_SERVICE_API_BASE</code> to the service URL and runs <code>cloud_sign()</code>; otherwise it uses the on-prem <code>fs_client</code>.</li>
+    <li><strong>Cloud path.</strong> <code>create/{group}/{sign_type}/{sign_cert}</code>, multipart upload to presigned URLs, <code>finalize/{upload_id}</code>, poll <code>status/{group}</code> every 5 seconds, then download signed files. Auth is HTTP Basic with <code>SIGNING_SERVICE_USERNAME</code> (the product name) and <code>SIGNING_SERVICE_PASSWORD</code> (the per-product derived token from payload.json).</li>
+    <li><strong>On-prem path.</strong> <code>fs_client</code> picks <code>FS_WINDOWS_SIGNING_SERVER_URL</code>, <code>FS_MAC_SIGNING_SERVER_URL</code> or <code>FS_LINUX_SIGNING_SERVER_URL</code>, gets a bearer token from <code>/token</code> with <code>SIGNING_SERVER_USER</code>/<code>SIGNING_SERVER_PASS</code>, and polls status up to <code>signing_timeout</code> (default 90) iterations. Host names: <code>fastsigningsvr.corp.entsec.com</code>, <code>mac-fastsigningsvr.corp.entsec.com</code>, <code>linux-fastsigningsvr.corp.entsec.com</code>.</li>
+    <li><strong>Record.</strong> <code>signing()</code> itself does not post a signing record. pipeline-common calls <code>radar.addBuildSigningInRadar(...)</code> only on the <code>notarizeFiles</code> failure path. How successful signings reach Radar's signing records is not documented.</li>
+  </ol>
+  <p>The credential binding is in <code>pypeline.signing</code> (<span class="path">pipeline-common/vars/pypeline.groovy</span>, origin/development). It wraps the <code>orbit signing</code> call in <code>withCredentials</code>: <code>trellix_signing_server</code> becomes <code>SIGNING_SERVER_USER</code>/<code>SIGNING_SERVER_PASS</code>, <code>signing_service_credential</code> becomes <code>SIGNING_SERVICE_USERNAME</code>/<code>SIGNING_SERVICE_PASSWORD</code>, and <code>orbit_radar_cred</code> becomes <code>RADAR_TOKEN</code>.</p>
+  <h4>Configurations: CURRENT, PREVIOUS, NEXT, TEST</h4>
+  <p>A signing type can have several configurations, each pointing at a certificate. This lets Orbit roll certificates without editing Jenkinsfiles.</p>
+  <dl class="terms">
+    <dt>CURRENT</dt><dd>The default. The certificate products ship with today.</dd>
+    <dt>NEXT</dt><dd>The certificate that will become current. Teams can pre-sign with it to test a rollover.</dd>
+    <dt>PREVIOUS</dt><dd>The certificate that was current before a rollover, for re-signing older deliverables.</dd>
+    <dt>TEST</dt><dd>A non-production certificate.</dd>
+  </dl>
+  <p>The legacy wrappers (<code>signing.androidSign</code> and friends) take <code>certConfig</code> with the same four values, default <code>"CURRENT"</code>. A <code>customCert</code> selects a brand variant by short name (<code>fireeye</code>, <code>skyhigh</code>, <code>mea</code>), never a prefixed name.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Sign type</th><th>Working call (from orbit-validation master)</th></tr></thead>
+    <tbody>
+      <tr><td><code>mac_osx_bin_sign</code>, <code>mac_osx_pkg_sign</code></td><td><code>signing(type:'mac_osx_bin_sign', configuration:'CURRENT', customCert:'fireeye', files:[...])</code></td></tr>
+      <tr><td><code>linux_kernel_sign</code></td><td><code>signing(type:'linux_kernel_sign', configuration:'current', files:[...])</code>, no cert key</td></tr>
+      <tr><td>Android, custom cert</td><td><code>signing.androidSign([files:[...], certConfig:'NEXT', customCert:'mea'])</code></td></tr>
+      <tr><td><code>sha2</code>, <code>sha2_csph</code></td><td><code>signing(files:[...], type:'sha2')</code></td></tr>
+      <tr><td><code>eposign46</code></td><td>Certless; zips the workspace and sends <code>properties</code> such as <code>operation:'autopackage'</code>, <code>xmlName:'PkgCatalog.xml'</code></td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Case and names matter.</strong> Radar maps <code>certificate</code> to <code>CustomCert</code> and matches configuration case-sensitively for some types. A feature branch that used <code>certificate:'macosx_bin_fireeye'</code> got a Radar 404. Copy call shapes from master's <code>All signings/*</code> files.</aside>
+  <aside class="note"><strong>epoSign46 runs server-side.</strong> Deployed pipeline-common 2.39.0 sends epoSign46 work to the centralized signing service: it zips the workspace to <code>eposign46_payload_&lt;operation&gt;.zip</code>, calls <code>orbit signing -E qa sign-file -b &lt;buildRecord&gt; -c eposign46 -t eposign46 -f &lt;zip&gt;</code>, and overlays the returned zip with <code>7za x -o&lt;dir&gt;</code>. The old local code that ran <code>eposignse</code> on a Windows node is stale. From pipeline-common 2.40.0 (PRs #758 and #762), the zip is scoped to the catalog's directory, unpacked with <code>ziputils.unzipFile</code>, and the step then deletes the source catalog XML and the transport zip. An invalid catalog returns <code>Code=2147500037 ... Could Not update Package catalog</code> (0x80004005, E_FAIL).</aside>
+  <p>Signing trust also shows up in failure modes: the QA Linux signer returns HTTP 500 when its Fortanix HSM config (<code>/etc/fortanix/pkcs11.conf</code>) is unreadable, and <code>trustedCerts</code> post-sign checks fail on non-PROD when the cert in Vault is not the one the signer actually used (same subject, different certificate). Signing certificate lifetimes are being shortened (AMC-30914).</p>
+
+  <h3 id="credentials-open">Open questions</h3>
+  <ol>
+    <li>Is <code>payload.json</code> ever removed from controller disks? No code path deletes it.</li>
+    <li>Which GCP identity does radar-backend use to create controller VMs? It calls <code>InstancesClient.Create()</code> with default credentials; <code>ServiceAccountEmail</code> is only the account attached to the new VM.</li>
+    <li>Which AWS account holds Secrets Manager? The controllers' plugin is configured for <code>us-west-2</code>; the account is not in code.</li>
+    <li>What is the rotation cadence for Orbit-owned secrets (AWS keys, Kubernetes tokens, JCasC reload token, signing secret)? Not documented; probably "on incident".</li>
+    <li>Do team Okta groups really follow <code>grp-ud-gh_&lt;team&gt;-svcacct_write</code>? Inferred from the Orbit group only.</li>
+    <li>The JNLP secret for Windows nodes is printed in the console before the <code>:9092</code> connect POST. Is that exposure accepted?</li>
+  </ol>
+</section>
+
+<section class="chapter" id="operations">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 9</p>
+    <h2>Operating Orbit: environments, observability and failure modes</h2>
+    <p class="lede">Orbit runs as three environments (dev, QA, PROD) with a deliberate write policy between them, ships its own releases every few weeks, and is watched mostly through logs. This chapter covers how the environments differ, how an Orbit release moves through them, what is and is not monitored, the failures operators see most, who owns what, and the decisions behind the shape of the platform.</p>
+  </header>
+
+  <h3 id="operations-environments">Environment matrix</h3>
+  <p>Each environment has two control-plane VMs deployed by <code>orbit-delivery</code>: a radar server (radar-backend, radar-client, radar-mcp and the radar-proxy nginx, all Docker containers managed by systemd) and a proxy server (orbit-reverse-proxy on OpenResty plus memcached, and GitHub runners). Per-product Jenkins controllers are separate GCE VMs created by radar-backend's in-process GcpProvisioner, path-multiplexed behind the proxy host as <code>/product/&lt;name&gt;/</code>. The standalone orbit-provisioner and RabbitMQ were retired with PDSBUIL-3653 (on PROD since Orbit 4.21.0); orbit-delivery's <code>provisioner</code> role now only stops and disables their old units.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th></th><th>dev</th><th>QA</th><th>PROD</th></tr></thead>
+    <tbody>
+      <tr><td>Radar</td><td><code>radar-dev.orbit.corp.entsec.com</code></td><td><code>radar-qa.orbit.corp.entsec.com</code> (older docs also cite <code>radar.qa.corp.mcafee.com</code>)</td><td><code>radar.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>Radar API</td><td colspan="3"><code>https://&lt;radar host&gt;:8080/v1/api</code> (legacy path rewritten by radar-proxy) and <code>https://&lt;radar host&gt;/api/</code></td></tr>
+      <tr><td>Jenkins proxy host</td><td><code>jenkins-dev.orbit.corp.entsec.com</code></td><td><code>jenkins-qa.orbit.corp.entsec.com</code></td><td><code>jenkins.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>GCP project</td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-prod-11</code></td></tr>
+      <tr><td>AWS SM prefix</td><td><code>dev/</code></td><td><code>qa/</code></td><td><code>prod/</code></td></tr>
+      <tr><td><code>ORBIT_BUILD_ENV</code> (Radar config)</td><td>not documented</td><td><code>staging</code></td><td><code>production</code></td></tr>
+      <tr><td>CDA / ePortal tier for NPS</td><td>not documented</td><td>STAGE (<code>eportalstage.corp.entsec.com</code>)</td><td>production ePortal</td></tr>
+      <tr><td>radar-backend / radar-client</td><td>0.0.0.1515 / 0.0.0.11</td><td>4.44.0.1 / 4.44.0.4</td><td>4.44.0.1 / 4.44.0.4</td></tr>
+      <tr><td>orbit-provisioner</td><td colspan="3">Retired, not deployed (a stale <code>provisioner_version: 2.1.0.3</code> variable remains in group vars)</td></tr>
+      <tr><td>Jenkins controller template</td><td>not documented</td><td>4.24.0.4 (heap scales with VM size)</td><td>4.23.0.9 (2 GB heap on every size), observed before the 4.24.0 PROD release</td></tr>
+      <tr><td>Write policy for tools</td><td>Writes allowed</td><td>Writes allowed, logged</td><td>Every write confirmed by a human, one at a time</td></tr>
+    </tbody>
+  </table></div>
+  <p>Radar versions come from orbit-delivery's group vars on main (2026-12-10). Controller template versions come from an early-December 2026 heap check; orbit-delivery records a "4.24.0 release to prod" on 2026-12-07, so PROD may have moved since. Template 4.24 sets the heap per VM size in <code>configureHeapSize()</code> (small 3 GB, medium 8 GB, large 16 GB, PDSBUIL-3952). Versions move with every release. There is no separate "stage" control plane. "Staging" in Orbit means the QA environment's <code>ORBIT_BUILD_ENV=staging</code>, the STAGE tier of CDA/ePortal that QA's NPS provisioning uses, and NPS's <code>splunk_deploy_index_stage</code>.</p>
+  <h4>What differs between QA and PROD in practice</h4>
+  <ul>
+    <li><strong>Ids.</strong> Product and component-config ids are environment-local. ProTeTo is product 365 on QA and 250 on PROD; the <code>NPS_Tests</code> component config is 606 on QA and 1052 on PROD. Re-resolve ids when copying jobs.</li>
+    <li><strong>Machines.</strong> QA CDA provisions only machines registered in STAGE CDA. <code>w2k16_latest</code> maps to <code>w2k16-latest-orbit-obsolete</code> and 404s on QA, while <code>w2k22-csi-orbit</code> provisions. PROD has more Windows machines available.</li>
+    <li><strong>Signing and notarization.</strong> QA signers can have broken credentials or HSM config that PROD does not (see the failure table). Some trusted-cert checks only pass on PROD because QA signs with different certificates.</li>
+    <li><strong>Jenkins auth.</strong> One <code>svc-pdsval-test</code> token works on both hosts, but QA requires a CSRF crumb even with API-token auth; the crumb is bound to the session that fetched it.</li>
+    <li><strong>Pushes to orbit-validation.</strong> 3 PROD and 15 QA wildcard multibranch jobs watch the repo. A push to any branch fires real builds, including on PROD. Use a fork.</li>
+  </ul>
+  <h4>The QA/PROD write policy</h4>
+  <p>All validation tooling (the Radar MCP, the <code>jenkins-job</code> skill, <code>release-writeback</code>, and anything new) follows one rule. Reads are always allowed. Writes on QA and dev run without asking and are logged. Writes on PROD need explicit confirmation each time, naming the endpoint, target id and payload, never batched. Environment detection is by URL: a host containing <code>-qa.</code>, <code>-dev.</code> or <code>qa-</code> is QA; any other recognized Orbit host is PROD. The Radar MCP enforces this with a <code>confirm_prod_write</code> argument that must be true on every write when it points at PROD. Destructive operations ask even on QA.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 380" role="img" aria-label="An Orbit change is deployed first to dev, then to QA where the validation team tests it against the PDSI testing document, then to PROD after release notes are published in PDS; tooling writes freely on dev and QA but needs per-write confirmation on PROD.">
+      <defs><marker id="ah-operations-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="20" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="34" y="60">dev (svc-orbit-dev-11)</text>
+      <rect class="zone" x="340" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="354" y="60">QA (svc-orbit-dev-11)</text>
+      <rect class="zone" x="660" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="674" y="60">PROD (svc-orbit-prod-11)</text>
+
+      <rect class="box" x="40" y="75" width="240" height="44" rx="6"/>
+      <text class="t" x="160" y="95" text-anchor="middle">radar-dev</text>
+      <text class="t s" x="160" y="110" text-anchor="middle">newest backend/client builds</text>
+      <rect class="box" x="40" y="130" width="240" height="44" rx="6"/>
+      <text class="t" x="160" y="150" text-anchor="middle">jenkins-dev</text>
+      <text class="t s" x="160" y="165" text-anchor="middle">/product/&lt;name&gt;/</text>
+
+      <rect class="box hot" x="360" y="75" width="240" height="44" rx="6"/>
+      <text class="t b" x="480" y="95" text-anchor="middle">radar-qa</text>
+      <text class="t s" x="480" y="110" text-anchor="middle">release candidate, ORBIT_BUILD_ENV=staging</text>
+      <rect class="box hot" x="360" y="130" width="240" height="44" rx="6"/>
+      <text class="t b" x="480" y="150" text-anchor="middle">jenkins-qa</text>
+      <text class="t s" x="480" y="165" text-anchor="middle">ProTeTo, regression runner</text>
+      <rect class="box" x="360" y="185" width="240" height="44" rx="6"/>
+      <text class="t" x="480" y="205" text-anchor="middle">ePortal / CDA STAGE</text>
+      <text class="t s" x="480" y="220" text-anchor="middle">NPS build-node VMs</text>
+
+      <rect class="box" x="680" y="75" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="95" text-anchor="middle">radar</text>
+      <text class="t s" x="800" y="110" text-anchor="middle">all product teams</text>
+      <rect class="box" x="680" y="130" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="150" text-anchor="middle">jenkins</text>
+      <text class="t s" x="800" y="165" text-anchor="middle">about 124 controllers</text>
+      <rect class="box" x="680" y="185" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="205" text-anchor="middle">ePortal / CDA production</text>
+      <text class="t s" x="800" y="220" text-anchor="middle">NPS build-node VMs</text>
+
+      <line class="edge hot" x1="300" y1="250" x2="338" y2="250" marker-end="url(#ah-operations-1)"/>
+      <text class="t s" x="320" y="290" text-anchor="middle">orbit-delivery</text>
+      <text class="t s" x="320" y="303" text-anchor="middle">--limit qa</text>
+      <line class="edge hot" x1="620" y1="250" x2="658" y2="250" marker-end="url(#ah-operations-1)"/>
+      <text class="t s" x="640" y="290" text-anchor="middle">--limit prod after</text>
+      <text class="t s" x="640" y="303" text-anchor="middle">PDSI sign-off</text>
+
+      <rect class="box" x="20" y="320" width="600" height="44" rx="6"/>
+      <text class="t" x="320" y="340" text-anchor="middle">Tool writes auto-OK (logged)</text>
+      <text class="t s" x="320" y="355" text-anchor="middle">host contains -qa. / -dev. / qa-</text>
+      <rect class="box" x="660" y="320" width="280" height="44" rx="6"/>
+      <text class="t" x="800" y="340" text-anchor="middle">Each write confirmed by a human</text>
+      <text class="t s" x="800" y="355" text-anchor="middle">confirm_prod_write=True</text>
+    </svg>
+    <figcaption>An Orbit release moves dev to QA to PROD through orbit-delivery runs, with QA validation and release notes as the gate before PROD and a stricter write policy on PROD.</figcaption>
+  </figure>
+  <p>The PROD controller count comes from Radar's <code>GET /api/Product/Servers</code> on 2026-12-01 (106 small, 8 medium, 10 large).</p>
+
+  <h3 id="operations-release">How Orbit itself is released</h3>
+  <p>Orbit ships a platform version (4.17, 4.18, 4.19 through 4.24 across 2026) every few weeks. A release bundles separately versioned components: <code>orbit-provisioner</code> (until it was retired in 4.21.0), "Orbit Jenkins" (the controller image and template), <code>Radar</code> (backend and client), <code>pipeline-common</code> and <code>orbit-pypeline</code>. For example 4.19.0 shipped provisioner 2.0.0, Jenkins 4.19.0, Radar 4.39.0 and pipeline-common 2.37.0, and was the release that moved Jenkins controllers to GCP and removed the Jira integration. Hotfixes are labelled HF (for example "Orbit Release HF 4.18.2") and get a slimmer validation pass.</p>
+  <ol class="steps">
+    <li><strong>Work is tracked in Jira.</strong> <code>PDSBUIL</code> (PDS Build) holds platform tickets, <code>ORST</code> (Orbit Support) holds team-reported support issues, and <code>PDSVAL</code> (PDS Validation) holds validation work. PR titles carry the key, for example <code>[PDSBUIL-1234] ...</code>.</li>
+    <li><strong>Release notes are written.</strong> The release manager publishes "Orbit X.Y.Z Release Notes" in the Confluence space <code>PDS</code> (Product Development Services), with the component-version table and linked tickets.</li>
+    <li><strong>QA deploy.</strong> Orbit deployments runs orbit-delivery with <code>--limit qa</code> (or a narrower scope such as <code>qa:&amp;radar_servers</code>). New controller templates are baked separately and picked up when controllers are provisioned or reconfigured.</li>
+    <li><strong>Validation.</strong> The QA team owns "Orbit Release X.Y.Z - Testing Document" in the space <code>PDSI</code> (Product Development Services Internal). The <code>/validate-release</code> workflow reads both pages, maps PR diffs to Jenkins jobs, fires them on QA Jenkins only, and writes findings back to Jira and the PDSI page after two human gates (before triggering jobs, before writing). The full regression run goes through <code>trigger_master_builds.py</code> and posts to Radar's Test tab.</li>
+    <li><strong>PROD deploy.</strong> orbit-delivery with <code>--limit prod</code>. There is no rollback mechanism: to go back, change version numbers in <code>group_vars/&lt;env&gt;/*.yml</code> and redeploy. The cleanup role prunes all unused images after each deploy, so the previous image must be pulled again.</li>
+  </ol>
+  <aside class="note warn"><strong>No canary.</strong> orbit-delivery deploys a whole environment scope in one <code>ansible-playbook</code> run. Whether pre-deploy health checks or smoke tests exist is not documented. After radar-backend deploys, Ansible runs a one-off <code>migrate</code> container with an admin connection string, so schema changes land in the same step.</aside>
+
+  <h3 id="operations-observability">Observability landscape</h3>
+  <p>Coverage is thin. Logs are collected well for the control plane; metrics, dashboards, alerting and tracing are mostly absent.</p>
+  <h4>Logging</h4>
+  <ul>
+    <li><strong>GCP Ops Agent</strong> runs on all six control-plane VMs (the <code>agent</code> role in orbit-delivery) and on every Jenkins controller (the <code>agent</code> role in orbit-jenkins-master-legacy). Logs go to GCP Cloud Logging.</li>
+    <li>Radar servers have six pipelines, filtering Docker logs by <code>app</code> label: <code>provisioner_log</code>, <code>radar_backend_log</code>, <code>radar_client_access_log</code>, <code>radar_client_error_log</code>, <code>radar_proxy_access_log</code>, <code>radar_proxy_error_log</code>. <code>provisioner_log</code> is stale: the orbit-provisioner container no longer runs, so controller provisioning logs now appear in <code>radar_backend_log</code>.</li>
+    <li>Proxy servers have <code>docker_stdout</code> (JSON access logs) and <code>docker_stderr</code> (OpenResty Lua error regex).</li>
+    <li>Jenkins controllers ship <code>/var/log/jenkins/*.log</code> with Java multiline grouping; severity defaults to ERROR.</li>
+    <li>radar-backend (and, before it was retired, orbit-provisioner) logs structured JSON through Serilog with the GCP Cloud Logging format. This is the most structured logging in the platform.</li>
+    <li>Containers use the <code>json-file</code> driver with <code>max-size=100m</code> and <code>max-file=3</code>, non-blocking (memcached excepted), so local history is short.</li>
+    <li><strong>NPS Splunk.</strong> <code>PDS-NPS</code> has a <code>SplunkConnector</code> that sends per-job telemetry to Splunk (index <code>splunk_deploy_index_stage</code> or <code>splunk_deploy_index</code>), with connection details from CDA defaults. It is separate from everything else.</li>
+  </ul>
+  <h4>Metrics and health</h4>
+  <ul>
+    <li>Ops Agent host metrics (CPU, memory, disk, network) every 60 seconds into GCP Cloud Monitoring. Only the auto-generated dashboards exist.</li>
+    <li>Since PDSBUIL-3641 (October 2026) the controller image's Ops Agent scrapes Jenkins' <code>prometheus</code> plugin every 30 seconds into Cloud Monitoring; <code>configureOpsAgentMetricsPath()</code> moves the scrape path to <code>/product/&lt;slug&gt;/prometheus/</code>. No dashboards or alerts on those metrics are in any repo.</li>
+    <li>Four other Jenkins plugins are installed from <code>plugins.yml</code> with no configuration: <code>monitoring</code> (JavaMelody, default config), <code>influxdb</code>, <code>metrics-graphite</code> and <code>logstash</code> (no endpoints). JavaMelody's <code>/product/&lt;slug&gt;/monitoring</code> page does work and is how the QA team checks controller heap by hand.</li>
+    <li>Health checks: controller provisioning runs as in-process background jobs in radar-backend, with status kept in the server record and provisioning log in Radar; there is no separate queue to watch. orbit-reverse-proxy's port 9999 is a cache-flush API, not health. radar-backend may have ASP.NET health middleware; no custom logic was found.</li>
+    <li>AppDynamics agents appear on Windows build-node templates and in controller JVM option code, managed outside the Orbit repos.</li>
+  </ul>
+  <h4>What exists instead of alerting</h4>
+  <p>No PagerDuty, OpsGenie or GCP alert policies exist in any repo, and there is no on-call configuration. The only push notifications are build-level: Jenkins email (<code>email-ext</code>, Office-365 connector) and the GChat card that the regression runner posts.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 420" role="img" aria-label="Control-plane containers and Jenkins controllers send logs, host metrics and Jenkins Prometheus metrics to GCP Cloud Logging and Monitoring, NPS sends telemetry to Splunk, and builds send email or GChat; there is no alerting, no tracing, no custom dashboards, and the InfluxDB, Graphite and Logstash plugins have no consumer.">
+      <defs><marker id="ah-operations-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <text class="t z" x="20" y="24">Sources</text>
+      <text class="t z" x="340" y="24">Where signals land</text>
+      <text class="t z" x="660" y="24">Blind or unconfigured</text>
+      <rect class="box" x="20" y="40" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="63" text-anchor="middle">radar-backend, radar-client, radar-proxy</text>
+      <rect class="box" x="20" y="90" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="113" text-anchor="middle">GcpProvisioner (radar-backend)</text>
+      <rect class="box" x="20" y="140" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="163" text-anchor="middle">orbit-reverse-proxy, memcached</text>
+      <rect class="box" x="20" y="190" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="213" text-anchor="middle">Jenkins controllers</text>
+      <rect class="box" x="20" y="240" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="263" text-anchor="middle">NPS (PDS-NPS)</text>
+      <rect class="box" x="20" y="290" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="313" text-anchor="middle">Builds and regression runner</text>
+      <rect class="box" x="20" y="340" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="363" text-anchor="middle">Provisioning job backlog</text>
+
+      <rect class="box hot" x="340" y="70" width="240" height="56" rx="6"/>
+      <text class="t b" x="460" y="94" text-anchor="middle">GCP Cloud Logging</text>
+      <text class="t s" x="460" y="112" text-anchor="middle">Ops Agent pipelines, Serilog JSON</text>
+      <rect class="box" x="340" y="150" width="240" height="50" rx="6"/>
+      <text class="t" x="460" y="172" text-anchor="middle">GCP Cloud Monitoring</text>
+      <text class="t s" x="460" y="189" text-anchor="middle">host 60 s, Jenkins /prometheus 30 s</text>
+      <rect class="box" x="340" y="240" width="240" height="36" rx="6"/>
+      <text class="t" x="460" y="263" text-anchor="middle">Splunk</text>
+      <rect class="box" x="340" y="290" width="240" height="36" rx="6"/>
+      <text class="t" x="460" y="313" text-anchor="middle">Email / GChat (build level)</text>
+
+      <line class="edge" x1="260" y1="58" x2="338" y2="88" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="108" x2="338" y2="98" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="158" x2="338" y2="110" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="208" x2="338" y2="120" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="200" x2="338" y2="180" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="258" x2="338" y2="258" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="308" x2="338" y2="308" marker-end="url(#ah-operations-2)"/>
+      <path class="edge dash" d="M260,358 L620,358 L620,386 L658,386" marker-end="url(#ah-operations-2)"/>
+
+      <rect class="zone" x="650" y="40" width="290" height="370" rx="8"/>
+      <rect class="box" x="670" y="60" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="83" text-anchor="middle">Alert policies: none</text>
+      <rect class="box" x="670" y="106" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="129" text-anchor="middle">Custom dashboards: none</text>
+      <rect class="box" x="670" y="152" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="175" text-anchor="middle">Distributed tracing: none</text>
+      <rect class="box" x="670" y="198" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="221" text-anchor="middle">Jenkins metrics: no alerts</text>
+      <rect class="box" x="670" y="244" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="267" text-anchor="middle">influxdb, graphite, logstash: no endpoint</text>
+      <rect class="box" x="670" y="290" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="313" text-anchor="middle">Uptime / synthetic checks: none</text>
+      <rect class="box" x="670" y="368" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="391" text-anchor="middle">Job backlog: not monitored</text>
+      <path class="edge dash" d="M260,214 L300,214 L300,232 L640,232 L640,216 L668,216" marker-end="url(#ah-operations-2)"/>
+    </svg>
+    <figcaption>Logs and metrics from the control plane and controllers reach GCP, NPS reports to Splunk, and everything in the right column is either missing or installed without a consumer.</figcaption>
+  </figure>
+
+  <h4>The major gaps</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Area</th><th>Today</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td>Dashboards</td><td>Auto-generated host dashboards only</td><td>No single view of Radar latency, queue depth or controller health</td></tr>
+      <tr><td>Alerting</td><td>None</td><td>Outages are found by users or by validation runs</td></tr>
+      <tr><td>Tracing</td><td>None</td><td>A request that crosses Radar, Jenkins, orbit-pypeline and CDA cannot be followed with one id; correlate by timestamps and build record ids</td></tr>
+      <tr><td>Application metrics</td><td>Plugins installed, unconfigured</td><td>Executor starvation and heap pressure are discovered by hand (JavaMelody page)</td></tr>
+      <tr><td>Provisioning backlog</td><td>In-process background worker in radar-backend; status per server in Radar</td><td>No metric shows queued or stuck provisioning jobs; a failure shows only as an <code>Error</code> server status and a provisioning log entry</td></tr>
+      <tr><td>Build-node health</td><td>Not centrally monitored</td><td>Orphan VMs from lease leaks are noticed late</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Where to look first.</strong> For a provisioning problem on a GCP controller, check the server's status and provisioning log in Radar, then <code>radar_backend_log</code> in Cloud Logging (the controller keeps <code>/tmp/configure.log</code>). For an NPS build-node problem, check the build console for <code>pypeline.provisionNode</code> and <code>pypeline.releaseNode</code>, then Splunk. For a Radar API error, check <code>radar_backend_log</code>.</aside>
+
+  <h3 id="operations-failures">Known failure-mode catalogue</h3>
+  <p>These signatures come from confirmed investigations. The surface message is often misleading, so the table shows what to grep for and what it really means. Grep this list before debugging from scratch.</p>
+  <h4>Pipeline and Jenkinsfile authoring</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>The ComponentVersion field is required</code> (HTTP 400), then <code>Failed to create the build record in Radar</code></td><td>The <code>node()</code> decorator reads <code>env.BUILDVERSION</code> and posts <code>Build/BuildRecord</code> before the user closure. A declarative <code>environment {}</code> block sets it too late.</td><td>Use a scripted pipeline and set <code>env.BUILDVERSION</code> at the top, before <code>buildnode()</code>.</td></tr>
+      <tr><td><code>No signature of method: node.call() is applicable for argument types: (...CpsClosure2)</code></td><td>The implicit <code>orbit</code> library overrides <code>node</code> and requires a label. <code>agent any</code> calls it without one.</td><td>Use <code>agent { label '...' }</code> or <code>node('&lt;label&gt;') {}</code>.</td></tr>
+      <tr><td><code>MissingPropertyException: No such property: X for class: WorkflowScript</code></td><td>Typed or <code>def</code> top-level names are invisible to methods; or a binding is assigned below <code>buildnode()</code> and has not run yet.</td><td>Use bare bindings or <code>@Field</code>; assign above <code>buildnode()</code>.</td></tr>
+      <tr><td><code>unexpected char: '\'</code> at compile time</td><td>Groovy processes backslash escapes even in <code>'''</code> strings, including comment lines inside embedded PowerShell.</td><td>Double every backslash.</td></tr>
+      <tr><td><code>hostname: command not found</code>, exit 127</td><td>Minimal RHEL pod images (<code>rhel81_latest</code>) lack <code>/usr/bin/hostname</code>.</td><td>Use <code>uname -n</code> or <code>$HOSTNAME</code>.</td></tr>
+      <tr><td><code>Standard build failed</code> / <code>see logs</code> from <code>buildKPIs</code></td><td>Compiler output is redirected to a file, not the console.</td><td>Open <code>&lt;component&gt;.log</code> uploaded to Artifactory.</td></tr>
+      <tr><td><code>Can't add artifact records after the av scan has started</code> (HTTP 400)</td><td><code>parallel</code> with no outer <code>node()</code>: the first branch to create the build record finalizes it while others still upload.</td><td>Wrap <code>parallel</code> in an outer <code>node('&lt;cheap label&gt;')</code>.</td></tr>
+      <tr><td><code>bullseye()</code>: source file not found</td><td><code>dir(sourceDir)</code> changes cwd but not <code>$WORKSPACE</code>.</td><td>Use paths relative to <code>sourceDir</code>.</td></tr>
+      <tr><td><code>Did you forget the def keyword? ... buildProfile</code> / <code>bomResponse</code></td><td>pipeline-common lint warning.</td><td>Ignore.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Build nodes, provisioning and capacity</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>No matching distribution found for orbit_pypeline==...</code>, then <code>Failed to initialize BOM in Radar</code></td><td>A pod template image has a stale pip config pointing at <code>pds-pypi-copy-dnu-virtual</code>. Per template, not per controller.</td><td>Switch label; real fix is rebuilding the image in orbit-docker. Grep for <code>pds-pypi-copy-dnu</code> and <code>provisioned from template</code>. Not reproducible on QA since 2026-06-11.</td></tr>
+      <tr><td><code>Failed to initialize BOM in Radar</code> with <code>AccessDeniedException: E:\workspace</code> earlier in the stack</td><td>The Windows node cannot create its workspace.</td><td>Fix ACLs or the E: drive on the VM.</td></tr>
+      <tr><td><code>CDA Machine not found! machine Name=w2k16-latest-orbit-obsolete</code> (404 on <code>createPod</code>)</td><td><code>mapLabel</code> rewrites <code>w2k16_latest</code> via Radar config group <code>CDA_TEMPLATES</code> to a retired machine on QA.</td><td>Pick a live label such as <code>w2k22-docker-orbit</code>.</td></tr>
+      <tr><td><code>Still waiting to schedule task</code> / <code>Waiting for next available executor on 'mlos3_latest'</code>, runner marks <code>STUCK_PROVISIONING</code> at about 1510 s</td><td><strong>Executor starvation.</strong> On QA ProTeTo only about three <code>mlos3_latest</code> pods ran at once, and long jobs held theirs for 30 to 60 minutes. The runner starts up to 10 jobs (<code>max_workers=10</code>) and counts executor queue time as a provisioning stall, then aborts.</td><td>Treat executor waits as queue time, throttle per label, ask the Orbit team about the pod cap.</td></tr>
+      <tr><td>Build sits at <code>... is offline</code> after <code>CreateNode</code></td><td>pipeline-common has no watchdog after <code>agent.CreateNode</code> and <code>pypeline.connectNode</code>. The Windows <code>:9092</code> connect POST has no timeout or status check.</td><td>Wait for the executor timeout (about 30 min) or the 24 h ceiling, or abort. The runner's 20 min stall guard catches it sooner.</td></tr>
+      <tr><td>Orphan VM, no <code>pypeline.releaseNode</code> in the log tail</td><td>A lease-leak path fired (see below).</td><td><code>nps release-node --job-guid &lt;guid&gt;</code>.</td></tr>
+      <tr><td><code>Invoke-WebRequest</code> download then 7-Zip <code>Data Error</code></td><td>PowerShell 5.1 IWR corrupts multi-GB downloads.</td><td>Use <code>WebClient.DownloadFile</code> and test with <code>7z t</code>.</td></tr>
+      <tr><td><code>C1090: PDB API call failed, error code '23'</code> under BullseyeCoverage</td><td><code>mspdbsrv.exe</code> RPC failure under load.</td><td>Use <code>/Z7</code> instead of <code>/Zi</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Lease leaks and the 24-hour ceiling</h4>
+  <p>Whether a label becomes a Kubernetes pod or an NPS VM is decided by the live <code>kubernetes</code> cloud config in each controller's memory (<code>utils.getCloudTemplateDetails</code>), not by Radar. On the NPS path, <span class="path">pipeline-common/vars/node.groovy</span> wraps provisioning and execution in <code>timeout([time: 1, unit: 'DAYS'])</code>, which callers cannot override. Its <code>finally</code> block releases the lease on most paths, but not all.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Condition</th><th>Leaks?</th></tr></thead>
+    <tbody>
+      <tr><td><code>provisionNode</code> throws after leasing but before returning JSON</td><td>Yes: <code>nps</code> is never assigned, so <code>finally</code> skips release</td></tr>
+      <tr><td><code>create_pod</code> returns non-Ok</td><td>Yes: pypeline does not release on this path</td></tr>
+      <tr><td><code>is_node_ready</code> returns <code>COMPLETED_WITH_ERROR</code></td><td>Yes: only the timeout path releases</td></tr>
+      <tr><td><code>wait_for_node</code> times out</td><td>No: pypeline releases best-effort</td></tr>
+      <tr><td><code>radar.getProductByShortName()</code> throws inside <code>finally</code> (called only when the build failed and <code>KeepFailedNode=true</code>)</td><td>Yes: the whole <code>finally</code> aborts</td></tr>
+      <tr><td><code>releaseNode</code> itself throws</td><td>The Jenkins DumbSlave leaks; the VM is freed</td></tr>
+      <tr><td>Normal success or failure</td><td>No</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Radar, signing and integration</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>(504) Gateway Time-out</code> surfaced as HTTP 500 from <code>BuildSystemJob/WebhookJobTrigger</code>, about 60 s after the call</td><td>Radar runs <code>ScheduleBuild.groovy</code> synchronously through the controller's script console. orbit-reverse-proxy's <code>/product/</code> location has no <code>proxy_read_timeout</code>, so nginx's 60 s default fires when the controller is busy. The build may still queue (double-trigger risk). ORST-5545.</td><td>Candidate: raise proxy timeouts on <code>/product/</code>; check Jenkins history before retrying.</td></tr>
+      <tr><td>Parent polls <code>Build/GetBuildByGuid</code> and gets 404 forever after <code>triggerOrbitBuild</code></td><td>Radar accepted the trigger but no build record was created for the GUID.</td><td>Check whether Jenkins received the trigger; Radar team owns it. Short-lived 404s and <code>Sequence contains no elements</code> (500) while a child starts are normal.</td></tr>
+      <tr><td>Runner <code>HANDLER_ERROR</code>: <code>can only concatenate str (not "int") to str</code></td><td><strong>Radar auth quirk.</strong> <span class="path">pdsValidation/ProTeTo/lib/radar/api/services.py:349</span> returns int <code>1</code> on a failed auth and the caller builds <code>'Bearer ' + 1</code>.</td><td>Return <code>None</code> or raise. Until fixed, open the child console to confirm real status.</td></tr>
+      <tr><td><code>Error occurred in authentication</code> right after <code>Membership/Authenticate</code></td><td><strong>Radar auth quirk.</strong> Radar QA rejects <code>svcpdsvaltestingokta</code>; the runner then hits the bearer-int bug.</td><td>Use the Jenkins credential <code>pdsval_test</code> (verified 2026-12-03).</td></tr>
+      <tr><td><code>403 No valid crumb</code> on QA job triggers</td><td>QA Jenkins requires a CSRF crumb even with API tokens, bound to the session.</td><td>Fetch <code>/crumbIssuer/api/json</code> and POST in the same session.</td></tr>
+      <tr><td><code>Could not find the user info</code> warnings</td><td>Build started by a service account with no Okta mapping; cost center falls back to defaults.</td><td>Cosmetic.</td></tr>
+      <tr><td>Linux kernel signing: 500 from <code>linux-fastsigningsvr-qa</code> after 3 retries</td><td>The QA signer cannot read <code>/etc/fortanix/pkcs11.conf</code>, so it cannot log into its HSM.</td><td>Signing infra restores the file.</td></tr>
+      <tr><td><code>Checking if location exists and is a file: X.app</code></td><td><code>orbit signing sign-file</code> only accepts regular files; a <code>.app</code> is a directory.</td><td>Sign nested Mach-O files or a gzipped tar bundle.</td></tr>
+      <tr><td>Notarization rejects <code>.tar</code>; staple exit 66; notary <code>Invalid</code></td><td><code>Notarization_Job</code> accepts only <code>.zip</code>, <code>.dmg</code>, <code>.pkg</code>; the inner <code>.app</code> name must match the zip basename; bundles must be sealed, which the file signer cannot do.</td><td>Re-zip the signed <code>.app</code> with a matching name; bundle sealing needs a service-side change.</td></tr>
+      <tr><td>Notarization 403 <code>Invalid or inaccessible developer team ID</code></td><td>The QA notarization Mac's Apple ID is no longer in the team.</td><td>Infrastructure fix only.</td></tr>
+      <tr><td><code>trustedcerts post-sign gate ... NOT present</code></td><td>The Vault cert and the signer's real cert share a subject but differ.</td><td>Export the cert from a binary signed in that environment.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="operations-owners">Who owns what</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Area</th><th>Owner</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Orbit platform: <code>pipeline-common</code>, controller images and provisioning, delivery</td><td>Orbit Team; Orbit Support (Public) GChat room for questions</td><td>Diarmuid Lane (Orbit dev/PM) maintains most infrastructure Confluence pages</td></tr>
+      <tr><td>Orbit releases</td><td>Rouslan Placella, release manager</td><td>Writes the PDS release notes</td></tr>
+      <tr><td>Deploying releases to QA</td><td>Daragh OKeeffe, Orbit deployments</td><td></td></tr>
+      <tr><td>Support and triage (credentials, CDA)</td><td>Ashwath Manimudi, Sheamus Roche</td><td>Orbit Support Notes page, Build Sync meetings</td></tr>
+      <tr><td><code>radar-backend</code>, <code>radar-client</code></td><td>Radar Team</td><td>Deployments and PR approvals</td></tr>
+      <tr><td><code>orbit-pypeline</code></td><td>PDS Build (<code>MBPDSBuild_@trellix.com</code>)</td><td></td></tr>
+      <tr><td>Platform validation, <code>orbit-validation</code></td><td>Deepanshu Aggarwal, Anurag Pattanayak (QA)</td><td>PDSI testing documents, PDSVAL tickets</td></tr>
+      <tr><td>ProTeTo / <code>pdsValidation</code></td><td>Shravan Bommu (team lead), Ramachandra Venkobachar (product owner), PDS Validation Team</td><td></td></tr>
+      <tr><td>GitHub Enterprise</td><td>Chandra Shekhar Gupta, GitHub IT</td><td></td></tr>
+      <tr><td>Signing servers and notarization Macs</td><td>Signing infrastructure / platform team</td><td>No named individual documented</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="operations-decisions">Key architecture decisions</h3>
+  <dl class="terms">
+    <dt>Path-multiplexed Jenkins</dt><dd>One DNS host per environment, each controller under <code>/product/&lt;team&gt;/</code>. Likely reasons: one TLS certificate, one ingress, central auth. Consequence: <code>https://&lt;host&gt;/api/json</code> returns 404; one API token works everywhere.</dd>
+    <dt>Ephemeral build nodes</dt><dd>Builds pick a label; NPS or a Kubernetes pod template supplies a fresh node. This removes stuck or noisy shared agents. Label names become part of each team's API, and retirements are announced with dates.</dd>
+    <dt>Pinned Docker tags</dt><dd>Use <code>stable-X.Y.Z</code> images. <code>latest</code> is rebuilt from master and changes under you; suspect it first when a Docker label "worked yesterday".</dd>
+    <dt>Numeric promotion states</dt><dd>Radar tracks each build with a milestone from 0 to 525: 100 is RTQA (released to QA), 200 BVT passed, 420 release candidate, 500 released. CDA and validation key off these integers.</dd>
+    <dt>Jira integration removed (4.19.0)</dt><dd>Radar no longer links to Jira. Ticket keys travel in PR titles instead.</dd>
+    <dt>BYOC</dt><dd>Teams own their credentials; Orbit keeps no record. This limits Orbit's blast radius and liability but leaves inventory and rotation to teams.</dd>
+    <dt>Implicit shared library</dt><dd>pipeline-common is mounted on every controller and registered as the implicit library <code>orbit</code>. Jenkinsfiles must not use <code>@Library</code>.</dd>
+    <dt>Provisioning moved in-process</dt><dd>Controller provisioning used to be the one async hop (Radar to RabbitMQ to orbit-provisioner). PDSBUIL-3653 moved it into radar-backend as background jobs (<code>ProvisioningService</code> to <code>IBackgroundWorker</code> to <code>GcpProvisioner</code>), first on PROD with 4.21.0. This removes a service and a broker, but a provisioning job now shares radar-backend's process and its background thread limit.</dd>
+    <dt>No rollback tooling</dt><dd>orbit-delivery redeploys by version number. Simple, but recovery means another full deploy.</dd>
+  </dl>
+</section>

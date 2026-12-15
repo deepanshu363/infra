@@ -1,0 +1,26 @@
+[Unit]
+Description=Radar client
+Requires=docker.service
+
+[Service]
+Restart=always
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --memory=256m \
+    --memory-swap=256m \
+    --network orbit_network \
+    --env-file /etc/systemd/system/radar-client.env \
+    --label app=radar-client \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    {{ docker_local_repository }}/radar/client:{{ client_version }}
+
+[Install]
+WantedBy=default.target

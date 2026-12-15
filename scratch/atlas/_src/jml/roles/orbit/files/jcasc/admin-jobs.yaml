@@ -1,0 +1,55 @@
+jobs:
+  - script: >
+      folder('ADMIN')
+  - script: >
+      pipelineJob('ADMIN/uploadConsoleTextToArtifactory'){
+        logRotator {
+          numToKeep(100)
+        }
+        parameters {
+          stringParam('ArtifactoryUrl', '', 'Full Artifactory URL to deploy the log to, file name included')
+          stringParam('BuildNumber', '', 'Number of that build, as in env.BUILD_NUMBER')
+          stringParam('BuildRecordId', '', 'Radar build record id, to report upload failures to')
+          stringParam('CredentialId', '', 'Username/password credential for Artifactory')
+          stringParam('JobName', '', 'Full name of the job whose build log is uploaded, as in env.JOB_NAME')
+        }
+        definition {
+          cpsScm {
+            scm {
+              filesystem {
+                clearWorkspace(true)
+                copyHidden(false)
+                filterSettings(null)
+                verboseLogging(false)
+                path('/var/jenkins_config/jobs')
+              }
+            }
+            scriptPath('uploadConsoleTextToArtifactory.groovy')
+            lightweight(true)
+          }
+        }
+      }
+  - script: >
+      pipelineJob('ADMIN/removeIdleNodes'){
+        logRotator {
+          numToKeep(30)
+        }
+        triggers {
+          cron('H */2 * * *')
+        }
+        definition {
+          cpsScm {
+            scm {
+              filesystem {
+                clearWorkspace(true)
+                copyHidden(false)
+                filterSettings(null)
+                verboseLogging(false)
+                path('/var/jenkins_config/jobs')
+              }
+            }
+            scriptPath('removeIdleNodes.groovy')
+            lightweight(true)
+          }
+        }
+      }

@@ -1,0 +1,44 @@
+security:
+  apiToken:
+    creationOfLegacyTokenEnabled: false
+    tokenGenerationOnCreationEnabled: false
+    usageStatisticsEnabled: true
+  envInject:
+    enableLoadingFromMaster: false
+    enablePermissions: false
+    hideInjectedVars: false
+  gitHostKeyVerificationConfiguration:
+    sshHostKeyVerificationStrategy: "noHostKeyVerificationStrategy"
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
+  sSHD:
+    port: -1
+jenkins:
+  remotingSecurity:
+    enabled: true
+  securityRealm:
+    ldap:
+      configurations:
+      - groupMembershipStrategy:
+          fromUserRecord:
+            attributeName: "memberOf"
+        ignoreIfUnavailable: true
+        inhibitInferRootDN: false
+        managerDN: '%LDAP_BIND_USERNAME%'
+        managerPasswordSecret: '%LDAP_BIND_PASSWORD%'
+        rootDN: "OU=Enterprise,DC=corp,DC=entsec,DC=com"
+        server: "ldap-vip.corp.entsec.com"
+        userSearch: "(&(objectclass=user)(!(sAMAccountName=A-*))(|(sAMAccountName={0})(mail={0})))"
+        userSearchBase: ""
+      disableMailAddressResolver: true
+      disableRolePrefixing: true
+      groupIdStrategy: "caseInsensitive"
+      userIdStrategy: "caseInsensitive"
+      cache:
+        size: 100
+        ttl: 300
+  crumbIssuer: standard
+  markupFormatter:
+    rawHtml:
+      disableSyntaxHighlighting: false
+  slaveAgentPort: 50000

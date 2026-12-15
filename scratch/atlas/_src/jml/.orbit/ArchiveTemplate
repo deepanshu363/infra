@@ -1,0 +1,62 @@
+#!groovy
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION='0.0.0'
+properties([
+  parameters([
+    string(
+      description: 'The version of the template to archive',
+      name: 'TEMPLATE_VERSION',
+    ),
+    string(
+      defaultValue: 'orbit-jenkins',
+      description: 'The name of the template to archive',
+      name: 'TEMPLATE_NAME',
+    ),
+  ])
+])
+
+if (!TEMPLATE_VERSION?.trim()) {
+  currentBuild.result = 'SUCCESS'
+  return
+}
+
+node('packer_and_gcloud') {
+
+  stage("Archive Template"){
+
+    def SANITIZED_TEMPLATE_VERSION = TEMPLATE_VERSION.replace('.', '-')
+    def JENKINS_TEMPLATE = "${TEMPLATE_NAME}-${SANITIZED_TEMPLATE_VERSION}"
+    withCredentials([
+      string(
+        credentialsId: 'gcp_promotion_service_account',
+        variable: 'GCP_PROMOTION_SERVICE_ACCOUNT_JSON',
+      ),
+    ]) {
+      // Authenticate with GCP
+      writeFile(file: 'gcp-creds.json', text: env.GCP_PROMOTION_SERVICE_ACCOUNT_JSON)
+      sh 'gcloud auth activate-service-account --key-file=gcp-creds.json'
+      sh 'gcloud config set project "svc-orbit-prod-11"'
+      // Delete instance template first, then image.
+      sh """
+        if gcloud compute instance-templates describe ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 --region=us-central1 >/dev/null 2>&1; then
+          gcloud compute instance-templates delete ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 --region=us-central1 --quiet
+        elif gcloud compute instance-templates describe ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 >/dev/null 2>&1; then
+          gcloud compute instance-templates delete ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 --quiet
+        else
+          echo "Instance template ${JENKINS_TEMPLATE} not found in svc-orbit-prod-11; skipping delete."
+        fi
+      """
+
+      sh """
+        if gcloud compute images describe ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 >/dev/null 2>&1; then
+          gcloud compute images delete ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 --quiet
+        else
+          echo "Image ${JENKINS_TEMPLATE} not found in svc-orbit-prod-11; skipping delete."
+        fi
+      """
+
+    }
+  }
+}

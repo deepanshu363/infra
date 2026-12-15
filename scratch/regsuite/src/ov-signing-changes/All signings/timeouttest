@@ -1,0 +1,41 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+env.BUILDVERSION = "1.0.0-SIZE-TIMEOUT-TEST"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+    artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    buildInfo = Artifactory.newBuildInfo()
+
+    downloadSpec = '''{
+        "files": [{ "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip", "flat" : true }]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+
+    prebuild() {
+        // Step 1: Bloat the file to ~100MB
+        sh "dd if=/dev/urandom bs=1M count=100 >> testfile1.zip"
+        
+        // Step 2: Create 20 copies
+        for (int i = 1; i <= 20; i++) {
+            sh "cp testfile1.zip heavy_file_${i}.zip"
+        }
+    }
+
+    packaging() {
+        def heavyFiles = []
+        for (int i = 1; i <= 20; i++) {
+            heavyFiles.add("heavy_file_${i}.zip")
+        }
+
+        println "Starting signing of 20 heavy files (100MB each)..."
+        try {
+            // This will likely trigger the timeout because the server will 
+            // struggle to process and stream 2GB of signed data within the 30s retrieval windows.
+            signing.ePOFipsSigExtSignAFile([files: heavyFiles])
+        } catch (Exception e) {
+            println "REPLICATION SUCCESSFUL: ${e.getMessage()}"
+            throw e
+        }
+    }
+}

@@ -1,0 +1,55 @@
+- name: Set the hostname
+  hostname:
+    name: '{{ inventory_hostname }}'
+    use: systemd
+
+- name: Copy the Orbit ssh key
+  copy:
+    src: files/orbit.key
+    dest: /home/orbit/.ssh/orbit.key
+    owner: orbit
+    group: orbit
+    mode: 0600
+
+- name: Check if swapfile exists
+  stat:
+    path: /swapfile
+  register: swapfile_stat
+
+- name: Create swapfile
+  command: fallocate -l {{ swap_size }} /swapfile
+  when: not swapfile_stat.stat.exists
+
+- name: Set swapfile permissions
+  file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Format swapfile
+  command: mkswap /swapfile
+  when: not swapfile_stat.stat.exists
+
+- name: Persist swapfile in fstab
+  mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    dump: '0'
+    passno: '0'
+    state: present
+
+- name: Activate swap
+  command: swapon /swapfile
+  when: not swapfile_stat.stat.exists
+
+- name: Set vm.swappiness
+  copy:
+    dest: /etc/sysctl.d/99-swappiness.conf
+    content: "vm.swappiness = {{ vm_swappiness }}\n"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: reload sysctl

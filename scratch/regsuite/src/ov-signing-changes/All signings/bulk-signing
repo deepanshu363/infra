@@ -1,0 +1,69 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+properties([
+        parameters([
+                string(
+                        defaultValue: '10', // Corrected to ensure it's a string
+                        description: 'Enter the number of files you want to send for signing',
+                        name: 'copy'),
+        ]),
+])
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files: ["test.exe"],
+        root: "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+    ])
+
+    prebuild() {
+        println "Testing form inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+    }
+
+    packaging() {
+        def baseFileName = 'test.exe'
+        def fileNames = []
+        
+
+        for (int i = 1; i <= params.copy.toInteger(); i++) {
+            def dynamicFileName = "digitalSignSHA256_current_${i}.exe"
+            // Copy the base file to the dynamic filename
+            sh "cp ${baseFileName} ${dynamicFileName}"
+            fileNames << dynamicFileName
+        }
+
+        def startTime = System.currentTimeMillis()
+
+        // Perform the digital signing for each dynamic filename
+        signing.digitalSignSHA256([files: fileNames])
+
+        def endTime = System.currentTimeMillis()
+        // Calculate the elapsed time in milliseconds
+        def elapsedTime = endTime - startTime
+
+        // Convert milliseconds to seconds for readability
+        def elapsedTimeInSeconds = elapsedTime / 1000
+
+        // Print the elapsed time
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        // buildProfile.uploadToArtifactory()
+        // buildProfile.publishBuildInfo()
+    }
+}

@@ -1,0 +1,560 @@
+diff --git a/Provisioner/Factories/ISshCommand.cs b/Provisioner/Factories/ISshCommand.cs
+new file mode 100644
+index 0000000..b4ded0c
+--- /dev/null
++++ b/Provisioner/Factories/ISshCommand.cs
+@@ -0,0 +1,14 @@
++namespace Provisioner.Factories
++{
++    /// <summary>
++    /// This interface exists so that we can mock ssh commands in unit tests.
++    /// </summary>
++    public interface ISshCommand
++    {
++        Task ExecuteAsync();
++        int? ExitStatus { get; }
++        TimeSpan CommandTimeout { get; set; }
++        string Result { get; }
++        string Error { get; }
++    }
++}
+diff --git a/Provisioner/Factories/ISshFactory.cs b/Provisioner/Factories/ISshFactory.cs
+index 9f834b5..b8c4aa6 100644
+--- a/Provisioner/Factories/ISshFactory.cs
++++ b/Provisioner/Factories/ISshFactory.cs
+@@ -4,6 +4,8 @@ namespace Provisioner.Factories
+ {
+     public interface ISshFactory
+     {
+-        ISshClient CreateSshClient(string ip, string username, string keyPath);
++        Task<ISshClient> CreateSshClient(string ip);
++        Task<ISftpClient> CreateSfptClient(string ip);
++        ISshCommand WrapSshCommand(SshCommand command);
+     }
+ }
+diff --git a/Provisioner/Factories/impl/SshCommand.cs b/Provisioner/Factories/impl/SshCommand.cs
+new file mode 100644
+index 0000000..01e8cb4
+--- /dev/null
++++ b/Provisioner/Factories/impl/SshCommand.cs
+@@ -0,0 +1,23 @@
++namespace Provisioner.Factories.impl
++{
++    /// <summary>
++    /// Wrapper for SshCommand so that the unit tests can mock ISshCommand.
++    /// </summary>
++    /// <param name="command">The command to wrap.</param>
++    public class SshCommand(Renci.SshNet.SshCommand command) : ISshCommand
++    {
++        public int? ExitStatus => command.ExitStatus;
++
++        public string Result => command.Result;
++
++        public string Error => command.Error;
++
++        public TimeSpan CommandTimeout
++        {
++            get => command.CommandTimeout;
++            set => command.CommandTimeout = value;
++        }
++
++        public Task ExecuteAsync() => command.ExecuteAsync();
++    }
++}
+diff --git a/Provisioner/Factories/impl/SshFactory.cs b/Provisioner/Factories/impl/SshFactory.cs
+index e6ffbac..864075d 100644
+--- a/Provisioner/Factories/impl/SshFactory.cs
++++ b/Provisioner/Factories/impl/SshFactory.cs
+@@ -1,18 +1,105 @@
++using Provisioner.Libraries;
+ using Renci.SshNet;
+ 
+ namespace Provisioner.Factories.impl
+ {
+-    public class SshFactory : ISshFactory
++    /// <summary>
++    /// This factory handles the instanciation and connection of ssh and sftp clients.
++    /// </summary>
++    public class SshFactory(ISettings settings, IFileUtils file, ILogger<SshFactory> logger)
++        : ISshFactory
+     {
+-        public ISshClient CreateSshClient(string ip, string username, string keyPath)
++        /// <summary>
++        /// Ensures the ssh private key is available.
++        /// </summary>
++        /// <returns>The path to the ssh private key.</returns>
++        private string GetKey()
+         {
+-            return new SshClient(
+-                new Renci.SshNet.ConnectionInfo(
+-                    ip,
+-                    username,
+-                    new PrivateKeyAuthenticationMethod(username, new PrivateKeyFile(keyPath))
+-                )
++            var keyPath = settings.SshKeyPath;
++            if (string.IsNullOrEmpty(keyPath) || !file.Exists(keyPath))
++            {
++                logger.LogError("SSH Key file not found at '{Path}'.", settings.SshKeyPath);
++                throw new FileNotFoundException("SSH Key file not found.", settings.SshKeyPath);
++            }
++            return keyPath;
++        }
++
++        /// <summary>
++        /// Initialises a connection object to the specified ip address.
++        /// </summary>
++        /// <param name="ip">The ip address of the machine to connect to.</param>
++        /// <returns>The connection information object.</returns>
++        private Renci.SshNet.ConnectionInfo GetConnectionInfo(string ip) =>
++            new Renci.SshNet.ConnectionInfo(
++                ip,
++                "root",
++                new PrivateKeyAuthenticationMethod("root", new PrivateKeyFile(GetKey()))
+             );
++
++        /// <summary>
++        /// Connects an ssh or sftp client to the target host with a retry mechanism.
++        /// </summary>
++        /// <param name="client">The client to connect.</param>
++        private async Task ConnectAsync(IBaseClient client)
++        {
++            for (int attempt = 1; attempt <= settings.MaxRetries; attempt++)
++            {
++                try
++                {
++                    await client.ConnectAsync(new CancellationTokenSource().Token);
++                    if (client.IsConnected)
++                    {
++                        return;
++                    }
++                }
++                catch (Exception ex)
++                {
++                    logger.LogInformation(
++                        ex,
++                        "Connection not established ({Attempt}/{MaxRetries}).",
++                        attempt,
++                        settings.MaxRetries
++                    );
++                    if (attempt == settings.MaxRetries)
++                    {
++                        throw;
++                    }
++                    await Task.Delay(TimeSpan.FromSeconds(settings.SshDelaySeconds));
++                }
++            }
++            throw new ApplicationException($"Failed to dial.");
+         }
++
++        /// <summary>
++        /// Creates and connects an ssh client.
++        /// </summary>
++        /// <param name="ip">The ip address of the machine to connect to.</param>
++        /// <returns>The connected ssh client</returns>
++        public async Task<ISshClient> CreateSshClient(string ip)
++        {
++            var client = new SshClient(GetConnectionInfo(ip));
++            await ConnectAsync(client);
++            return client;
++        }
++
++        /// <summary>
++        /// Creates and connects an sftp client.
++        /// </summary>
++        /// <param name="ip">The ip address of the machine to connect to.</param>
++        /// <returns>The connected sfpt client</returns>
++        public async Task<ISftpClient> CreateSfptClient(string ip)
++        {
++            var client = new SftpClient(GetConnectionInfo(ip));
++            await ConnectAsync(client);
++            return client;
++        }
++
++        /// <summary>
++        /// Wraps an SshCommand. Allows command mocking in the unit tests.
++        /// </summary>
++        /// <param name="command">The command to wrap.</param>
++        /// <returns>The wrapped command.</returns>
++        public ISshCommand WrapSshCommand(Renci.SshNet.SshCommand command) =>
++            new SshCommand(command);
+     }
+ }
+diff --git a/Provisioner/GCP/GcpProvisioner.cs b/Provisioner/GCP/GcpProvisioner.cs
+index 163d267..3b0baa6 100644
+--- a/Provisioner/GCP/GcpProvisioner.cs
++++ b/Provisioner/GCP/GcpProvisioner.cs
+@@ -85,13 +85,12 @@ public async Task ConfigureVM(MachineConfigureRequest vm)
+                 validator.ValidateConfigure(vm);
+                 await radar.ReportSuccessAsync(vm.Id, "Configuring", null, "configuring");
+                 var ip = gceInstanceUtils.GetIpAddress(vm.VMName);
+-                using var client = await ssh.Connect(ip);
+-                if (!client.IsConnected)
+-                {
+-                    throw new InvalidOperationException("SSH client must be connected.");
+-                }
+-                await ssh.UploadAsync(client, vm, ip);
+-                var result = await ssh.Execute(client, "cd /home/orbit && ./configure.py");
++                await ssh.UploadAsync(ip, vm);
++                await ssh.ExecuteAsync(ip, "chmod 600 /home/orbit/payload.json");
++                var result = await ssh.ExecuteAsync(
++                    ip,
++                    "cd /home/orbit && ./configure.py | tee /tmp/configure.log"
++                );
+                 await radar.ReportSuccessAsync(vm.Id, "Ready", null, "configuring");
+                 logger.LogDebug($"Completed virtual machine configuration. Output:\n{result}");
+             }
+diff --git a/Provisioner/Libraries/ISettings.cs b/Provisioner/Libraries/ISettings.cs
+index 659b696..d14c109 100644
+--- a/Provisioner/Libraries/ISettings.cs
++++ b/Provisioner/Libraries/ISettings.cs
+@@ -28,6 +28,7 @@ public interface ISettings
+         string RadarUrl { get; }
+         string SigningServiceSecret { get; }
+         int SshDelaySeconds { get; }
++        int SshTimeout { get; }
+         string SshKeyPath { get; }
+     }
+ }
+diff --git a/Provisioner/Libraries/ISsh.cs b/Provisioner/Libraries/ISsh.cs
+index c159318..42feb20 100644
+--- a/Provisioner/Libraries/ISsh.cs
++++ b/Provisioner/Libraries/ISsh.cs
+@@ -5,8 +5,7 @@ namespace Provisioner.Libraries
+ {
+     public interface ISsh
+     {
+-        Task<ISshClient> Connect(string ip);
+-        Task<string> Execute(ISshClient client, string command);
+-        Task UploadAsync(ISshClient client, MachineConfigureRequest model, string ip);
++        Task<string> ExecuteAsync(string ip, string command);
++        Task UploadAsync(string ip, MachineConfigureRequest model);
+     }
+ }
+diff --git a/Provisioner/Libraries/impl/Settings.cs b/Provisioner/Libraries/impl/Settings.cs
+index c1fd582..09360f4 100644
+--- a/Provisioner/Libraries/impl/Settings.cs
++++ b/Provisioner/Libraries/impl/Settings.cs
+@@ -28,6 +28,7 @@ public class Settings : ISettings
+         public required string RadarUrl { get; set; }
+         public required string SigningServiceSecret { get; set; }
+         public required int SshDelaySeconds { get; set; }
++        public required int SshTimeout { get; set; }
+         public required string SshKeyPath { get; set; }
+     }
+ }
+diff --git a/Provisioner/Libraries/impl/Ssh.cs b/Provisioner/Libraries/impl/Ssh.cs
+index 4a51e2e..18ef513 100644
+--- a/Provisioner/Libraries/impl/Ssh.cs
++++ b/Provisioner/Libraries/impl/Ssh.cs
+@@ -1,9 +1,8 @@
+-using System.Text;
+-using System.Text.Json;
+ using Provisioner.Factories;
+ using Provisioner.Models;
+ using Provisioner.Models.Operations;
+-using Renci.SshNet;
++using System.Text;
++using System.Text.Json;
+ 
+ namespace Provisioner.Libraries.impl
+ {
+@@ -12,51 +11,14 @@ public class Ssh(
+         IKubernetes kubernetes,
+         ISigning signing,
+         ISettings settings,
+-        ISshFactory factory,
+-        IFileUtils file,
+-        ILogger<Ssh> logger
++        ISshFactory factory
+     ) : ISsh
+     {
+-        public async Task<ISshClient> Connect(string ip)
++        public async Task<string> ExecuteAsync(string ip, string command)
+         {
+-            var keyPath = settings.SshKeyPath;
+-            if (string.IsNullOrEmpty(keyPath) || !file.Exists(keyPath))
+-            {
+-                logger.LogError("SSH Key file not found at '{Path}'.", settings.SshKeyPath);
+-                throw new FileNotFoundException("SSH Key file not found.", settings.SshKeyPath);
+-            }
+-            var client = factory.CreateSshClient(ip, "root", keyPath);
+-            for (int attempt = 1; attempt <= settings.MaxRetries; attempt++)
+-            {
+-                try
+-                {
+-                    await client.ConnectAsync(new CancellationTokenSource().Token);
+-                    if (client.IsConnected)
+-                    {
+-                        return client;
+-                    }
+-                }
+-                catch (Exception ex)
+-                {
+-                    logger.LogInformation(
+-                        ex,
+-                        "Connection not established ({Attempt}/{MaxRetries}).",
+-                        attempt,
+-                        settings.MaxRetries
+-                    );
+-                    if (attempt == settings.MaxRetries)
+-                    {
+-                        throw;
+-                    }
+-                    await Task.Delay(settings.SshDelaySeconds * 1000);
+-                }
+-            }
+-            throw new ApplicationException($"Failed to dial to {ip}.");
+-        }
+-
+-        public async Task<string> Execute(ISshClient client, string command)
+-        {
+-            var cmd = client.CreateCommand(command);
++            using var client = await factory.CreateSshClient(ip);
++            var cmd = factory.WrapSshCommand(client.CreateCommand(command));
++            cmd.CommandTimeout = TimeSpan.FromSeconds(settings.SshTimeout);
+             await cmd.ExecuteAsync();
+             if (cmd.ExitStatus != 0)
+             {
+@@ -67,7 +29,7 @@ public async Task<string> Execute(ISshClient client, string command)
+             return cmd.Result;
+         }
+ 
+-        public async Task UploadAsync(ISshClient client, MachineConfigureRequest data, string ip)
++        public async Task UploadAsync(string ip, MachineConfigureRequest data)
+         {
+             var signingServiceToken = signing.GenerateSigningServiceToken(data.ProductName);
+             var kubernetesCertificate = kubernetes.GetCertificate(data.Id, data.ProductName);
+@@ -76,7 +38,6 @@ public async Task UploadAsync(ISshClient client, MachineConfigureRequest data, s
+                 data.ProductName
+             );
+             var cdaCredential = await cda.GetTokenAsync(data.Id, data.ProductName);
+-
+             var payload = new ConfigurationSshPayload
+             {
+                 Action = data.Action,
+@@ -108,20 +69,14 @@ public async Task UploadAsync(ISshClient client, MachineConfigureRequest data, s
+                     TrellixSigningServerUsername = signingServerCredential.User,
+                 },
+             };
+-
+-            string json = JsonSerializer.Serialize(
++            var json = JsonSerializer.Serialize(
+                 payload,
+                 new JsonSerializerOptions { WriteIndented = true }
+             );
+             using var ms = new MemoryStream(Encoding.UTF8.GetBytes(json));
+-
+-            // Here, a second client is being connected using the connection information of the original ssh client.
+-            // It is not possible to mock this ScpClient and the unit tests are making real network requests at this point.
+-            using var scp = new ScpClient(client.ConnectionInfo);
+-            scp.Connect();
+-            scp.Upload(ms, "/home/orbit/payload.json");
+-
+-            await Execute(client, "chmod 600 /home/orbit/payload.json");
++            using var sftp = await factory.CreateSfptClient(ip);
++            sftp.OperationTimeout = TimeSpan.FromSeconds(settings.SshTimeout);
++            await sftp.UploadFileAsync(ms, "/home/orbit/payload.json");
+         }
+     }
+ }
+diff --git a/Provisioner/appsettings.json b/Provisioner/appsettings.json
+index 956928c..c1a2356 100644
+--- a/Provisioner/appsettings.json
++++ b/Provisioner/appsettings.json
+@@ -33,6 +33,7 @@
+         "RadarUrl": "http://radar-dev.orbit.corp.entsec.com/api/",
+         "SigningServiceSecret": "",
+         "SshDelaySeconds": 10,
++        "SshTimeout": 120,
+         "SshKeyPath": "/home/orbit/.ssh/id_rsa"
+     }
+ }
+diff --git a/ProvisionerTests/Factories/SshFactoryTests.cs b/ProvisionerTests/Factories/SshFactoryTests.cs
+new file mode 100644
+index 0000000..f472c03
+--- /dev/null
++++ b/ProvisionerTests/Factories/SshFactoryTests.cs
+@@ -0,0 +1,28 @@
++using Provisioner.Factories.impl;
++using Provisioner.Libraries;
++
++namespace ProvisionerTests.Factories
++{
++    public class SshFactoryTests
++    {
++        [Test]
++        public void CreateSshClient_NoKeyFile()
++        {
++            var mocker = new AutoSubstitute();
++            mocker.GetSubstituteFor<ISettings>().SshKeyPath.Returns("invalid.key");
++            mocker.GetSubstituteFor<IFileUtils>().Exists("invalid.key").Returns(false);
++            var factory = mocker.CreateInstance<SshFactory>();
++
++            Assert.ThrowsAsync<FileNotFoundException>(() => factory.CreateSshClient("10.10.10.10"));
++        }
++
++        [Test]
++        public void CreateSshClient_NoKeyPath()
++        {
++            var mocker = new AutoSubstitute();
++            mocker.GetSubstituteFor<ISettings>().SshKeyPath.Returns("");
++            var factory = mocker.CreateInstance<SshFactory>();
++            Assert.ThrowsAsync<FileNotFoundException>(() => factory.CreateSshClient("10.10.10.10"));
++        }
++    }
++}
+diff --git a/ProvisionerTests/GCP/GcpProvisionerTests.cs b/ProvisionerTests/GCP/GcpProvisionerTests.cs
+index 48f4745..7f54aa0 100644
+--- a/ProvisionerTests/GCP/GcpProvisionerTests.cs
++++ b/ProvisionerTests/GCP/GcpProvisionerTests.cs
+@@ -1,10 +1,7 @@
+ using Google.Cloud.Compute.V1;
+-using Microsoft.Extensions.Logging;
+-using Provisioner;
+ using Provisioner.Gcp;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.Gce;
+-using Provisioner.Models;
+ using Provisioner.Models.Operations;
+ using Renci.SshNet;
+ 
+@@ -49,29 +46,12 @@ public async Task TestConfigureVM_Success()
+             var client = mocker.GetSubstituteFor<ISshClient>();
+             client.IsConnected.Returns(true);
+             var ssh = mocker.GetSubstituteFor<ISsh>();
+-            ssh.Connect("10.10.10.10").Returns(client);
+             await provisioner.ConfigureVM(Mocks.GetConfigure());
+-            await ssh.Received(1)
+-                .UploadAsync(client, Arg.Any<MachineConfigureRequest>(), "10.10.10.10");
++            await ssh.Received(1).UploadAsync("10.10.10.10", Arg.Any<MachineConfigureRequest>());
+             await radar.Received(1).ReportSuccessAsync(123, "Configuring", null, "configuring");
+             await radar.Received(1).ReportSuccessAsync(123, "Ready", null, "configuring");
+         }
+ 
+-        [Test]
+-        public async Task TestConfigureVM_SshError()
+-        {
+-            var mocker = new AutoSubstitute();
+-            var provisioner = mocker.CreateInstance<GcpProvisioner>();
+-            var radar = mocker.GetSubstituteFor<IRadar>();
+-            var ssh = mocker.GetSubstituteFor<ISsh>();
+-            ssh.Connect("10.10.10.10").Returns(x => Task.FromException(new Exception("oops")));
+-            await provisioner.ConfigureVM(Mocks.GetConfigure());
+-            await radar.Received(1).ReportSuccessAsync(123, "Configuring", null, "configuring");
+-            await radar
+-                .Received(1)
+-                .ReportErrorAsync(123, "Failed to configure virtual machine.", "configuring");
+-        }
+-
+         [Test]
+         public async Task TestRestartVM_Success()
+         {
+diff --git a/ProvisionerTests/Libraries/SigningTest.cs b/ProvisionerTests/Libraries/SigningTest.cs
+index a96f8f9..b48d9e9 100644
+--- a/ProvisionerTests/Libraries/SigningTest.cs
++++ b/ProvisionerTests/Libraries/SigningTest.cs
+@@ -1,4 +1,4 @@
+-?using System.Net;
++using System.Net;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.impl;
+ 
+diff --git a/ProvisionerTests/Libraries/SshTests.cs b/ProvisionerTests/Libraries/SshTests.cs
+index 18e9bb8..5d3e5ad 100644
+--- a/ProvisionerTests/Libraries/SshTests.cs
++++ b/ProvisionerTests/Libraries/SshTests.cs
+@@ -1,10 +1,3 @@
+-?using System;
+-using System.Collections.Generic;
+-using System.Linq;
+-using System.Net.Sockets;
+-using System.Text;
+-using System.Threading.Tasks;
+-using Microsoft.Extensions.Logging;
+ using Provisioner.Factories;
+ using Provisioner.Libraries;
+ using Provisioner.Libraries.impl;
+@@ -13,36 +6,64 @@
+ 
+ namespace ProvisionerTests.Libraries
+ {
+-    public class SshTests
++    public class SshTest
+     {
+         [Test]
+-        public void Connect_KeyNotFound()
++        public async Task ExecuteAsync_Success()
+         {
+             var mocker = new AutoSubstitute();
+-            mocker.GetSubstituteFor<ISettings>().SshKeyPath.Returns("invalid");
+-            var ssh = mocker.CreateInstance<Ssh>();
+-            var ex = Assert.ThrowsAsync<FileNotFoundException>(() => ssh.Connect("127.0.0.1"));
+-            Assert.AreEqual("SSH Key file not found.", ex.Message);
++            var client = mocker.GetSubstituteFor<ISshClient>();
++            var command = mocker.GetSubstituteFor<ISshCommand>();
++            mocker.GetSubstituteFor<ISshFactory>().CreateSshClient("10.10.10.10").Returns(client);
++            mocker
++                .GetSubstituteFor<ISshFactory>()
++                .WrapSshCommand(Arg.Any<SshCommand>())
++                .Returns(command);
++            command.ExitStatus.Returns(0);
++            command.Result.Returns("root");
++            var result = await mocker.CreateInstance<Ssh>().ExecuteAsync("10.10.10.10", "whoami");
++            Assert.AreEqual("root", result);
+         }
+ 
+         [Test]
+-        public void Connect_FailsToDial()
++        public void ExecuteAsync_Failure()
+         {
+             var mocker = new AutoSubstitute();
+-            mocker.GetSubstituteFor<ISettings>().SshKeyPath.Returns("id_rsa");
+-            mocker.GetSubstituteFor<ISettings>().MaxRetries.Returns(0);
+-            mocker.GetSubstituteFor<IFileUtils>().Exists("id_rsa").Returns(true);
+             var client = mocker.GetSubstituteFor<ISshClient>();
++            var command = mocker.GetSubstituteFor<ISshCommand>();
++            mocker.GetSubstituteFor<ISshFactory>().CreateSshClient("10.10.10.10").Returns(client);
+             mocker
+                 .GetSubstituteFor<ISshFactory>()
+-                .CreateSshClient("10.10.10.10", "root", "id_rsa")
+-                .Returns(x =>
+-                {
+-                    throw new ApplicationException("oops");
+-                });
+-            var ssh = mocker.CreateInstance<Ssh>();
+-            var ex = Assert.ThrowsAsync<ApplicationException>(() => ssh.Connect("10.10.10.10"));
+-            Assert.AreEqual("oops", ex.Message);
++                .WrapSshCommand(Arg.Any<SshCommand>())
++                .Returns(command);
++            command.ExitStatus.Returns(1);
++            command.Result.Returns("result");
++            command.Error.Returns("oops");
++            var ex = Assert.ThrowsAsync<ApplicationException>(() =>
++                mocker.CreateInstance<Ssh>().ExecuteAsync("10.10.10.10", "whoami")
++            );
++            Assert.AreEqual(
++                "Command failed with exit code 1. STDOUT: result. STDERR: oops.",
++                ex.Message
++            );
++        }
++
++        [Test]
++        public async Task UploadAsync_Success()
++        {
++            var mocker = new AutoSubstitute();
++            var sftp = mocker.GetSubstituteFor<ISftpClient>();
++            mocker.GetSubstituteFor<ISshFactory>().CreateSfptClient("10.10.10.10").Returns(sftp);
++            mocker
++                .GetSubstituteFor<ICda>()
++                .GetTokenAsync(123, "test-product-name")
++                .Returns(new Credential { Token = "test-token", User = "test-user" });
++            mocker
++                .GetSubstituteFor<ISigning>()
++                .GetSigningServerCredential(123, "test-product-name")
++                .Returns(new Credential { Token = "test-token", User = "test-user" });
++            await mocker.CreateInstance<Ssh>().UploadAsync("10.10.10.10", Mocks.GetConfigure());
++            await sftp.Received(1).UploadFileAsync(Arg.Any<Stream>(), "/home/orbit/payload.json");
+         }
+     }
+ }
+

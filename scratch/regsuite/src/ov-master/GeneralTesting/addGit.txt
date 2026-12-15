@@ -1,0 +1,89 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "addGit"
+env.ORBIT_TEST_JOB = 'true'
+
+def commonTasks(String nodeLabel) {
+    node(nodeLabel) {
+        def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+        def buildInfo = Artifactory.newBuildInfo()
+
+        def downloadSpec = '''{
+            "files": [
+                { 
+                    "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                    "flat" : true
+                }
+            ]
+        }'''
+        artifactoryServer.download(downloadSpec, buildInfo)
+
+        buildProfile.addArtifactory([
+            files: ["test.exe"],
+            root: "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+        ])
+
+        buildProfile.addGIT([
+            instance: "shared",
+            project: "/trellix-shared/pds-pes-test",
+            branch: "migrationTest",
+        ])
+
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-utilities/orbit-validation",
+            branch: "master",
+        ])
+
+        buildProfile.addGIT([
+            instance: "shared",
+            project: "trellix-shared/AVEngine",
+            branch: "master",
+            target: "${env.WORKSPACE}",
+        ])
+
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-products/ENS.git",
+            branch: 'develop',
+            target: "ENS",
+            lfsRepo: "ENS-git-lfs-local",
+        ])
+    }
+}
+
+properties([
+    //pipelineTriggers([
+      //  cron('*/50 * * * *')
+    //])
+])
+
+// Define stages with node labels
+def stages = [
+    "Linux": "mlos3_latest",
+    "Windows": "w2k16_latest",
+    "OSX": "osx11p52-x11-orbit",
+    "CdaLinux":"linux-RHELS9x64-orbit-image-builder"
+]
+
+// Loop through stages
+node("mlos3_latest"){
+
+    stage("Add git testing started"){
+
+stages.each { stageName, nodeLabel ->
+
+    steps.stage(stageName) {
+
+        // Wrap the commonTasks function within the node step
+
+        node(nodeLabel) {
+
+            commonTasks(nodeLabel)
+
+        }
+
+    }
+
+}}
+
+}

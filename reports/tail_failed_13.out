@@ -1,0 +1,576 @@
+﻿
+============================================================
+[Win-2016] w2k16-base-orbit #13   (5528 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Win-2016__w2k16-base-orbit.log
+============================================================
+[Pipeline] echo
+[06:15:37.523] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-base-orbit/.orbit/http-470557-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-base-orbit/.orbit/http-470557-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-base-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-base-orbit/.orbit/http-470557-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-base-orbit/.orbit/http-470557-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:15:39.700] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:15:39.712] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:15:39.723] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:15:39.759] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, 7e6a3121-29c0-4804-9945-9893ea0bbbbe]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=7e6a3121-29c0-4804-9945-9893ea0bbbbe HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Win-AVEngine] w2k16-avengine-orbit #14   (5518 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Win-AVEngine__w2k16-avengine-orbit.log
+============================================================
+[Pipeline] echo
+[06:12:18.426] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-avengine-orbit/.orbit/http-363901-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-avengine-orbit/.orbit/http-363901-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-avengine-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-avengine-orbit/.orbit/http-363901-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-avengine-orbit/.orbit/http-363901-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:12:20.315] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:12:20.332] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:12:20.350] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:12:20.442] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, a78f713f-8dca-4766-94b9-0ac7e33fddc0]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=a78f713f-8dca-4766-94b9-0ac7e33fddc0 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Win-2022] w2k22-orbit #13   (5534 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Win-2022__w2k22-orbit.log
+============================================================
+[Pipeline] echo
+[06:13:14.483] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k22-orbit/.orbit/http-775494-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k22-orbit/.orbit/http-775494-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k22-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k22-orbit/.orbit/http-775494-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k22-orbit/.orbit/http-775494-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:13:17.762] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:13:17.776] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:13:17.790] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:13:17.830] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, c57d98ea-3c46-4630-a69a-64c0ff6a240a]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=c57d98ea-3c46-4630-a69a-64c0ff6a240a HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Linux-mlos3] linux-mlos3-orbit #13   (5532 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-mlos3__linux-mlos3-orbit.log
+============================================================
+[Pipeline] echo
+[06:22:46.375] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit/.orbit/http-373713-request.json, --response-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit/.orbit/http-373713-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit/.orbit/http-373713-request.json --response-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-orbit/.orbit/http-373713-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:22:48.286] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:22:48.296] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:22:48.305] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:22:48.336] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, 4cb2c59f-aab8-4fa3-a1f9-37c4a4b35784]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=4cb2c59f-aab8-4fa3-a1f9-37c4a4b35784 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Linux-mlos3-tie] linux-mlos3-tie-orbit #16   (5500 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-mlos3-tie__linux-mlos3-tie-orbit.log
+============================================================
+[Pipeline] echo
+[06:20:23.120] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-tie-orbit/.orbit/http-859466-request.json, --response-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-tie-orbit/.orbit/http-859466-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-tie-orbit/.orbit/http-859466-request.json --response-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-mlos3-tie-orbit/.orbit/http-859466-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:20:25.036] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:20:25.046] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:20:25.057] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:20:25.089] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, 130e9da3-0df3-4f0b-b96a-9092b1c31314]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=130e9da3-0df3-4f0b-b96a-9092b1c31314 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Linux-centos9-imgbldr] linux-centos9x64-orbit-image-builder #13   (205 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-centos9-imgbldr__linux-centos9x64-orbit-image-builder.log
+============================================================
+DEBUG:orbit-pypeline:Making Radar GET request to CostCenter/get
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/CostCenter/get?productShortName=ProTeTo HTTP/1.1" 404 None
+WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+DEBUG:orbit-pypeline:{'Config_Id': '35239', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'linux-centos9x64-img-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 404 93
+DEBUG:orbit-pypeline:{"Status":"Error","Message":"CDA Machine not found! machine Name=linux-centos9x64-img-orbit"}
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/usr/local/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/orbit_pypeline/__main__.py", line 5, in <module>
+    main.main()
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/orbit_pypeline/main.py", line 71, in main
+    func(vars(args))
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/nps/provision_node.py", line 61, in main
+    job_guid = helpers.create_pod(payload)
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/nps/helpers.py", line 82, in create_pod
+    response = request.post('Services/Provisioning/CDAAPI/createPod', payload)
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/orbit_pypeline/lib/nps/common/request.py", line 32, in post
+    response.raise_for_status()
+  File "/home/jenkins/agent/workspace/ProTeTo/NPS_Tests/linux-centos9x64-orbit-image-builder/.orbit/venvs/2.15.0.1/lib/python3.9/site-packages/requests/models.py", line 1021, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://eportalstage.corp.entsec.com/Services/Provisioning/CDAAPI/createPod
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:03:01.393] INFO [node()] Build failed
+[Pipeline] echo
+[06:03:01.415] ERROR [node()] Error : script returned exit code 1
+[Pipeline] echo
+[06:03:01.453] ERROR [node()] Stack trace: PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.handleExit(DurableTaskStep.java:689)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.check(DurableTaskStep.java:625)
+PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.run(DurableTaskStep.java:566)
+java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304)
+java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+java.base/java.lang.Thread.run(Thread.java:1583)
+[Pipeline] echo
+[06:03:01.534] DEBUG [node()] Finally block of provision node
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+ERROR: script returned exit code 1
+Finished: FAILURE
+
+
+============================================================
+[Linux-centos7-imgbldr] linux-centos7x64-orbit-image-builder #13   (5568 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-centos7-imgbldr__linux-centos7x64-orbit-image-builder.log
+============================================================
+[Pipeline] echo
+[06:23:08.264] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos7x64-orbit-image-builder/.orbit/http-058043-request.json, --response-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos7x64-orbit-image-builder/.orbit/http-058043-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos7x64-orbit-image-builder/.orbit/http-058043-request.json --response-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos7x64-orbit-image-builder/.orbit/http-058043-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:23:10.185] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:23:10.195] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:23:10.205] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:23:10.236] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, 06ed197d-0f09-4ed2-a6f2-6f258542c022]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=06ed197d-0f09-4ed2-a6f2-6f258542c022 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Linux-RHELS9-imgbldr] linux-RHELS9x64-orbit-image-builder #13   (5531 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-RHELS9-imgbldr__linux-RHELS9x64-orbit-image-builder.log
+============================================================
+[Pipeline] echo
+[06:20:54.611] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-RHELS9x64-orbit-image-builder/.orbit/http-138687-request.json, --response-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-RHELS9x64-orbit-image-builder/.orbit/http-138687-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-RHELS9x64-orbit-image-builder/.orbit/http-138687-request.json --response-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-RHELS9x64-orbit-image-builder/.orbit/http-138687-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:20:56.554] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:20:56.564] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:20:56.575] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:20:56.606] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, 4031495d-0018-43bb-b685-ee235b5f4247]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=4031495d-0018-43bb-b685-ee235b5f4247 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+
+
+============================================================
+[Linux-centos6] linux-centos6-orbit #13   (5500 lines)  -> C:\Users\DeepanshuAggarwal\jarvis\reports\child_logs_13\Linux-centos6__linux-centos6-orbit.log
+============================================================
+[Pipeline] echo
+[06:14:12.015] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos6-orbit/.orbit/http-738973-request.json, --response-file, /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos6-orbit/.orbit/http-738973-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos6-orbit/.orbit/http-738973-request.json --response-file /home/orbit/workspace/ProTeTo/NPS_Tests/linux-centos6-orbit/.orbit/http-738973-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[06:14:13.951] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[06:14:13.963] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[06:14:13.976] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[06:14:14.017] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, qa, release-node, --job-guid, f6a199bb-c944-4c8c-8cd5-560f87369995]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=f6a199bb-c944-4c8c-8cd5-560f87369995 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+

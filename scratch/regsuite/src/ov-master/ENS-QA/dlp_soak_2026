@@ -1,0 +1,2372 @@
+#!Groovy
+
+/* *************************************************************************************************
+     Sample Orbit Jenkinsfile
+     for Job Types: "Build"
+     (Job Type Info https://confluence-lvs.prod.mcafee.com/pages/viewpage.action?pageId=37300576)
+   *************************************************************************************************
+*/
+import java.io.File
+import groovy.io.FileType
+import java.time.*
+import java.time.format.DateTimeFormatter
+
+// Create an Orbit build object
+// This is mandatory
+buildProfile = new org.mcafee.orbitbuild()
+
+final String majorVersion = 11
+final String minorVersion = 15
+final String patchVersion = 0
+final String hotfixVersion = 0
+final String eLibPath     = "E:\\Libraries"
+final String cLibPath     = "C:\\Libraries"
+final String eWinDDK      = "E:\\WinDDK"
+final String cWinDDK      = "C:\\WinDDK"
+final String cronString   = "TZ=Asia/Calcutta\nH 1 * * *"
+
+boolean isBullsEyeBuild= false
+boolean isPRbuild = false
+boolean isOPGPR = false
+println("env.CHANGE_ID = " + env.CHANGE_ID)
+
+if(env.CHANGE_ID || env.JOB_NAME.contains("OPG_PR")) {
+	isBullsEyeBuild= false
+	isPRbuild = true
+	cronString = ""
+}
+println("isPRbuild = " + isPRbuild)
+println("cronString " + cronString)
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE     = "Build"
+env.KeepFailedNode     = true
+env.EMAIL_ON_STARTED   = false
+env.DEBUGLEVEL         = "4"
+env.CAUSECHAIN_ENABLED = 'true'
+
+println("Setting properties for build")
+// Job properties
+properties(
+	[
+		buildDiscarder(
+			logRotator(
+				artifactDaysToKeepStr: '5',
+				artifactNumToKeepStr: '5',
+				daysToKeepStr: '20',
+				numToKeepStr: '20')),
+		[$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+		[$class: 'JobRestrictionProperty'],
+		parameters(
+			[
+			string(
+				defaultValue        : "anurag.pattanayak@trellix.com",
+				description         : "Enter an email address to receive a notification. For ex. dlp_windows@trellix.com",
+				name                : "EMAIL_DL"
+				),
+			string (
+				defaultValue        : majorVersion,
+				description         : "Enter the major version to be used",
+				name                : "MAJOR_VERSION"
+				),
+			string (
+				defaultValue        : minorVersion,
+				description         : "Enter the minor version to be used",
+				name                : "MINOR_VERSION"
+				),
+			string (
+				defaultValue        : patchVersion,
+				description         : "Enter the patch version to be used",
+				name                : "PATCH_VERSION"
+				),
+			string (
+				defaultValue        : hotfixVersion,
+				description         : "Enter the hotfix version to be used",
+				name                : "HOTFIX_VERSION"
+				),
+			choice(
+				choices             : ['No', 'Yes'].join('\n'),
+				description	        : 'Generate  Bullseye code coverage Yes/No',
+				name                : 'GEN_BULLSEYE_COVERAGE'
+				),
+			string (
+				defaultValue        : "",
+				description         : "Enter the DLPe.OPG branch to be used. This detaults to the current branch",
+				name                : "GIT_OPG_BRANCH"
+				),
+			string (
+				defaultValue        : "",
+				description         : "Enter the DLPe.Agent branch to be used. This detaults to the current branch",
+				name                : "GIT_AGENT_BRANCH"
+				),
+			string (
+				defaultValue        : "",
+				description         : "Enter the DLPe.OPG PR Number to be used. Leave blank, needed for automaiton",
+				name                : "OPG_PR_NUMBER"
+				),
+			string (
+				defaultValue: '',
+				description: 'Orbit GUID (leave blank, needed for automaiton)',
+				name: 'orbitGUID'
+				)
+			]
+		),
+    pipelineTriggers([
+		cron(cronString)
+    ])
+	// Cron Job trigger for nightly build (Using cron, run every day after 3 am.
+	//Hence H 3 * * *. H helps the system to pick any free time minute after 3rd hour)
+	//As I experienced, the jobs are running as per GMT (though orbit team claimed that machines are available in Las Vegas). Hence timezone is explicitly mentioned.
+	]
+)
+
+env.EMAIL_DL = params.EMAIL_DL
+
+if(isPRbuild) {
+	env.EMAIL_ONLY_ON_FAILURE       = 'true'
+	env.EMAIL_DL = env.CHANGE_AUTHOR_EMAIL
+	println("params.OPG_PR_NUMBER " + params.OPG_PR_NUMBER)
+	if ((params.OPG_PR_NUMBER) && (params.OPG_PR_NUMBER.startsWith('OPG-PR-'))) {
+		isOPGPR = true
+		}
+	}
+println("isOPGPR = " + isOPGPR)
+
+
+if(params.GEN_BULLSEYE_COVERAGE == "No") {
+	isBullsEyeBuild = false
+}
+println("isBullsEyeBuild = " + isBullsEyeBuild)
+
+String agent_path
+String build_path
+String opg_path
+String OUTPUT_DIR
+String orbit_agent_path
+String orbit_opg_path
+
+String agent_branch
+String opg_branch
+String dependencies_path
+String common_dependencies_path
+boolean package_status = false
+def status
+
+//Major verison. For ex: 11 in 11.10.200.9
+def v_a
+
+//Minor version. For ex: 10 in 11.10.200.9
+def v_b
+
+//Patch Number. For ex: 200 in 11.10.200.9
+def v_c
+
+//Revision number. For ex: 9 in 11.10.200.9
+//Please note revision number consumes the Orbit build number which is generated automatically and slowly when pipeline starts.
+//Hence, v_d is assigned proper value in prebuild
+def v_d
+
+//Hotfix number.  
+def v_e
+
+//For git change log. The starting commit hash.
+String starting_CommitHash_Agent
+String starting_CommitHash_OPG
+
+//For git change log. The ending commit hash.
+String ending_CommitHash_Agent
+String ending_CommitHash_OPG
+
+v_a = isPRbuild ? majorVersion : params.MAJOR_VERSION
+v_b = isPRbuild ? minorVersion : params.MINOR_VERSION
+v_c = isPRbuild ? patchVersion : params.PATCH_VERSION
+v_e = isPRbuild ? hotfixVersion : params.HOTFIX_VERSION
+
+starting_CommitHash_Agent = "1adfc87461cd02f063d37b73497cb5b051c969a9"  // This is the last commit done for 11.11.2  //
+starting_CommitHash_OPG = "e975f01c26efcebb23c2b121c804aa3448b92540"    // This is the last commit done for 11.11.2  //
+
+println("Major version used = " + v_a)
+println("Minor version used = " + v_b)
+println("Patch number used = " + v_c)
+println("Hotfix number used = " + v_e)
+
+//Giving a dummy value to avoid any error due to uninitialisation. Proper value assigned in Prebuild stage
+v_d = 1
+
+//Global Jenkins variable - this determines the component version (folder in radar or artifactory)
+//Create component version. For example 11.10.200
+env.BUILDVERSION = "${v_a}.${v_b}.${v_c}"
+if(isPRbuild) {
+	env.BUILDVERSION = env.BUILDVERSION  + "_PR"
+}
+
+def PRODUCT_VERSION = "${v_a}.${v_b}.${v_c}"
+
+def HOTFIX_VERSION = "${v_e}"
+
+// AGENT_VERSION is initialized in prebuild due to dependency with v_d
+def AGENT_VERSION
+
+enum SetEpoPath {
+  DLPAGENTPACKAGE(1), DLPAGENTtPACKAGEDEVICECONTROL(2), DLPAGENTPACKAGESANITYPAKAGE(3)
+  SetEpoPath(int value) {this.value = value}
+  private final int value
+  public int value() {return value}
+}
+//move Binaries and AgentLocalization folder from dlp workspace to orbit workspace code start
+
+def move_agent_opg_file_to_orbit_workspace(String str_agent_dlp , String str_opg_dlp,String str_agent_orbit , String str_opg_orbit,boolean copy_check){
+	
+	def cmd_status
+	def temp_agent_dlp_bin_path = str_agent_dlp + "\\Binaries"
+	println("temp_agent_dlp_bin_path = " +temp_agent_dlp_bin_path)
+	def temp_agent_orbit_bin_path = str_agent_orbit + "\\Binaries"
+	println("temp_agent_orbit_bin_path = " +temp_agent_orbit_bin_path)
+	def temp_opg_dlp_bin_path = str_opg_dlp + "\\McAfeeCommon\\Binaries"
+	println("temp_opg_dlp_bin_path = " +temp_opg_dlp_bin_path)
+	def temp_opg_orbit_bin_path = str_opg_orbit + "\\McAfeeCommon\\Binaries"
+	println("temp_opg_orbit_bin_path = " +temp_opg_orbit_bin_path)
+	def temp_agent_dlp_agentLocalization_path = str_agent_dlp + "\\AgentLocalization"
+	println("temp_agent_dlp_agentLocalization_path = " +temp_agent_dlp_agentLocalization_path)
+	def temp_agent_orbit_agentLocalization_path = str_agent_orbit + "\\AgentLocalization"
+	println("temp_agent_orbit_agentLocalization_path = " +temp_agent_orbit_agentLocalization_path)
+	def temp_agent_dlp_Build_VeriSign_path = str_agent_dlp + "\\Build"
+	println("temp_agent_dlp_Build_VeriSign_path = " +temp_agent_dlp_Build_VeriSign_path)
+	def temp_agent_orbit_Build_VeriSign_path = str_agent_orbit + "\\Build"
+	println("temp_agent_orbit_Build_VeriSign_path = " +temp_agent_orbit_Build_VeriSign_path)
+	
+	if(copy_check == true){
+		println("Inside move_agent_opg_file_to_orbit_workspace true case")
+		
+		
+		println("robocopy dlp workspace to orbit workspace for agent bin ")
+		utils.runRobocopy([
+			src: "${temp_agent_dlp_bin_path}",
+			dest: "${temp_agent_orbit_bin_path}"
+		])
+		
+	
+		println("robocopy dlp workspace to orbit workspace for opg bin")
+		utils.runRobocopy([
+			src: "${temp_opg_dlp_bin_path}",
+			dest: "${temp_opg_orbit_bin_path}"
+		])
+		
+	
+		
+		println("robocopy dlp workspace to orbit workspace for agentLocalization ")
+			utils.runRobocopy([
+			src: "${temp_agent_dlp_agentLocalization_path}",
+			dest: "${temp_agent_orbit_agentLocalization_path}"
+		])
+		
+	
+		println("robocopy dlp workspace to orbit workspace for Build_9_VeriSign.bat ")
+			utils.runRobocopy([
+			src: "${temp_agent_dlp_Build_VeriSign_path}",
+			dest: "${temp_agent_orbit_Build_VeriSign_path}"
+		])
+		}
+		
+		if(copy_check == false)
+		{
+			println("Inside move_agent_opg_file_to_orbit_workspace false case")
+			println("Going to move agent bin from orbit workspace to dlp workspace")
+			
+			utils.runRobocopy([
+			src: "${temp_agent_orbit_bin_path}",
+			dest: "${temp_agent_dlp_bin_path}",
+			flags: "/move"
+		])
+			
+			println("Going to move opg bin from orbit workspace to dlp workspace")
+			utils.runRobocopy([
+			src: "${temp_opg_orbit_bin_path}",
+			dest: "${temp_opg_dlp_bin_path}",
+			flags: "/move"
+		])
+		}
+} 
+//Going to handle Build_9_VeriSign.bat part code start 
+
+def VeriSign_in_orbit_workspace(String str_agent_verisign , String str_opg_verisign)
+{
+	
+	String verisign_path = str_agent_verisign + "\\Build"	
+	def verisign_status
+	println ("Build_9_VeriSign.bat str_agent_verisign path " + str_agent_verisign)
+	println ("Handle Build_9_VeriSign.bat verisign_path " + verisign_path)
+	
+	verisign_status = utils.silentCmdWithStatus("Build_9_VeriSign.bat")
+	println("Build_9_VeriSign.bat verisign_status = " +verisign_status)
+}
+
+//Going to handle Build_9_VeriSign.bat part code end
+//move Binaries and AgentLocalization folder from dlp workspace to orbit workspace code start
+
+
+//move AgentLocalization from orbit workspace to dlp workspace code end
+
+// move AgentLocalization folder from orbit workspace to dlp workspace code start
+def move_agentLocalization_file_from_orbit_workspace_to_dlp(String str_agent_dlp ,String str_agent_orbit ){
+
+			println("Inside move_agentLocalization_file_from_orbit_workspace")
+			def cmd_status_agentlocalization
+			def temp_agent_orbit_agentLocalization_path = str_agent_orbit + "\\AgentLocalization"
+			println("temp_agent_orbit_agentLocalization_path = " +temp_agent_orbit_agentLocalization_path)
+			def temp_agent_dlp_agentLocalization_path = str_agent_dlp + "\\AgentLocalization"
+			println("temp_agent_dlp_agentLocalization_path = " +temp_agent_dlp_agentLocalization_path)
+			
+			println("Going to move AgentLocalization from orbit workspace to dlp workspace")
+			utils.runRobocopy([
+			src: "${temp_agent_orbit_agentLocalization_path}",
+			dest: "${temp_agent_dlp_agentLocalization_path}",
+			flags: "/move"
+		])
+}
+
+
+//move AgentLocalization folder from orbit workspace to dlp workspace code end
+
+//move DlpAgentInstaller*exe Output folder from dlp workspace to orbit workspace code and vice-versa start
+
+def dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace(String str_agent_dlp,String str_agent_orbit, boolean move_flag ){
+
+	println("Inside dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace")
+	
+	def temp_agent_dlp_installer_output_path = str_agent_dlp + "\\Installer\\Output"
+	println("temp_agent_dlp_installer_output_path = " +temp_agent_dlp_installer_output_path)
+	
+	def temp_agent_orbit_installer_output_path = str_agent_orbit + "\\Installer\\Output"
+	println("temp_agent_orbit_installer_output_path = " +temp_agent_orbit_installer_output_path)
+
+	if(move_flag == true){
+		println("Inside dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace true case")
+		
+		println("robocopy of DlpAgentInstaller*exe from dlp workspace to orbit workspace ")
+		utils.runRobocopy([
+			src: "${temp_agent_dlp_installer_output_path}",
+			dest: "${temp_agent_orbit_installer_output_path}"
+		])
+		
+	}
+	
+	if(move_flag == false){
+	
+		println("Inside dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace false case")
+		println("robocopy of DlpAgentInstaller*exe from orbit workspace to dlp workspace ")
+		utils.runRobocopy([
+			src: "${temp_agent_orbit_installer_output_path}",
+			dest: "${temp_agent_dlp_installer_output_path}",
+			flags: "/move"
+		])
+	
+	}
+
+}
+
+//move DlpAgentInstaller*exe Output folder from dlp workspace to orbit workspace code end
+
+//Dual Signin the DlpAgentInstaller,DLPAgentInstallerDeviceControl(32 and 64 bit) Start
+
+def dualSignin_DlpAgentInstaller_Exe_Dll(String str ) {
+	
+	def installer_path = str + "\\Installer\\Output"
+	println("Inside dualSignin_DlpAgentInstaller_Exe_Dll installer_path = " +installer_path)
+	dir (installer_path){
+	
+	println "Output exe files signin "
+		files = findFiles(glob: '**/*.exe')
+		for(item in files)
+		{
+			println item
+			temp1 = installer_path + "\\$item"
+		
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "Output dll files signin "
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+			
+			println item
+			temp1 = installer_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+
+	}
+}
+
+//Dual Signin the DlpAgentInstaller,DLPAgentInstallerDeviceControl(32 and 64 bit) Start
+//Code Signin Start
+ 
+def epo4signin_DlpAgentInstall(String str , def option) {
+	
+	def epo_path
+	
+	switch(option)
+    {
+    
+    case "1" :
+    
+            println "Inside switch option 1 epo4signin_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentPackage"
+            break;
+	case "2" :
+     
+            println "Inside switch option 2 epo4signin_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentPackageDeviceControl"
+            break;
+	case "3" :
+    
+            println "Inside switch option 3 epo4signin_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentSanityPackage"
+            break;
+	default :
+            println "wrong option in epo4signin_DlpAgentInstall"
+			
+	}
+	
+	println("Case outside of switch case epo4signin_DlpAgentInstall")
+	println ("Ranjan Going for epo signin epo_path epo4signin_DlpAgentInstall : " + epo_path)
+
+		dir(epo_path){
+		println ("Inside epo signin epo_path epo4signin_DlpAgentInstall dir function ")
+		
+		signing.epoSign46 ([
+		 
+			signType: "package",
+			fileToEncrypt:".McS",
+			xmlName:"PkgCatalog.xml"
+			
+		 ])
+		 
+
+	}
+	
+}
+
+
+def epo4package_DlpAgentInstall(String str , def option) {
+	
+	def epo_path
+	println("Inside epo4package_DlpAgentInstall")
+	
+	switch(option)
+    {
+    
+    case "1" :
+    
+            println "Inside switch option 1 epo4package_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentPackage"
+			println ("Ranjan Going for epo signin epo_path epo4package_DlpAgentInstall case 1: " + epo_path)
+			dir(epo_path){
+			println("Inside epo4package_DlpAgentInstall dir function case 1")
+			utils.silentCmdWithStatus("epo4package_DlpAgentInstall.bat")
+			}
+            break;
+	case "2" :
+    
+            println "Inside switch option 2 epo4package_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentPackageDeviceControl"
+			println ("Ranjan Going for epo signin epo_path epo4package_DlpAgentInstall case 2 : " + epo_path)
+			dir(epo_path){
+				println("Inside epo4package_DlpAgentInstall dir function case 2")
+				utils.silentCmdWithStatus("epo4package_DLPAgentPackageDeviceControl.bat")
+			}
+            break;
+	case "3" :
+    
+            println "Inside switch option 3 epo4package_DlpAgentInstall"
+			epo_path = str + "\\Installer\\ePO_package\\DLPAgentSanityPackage"
+			println ("Ranjan Going for epo signin epo_path epo4package_DlpAgentInstall case 3: " + epo_path)
+			dir(epo_path){
+				println("Inside epo4package_DlpAgentInstall dir function case 3")
+				utils.silentCmdWithStatus("epo4package_DLPAgentSanityPackage.bat")
+			}
+            break;
+	default :
+            println "wrong option in epo4package_DlpAgentInstall"
+			
+	}
+	println("Case outside of switch case epo4package_DlpAgentInstall")
+		
+}
+//Code added for dual signin which is SignLssMcAfeeSHA2_CS
+//Code start dual signin
+
+def sign_exe_dll_Files(String str_agent , String str_opg) {
+	
+		def curr_workspace_dualsignin = env.WORKSPACE
+		println("Inside sign_exe_dll_Files curr_workspace_dualsignin = " +curr_workspace_dualsignin)
+		
+		def sign_bin32_path = str_agent + "\\Binaries\\Release\\Win32"
+		def sign_bin32_path_tmf = str_agent + "\\Binaries\\Release\\Win32\\tmf"
+		//def sign_bin32_path_ut_HttpFilterUT = str_agent + "\\Binaries\\Release\\Win32\\ut\\HttpFilterUT"
+		def sign_bin32_path_wpp = str_agent + "\\Binaries\\Release\\Win32\\wpp"
+		
+		def sign_bin64_path = str_agent + "\\Binaries\\Release\\x64"
+		def sign_bin64_path_tmf = str_agent + "\\Binaries\\Release\\x64\\tmf"
+		//def sign_bin64_path_ut_HttpFilterUT = str_agent + "\\Binaries\\Release\\x64\\ut\\HttpFilterUT"
+		def sign_bin64_path_wpp = str_agent + "\\Binaries\\Release\\x64\\wpp"
+		def sign_binarm64_path = str_agent + "\\Binaries\\Release\\ARM64"
+		def sign_binarm64_path_tmf = str_agent + "\\Binaries\\Release\\ARM64\\tmf"
+		//def sign_binarm64_path_ut_HttpFilterUT = str_agent + "\\Binaries\\Release\\ARM64\\ut\\HttpFilterUT"
+		//def sign_binarm64_path_wpp = str_agent + "\\Binaries\\Release\\ARM64\\wpp"
+		def sign_binarm64ec_path = str_agent + "\\Binaries\\Release\\ARM64EC"
+		
+		def sign_opg_Win32_bin = str_opg + "\\McAfeeCommon\\Binaries\\Release\\Win32\\ut\\bin"
+		def sign_opg_Win32_CommonFrameworkUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\Win32\\ut\\CommonFrameworkUT"
+		def sign_opg_Win32_McAfeeCommonUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\Win32\\ut\\McAfeeCommonUT"
+		def sign_opg_x64_bin_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\x64\\ut\\bin"
+		def sign_opg_x64_CommonFrameworkUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\x64\\ut\\CommonFrameworkUT"
+		def sign_opg_x64_McAfeeCommonUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\x64\\ut\\McAfeeCommonUT"
+		// def sign_opg_arm64_bin_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\ARM64\\ut\\bin"
+		// def sign_opg_arm64_CommonFrameworkUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\ARM64\\ut\\CommonFrameworkUT"
+		// def sign_opg_arm64_McAfeeCommonUT_path = str_opg + "\\McAfeeCommon\\Binaries\\Release\\ARM64\\ut\\McAfeeCommonUT"
+		// UT to projects to migrate for ARM64. 		
+		String temp1
+		String temp2
+		String path
+		ArrayList<String> signin_list = new ArrayList<String>()
+		
+		dir(sign_bin32_path){
+		
+		def files = findFiles(glob: '**/*.exe',excludes: '**/wpp/*.exe')
+		
+		println "signin  exe Win32 main folder"
+		for(item in files){
+			
+			println item
+			temp1 = sign_bin32_path + "\\$item"
+
+		
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "signin dll Win32 main folder"
+		
+		files = findFiles(glob: '**/*.dll',excludes: '**/ut/HttpFilterUT/*.dll')
+		
+		for(item in files)
+		{
+			//println "Inside for loop Win32 main folder printing dll files"
+			println item
+			temp1 = sign_bin32_path + "\\$item" 
+	
+		
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+	
+			
+		}
+	}
+		
+	//Addig code for foder inside Win32 Starting
+
+	dir(sign_bin32_path_tmf){
+		
+	//	def files = findFiles(glob: '**')
+		def files = findFiles(glob: '**/*.exe')
+		
+		println "Win32 tmf exe files signin "
+		for(item in files)
+		{
+			println item
+			temp1 = sign_bin32_path_tmf + "\\$item"
+		
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "Win32 tmf signin dll"
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+
+			println item
+			temp1 = sign_bin32_path_tmf + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		}
+		//println "Win32 HttpFilterUT exe files sign in "
+		//dir(sign_bin32_path_ut_HttpFilterUT){
+		
+		//def files = findFiles(glob: '**/*.exe')
+		//for(item in files)
+		//{
+			
+		//	println item
+			
+		//	temp1 = sign_bin32_path_ut_HttpFilterUT + "\\$item"
+			
+		//	signing.digitalSignSHA256([
+		//		files  : [temp1],
+		//		crossSign: false,
+		//		pageHash:false,
+		//		certConfig: "CURRENT"
+		//	])
+			
+			
+		//}
+		
+		//println "Win32 HttpFilterUT dll files  sign in"
+		
+		//files = findFiles(glob: '**/*.dll')
+		
+		//for(item in files)
+		//{
+		//	println item
+			
+		//	temp1 = sign_bin32_path_ut_HttpFilterUT + "\\$item"
+			
+		//	signing.digitalSignSHA256([
+		//		files  : [temp1],
+		//		crossSign: false,
+		//		pageHash:false,
+		//		certConfig: "CURRENT"
+		//	])
+		//}
+		
+		//}
+		
+		println "Win32 wpp exe files sign in"
+		dir(sign_bin32_path_wpp){
+		
+		def files = findFiles(glob: '**/*.exe')
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_bin32_path_wpp + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "Win32 wpp dll files  sign in "
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+
+			println item
+			
+			temp1 = sign_bin32_path_wpp + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		}
+
+
+	//Code end Win32 Sign in
+	
+	//Code Start x64 Sign in
+	
+	dir(sign_bin64_path){
+		
+		def files = findFiles(glob: '**/*.exe',excludes: '**/wpp/*.exe')
+		
+		println "x64 main folder exe files sign in"
+		for(item in files)
+		{
+			//println "Inside for loop x64 main folder exe files"
+			println item
+			
+			temp1 = sign_bin64_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "x64 folder dll files main sign in"
+		
+		files = findFiles(glob: '**/*.dll',excludes : '**/ut/HttpFilterUT/*.dll')
+		
+		for(item in files)
+		{
+			//println "Inside for loop x64 main folder dll files"
+			println item
+			
+			temp1 = sign_bin64_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+	}
+		
+		
+		dir(sign_bin64_path_tmf){
+		
+		def files = findFiles(glob: '**/*.exe')
+		println "x64 tmf exe files sign in"
+		
+		for(item in files)
+		{
+			println item
+			
+			temp1 = sign_bin64_path_tmf + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "x64 tmf dll files sign in"
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+
+			println item
+			
+			temp1 = sign_bin64_path_tmf + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		
+	}
+		
+		
+	//	dir(sign_bin64_path_ut_HttpFilterUT){
+		
+	//	def files = findFiles(glob: '**/*.exe')
+	//	println "x64 HttpFilterUT exe files sign in "
+		
+	//	for(item in files)
+	//	{
+
+	//		println item
+			
+	//		temp1 = sign_bin64_path_ut_HttpFilterUT + "\\$item"
+			
+	//		signing.digitalSignSHA256([
+	//			files  : [temp1],
+	//			crossSign: false,
+	//			pageHash:false,
+	//			certConfig: "CURRENT"
+	//		])
+	//	}
+	//	println "x64 HttpFilterUT dll files sign in"
+		
+	//	files = findFiles(glob: '**/*.dll')
+		
+	//	for(item in files)
+	//	{
+	//		//println "Inisde for loop x64 HttpFilterUT dll files"
+	//		println item
+			
+	//		temp1 = sign_bin64_path_ut_HttpFilterUT + "\\$item"
+			
+	//		signing.digitalSignSHA256([
+	//			files  : [temp1],
+	//			crossSign: false,
+	//			pageHash:false,
+	//			certConfig: "CURRENT"
+	//		])
+	//	}
+		
+	//}
+
+		dir(sign_bin64_path_wpp){
+		
+
+		def files = findFiles(glob: '**/*.exe')
+		println "x64 wpp exe files sign in"
+		
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_bin64_path_wpp + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		println "x64 wpp dll files sign in"
+		for(item in files)
+		{
+	
+			println item
+			
+			temp1 = sign_bin64_path_wpp + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		}
+	
+	
+	
+	//Code End x64 Sign in
+
+	//Code Start arm64 Sign in
+	
+	dir(sign_binarm64_path){
+		
+		def files = findFiles(glob: '**/*.exe',excludes: '**/wpp/*.exe')
+		
+		println "arm64 main folder exe files sign in"
+		for(item in files)
+		{
+			//println "Inside for loop arm64 main folder exe files"
+			println item
+			
+			temp1 = sign_binarm64_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "arm64 folder dll files main sign in"
+		
+		files = findFiles(glob: '**/*.dll',excludes : '**/ut/HttpFilterUT/*.dll')
+		
+		for(item in files)
+		{
+			//println "Inside for loop arm64 main folder dll files"
+			println item
+			
+			temp1 = sign_binarm64_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+	}
+		
+		
+		dir(sign_binarm64_path_tmf){
+		
+		def files = findFiles(glob: '**/*.exe')
+		println "arm64 tmf exe files sign in"
+		
+		for(item in files)
+		{
+			println item
+			
+			temp1 = sign_binarm64_path_tmf + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "arm64 tmf dll files sign in"
+		
+		files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+
+			println item
+			
+			temp1 = sign_binarm64_path_tmf + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		
+	}
+		
+		
+	// 	dir(sign_binarm64_path_ut_HttpFilterUT){
+		
+	// 	def files = findFiles(glob: '**/*.exe')
+	// 	println "arm64 HttpFilterUT exe files sign in "
+		
+	// 	for(item in files)
+	// 	{
+
+	// 		println item
+			
+	// 		temp1 = sign_binarm64_path_ut_HttpFilterUT + "\\$item"
+			
+	// 		signing.digitalSignSHA256([
+	// 			files  : [temp1],
+	// 			crossSign: false,
+	// 			pageHash:false,
+	// 			certConfig: "CURRENT"
+	// 		])
+	// 	}
+	// 	println "arm64 HttpFilterUT dll files sign in"
+		
+	// 	files = findFiles(glob: '**/*.dll')
+		
+	// 	for(item in files)
+	// 	{
+	// 		//println "Inisde for loop arm64 HttpFilterUT dll files"
+	// 		println item
+			
+	// 		temp1 = sign_binarm64_path_ut_HttpFilterUT + "\\$item"
+			
+	// 		signing.digitalSignSHA256([
+	// 			files  : [temp1],
+	// 			crossSign: false,
+	// 			pageHash:false,
+	// 			certConfig: "CURRENT"
+	// 		])
+	// 	}
+		
+	// }
+
+		// dir(sign_binarm64_path_wpp){
+		
+
+		// def files = findFiles(glob: '**/*.exe')
+		// println "arm64 wpp exe files sign in"
+		
+		// for(item in files)
+		// {
+			
+		// 	println item
+			
+		// 	temp1 = sign_binarm64_path_wpp + "\\$item"
+			
+		// 	signing.digitalSignSHA256([
+		// 		files  : [temp1],
+		// 		crossSign: false,
+		// 		pageHash:false,
+		// 		certConfig: "CURRENT"
+		// 	])
+		// }
+		
+		
+		// files = findFiles(glob: '**/*.dll')
+		
+		// println "arm64 wpp dll files sign in"
+		// for(item in files)
+		// {
+	
+		// 	println item
+			
+		// 	temp1 = sign_binarm64_path_wpp + "\\$item"
+			
+		// 	signing.digitalSignSHA256([
+		// 		files  : [temp1],
+		// 		crossSign: false,
+		// 		pageHash:false,
+		// 		certConfig: "CURRENT"
+		// 	])
+		// }
+		
+		// }
+	
+	
+	
+	//Code End arm64 Sign in
+
+	//Code Start arm64ec Sign in
+	
+	dir(sign_binarm64ec_path){
+		
+		def files = findFiles(glob: '**/*.exe',excludes: '**/wpp/*.exe')
+		
+		println "arm64ec main folder exe files sign in"
+		for(item in files)
+		{
+			//println "Inside for loop arm64ec main folder exe files"
+			println item
+			
+			temp1 = sign_binarm64ec_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+		println "arm64ec folder dll files main sign in"
+		
+		files = findFiles(glob: '**/*.dll',excludes : '**/ut/HttpFilterUT/*.dll')
+		
+		for(item in files)
+		{
+			//println "Inside for loop arm64ec main folder dll files"
+			println item
+			
+			temp1 = sign_binarm64ec_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+	}
+	//Code End arm64ec Sign in
+
+	// Adding file check for OPG
+
+		dir(sign_opg_Win32_bin){
+		println "opg win32 bin folder printing dll files sign in"
+		
+		def files = findFiles(glob: '**/*.dll')
+		
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_opg_Win32_bin + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+	}
+
+dir(sign_opg_Win32_CommonFrameworkUT_path){
+		
+		def files = findFiles(glob: '**/*.dll')
+		println "opg win32 sign_opg_Win32_CommonFrameworkUT_path folder dll files sign in"
+		
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_opg_Win32_CommonFrameworkUT_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+	}
+
+dir(sign_opg_Win32_McAfeeCommonUT_path){
+		
+		def files = findFiles(glob: '**/*.dll')
+		
+		println "opg win32 sign_opg_Win32_McAfeeCommonUT_path folder dll files sign in"
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_opg_Win32_McAfeeCommonUT_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+	}
+
+
+dir(sign_opg_x64_bin_path){
+		
+		def files = findFiles(glob: '**/*.dll')
+		println "opg x64 sign_opg_x64_bin_path folder dll files sign in"
+		
+		for(item in files)
+		{
+			
+			println item
+			
+			temp1 = sign_opg_x64_bin_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+	}
+
+
+dir(sign_opg_x64_CommonFrameworkUT_path){
+		
+		def files = findFiles(glob: '**/*.dll')
+		println "opg x64 sign_opg_x64_CommonFrameworkUT_path folder dll files sign in"
+		
+		for(item in files)
+		{
+		
+			println item
+			
+			temp1 = sign_opg_x64_CommonFrameworkUT_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+		}
+		
+	}
+
+dir(sign_opg_x64_McAfeeCommonUT_path){
+		
+		def files = findFiles(glob: '**/*.dll')
+		println "opg x64 sign_opg_x64_McAfeeCommonUT_path folder dll files sign in"
+		
+		for(item in files)
+		{
+		
+			println item
+			
+			temp1 = sign_opg_x64_McAfeeCommonUT_path + "\\$item"
+			
+			signing.digitalSignSHA256([
+				files  : [temp1],
+				crossSign: false,
+				pageHash:false,
+				certConfig: "CURRENT"
+			])
+			
+		}
+		
+	}
+
+// dir(sign_opg_arm64_bin_path){
+		
+// 		def files = findFiles(glob: '**/*.dll')
+// 		println "opg arm64 sign_opg_arm64_bin_path folder dll files sign in"
+		
+// 		for(item in files)
+// 		{
+			
+// 			println item
+			
+// 			temp1 = sign_opg_arm64_bin_path + "\\$item"
+			
+// 			signing.digitalSignSHA256([
+// 				files  : [temp1],
+// 				crossSign: false,
+// 				pageHash:false,
+// 				certConfig: "CURRENT"
+// 			])
+// 		}
+		
+// 	}
+
+
+// dir(sign_opg_arm64_CommonFrameworkUT_path){
+		
+// 		def files = findFiles(glob: '**/*.dll')
+// 		println "opg arm64 sign_opg_arm64_CommonFrameworkUT_path folder dll files sign in"
+		
+// 		for(item in files)
+// 		{
+		
+// 			println item
+			
+// 			temp1 = sign_opg_arm64_CommonFrameworkUT_path + "\\$item"
+			
+// 			signing.digitalSignSHA256([
+// 				files  : [temp1],
+// 				crossSign: false,
+// 				pageHash:false,
+// 				certConfig: "CURRENT"
+// 			])
+// 		}
+		
+// 	}
+
+// dir(sign_opg_arm64_McAfeeCommonUT_path){
+		
+// 		def files = findFiles(glob: '**/*.dll')
+// 		println "opg arm64 sign_opg_arm64_McAfeeCommonUT_path folder dll files sign in"
+		
+// 		for(item in files)
+// 		{
+		
+// 			println item
+			
+// 			temp1 = sign_opg_arm64_McAfeeCommonUT_path + "\\$item"
+			
+// 			signing.digitalSignSHA256([
+// 				files  : [temp1],
+// 				crossSign: false,
+// 				pageHash:false,
+// 				certConfig: "CURRENT"
+// 			])
+			
+// 		}
+		
+// 	}
+	
+	//Code end for all sign in	
+	println "Going to print final list signin_list and class :" + signin_list.toString().getClass()
+	
+	println "Signin process Completed"
+	}
+
+//Code End dual signin SignLssMcAfeeSHA2_CS
+
+//Code start for dual signin SignLssMcAfeeSHA2_CS for AgentLocalization
+
+def dual_signin_AgentLocalization(String str){
+
+	//def agentlocalization_path = 
+	println ("Inside dual_signin_AgentLocalization going to do dual signin to AgentLocalization folder in orbit workspace ")
+	println("Inside dual_signin_AgentLocalization path is : " +str)
+	signing.digitalSignSHA256([
+		files: ["${str}\\AgentLocalization\\de\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\es\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\fr\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\ja\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\ko\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\ru\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\pl\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\pt-br\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\zh-CN\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\zh-TW\\fcag.resources.dll",
+				"${str}\\AgentLocalization\\en\\fcag.resources.dll"
+			],
+		crossSign: false,
+		pageHash:false,
+		certConfig: "CURRENT"
+    ])
+		
+	println "dual signin done for AgentLocalization Completed"
+}
+
+//Code end for dual signin SignLssMcAfeeSHA2_CS for AgentLocalization
+
+def install_dlp_endpoint(String str_log_path){
+	log.debug("Installing dlp endpoint")
+	def installDLPeStatus  = utils.silentCmdWithStatus("DLPAgentInstaller.x64.exe /exenoui /qn /L*V %TEMP%\\DLPAgentInstall.log /norestart")
+	println("installDLPeStatus= " + installDLPeStatus)
+	println("str_log_path= " + str_log_path)
+	println("copy /y %TEMP%\\DLPAgentInstall.log " + str_log_path)
+	utils.silentCmdWithStatus("copy /y %TEMP%\\DLPAgentInstall.log " + str_log_path)
+	if (installDLPeStatus != 0) {
+		log.debug("Installing DLP endpoint failed")
+	} 
+	installDLPeStatus
+}
+
+def compileCode(String platform, String build_path, String agent_path, String sanityFilePath, boolean isBullsEyeBuild)
+{
+	log.debug("compileCode for "+ platform)
+	def logFileName= "build_RELEASE_"+ platform + ".log"
+	def targets = "Release|" + platform
+	def solutionFile = build_path + "build.sln"
+	def sanityFileName = platform == "Win32" ? "Run_Sanity32.bat" : "Run_Sanity.bat"
+	def filesToBackup = agent_path + "\\Binaries\\Release\\" + platform + "\\*.exe"
+	def bullseyeCovFile = env.WORKSPACE + "\\bullseye_" + platform + ".cov"
+	def testFileToRun = sanityFilePath + sanityFileName + " UT"
+
+	log.debug("build_path " + build_path)
+	log.debug("agent_path " + agent_path)
+	log.debug("solutionFile " + solutionFile)
+	log.debug("sanityFileName " + sanityFileName)
+	log.debug("filesToBackup " + filesToBackup)
+	log.debug("bullseyeCovFile " + bullseyeCovFile)
+	log.debug("testFileToRun " + testFileToRun)
+
+	def buildStatus = visualstudio(
+				[
+					version        : "2022",
+					solutionFile   : solutionFile,
+					targets        : targets,
+					logName        : logFileName,
+					vsEdition 	   : "Enterprise",
+					enableCoverity : false,
+					enableBullseye : isBullsEyeBuild,
+					filesToBackup  : filesToBackup,
+					testFileToRun  : testFileToRun,
+					bullseyeCovFile: bullseyeCovFile
+				])
+
+	if (buildStatus == 0) {
+		println("COMPILATION COMPLETED SUCCESSFULLY for RELEASE|"+ platform)
+	} else {
+		println("Error - COMPILATION FAILED for RELEASE|"+ platform)
+		currentBuild.result = 'FAILED'
+	}
+	buildStatus
+}
+
+def executeTests(String build_path, String platform, String test_type) {
+	boolean isUT = test_type == "UT" ? true : false
+	def test = isUT ? "Unit Test" : "Integration Test"
+	def logFileName = isUT ? "UnitTestResult" : "IntegrationTestResult"
+	if(platform == "x64"){
+		logFileName = logFileName + "_x64"
+	}
+	def batFile = platform == "Win32" ? "Run_Sanity32.bat" : "Run_Sanity.bat"
+	def cmd = "${batFile}" + " " + "${test_type}"
+
+	def logMessage = "********** Running " + test + " Started for " + platform + " ***************"
+	log.debug(logMessage )
+	status = utils.silentCmdWithStatus(cmd)
+	if(status == 0)
+	{
+		logMessage = "********** " + test + " Passed for " + platform +" ***************"
+		log.debug(logMessage )
+	}
+	else
+	{
+		logMessage = "********** " + test + " Failed for " + platform +" ***************"
+		log.debug(logMessage )
+		currentBuild.result = 'FAILED'
+	}
+
+	String SanityResultPath = build_path + "\\SanityWork\\Output\\" + platform + "\\"
+	log.debug("SanityResultPath " + SanityResultPath)
+
+	dir(SanityResultPath){
+		println("Stashing to upload the Unit/intgration test results to artifactory for " + platform)
+		//Stash the unittest results. Dont fail the build, if the unit test results are not present (or stashing fails)
+		buildProfile.stashForUpload([includes:"**",target:logFileName,catchFail:"true"])
+	}
+}
+
+def signGoogleSDK(String path) {
+    signing(files: [
+        "${path}\\Arm64\\abseil_dll.dll",
+        "${path}\\Win32\\abseil_dll.dll",
+        "${path}\\x64\\abseil_dll.dll"
+    ])
+
+    signing(files: [
+        "${path}\\Arm64\\libprotobuf.dll",
+        "${path}\\Win32\\libprotobuf.dll",
+        "${path}\\x64\\libprotobuf.dll"
+    ])
+}
+
+node("w2k22-DLPAgent-orbit", [cpus:8, memory:32]) {
+
+    // Make Orbit global variables available
+    global()
+
+    /*
+    * **********************************************************************************************
+         PREBUILD STAGE
+         1. Add eCM dependencies
+         2. Add SVN dependencies
+         3. Unzip dependencies
+       *********************************************************************************************
+    */
+	
+	
+    prebuild() {
+
+		println("*************** Prebuild started *******************")
+
+		if(isPRbuild){
+			if(isOPGPR) {
+			agent_branch = env.BRANCH_NAME
+			opg_branch = params.GIT_OPG_BRANCH
+			} 
+			else {
+			agent_branch = env.CHANGE_BRANCH
+			opg_branch = env.CHANGE_TARGET
+			}
+
+		} else {
+			agent_branch = (params.GIT_AGENT_BRANCH == null || params.GIT_AGENT_BRANCH.isEmpty()) ? env.BRANCH_NAME : params.GIT_AGENT_BRANCH
+			opg_branch = (params.GIT_OPG_BRANCH == null || params.GIT_OPG_BRANCH.isEmpty()) ? env.BRANCH_NAME : params.GIT_OPG_BRANCH
+		}
+		println("DLPe.AGENT branch (agent_branch) used = " + agent_branch)
+		println("DLPe.OPG branch (opg_branch) used = " + opg_branch)
+
+		//Revision number (x in the DLP product version 11.10.200.x) is made same as the Orbit build number
+		v_d = env.ORBIT_BUILD_NUMBER
+		println("orbit Build version or v_d = " + v_d)
+		println("Revision number used = " + v_d)
+
+		AGENT_VERSION = "${v_a}.${v_b}.${v_c}.${v_d}"
+		println("Building the DLP Agent product version - " + AGENT_VERSION)
+
+		int junction_status = utils.silentCmdWithStatus("mklink /J ${eLibPath} ${cLibPath}")
+	    println("Inside prebuild junction_status for Libraries =  " + junction_status)
+	   
+		junction_status =  utils.silentCmdWithStatus("mklink /J ${eWinDDK} ${cWinDDK}")
+	    println("Inside prebuild junction_status for WinDDK =  " + junction_status)
+
+		String PREP_OUTPUT_DIR = "TAG_AGENT_"
+		OUTPUT_DIR = PREP_OUTPUT_DIR + "${v_a}." + "${v_b}." + "${v_c}." + "${v_d}"
+		
+		println("OUTPUT_DIR = " + OUTPUT_DIR)
+		
+		def drive_path = env.WORKSPACE + "\\"
+		
+		dir(drive_path)
+		{
+			agent_path = drive_path + "${v_a}.${v_b}\\${OUTPUT_DIR}\\AGENT"
+			println("Inside drive_path : " + drive_path)
+			def curr_path = env.WORKSPACE
+			println("curr_path  : " + curr_path)
+			println("Inside drive_path agent_path = " + agent_path)
+			utils.silentCmdWithStatus("mkdir ${agent_path}")
+			
+			opg_path = drive_path + "${v_a}.${v_b}\\${OUTPUT_DIR}\\OPG"
+			
+			println("Inside drive_path opg_path = " + opg_path)
+			utils.silentCmdWithStatus("mkdir ${opg_path}")
+			
+			orbit_agent_path = env.WORKSPACE + "\\AGENT"
+			println("Going to create AGENT folder in orbit orbit_agent_path = " + orbit_agent_path)
+		    utils.silentCmdWithStatus("mkdir ${orbit_agent_path}")
+			
+			orbit_opg_path = env.WORKSPACE + "\\OPG"
+			println("Going to create OPG folder in orbit orbit_opg_path = " + orbit_opg_path)
+		    utils.silentCmdWithStatus("mkdir ${orbit_opg_path}")
+			
+			common_dependencies_path = eLibPath +"\\DLP.Dependencies"
+			println("common_dependencies_path = " + common_dependencies_path)
+			utils.silentCmdWithStatus("mkdir ${common_dependencies_path}")
+
+			dependencies_path = drive_path + "DLPe.Dependencies"
+			println("dependencies_path = " + dependencies_path)
+			utils.silentCmdWithStatus("mkdir ${dependencies_path}")
+
+			parallel( 'Staging DLP.Dependencies': {
+			dir(drive_path) {
+				buildProfile.addGIT(
+				[
+					instance: "trellix",
+					project      : "trellix-products/DLP.Dependencies",
+					branch : "master",
+					target: "${common_dependencies_path}"
+				]
+				)
+				println("Checked out DLP.Dependencies successfully")
+				utils.silentCmdWithStatus("dir ${eLibPath}\\DLP.Dependencies\\")
+			}
+			}, 'Staging DLPe.Dependencies' : {
+			dir(drive_path) {
+				println("Checking out DLPe.Dependencies source code")
+
+				buildProfile.addGIT(
+				[
+					instance: "trellix",
+					project      : "trellix-products/DLPe.Dependencies",
+					branch : "feature/Libraries_ICU",
+					target:"${dependencies_path}"
+				]
+				)
+
+				println("Checked out DLPe.Dependencies source code successfully")
+				utils.silentCmdWithStatus("dir ${dependencies_path}")
+			}
+			}, 'Staging DLPe.Agent code' : {
+			dir(drive_path) {
+				println("Checking out Agent source code from branch = " + agent_branch)
+			
+				ending_CommitHash_Agent = buildProfile.addGIT(
+				[
+					instance: "trellix",
+					project      : "trellix-products/DLPe.Agent",
+					branch : "${agent_branch}",
+					target:"${agent_path}"
+				]
+				)
+
+				println("Checked out Agent source code successfully from branch = " + agent_branch)
+			}
+			} , 'Staging DLPe.OPG code' : {
+			dir(drive_path) {
+				println("Checking out OPG source code from branch = " + opg_branch)
+
+				ending_CommitHash_OPG = buildProfile.addGIT(
+				[
+					instance: "trellix",
+					project      : "trellix-products/DLPe.OPG",
+					branch : "${opg_branch}",
+					target:"${opg_path}"
+				]
+				)
+
+				println("Checked out OPG source code successfully from branch = " + opg_branch)
+			}
+			}, 'Download required SDKs from Artifactory' : {
+			dir(drive_path) {
+				println("Downloading Chromium Extension SDK")
+
+                chromium_sdk_path = eLibPath +"\\ChromiumExtension"
+				buildProfile.addArtifactory(
+					files: ["ChromiumExtensionSDK/native_app/win_sdk.zip", "ChromiumExtensionSDK/web_extension/win/DlpExtension.crx", "ChromiumExtensionSDK/web_extension/win/updates.xml"],
+					root: "DLPE_COMMON-local/DLPe_Common_25.6.3/b1/",
+					target: "${chromium_sdk_path}",
+				)
+                
+                utils.silentCmdWithStatus("""
+                mkdir ${chromium_sdk_path}\\web_extension
+                copy /y ${chromium_sdk_path}\\DlpExtension.crx ${chromium_sdk_path}\\web_extension\\
+                copy /y ${chromium_sdk_path}\\updates.xml ${chromium_sdk_path}\\web_extension\\
+                """)
+                
+                ziputils.unzipFile(
+                    fileName: "${chromium_sdk_path}\\win_sdk.zip",
+                    targetDir: "${chromium_sdk_path}\\native_app_sdk\\",
+                )
+
+				println("Downloaded Chromium Extension SDK")
+				println("Downloading SysCore SDK")
+
+				syscore_sdk_zip = "SysCore SDK.26.2.0_build.zip"
+				syscore_sdk_target_dir =  eLibPath +"\\SysCore SDK.26.2.0_build"
+				buildProfile.addArtifactory(
+					files: ["${syscore_sdk_zip}"],
+					root: "MPT-SYSCORE-local/SYSCORE_26.2.0/b474.2/",
+					target: "${syscore_sdk_target_dir}",
+				)
+
+				utils.silentCmdWithStatus("mkdir ${syscore_sdk_target_dir}")
+
+				ziputils.unzipFile(
+					fileName: "${syscore_sdk_target_dir}\\${syscore_sdk_zip}",
+					targetDir: "${syscore_sdk_target_dir}\\",
+				)
+
+				println("Downloaded and unzipped SysCore SDK to ${syscore_sdk_target_dir}")
+
+				println("Downloading Google Content Analysis SDK")
+
+                buildProfile.addArtifactory(
+                    files: ["google_content_analysis_sdk.zip"],
+                    root: "DLPE_COMMON-local/GoogleContentAnalysisSDK/25.4.14/b1/",
+                    target: "${eLibPath}",
+                )
+
+                ziputils.unzipFile(
+                    fileName: "${eLibPath}\\google_content_analysis_sdk.zip",
+                    targetDir: "${eLibPath}\\google_content_analysis_sdk\\",
+                )
+                        
+                println("Downloaded Google Content Analysis SDK")
+				
+				def sign_bin_path = "${eLibPath}\\google_content_analysis_sdk\\bin\\RelWithDebInfo";
+                signGoogleSDK(sign_bin_path)
+                println("Signed Google Content Analysis SDK dlls")
+            }
+
+			dir(drive_path) {
+				
+				println("Downloading Entra ID Helper SDK")
+
+				buildProfile.addArtifactory(
+					files: ["EntraIDHelperSDK.zip"],
+					root: "DLPE_COMMON-local/DLPe_Common_25.12.3/b1/",
+					target: "${eLibPath}",
+				)
+
+				ziputils.unzipFile(
+					fileName: "${eLibPath}\\EntraIDHelperSDK.zip",
+					targetDir: "${eLibPath}\\EntraIDHelperSDK\\",
+				)
+
+				println("Downloaded Entra ID Helper SDK")
+			}
+			} , failFast: true
+			)
+
+			println("Copying contents of DLPe.Dependencies to " + eLibPath)
+			utils.runRobocopy([
+				src: "${dependencies_path}",
+				dest: "${eLibPath}",
+				flags: "/mt /R:60 /W:60 /E /NFL /NDL /NJH /nc /ns /np /move",
+				replaceFlags: true
+				])
+
+			println("Copied contents of DLPe.Dependencies to " + eLibPath)
+        }
+        
+        //[ORST-4412] VERSION file in ACE_wrappers-6.3.4 project is giving compiler error
+        //for compiling OutlookMonitorService. Renaming file to VERSION.txt 
+        //resolves the issue.
+        utils.silentCmdWithStatus("ren ${eLibPath}\\ACE_wrappers-6.3.4\\VERSION VERSION.txt")
+        println("rename of VERSION file happended successfully")
+        
+        //Code end
+        
+		if(!isPRbuild) {
+			//Creating git change log in Agent
+			dir(agent_path)
+			{
+				bat """
+					git log ${starting_CommitHash_Agent}..${ending_CommitHash_Agent} --pretty=format:\"%%h - %%s\" > GitChangeLogAGENT.txt
+				"""
+			}
+			
+			//Creating git change log in OPG
+			dir(opg_path)
+			{
+				bat """
+					git log ${starting_CommitHash_OPG}..${ending_CommitHash_OPG} --pretty=format:\"%%h - %%s\" > GitChangeLogOPG.txt
+				"""
+			}
+		}
+    }
+
+    /*
+    * **********************************************************************************************
+         COMPILE STAGE
+         1. Update version.ver
+         2. Run Standard/Coverity/Bullseye builds in parallel
+       *********************************************************************************************
+    */
+	compile(timeLimit = [time: 10, unit: 'HOURS']) {
+   
+		println ("Compilation phase started in jenkinsfile")
+	
+		println ("Inside compile stage agent_path : " + agent_path)
+		build_path = agent_path + "\\Build\\"
+		println ("Inside compile stage build_path : " + build_path)
+					
+		dir(build_path){
+		
+			def third_party_lib_root = "${eLibPath}"
+			if(isBullsEyeBuild)
+			{
+			println("robocopy of libraries folder from separate location to a path inside the workspace for bullseye build")
+			utils.runRobocopy([
+				src: "${eLibPath}",
+				dest: "${env.WORKSPACE}\\AllDeps",
+				flags: "/mt /R:60 /W:60 /E /NFL /NDL /NJH /nc /ns /np",
+				replaceFlags: true
+				])
+			third_party_lib_root = "${env.WORKSPACE}\\AllDeps"
+			}
+
+			println("third_party_lib_root= " + third_party_lib_root)
+			withEnv(["DLPE_THIRD_PARTY_LIB_ROOT=${third_party_lib_root}"]){
+			 
+			utils.silentCmdWithStatus("set")
+			println ("Running compile stage ")
+			println("Creating VersionInfo.h file. Equivalent to Build_1_MakeVersionInfo.bat")
+
+			utils.searchAndReplace(
+			 fileToReplace: "VersionInfo.h.template",
+			 input: ["\\[\\[\\[V_A\\]\\]\\]" : v_a,"\\[\\[\\[V_B\\]\\]\\]" : v_b ,"\\[\\[\\[V_C\\]\\]\\]" : v_c,"\\[\\[\\[V_D\\]\\]\\]" : v_d,
+			 "\\[\\[\\[AGENT_VERSION\\]\\]\\]": AGENT_VERSION ,
+			 "\\[\\[\\[PRODUCT_VERSION\\]\\]\\]": PRODUCT_VERSION ,
+			 "\\[\\[\\[HOTFIX_VERSION\\]\\]\\]": HOTFIX_VERSION ],			 
+			 replacementFile: "VersionInfo.h",
+			 encoding: "ISO-8859-1"
+			)
+
+			// copy version info to opg
+			utils.runRobocopy([
+				src: "${build_path}",
+				dest: "..\\..\\OPG\\McAfeeCommon\\",
+				file: "VersionInfo.h"
+				])
+
+			// create DriverVersionInfo.h 
+			utils.silentCmdWithStatus("copy VersionInfo.h DriverVersionInfo.h")
+			
+			utils.silentCmdWithStatus("@echo set AGENT_VERSION=${AGENT_VERSION}> ..\\Installer\\GetVersion.bat")
+			utils.silentCmdWithStatus("@echo set V_A=${v_a}>> ..\\Installer\\GetVersion.bat")
+			utils.silentCmdWithStatus("@echo set V_B=${v_b}>> ..\\Installer\\GetVersion.bat")
+			utils.silentCmdWithStatus("@echo set HOTFIX_VERSION=${HOTFIX_VERSION}>> ..\\Installer\\GetVersion.bat")			
+			utils.silentCmdWithStatus("@echo set EPO_PACKAGE_VERSION=${PRODUCT_VERSION}> ..\\Installer\\GetEPOVersion.bat")
+
+			
+			println("compilation stage started going to call batch script Build_2_Framework.bat")
+			status = utils.silentCmdWithStatus("Build_2_Framework.bat")
+			println("Build_2_Framework.bat status " + status)
+			println("Going for final compilation")
+
+			println("Copying old drivers")
+
+			String Direver_Win32_path = "..\\Probes\\Drivers\\DLP Drivers\\DrvBin\\Win32\\Release\\pdb\\"
+			String Direver_x64_path = "..\\Probes\\Drivers\\DLP Drivers\\DrvBin\\x64\\Release\\pdb\\"
+			String Direver_arm64_path = "..\\Probes\\Drivers\\DLP Drivers\\DrvBin\\arm64\\Release\\pdb\\"
+			
+			utils.runRobocopy([
+				src: "${Direver_Win32_path}",
+				dest: "..\\Binaries\\Release\\Win32\\"
+				])
+			utils.runRobocopy([
+				src: "${Direver_x64_path}",
+				dest: "..\\Binaries\\Release\\x64\\"
+				])
+			utils.runRobocopy([
+				src: "${Direver_arm64_path}",
+				dest: "..\\Binaries\\Release\\arm64\\"
+				])
+				
+			// Package Restore installs the direct dependencies of a project as needed and then installs any dependencies of these packages throughout the entire dependency graph
+			bat "call ${build_path}Build_Tools\\nuget restore build.sln"
+			
+			int buildStatusWin32 = 0
+			int buildStatusx64 = 0
+			int buildStatusarm64 = 0
+			int buildStatusarm64ec = 0
+			def sanityFilePath = "${v_a}.${v_b}\\${OUTPUT_DIR}\\AGENT\\Build\\"
+			if(isBullsEyeBuild) {
+				env.DEBUGLEVEL         = "2"
+				println("Changing the log level before compile code to reduce the logs during bullseye build. Log level set to " + env.DEBUGLEVEL)
+			}
+			
+            parallel(
+                'Compile code for Release|Win32 version' : { 
+					println("Compile code for Release|Win32 version")
+					buildStatusWin32 = compileCode("Win32", build_path, agent_path, sanityFilePath, isBullsEyeBuild)
+				}, 'Compile code for RELEASE|x64 version' : { 
+					sleep(time: 5, unit: 'MINUTES') //Adding a 5-Min delay to avoid race condition while compiling the code parallely
+					println("Compile code for RELEASE|x64 version")
+					buildStatusx64 = compileCode("x64", build_path, agent_path, sanityFilePath, isBullsEyeBuild) 
+					sleep(time: 5, unit: 'MINUTES') //Adding a 5-Min delay to avoid race condition while compiling the code parallely
+					println("Compile code for RELEASE|ARM64 version")
+					buildStatusarm64 = compileCode("ARM64", build_path, agent_path, sanityFilePath, isBullsEyeBuild) 
+				},
+                failFast: true
+				)
+
+			if(isBullsEyeBuild) {
+				env.DEBUGLEVEL         = "4"
+				println("Resetting the log level after compile code to " + env.DEBUGLEVEL)
+			}
+
+			status = buildStatusWin32 == 0 ? buildStatusx64 : buildStatusWin32
+        	status = status == 0 ? buildStatusarm64 : status
+			if (status == 0){
+						println("Compile code for RELEASE|ARM64EC version")
+						buildStatusarm64ec = compileCode("ARM64EC", build_path, agent_path, sanityFilePath, isBullsEyeBuild)
+			}
+		
+		}
+		}
+
+		// Compilation completed till Build_4_CompileAgentNoIncerdibuild.bat
+        if(!isPRbuild) {
+			println("Going to upload symbols to symbol server")
+		
+			def sign_bin32_path = agent_path + "\\Binaries\\Release\\Win32"
+			def sign_bin64_path = agent_path + "\\Binaries\\Release\\x64"
+			def sign_binarm64_path = agent_path + "\\Binaries\\Release\\ARM64"
+			def sign_binarm64ec_path = agent_path + "\\Binaries\\Release\\ARM64EC"
+			def sign_opg_Win32_bin = opg_path + "\\McAfeeCommon\\Binaries\\Release\\Win32"
+			def sign_opg_x64_bin_path = opg_path + "\\McAfeeCommon\\Binaries\\Release\\x64"
+			//def sign_opg_arm64_bin_path = opg_path + "\\McAfeeCommon\\Binaries\\Release\\ARM64"
+		
+			boolean symbol_upload_status
+			def symbol_location = [ "AGENT_Win32" : "$sign_bin32_path\\*",
+							"AGENT_x64" :	"$sign_bin64_path\\*",
+							"AGENT_ARM64" :	"$sign_binarm64_path\\*",
+							"AGENT_ARM64EC" :	"$sign_binarm64ec_path\\*",
+							"OPG_Win32" :  "$sign_opg_Win32_bin\\*",
+				       		"OPG_x64" :  "$sign_opg_x64_bin_path\\*"]
+							//"OPG_ARM64" :  "$sign_opg_arm64_bin_path\\*"
+			
+			//Symbols upload
+			symbol_upload_status = symbols.uploadSymbols(symbol_location)
+			println("symbol_upload_status = " + symbol_upload_status)
+		
+			println("Going to call print_time.bat")
+			status = utils.silentCmdWithStatus("print_time.bat")
+	
+			println("Here we are handling Build_9_VeriSign.bat code")
+			dir(agent_path){
+			
+				println("Before going for dual signin changing Sanity.exe Sanity.Unsigned")
+				utils.silentCmdWithStatus("ren Binaries\\Release\\Win32\\Sanity.exe Sanity.Unsigned ")
+			}
+		
+			println ("Going to call signin Files function for dualsign using SignLssMcAfeeSHA2_CS for agent and opg folder")
+			println("Before Doing dual signin using SignLssMcAfeeSHA2_CS move Binaries folder to orbit workspace")
+			boolean move_flag = true
+			move_agent_opg_file_to_orbit_workspace(agent_path,opg_path,orbit_agent_path,orbit_opg_path,move_flag)
+			sleep(5)
+			println("Going to dual signin in Orbit workspace using SignLssMcAfeeSHA2_CS")
+			sign_exe_dll_Files(orbit_agent_path,orbit_opg_path)
+			println("sign_exe_dll_Files completed")
+		
+			//Commented Code to check if verify sign can be done in DLP workspace
+			//println ("Going to verify signed files for agent and opg exe and dll in  Build_9_VeriSign.bat")
+			//VeriSign_in_orbit_workspace(orbit_agent_path,orbit_opg_path)
+		
+			println("VeriSign Completed now move Binaries to dlp workspace")
+		
+			println("Going to move Binaries content from orbit workspace to dlp workspace")
+			move_flag = false
+			sleep(5)
+			move_agent_opg_file_to_orbit_workspace(agent_path,opg_path,orbit_agent_path,orbit_opg_path,move_flag)
+		
+			println("Creation of catalog file started. This is required as a fallback mechanism for MA to verify the DLP binaries.")
+			println("Creation of ma_msgbus_auth.xml in x64 path started")
+			dir(sign_bin64_path)
+			{
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcag.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcags.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagswd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagte.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcnm.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcpst.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name DlpSyscore.exe -out .")
+			}
+			println("Creation of ma_msgbus_auth.xml in x64 path ended")
+			println("Creating ma_msgbus_auth.xml in win32 path started")
+			dir(sign_bin32_path)
+			{
+		
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcag.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcags.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagswd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagte.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcnm.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcpst.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name DlpSyscore.exe -out .")
+			}
+			println("Creating ma_msgbus_auth.xml in win32 path ended")
+
+			// Commenting below as there are no exes in arm64 now
+			//println("Creation of ma_msgbus_auth.xml in arm64 path started")
+			//dir(sign_binarm64_path)
+			//{
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcag.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcags.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagd.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagswd.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagte.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcnm.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcpst.exe -out .")
+				//utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name DlpSyscore.exe -out .")
+			//}
+			//println("Creation of ma_msgbus_auth.xml in arm64 path ended")
+
+			println("Creation of ma_msgbus_auth.xml in arm64ec path started")
+			dir(sign_binarm64ec_path)
+			{
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcag.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcags.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagswd.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcagte.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcnm.exe -out .")
+				utils.silentCmdWithStatus("${cLibPath}\\ma_sdk\\masign\\masign.exe -prep -dir . -name fcpst.exe -out .")
+			}
+			println("Creation of ma_msgbus_auth.xml in arm64ec path ended")
+
+			println("Creation of catalog file ma_msgbus_auth.sig in x64 path started")
+			dir(sign_bin64_path)
+			{
+				signing.MASigning([
+						files  : "ma_msgbus_auth.xml"
+					])
+			}
+			println("Created catalog file ma_msgbus_auth.sig in x64 path")
+		
+			println("Creation of catalog file ma_msgbus_auth.sig in win32 path started")
+			dir(sign_bin32_path)
+			{
+				signing.MASigning([
+						files  : "ma_msgbus_auth.xml"
+					])
+			}
+			println("Created catalog file ma_msgbus_auth.sig in win32 path")
+		
+			// Commenting below as there are no exes in arm64 now
+			//println("Creation of catalog file ma_msgbus_auth.sig in arm64 path started")
+			//dir(sign_binarm64_path)
+			//{
+			//	signing.MASigning([
+			//			files  : "ma_msgbus_auth.xml"
+			//		])
+			//}
+			//println("Created catalog file ma_msgbus_auth.sig in arm64 path")
+
+			println("Creation of catalog file ma_msgbus_auth.sig in arm64ec path started")
+			dir(sign_binarm64ec_path)
+			{
+				signing.MASigning([
+						files  : "ma_msgbus_auth.xml"
+					])
+			}
+			println("Created catalog file ma_msgbus_auth.sig in arm64ec path")
+
+			println ("Going to verify signed files for agent and opg exe and dll in  Build_9_VeriSign.bat")
+		
+			dir(build_path){
+			
+				println ("Handle Build_9_VeriSign.bat build_path " + build_path)
+				status = utils.silentCmdWithStatus("Build_9_VeriSign.bat")
+				println("Build_9_VeriSign.bat status = " +status)
+		
+			}
+		
+			dir(agent_path){
+			
+				println ("After going for dual signin changing Sanity.Unsigned to Sanity.exe ")
+				utils.silentCmdWithStatus("ren Binaries\\Release\\Win32\\Sanity.Unsigned Sanity.exe")
+			}
+		
+			println ("Going for AgentLocalization in orbit workspace")
+			dual_signin_AgentLocalization(orbit_agent_path)
+			println("After dual signin of AgentLocalization move folder from orbit workspace to dlp workspace")
+			//move_agentLocalization_file_from_orbit_workspace_to_dlp(agent_path,orbit_agent_path)
+			def temp_agent_orbit_agentLocalization_path = orbit_agent_path + "\\AgentLocalization"
+			println("temp_agent_orbit_agentLocalization_path = " +temp_agent_orbit_agentLocalization_path)
+			def temp_agent_dlp_agentLocalization_path = agent_path + "\\AgentLocalization"
+			println("temp_agent_dlp_agentLocalization_path = " +temp_agent_dlp_agentLocalization_path)
+		
+			utils.runRobocopy([
+				src: "${temp_agent_orbit_agentLocalization_path}",
+				dest: "${temp_agent_dlp_agentLocalization_path}"
+			])
+		
+			println("After dual signin of AgentLocalization move folder from orbit workspace to dlp workspace completed")
+			println ("Build_9_VeriSign completed")
+			println ("Build_9_VeriSign.bat is handled")
+		
+			dir(build_path)
+			{
+				println("Going to call print_time.bat")
+				status = utils.silentCmdWithStatus("print_time.bat")
+				println("print_time.bat cmd status = " +status)
+			}
+
+			// println("Copying contents of x64 binaries to arm64 binaries")
+			//def sign_binarm64_path_bin = agent_path + "\\Binaries\\Release\\ARM64"
+			// def sign_temp_arm64_path = agent_path + "\\Binaries\\Release\\temp_arm64"
+			
+			// Copy original arm64 to temp_arm64
+			// utils.runRobocopy([
+			// 	src: "${sign_binarm64_path_bin}",
+			// 	dest: "${sign_temp_arm64_path}"
+			// ])
+			// println("Original arm64 binaries backed up to temp_arm64")
+			// utils.silentCmdWithStatus("dir ${sign_temp_arm64_path}")
+			
+			// Copy x64 to arm64
+			// utils.silentCmdWithStatus("dir ${sign_binarm64_path_bin}")
+			// utils.runRobocopy([
+			// 	src: "${sign_bin64_path}",
+			// 	dest: "${sign_binarm64_path_bin}"
+			// 	])
+			// println("Copied contents of x64 binaries to arm64 binaries")
+			// utils.silentCmdWithStatus("dir ${sign_binarm64_path_bin}")
+			
+			// println("Restoring specific ARM64 binaries from backup")
+
+			// utils.runRobocopy([
+			// 	src : "${sign_temp_arm64_path}",
+			// 	dest: "${sign_binarm64_path_bin}",
+			// 	files: ["fcagmd.dll", "fcagmdimp.dll","fcagmd.exp","fcagmd.lib","fcagmd.pdb","fcagmdimp.exp","fcagmdimp.lib","fcagmdimp.pdb"]
+			// ])
+
+			//println("Restored fcagmd.dll and fcagmdimp.dll to ARM64 binaries")
+			// Remove temp_arm64
+			//utils.silentCmdWithStatus("rmdir /s /q ${sign_temp_arm64_path}")
+			//println("Removed temporary arm64 directory")
+			// arm64 end
+
+			println ("Going to handle Build_10_BuildSignedMSI.bat start")
+		
+			def epo4package_signed_path = agent_path + "\\Installer\\ePO_package\\"
+			println("Going to epo4package_signed_path = " + epo4package_signed_path)
+		
+			def create_build_version = "${v_a}.${v_b}.${v_c}.${v_d}"
+			println("Build version created that is : " +create_build_version)	
+			dir(build_path){
+				println ("Calling  Build_6_BuildMSIRelease.bat for creating DLPAgentInstaller exe Step 1")
+				//status = utils.silentCmdWithStatus("Build_6_BuildMSI_Release.bat "${v_a}." + "${v_b}." + "${v_c}." + "${v_d}"")
+				ststus = utils.silentCmdWithStatus("Build_6_BuildMSI_Release.bat ${create_build_version}")
+				println("Build_6_BuildMSI_Release.bat status = " +status)
+			
+				epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGE.value()}")
+				println("Going to call epo4package_DlpAgentInstall function for dual signin for DLPAgent")
+				epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGE.value()}")
+		
+				epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTtPACKAGEDEVICECONTROL.value()}")
+				println("Going to call epo4package_DlpAgentInstall function for dual signin for DLPAgentDeviceControl")
+				epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTtPACKAGEDEVICECONTROL.value()}")
+		
+				epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGESANITYPAKAGE.value()}")
+				println("Going to call epo4package_DlpAgentInstall function for dual signin DLPAgentSanityPackage")
+				epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGESANITYPAKAGE.value()}")
+				println ("Calling  Build_6_BuildMSIRelease.bat for creating DLPAgentInstaller*exe Step 1 completed")
+		
+				println("Going to clean ePO_package folder")
+		
+				dir(epo4package_signed_path){
+					println("epo4package_signed_path = " +epo4package_signed_path)
+					status = utils.silentCmdWithStatus("clean_epo_folder.bat")
+					println("After cleaning ePO_package status = " +status)
+		
+					}
+			}
+			move_flag = true
+			println("Before going for dual signin DLPAgentInstaller*exe move Output folder from dlp workspace to orbit workspace")
+			dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace(agent_path,orbit_agent_path,move_flag)
+			println ("Going for dual sign for DLPAgentInstaller*exe Step 3")
+			dualSignin_DlpAgentInstaller_Exe_Dll(orbit_agent_path)
+			println ("Dual sign for DLPAgentInstaller*exe Completed")
+		
+			move_flag = false
+			println("After dual signin DLPAgentInstaller*exe completed move Output folder from orbit workspace to dlp workspace")
+			dualSignin_DlpAgentInstaller_Exe_Dll_move_to_orbit_workspace(agent_path,orbit_agent_path,move_flag)
+		
+			println ("Prepare Signed Package")
+		
+			dir(agent_path){
+				println ("Inside signed_package_path copying all DLPAgentInstaller exe step 5 ")
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstaller.x86.exe  Installer\\ePO_package /Y")
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstaller.x64.exe  Installer\\ePO_package /Y ")
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstaller.arm64.exe  Installer\\ePO_package /Y ")				
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstallerDeviceControl.x86.exe  Installer\\ePO_package /Y")
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstallerDeviceControl.x64.exe  Installer\\ePO_package /Y")
+				utils.silentCmdWithStatus("xcopy Installer\\Output\\DLPAgentInstallerDeviceControl.arm64.exe  Installer\\ePO_package /Y")			
+			}
+		
+			dir(build_path)
+			{
+				println ("Inside build_path for handling epo4package " + build_path)
+				println ("After Dual sign for DLPAgentInstaller*exe Completed going for final packaging of Signed_Package")
+		
+		
+			dir(epo4package_signed_path){
+				println("Inside epo4package_signed_path part,going to call epo4package_signed_package.bat")
+				//status = utils.silentCmdWithStatus("epo4package_signed_package.bat ")
+				ststus = utils.silentCmdWithStatus("epo4package_signed_package.bat ${create_build_version}")
+				println("epo4package_signed_package.bat status = " + status)
+			}
+			
+			println("After completion epo4package_signed_package.bat current path = " +env.WORKSPACE)
+			println ("Going to handle epo4package signing for Build_10_BuildSignedMSI Step 6 build_path " + build_path)
+			epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGE.value()}")
+			println("Going to call epo4package_DlpAgentInstall function for dual signin for DLPAgent final packaging")
+			epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGE.value()}")
+		
+			epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTtPACKAGEDEVICECONTROL.value()}")
+			println("Going to call epo4package_DlpAgentInstall function for dual signin for DLPAgentDeviceControl final packaging")
+			epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTtPACKAGEDEVICECONTROL.value()}")
+		
+			epo4signin_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGESANITYPAKAGE.value()}")
+			println("Going to call epo4package_DlpAgentInstall function for dual signin DLPAgentSanityPackage final packaging")
+			epo4package_DlpAgentInstall(agent_path , "${SetEpoPath.DLPAGENTPACKAGESANITYPAKAGE.value()}")
+
+			utils.silentCmdWithStatus("Prepare_Signed_Package.bat")
+			println("Prepare_Signed_Package copying done ")
+			}
+			}
+    }
+   
+    /*
+    * **********************************************************************************************
+         PACKAGING STAGE
+         No build tasks required here. Stage is skipped.
+       *********************************************************************************************
+    */
+
+	
+	skipStage('packaging', isPRbuild) {
+	
+		log.debug("Inside prepackage")
+			
+		String Unsigned_Package_Path = agent_path + "\\Installer\\Output_Package\\Unsigned_Package"
+		String Unsigned_StandAlone_Path = agent_path + "\\Installer\\Output_Package\\Unsigned_StandAlone"
+		println ("Path for Signed Package")
+		String Signed_Package_Path = agent_path + "\\Installer\\Output\\Signed_Package"
+		String Signed_StandAlone_Path = agent_path + "\\Installer\\Output\\Signed_StandAlone"
+
+		println("Starting prepackage for Signed components Signed_Package_Path = " + Signed_Package_Path)
+		
+		dir(Signed_Package_Path)
+		{
+			println("Going for prepakaging Signed_Package")
+			buildProfile.stashForUpload([includes:"**",target:"${OUTPUT_DIR}\\Signed_Package"])
+		
+		}
+		
+		println("Starting prepackage for Signed components Signed_StandAlone = " + Signed_StandAlone_Path)
+		
+		dir(Signed_StandAlone_Path)
+		{
+			println("Going for prepakaging Signed_StandAlone")
+			buildProfile.stashForUpload([includes:"**",target:"${OUTPUT_DIR}\\Signed_StandAlone"])
+		
+		}
+		println("Prepackage for Signed_Package and  Signed_StandAlone is done ")
+		
+		//Code ends here
+
+		//Only for testing code need to remove code start
+	
+		utils.silentCmdWithStatus("mkdir Win32_Bin")
+		def win32_path = agent_path + "\\Win32_Bin"
+	   	log.debug("Starting prepackage win32_path "+ win32_path)
+		
+		def binpath32= agent_path + "\\Binaries\\Release\\Win32"
+		def binpath64= agent_path + "\\Binaries\\Release\\x64"
+		def binpatharm64= agent_path + "\\Binaries\\Release\\ARM64"
+		def binpatharm64ec= agent_path + "\\Binaries\\Release\\ARM64EC"
+		
+	   log.debug("Starting prepackage binpath32 "+ binpath32)
+		
+		dir(binpath32){			
+			log.debug("Starting prepackage binpath32  " +  binpath32)
+			buildProfile.stashForUpload([includes:"*.pdb",target:"win32_path\\symbols"])
+			buildProfile.stashForUpload([includes:"**",target:"win32_path"])	
+		}		
+		dir(binpath32+"\\tmf"){			
+			log.debug("Starting prepackage binpath32  tmf " )
+			buildProfile.stashForUpload([includes:"**",target: "win32_path\\tmf"])	
+		}
+		//dir(binpath32+"\\ut\\HttpFilterUT"){	
+		//	log.debug("Starting prepackage binpath32  HttpFilterUT " )
+		//	buildProfile.stashForUpload([includes:"**",target: "win32_path\\ut\\HttpFilterUT"])	
+		//}
+		dir(binpath32+"\\wpp"){			
+			log.debug("Starting prepackage binpath32  wpp " )
+			buildProfile.stashForUpload([includes:"**",target: "win32_path\\wpp"])	
+		}
+		
+		
+		log.debug("Starting prepackage binpath64 "+ binpath64)
+		
+		
+		dir(binpath64){			
+			log.debug("Starting prepackage binpath64  " +  binpath64)
+			buildProfile.stashForUpload([includes:"*.pdb",target:"x64_path\\symbols"])	
+			buildProfile.stashForUpload([includes:"**",target:"x64_path"])	
+		}		
+		dir(binpath64+"\\tmf"){			
+			log.debug("Starting prepackage binpath64  tmf " )
+			buildProfile.stashForUpload([includes:"**",target: "x64_path\\tmf"])	
+		}
+		//dir(binpath64+"\\ut\\HttpFilterUT"){	
+		//	log.debug("Starting prepackage binpath64  HttpFilterUT " )
+		//	buildProfile.stashForUpload([includes:"**",target: "x64_path\\ut\\HttpFilterUT"])	
+		//}
+		dir(binpath64+"\\wpp"){			
+			log.debug("Starting prepackage binpath64  wpp " )
+			buildProfile.stashForUpload([includes:"**",target: "x64_path\\wpp"])	
+		}
+
+		log.debug("Starting prepackage binpatharm64 "+ binpatharm64)
+		
+		
+		dir(binpatharm64){			
+			log.debug("Starting prepackage binpatharm64  " +  binpatharm64)
+			buildProfile.stashForUpload([includes:"*.pdb",target:"ARM64_path\\symbols"])	
+			buildProfile.stashForUpload([includes:"**",target:"ARM64_path"])	
+		}		
+		dir(binpatharm64+"\\tmf"){			
+			log.debug("Starting prepackage binpatharm64  tmf " )
+			buildProfile.stashForUpload([includes:"**",target: "ARM64_path\\tmf"])	
+		}
+		//For ARM64EC we are not compiling this project in future when we compile uncomment below lines to get artifacts
+		// dir(binpatharm64+"\\ut\\HttpFilterUT"){	
+		// 	log.debug("Starting prepackage binpatharm64  HttpFilterUT " )
+		// 	buildProfile.stashForUpload([includes:"**",target: "ARM64_path\\ut\\HttpFilterUT"])	
+		// }
+		// dir(binpatharm64+"\\wpp"){			
+		// 	log.debug("Starting prepackage binpatharm64  wpp " )
+		// 	buildProfile.stashForUpload([includes:"**",target: "ARM64_path\\wpp"])	
+		// }
+        
+		log.debug("Starting prepackage binpatharm64ec "+ binpatharm64ec)
+		
+		dir(binpatharm64ec){			
+			log.debug("Starting prepackage binpatharm64ec  " +  binpatharm64ec)
+			buildProfile.stashForUpload([includes:"*.pdb",target:"ARM64EC_path\\symbols"])	
+			buildProfile.stashForUpload([includes:"**",target:"ARM64EC_path"])	
+		}		
+		dir(binpatharm64ec+"\\tmf"){			
+			log.debug("Starting prepackage binpatharm64ec  tmf " )
+			buildProfile.stashForUpload([includes:"**",target: "ARM64EC_path\\tmf"])	
+		}
+		//For ARM64EC we are not compiling this project in future when we compile uncomment below lines to get artifacts
+		// dir(binpatharm64ec+"\\ut\\HttpFilterUT"){	
+		// 	log.debug("Starting prepackage binpatharm64ec  HttpFilterUT " )
+		// 	buildProfile.stashForUpload([includes:"**",target: "ARM64EC_path\\ut\\HttpFilterUT"])	
+		// }
+		// dir(binpatharm64ec+"\\wpp"){			
+		// 	log.debug("Starting prepackage binpatharm64ec  wpp " )
+		// 	buildProfile.stashForUpload([includes:"**",target: "ARM64EC_path\\wpp"])	
+		// }
+
+        //Stashing git changelog of Agent branch
+        dir(agent_path)
+        {
+            log.debug("Stashing for uploading to artifactory - GitChangeLogAGENT.txt")
+            buildProfile.stashForUpload([includes:"GitChangeLogAGENT.txt"])	
+        }
+        
+        //Stashing git changelog of Agent branch
+        dir(opg_path)
+        {
+            log.debug("Stashing for uploading to artifactory - GitChangeLogOPG.txt")
+            buildProfile.stashForUpload([includes:"GitChangeLogOPG.txt"])	
+        }
+
+		//Code end
+		log.debug("Packaging completed")
+	}
+   
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+	
+    delivery() {
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+    }
+	
+	testing {
+			if(status == 0)
+			{
+				dir(build_path){	
+		 			withEnv(["DLPE_THIRD_PARTY_LIB_ROOT=${eLibPath}"]){
+
+						stage ('Win32 UTs')	{
+							executeTests(build_path, "Win32", "UT")
+						}
+
+						stage ('x64 UTs'){
+							executeTests(build_path, "x64", "UT")
+						}
+
+						if(!isPRbuild) {
+							def installDLPeStatus
+							String installerPath = agent_path + "\\Installer\\Output\\"
+							println ("DLP installer path " + installerPath)
+							dir(installerPath) {
+								installDLPeStatus = install_dlp_endpoint(agent_path)
+								}
+							if(installDLPeStatus == 0){
+								log.debug("DLP endpoint installed successfully")
+								stage ('x64 ITs'){
+										executeTests(build_path, "x64", "IT")
+									}
+								String DlpLogsPath = "C:\\ProgramData\\McAfee\\DLP\\Temp\\Logs\\"
+								dir(DlpLogsPath){
+										println("Stashing to upload the DLP logs to artifactory")
+										//Stash the dlp logs to understand the IT test case failures
+										buildProfile.stashForUpload([includes:"**",target:"DLPLogsDirectory",catchFail:"true"])
+									}
+								}
+							}
+					}
+				}
+			}
+	}
+	
+	if(!isPRbuild) 
+	{
+		dir(agent_path)
+		{            
+			log.debug("Stashing for uploading to artifactory - DLPAgentInstall.log")
+			buildProfile.stashForUpload([includes:"DLPAgentInstall.log"])	
+		}
+	}	
+}

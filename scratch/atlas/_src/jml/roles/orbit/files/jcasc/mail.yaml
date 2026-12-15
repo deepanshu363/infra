@@ -1,0 +1,20 @@
+unclassified:
+  # both plugins derive the sender from unclassified.location.adminAddress in jenkins.yaml
+  mailer:
+    charset: "UTF-8"
+    smtpHost: "smtp.sendgrid.net"
+    smtpPort: "587"
+    useSsl: false
+    useTls: true
+    authentication:
+      username: "apikey" # SendGrid requires the literal string "apikey" as the SMTP username
+      password: "%SENDGRID_API_KEY%"
+  email-ext:
+    charset: "UTF-8"
+    defaultContentType: "text/html"
+    mailAccount:
+      smtpHost: "smtp.sendgrid.net"
+      smtpPort: "587"
+      useSsl: false
+      useTls: true
+      credentialsId: "sendgrid_smtp_cred"

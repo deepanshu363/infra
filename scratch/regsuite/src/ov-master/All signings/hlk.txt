@@ -1,0 +1,69 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+ def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+     /*
+    HLK SIGNING
+    */
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_2.hlkx'
+    signing.HLKSign([files: ["hlk_CURRENT_1.hlkx", "hlk_CURRENT_2.hlkx"]])
+    archive 'hlk_CURRENT_1.hlkx'
+    archive 'hlk_CURRENT_2.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_2.hlkx'
+    signing.HLKSign([files: ["hlk_NEXT_1.hlkx", "hlk_NEXT_2.hlkx"], certConfig: "NEXT"])
+    archive 'hlk_NEXT_1.hlkx'
+    archive 'hlk_NEXT_2.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_2.hlkx'
+    signing.HLKSign([files: ["hlk_PREVIOUS_1.hlkx", "hlk_PREVIOUS_2.hlkx"], certConfig: "PREVIOUS"])
+    archive 'hlk_PREVIOUS_1.hlkx'
+    archive 'hlk_PREVIOUS_2.hlkx'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

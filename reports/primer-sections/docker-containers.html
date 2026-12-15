@@ -1,0 +1,271 @@
+﻿<h2 id="docker-containers">Docker and containers â€” the shipping-container revolution for software</h2>
+
+<div class="story">
+<strong>THE STORY.</strong> Before 1956, loading a cargo ship was chaos. Coffee arrived in burlap sacks. Whiskey came in wooden barrels. Bananas in stalks. Machine parts in crates of every conceivable size. Longshoremen spent days hand-stacking this menagerie into the hold like a giant game of Tetris, and half the cargo got damaged or stolen along the way. A trans-Atlantic shipment cost roughly $5.83 per ton in loading labor alone.
+
+Then a North Carolina trucking magnate named Malcolm McLean had a stupid-sounding idea: what if every piece of cargo â€” no matter what was inside â€” went into an identical steel box? Same length, same width, same corner fittings, stackable, lockable, craneable. Ports would need one type of crane. Ships would need one type of hold. Trucks would need one type of trailer. On April 26, 1956, the SS Ideal-X sailed from Newark to Houston carrying 58 of these boxes. Loading cost dropped from $5.83/ton to $0.16/ton â€” a 36x improvement. Global trade exploded. The modern economy, in a real sense, sits on top of that steel box.
+
+Docker did exactly the same thing for software. Before Docker, deploying an application meant matching your app to whatever Linux distro, Python version, glibc version, OpenSSL patch, ImageMagick fork, and PATH ordering the target server happened to have. "Works on my machine" was a career-defining phrase because it was usually true and always useless. Docker's insight: take your app <em>plus every library it needs</em> plus <em>the entire OS userspace it expects</em>, freeze it into a single portable image, and ship <em>that</em>. Any Linux host with a Docker daemon can run your image, byte-for-byte identical, no negotiation. The steel box for software.
+</div>
+
+<h3>What is a container, actually?</h3>
+
+<p>A container is a running process (or small group of processes) that <em>thinks</em> it has its own Linux system all to itself â€” its own filesystem, its own network interfaces, its own process tree starting at PID 1, its own hostname, its own user IDs. In reality it's sharing the host's Linux kernel with every other container on the machine. The isolation is a clever illusion built out of Linux kernel features that already existed (namespaces, cgroups, overlay filesystems); Docker's contribution was packaging those features behind a friendly CLI and inventing a standard image format so people could actually share pre-built containers.</p>
+
+<p>The name "container" is exactly the shipping-container metaphor: a standardized, sealed unit whose <em>outside</em> looks the same to the world (crane hooks, corner fittings, TEU dimensions) regardless of what's <em>inside</em> (coffee, whiskey, your Node app).</p>
+
+<h3>Containers versus virtual machines</h3>
+
+<p>Before Docker, the standard way to isolate applications was a virtual machine â€” VMware, VirtualBox, KVM, Hyper-V. VMs work by emulating an entire computer in software: virtual CPU, virtual disk, virtual NIC, and crucially <em>an entire second copy of an operating system kernel</em> booting on top. Containers skip the kernel emulation entirely and share the host's kernel. That single decision changes everything about weight and speed.</p>
+
+<table>
+<tr><th>Property</th><th>Virtual machine</th><th>Container</th></tr>
+<tr><td>What's inside</td><td>Full OS: kernel + userspace + your app</td><td>Userspace + your app; borrows host kernel</td></tr>
+<tr><td>Typical size</td><td>2-20 GB disk image</td><td>50 MB - 500 MB image</td></tr>
+<tr><td>Startup time</td><td>30-90 seconds (full OS boot)</td><td>50-500 milliseconds (just fork a process)</td></tr>
+<tr><td>Memory overhead</td><td>512 MB - several GB per VM (kernel + services)</td><td>A few MB above your process</td></tr>
+<tr><td>How many per host</td><td>Tens</td><td>Hundreds or thousands</td></tr>
+<tr><td>Isolation strength</td><td>Very strong (separate kernel)</td><td>Weaker (shared kernel â€” a kernel bug affects all)</td></tr>
+<tr><td>Kernel choice</td><td>Any OS (Linux VM on Windows host, fine)</td><td>Must match host kernel type (Linux containers need a Linux kernel)</td></tr>
+</table>
+
+<div class="diagram">
+<span class="b">VIRTUAL MACHINES</span>                        <span class="b">CONTAINERS</span>
+
+  +--------+ +--------+ +--------+           +--------+ +--------+ +--------+
+  | App A  | | App B  | | App C  |           | App A  | | App B  | | App C  |
+  +--------+ +--------+ +--------+           +--------+ +--------+ +--------+
+  | libs   | | libs   | | libs   |           | libs   | | libs   | | libs   |
+  +--------+ +--------+ +--------+           +--------+ +--------+ +--------+
+  | <span class="r">guest  </span>| | <span class="r">guest  </span>| | <span class="r">guest  </span>|           |                              |
+  | <span class="r">OS/kern</span>| | <span class="r">OS/kern</span>| | <span class="r">OS/kern</span>|           |     <span class="g">Docker daemon</span>            |
+  +--------+ +--------+ +--------+           +------------------------------+
+  |     Hypervisor (ESX/KVM)   |             |     <span class="g">Host Linux kernel</span>        |
+  +----------------------------+             +------------------------------+
+  |     Host OS + kernel       |             |     Host hardware            |
+  +----------------------------+             +------------------------------+
+  |     Host hardware          |
+  +----------------------------+
+</div>
+
+<div class="remember">
+A VM virtualizes hardware and boots a whole OS. A container virtualizes the OS itself, sharing one kernel between many isolated userspaces. That is why containers start in milliseconds and weigh a hundredth of a VM.
+</div>
+
+<h3>The three nouns: image, container, registry</h3>
+
+<p>Docker's mental model has exactly three moving parts, and confusing them is the number-one source of beginner pain.</p>
+
+<ul>
+  <li><strong>Image</strong> â€” a frozen, read-only filesystem snapshot plus a bit of metadata (default command, exposed ports, environment variables). Think of it as the <em>class</em> in OOP. Immutable. Identified by name and tag, like <code>postgres:15.4</code> or <code>python:3.11-slim</code>, and by an underlying SHA256 digest.</li>
+  <li><strong>Container</strong> â€” a <em>running instance</em> of an image, with its own writable filesystem layer on top and its own PID. Think of it as the <em>object</em>. Ephemeral by default: when it stops, its writable layer is discarded (unless you kept it). You can start many containers from one image.</li>
+  <li><strong>Registry</strong> â€” a server that stores and distributes images, like a git remote for filesystems. The default public one is Docker Hub (<code>hub.docker.com</code>). Enterprises run private ones: AWS Elastic Container Registry (ECR), Google Container Registry (GCR), JFrog Artifactory's Docker repo, Harbor, GitHub Container Registry. Trellix's builds pull mostly from an internal Artifactory registry.</li>
+</ul>
+
+<div class="diagram">
+    <span class="b">Dockerfile</span>        <span class="b">build</span>          <span class="b">Image</span>          <span class="b">push</span>         <span class="b">Registry</span>
+    (recipe)      ------->    (frozen fs)   ------->    (Artifactory)
+                                  |                          |
+                                  |                          |  pull
+                                  |                          v
+                                run                       <span class="b">Image on host</span>
+                                  |                          |
+                                  v                          v  run
+                              <span class="g">Container</span>                <span class="g">Container</span>
+                              (process)                 (process)
+</div>
+
+<h3>Dockerfile: the recipe</h3>
+
+<p>You build an image by writing a <code>Dockerfile</code> â€” a plain text file with one instruction per line describing what to install and how to configure it. Docker reads the file top-to-bottom, running each step in a temporary container and freezing the result into a layer.</p>
+
+<p>Here is a complete, working Node.js example. Save as <code>Dockerfile</code> next to a <code>package.json</code>:</p>
+
+<pre><code># Start from an official Node image on Debian slim â€” 180 MB, has npm baked in.
+FROM node:20-slim
+
+# Set the working directory inside the image. All subsequent commands run here.
+WORKDIR /app
+
+# Copy just the dependency manifests first (see "layers" below for why).
+COPY package.json package-lock.json ./
+
+# Install dependencies. RUN executes a shell command during build.
+RUN npm ci --production
+
+# Now copy the rest of the source code.
+COPY src/ ./src/
+
+# Document that the app listens on 3000. Purely informational â€” does not open a port.
+EXPOSE 3000
+
+# Default command when a container starts. Runs as PID 1 inside the container.
+CMD ["node", "src/server.js"]
+</code></pre>
+
+<p>Instruction glossary for the ones above:</p>
+
+<ul>
+  <li><code>FROM</code> â€” every image starts from a base image. <code>node:20-slim</code> is itself an image someone else built (Debian + Node 20). You almost never start <code>FROM scratch</code>.</li>
+  <li><code>WORKDIR</code> â€” like <code>cd</code>, and creates the directory if missing. All later <code>RUN</code>, <code>COPY</code>, <code>CMD</code> run relative to this.</li>
+  <li><code>COPY src dst</code> â€” copy files from the host build context into the image. The build context is whatever directory you pointed <code>docker build</code> at.</li>
+  <li><code>RUN cmd</code> â€” execute a shell command during build. Anything it writes to disk becomes part of the image.</li>
+  <li><code>EXPOSE 3000</code> â€” metadata: tells whoever runs the image that port 3000 is where the app listens. Does not actually publish the port â€” <code>docker run -p</code> does that.</li>
+  <li><code>CMD ["a","b"]</code> â€” the default process to run when the container starts. Use the JSON array form so signals reach the process cleanly.</li>
+</ul>
+
+<p>Other common instructions you will meet in the wild: <code>ENV KEY=value</code> (bake in an environment variable), <code>ARG name</code> (build-time variable), <code>ENTRYPOINT</code> (fixed command that <code>CMD</code> appends arguments to), <code>USER appuser</code> (drop root privileges), <code>LABEL org.opencontainers.image.source=...</code> (metadata for registries), <code>HEALTHCHECK</code> (periodic liveness probe).</p>
+
+<h3>Layers and why order matters</h3>
+
+<p>Each instruction in a Dockerfile produces a new <em>layer</em> â€” a diff of what changed on the filesystem. Docker caches layers by content, so if you rebuild without touching a step's inputs, that layer (and every layer <em>before</em> it) is reused instantly. This is why the example above copies <code>package.json</code> and runs <code>npm ci</code> <em>before</em> copying the source. Dependencies change rarely; source changes every commit. Putting the slow, stable step first means <code>npm ci</code>'s expensive layer is cached across most rebuilds.</p>
+
+<p>Get the order wrong and you re-download the entire node_modules tree on every single-character source change. This is the single biggest lever for build speed.</p>
+
+<div class="diagram">
+<span class="b">GOOD ORDER (deps first)</span>            <span class="b">BAD ORDER (source first)</span>
+
+FROM node:20-slim          <span class="g">cached</span>    FROM node:20-slim          <span class="g">cached</span>
+WORKDIR /app               <span class="g">cached</span>    WORKDIR /app               <span class="g">cached</span>
+COPY package*.json ./      <span class="g">cached</span>    COPY . .                   <span class="r">busted every edit</span>
+RUN npm ci                 <span class="g">cached</span>    RUN npm ci                 <span class="r">busted, re-runs</span>
+COPY src/ ./src/           <span class="r">busts on edit</span> EXPOSE 3000                <span class="r">busted</span>
+EXPOSE 3000                <span class="r">busts</span>       CMD ["node","src/server.js"] <span class="r">busted</span>
+CMD ["node","src/server.js"] <span class="r">busts</span>
+</div>
+
+<h3>The commands you will type a hundred times</h3>
+
+<table>
+<tr><th>Command</th><th>Meaning</th></tr>
+<tr><td><code>docker build -t myapp:1.0 .</code></td><td>Build image from Dockerfile in current directory, tag it <code>myapp:1.0</code>. The <code>.</code> is the build context.</td></tr>
+<tr><td><code>docker run --rm -it myapp:1.0</code></td><td>Start a container. <code>--rm</code> deletes it on exit, <code>-i</code> keeps stdin open, <code>-t</code> allocates a TTY (needed for interactive shells).</td></tr>
+<tr><td><code>docker run -d -p 8080:3000 myapp:1.0</code></td><td>Run detached in background; publish host port 8080 to container port 3000.</td></tr>
+<tr><td><code>docker ps</code></td><td>List running containers. Add <code>-a</code> to include stopped ones.</td></tr>
+<tr><td><code>docker images</code></td><td>List local images.</td></tr>
+<tr><td><code>docker exec -it &lt;id&gt; bash</code></td><td>Open a shell <em>inside</em> a running container. Debugging bread-and-butter.</td></tr>
+<tr><td><code>docker logs -f &lt;id&gt;</code></td><td>Stream stdout+stderr of the container's PID 1. <code>-f</code> follows like <code>tail -f</code>.</td></tr>
+<tr><td><code>docker stop &lt;id&gt;</code> / <code>docker rm &lt;id&gt;</code></td><td>Stop a running container / delete a stopped one.</td></tr>
+<tr><td><code>docker pull postgres:15.4</code></td><td>Download an image from the default registry.</td></tr>
+<tr><td><code>docker push artifactory.trellix.com/orbit/myapp:1.0</code></td><td>Upload a locally built image to a private registry. Tag must include the registry hostname.</td></tr>
+<tr><td><code>docker system prune -a</code></td><td>Delete all unused images, containers, networks, and the build cache. Reclaims tens of GB.</td></tr>
+</table>
+
+<p>The container ID in most commands can be shortened to any unique prefix â€” the first 3 or 4 characters are almost always enough. You can also pass the container's <em>name</em> if you set one with <code>--name mydb</code>.</p>
+
+<h3>Persistence: bind mounts versus volumes</h3>
+
+<p>Containers are ephemeral by design. When you delete a container, its writable layer goes with it â€” which is a feature for a stateless web app and a disaster for a database. Docker gives you two ways to keep data alive across container lifetimes.</p>
+
+<table>
+<tr><th></th><th>Bind mount</th><th>Named volume</th></tr>
+<tr><td>Flag</td><td><code>-v /host/path:/container/path</code></td><td><code>-v mydata:/container/path</code></td></tr>
+<tr><td>Stored where</td><td>A specific host directory you choose</td><td>Docker-managed area (typically <code>/var/lib/docker/volumes/</code>)</td></tr>
+<tr><td>Best for</td><td>Dev: mount your source tree so edits appear live inside the container</td><td>Production data: databases, uploads, anything you want Docker to manage</td></tr>
+<tr><td>Portability</td><td>Path-dependent â€” breaks moving between machines</td><td>Portable â€” Docker knows how to back up and migrate</td></tr>
+</table>
+
+<p>A typical dev-loop uses a bind mount: <code>docker run -v $PWD/src:/app/src -p 3000:3000 myapp</code> lets you edit files in your editor and see changes reflected inside the running container immediately (assuming your app watches for reloads).</p>
+
+<h3>docker-compose: many containers, one yaml</h3>
+
+<p>Almost no real application is a single container. A web app has a database, a cache, maybe a message broker. Running four <code>docker run</code> commands with matching networks and volumes is fiddly and unrepeatable. <code>docker compose</code> (formerly <code>docker-compose</code>) lets you declare the whole system in one file and start it with <code>docker compose up</code>.</p>
+
+<pre><code># docker-compose.yml â€” a Node app + Postgres + Redis, wired together.
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://appuser:apppw@db:5432/appdb
+      REDIS_URL: redis://cache:6379
+    depends_on:
+      - db
+      - cache
+
+  db:
+    image: postgres:15.4
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppw
+      POSTGRES_DB: appdb
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  cache:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  dbdata:
+</code></pre>
+
+<p>Two things worth noticing. First, services find each other by name over a private virtual network Compose creates â€” the app connects to the database at hostname <code>db</code>, not <code>localhost</code>. Second, the Postgres image doesn't need any custom Dockerfile; you pull the official one from Docker Hub, configure it with environment variables, and mount a named volume so your data survives <code>docker compose down</code>.</p>
+
+<h3>Where containers live in Orbit CI</h3>
+
+<ul>
+  <li><strong>Build agents.</strong> When an Orbit Jenkins job runs on a Linux node like <code>mlos3_latest</code>, the build actually happens inside a container based on that image. Every job gets a fresh filesystem; nothing from a previous build can leak in. This is why Orbit build reproducibility exists at all.</li>
+  <li><strong>Test isolation.</strong> Integration tests that need a database spin up a throwaway <code>postgres:15</code> container per suite, run migrations, run tests, kill it. No shared test database, no state bleed between test runs.</li>
+  <li><strong>Shipping products.</strong> Many Trellix products themselves ship as container images that customers pull from an internal registry, so the same artifact QA validated is the one that ends up in production.</li>
+  <li><strong>Developer parity.</strong> A developer on a Mac laptop can <code>docker run</code> the exact image Jenkins uses on a Linux node and reproduce a build failure locally â€” the "works on my machine" problem, dissolved.</li>
+</ul>
+
+<h3>Who uses containers, and for what</h3>
+
+<ul>
+  <li><strong>Microservice fleets at scale.</strong> Netflix runs hundreds of thousands of containers across its Titus scheduler. Spotify, Uber, Airbnb, and Twitter all deploy essentially every backend service as a container. Kubernetes exists to schedule containers across huge fleets.</li>
+  <li><strong>CI runners.</strong> GitHub Actions launches a fresh container per job. GitLab CI does the same. CircleCI, Jenkins with the Docker plugin â€” all of them use containers to give each build a clean, disposable environment.</li>
+  <li><strong>Local databases and services.</strong> Instead of installing Postgres on your laptop, developers <code>docker run -d -p 5432:5432 postgres:15</code>. Same for Redis, RabbitMQ, MongoDB, Elasticsearch, Kafka. Delete the container, database is gone.</li>
+  <li><strong>Machine learning.</strong> NVIDIA publishes CUDA base images (<code>nvidia/cuda:12.2-cudnn8-runtime-ubuntu22.04</code>) so training scripts run identically across a laptop, a workstation, and a cluster of A100s. Hugging Face and PyTorch both ship official images.</li>
+  <li><strong>Legacy app rescue.</strong> A crusty PHP 5.6 app that only runs on Ubuntu 14.04 can be sealed in a container and kept alive on modern hosts long after Ubuntu 14.04 is unsupported.</li>
+</ul>
+
+<div class="warn">
+<strong>GOTCHA â€” <code>docker run</code> without <code>--rm</code> is a landfill.</strong> Every container you start without <code>--rm</code> hangs around after it exits, occupying disk with its writable layer. After a week of hacking you can easily have a hundred stopped containers eating gigabytes. Run <code>docker ps -a</code> to see the graveyard. <code>docker system prune</code> (add <code>-a</code> to also delete unused images) is the broom.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” <code>:latest</code> is a lie.</strong> <code>FROM node:latest</code> or <code>docker pull redis:latest</code> gives you whatever the maintainer last pushed under that tag, which may have changed since yesterday. Your "reproducible" build is not reproducible. Pin to a specific version (<code>node:20.11.0-slim</code>) or, for maximum paranoia, an image digest (<code>node@sha256:abc123...</code>). Every serious CI pipeline pins.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” root in container is real root on host if you escape.</strong> By default, processes in a container run as UID 0 inside, which maps to UID 0 outside. Combined with <code>docker run --privileged</code> or a bind mount of <code>/</code>, a container escape is a full host compromise. Rules of thumb: never <code>--privileged</code> unless you truly need it (Docker-in-Docker, some kernel modules); add a <code>USER appuser</code> line to your Dockerfile so PID 1 runs unprivileged; enable Docker's user-namespace remapping in production; never mount the Docker socket (<code>/var/run/docker.sock</code>) into untrusted containers â€” it's equivalent to root on the host.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” multi-stage builds keep images small.</strong> A naive Go or Java build produces a 900 MB image because the compiler, package manager, and source tree all end up baked in. The idiom is a two-stage Dockerfile: a big <code>builder</code> stage that compiles, then a tiny <code>runtime</code> stage that only copies the final artifact.
+<pre><code>FROM golang:1.22 AS builder
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /out/app ./cmd/app
+
+FROM gcr.io/distroless/static:nonroot
+COPY --from=builder /out/app /app
+USER nonroot
+ENTRYPOINT ["/app"]</code></pre>
+The final image is 10 MB instead of 900. Do this for every compiled-language project.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” architecture mismatch is silent and slow.</strong> Building an <code>amd64</code> (x86-64) image on an Apple Silicon Mac and running it there works because Docker Desktop transparently emulates x86 through QEMU â€” but it runs 5-10x slower than native, tests that timed out on the laptop pass instantly in CI, and some CPU-instruction-heavy code (crypto, ffmpeg) crashes with illegal-instruction. Fix: <code>docker buildx build --platform linux/amd64,linux/arm64 -t myapp:1.0 .</code> to produce a multi-arch manifest, and always pass <code>--platform</code> explicitly when it matters.
+</div>
+
+<div class="deep">
+<strong>GOING DEEPER â€” what actually happens when you type <code>docker run</code>.</strong> Docker asks the Linux kernel to create a new process with several kinds of isolation applied simultaneously. Each mechanism is a real, first-class kernel feature that pre-dates Docker; Docker just orchestrates them.
+<ul>
+  <li><strong>Namespaces</strong> â€” each namespace is a fenced-off view of some kernel resource. <code>pid</code> makes the container's process think it's PID 1 and see no other processes. <code>net</code> gives it its own network interfaces, routing table, and iptables rules. <code>mnt</code> gives it its own mount table so <code>/</code> is the image, not the host. <code>uts</code> lets it set its own hostname. <code>ipc</code> isolates SysV shared memory and semaphores. <code>user</code> can remap UIDs so root-in-container is not root-on-host. Six namespaces, applied together, produce "a whole Linux system" as far as the process can tell.</li>
+  <li><strong>cgroups (control groups)</strong> â€” the kernel accounting-and-limiting mechanism that enforces quotas. <code>cpu</code> caps how many CPU-seconds the container gets per real second. <code>memory</code> caps RSS and triggers the OOM killer at the limit. <code>blkio</code> caps disk I/O bandwidth. <code>pids</code> caps how many processes the container may spawn (defense against fork bombs). Set with flags like <code>docker run --memory=512m --cpus=1.5</code>.</li>
+  <li><strong>overlayfs</strong> â€” the layered filesystem that makes images cheap. Each image layer is a read-only directory; the container gets a thin writable layer stacked on top. Reads fall through to the lower layers; writes go to the top layer (copy-on-write). This is why 50 containers sharing a base image occupy only slightly more disk than one â€” the base is stored once and shared.</li>
+</ul>
+Combine those three, add a container runtime (<code>runc</code>) that knows the right sequence of syscalls to set them up, add a daemon (<code>dockerd</code>) that speaks a REST API and manages images, add a CLI (<code>docker</code>) that talks to the daemon â€” and you have Docker.
+</div>
+
+<div class="remember">
+Image = frozen filesystem (class). Container = running instance (object). Registry = image server. Dockerfile = build recipe, one layer per line, put slow stable steps first. <code>--rm</code> or you drown in stopped containers. Never <code>:latest</code> in CI. Multi-stage builds keep runtime images tiny. Under the hood it is just namespaces + cgroups + overlayfs on one shared kernel.
+</div>
+

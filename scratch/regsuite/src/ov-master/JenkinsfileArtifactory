@@ -1,0 +1,140 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+//env.ORBIT_JOB_TYPE=="Package"
+
+
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                 string(
+                        defaultValue: 'ENSL-TOOLS-local/thirdParty/',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),
+                choice(
+                        choices: ['TRELLIX_PROD','MCAFEE_PROD'].join("\n"),
+                        description: 'Choose the artifactory instance.',
+                        name: 'instance'
+                )
+        ])
+])
+env.ARTIFACTORY_INSTANCE=params.instance
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+if (env.ORBIT_JOB_TYPE == "Package") {
+   // assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = env.ORBIT_BUILD_NUMBER
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+
+buildnode(params.buildNodeLabel) {
+datePart = null
+timePart = null
+downloadDuration=null
+downloadDurationtrellix=null
+
+    prebuild() {
+        String cmd1="mkdir ${env.WORKSPACE}\\NEW1"
+        String cmd2="mkdir ${env.WORKSPACE}\\NEW2"
+        utils.silentCmdWithStatus(cmd1)
+        utils.silentCmdWithStatus(cmd2)
+        Date datebefore = new Date()
+        datePartbefore = datebefore.format("dd/MM/yyyy")
+        timePartbefore = datebefore.format("HH:mm:ss")
+        log.info(datePartbefore+timePartbefore+"Before")
+        artifacturl=params.ArtifactoryUrl
+        buildProfile.addArtifactory([
+            instance:"MCAFEE_PROD",    
+            files : ["**"],
+            root : "${artifacturl}",
+            target : "${env.WORKSPACE}\\NEW1"
+        ])
+        Date dateafter = new Date()
+        datePartafterdownload = dateafter.format("dd/MM/yyyy")
+        timePartafterdownload = dateafter.format("HH:mm:ss")
+        timePart=timePartafterdownload
+        downloadDuration=timeGap(timePartafterdownload,timePartbefore)
+        log.info(downloadDuration+">>>>>>>>>>>>>>>>>>>>>")
+        log.info(datePartafterdownload+timePartafterdownload+"After download")
+        buildProfile.addArtifactory([
+            instance: "TRELLIX_PROD",
+            files : ["**"],
+            root : "${artifacturl}",
+            target : "${env.WORKSPACE}\\NEW2"
+        ])
+        Date dateaftertrellix = new Date()
+        datePartafterdownloadtrellix = dateaftertrellix.format("dd/MM/yyyy")
+        timePartafterdownloadtrellix = dateaftertrellix.format("HH:mm:ss")
+        timePart=timePartafterdownloadtrellix
+        downloadDurationtrellix=timeGap(timePartafterdownloadtrellix,timePartafterdownload)
+
+    }
+    delivery(){
+        dir("${env.WORKSPACE}/NEW1")
+        {
+                buildProfile.stashForUpload([includes: "**", target:"Object\\RELEASE"])
+        }
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+        Date dateafterupload = new Date()
+        datePartafterupload = dateafterupload.format("dd/MM/yyyy")
+        timePartafterupload = dateafterupload.format("HH:mm:ss")
+        log.info(datePartafterupload+timePartafterupload+"After upload")
+        uploadDuration=timeGap(timePartafterupload,timePart)
+        log.info(downloadDuration+">>>>>>>>>>>>>>>>>>>>>")
+        log.info(downloadDurationtrellix+">>>>>>>>>>>>>>>>>")
+        body="{\\\"Download Duration for mcafee\\\": \\\"${downloadDuration}\\\",\\\"Download Duration for trellix\\\": \\\"${downloadDurationtrellix}\\\",\\\"Upload instance\\\": \\\"${params.instance}\\\",\\\"Upload Duration\\\": \\\"${uploadDuration}\\\",\\\"Artifact\\\": \\\"${artifacturl}\\\"}"
+        token = "dcc3ea89-52d6-41e7-af42-e200fc443fea"
+        server = "https://ede-splindex02.ede.bea.lab"
+        port = 8088
+        String url = "${server}:${port}/services/collector/raw"
+        String cmdcurl="curl -k ${url} -H \"Authorization:Splunk ${token}\" -d \"${body}\""
+        utils.silentCmdWithStatus(cmdcurl)
+
+    }    
+}
+def getTimeInSeconds(str){
+curr_time = str.split(':')
+log.info(curr_time+">>>>>>>>")
+int t1=Integer.parseInt(curr_time[0])*3600
+int t2=Integer.parseInt(curr_time[1])*60
+int t3=Integer.parseInt(curr_time[2])
+int t=t1+t2+t3
+log.info(t)
+
+return t
+}
+def convertSecToTime(t){
+       int hh=t/3600
+       int mm=(t%3600)/60
+       int ss=(t%3600)%60
+    ans = (hh.toString()) + ":" + (mm.toString()) + ":" + (ss.toString())
+    return ans
+}
+ def timeGap(st,  et){
+int t1 = getTimeInSeconds(st)
+int t2 = getTimeInSeconds(et)
+ log.info(t1+">>>>>>>>>>>>>")
+  log.info(t2+">>>>>>>>>>>>>")
+  time_diff=t1-t2
+   log.info(time_diff+">>>>>>>>>>>>>")
+
+    return convertSecToTime(time_diff)
+ }

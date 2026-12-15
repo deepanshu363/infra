@@ -1,0 +1,135 @@
+// Jenkins pipeline properties block
+properties([
+    parameters([
+        // Define build parameters
+        string(
+            defaultValue: 'mlos3_latest', // Default build node label
+            description: 'Build Node Label',
+            name: 'buildNodeLabel' // Parameter name for build node
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"), // Define choices for debug level
+            description: 'Debug Level',
+            name: 'debuglevel' // Parameter name for debug level
+        ),
+        string(
+            defaultValue: '', // Default empty payload
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+            name: 'payload' // Parameter name for webhook payload
+        ),
+        string(
+            defaultValue: '2', // Default value if not specified
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE' // Parameter name for copies
+        )
+    ])
+])
+
+// Instantiate a build profile object (assuming org.mcafee.orbitbuild is available)
+buildProfile = new org.mcafee.orbitbuild()
+
+// Set environment variables for the build
+env.BUILDVERSION = "0.0.1" // Set build version
+env.EMAILONLYONFAILURE = 'true' // Configure email notifications for failures only
+env.ORBIT_TEST_JOB = 'true' // Flag this as an Orbit test job
+env.skipECM = true // Set skipECM flag
+env.DEBUGLEVEL = params.debuglevel // Set debug level from parameter
+
+// Determine the number of copies per file, defaulting to 2 if the parameter is not set or invalid
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+// Define the build node where the pipeline stages will execute, using the parameter value
+buildnode(params.buildNodeLabel) {
+
+    // Define the 'prebuild' stage
+    prebuild() {
+        println "INFO: Testing from inside of prebuild()."
+        println "###################################"
+        // Configure Artifactory integration to download the base file
+        buildProfile.addArtifactory([
+            files: ["ma_msgbus_auth.xml"], // File to download
+            root: "isecg-test-appbuild-local/sign_testfiles/masign/" // Artifactory path
+        ])
+        // Note: addArtifactory likely handles the download implicitly or requires another call.
+        // If download doesn't happen here, it might need an explicit download step.
+    }
+
+    // Define the 'prepackage' stage
+    prepackage() {
+        println "Testing from inside of prepackage()"
+        // Add any pre-packaging steps here if needed
+    }
+
+    // Define the 'packaging' stage
+    packaging() {
+        println "Testing from inside of packaging()"
+        def startTime = System.currentTimeMillis() // Record start time
+
+        // List of base file names to be processed
+        def baseFiles = ["ma_msgbus_auth.xml"]
+
+        // Iterate over each base file (currently only one)
+        baseFiles.each { baseFile ->
+            // Check if the base file exists before proceeding
+            if (!fileExists(baseFile)) {
+                error "Base file ${baseFile} not found. Ensure it was downloaded correctly in prebuild."
+            }
+
+            // Split filename for constructing new names
+            def fileExtensions = baseFile.split('\\.')
+            // Closure to generate derived file names based on suffix and copy number
+            def generateFileNames = { suffix ->
+                // Example: generateFileNames("current") -> ["ma_msgbus_auth_masign_current_1.xml", "ma_msgbus_auth_masign_current_2.xml"]
+                (1..copiesPerFile).collect { "${fileExtensions[0]}_masign_${suffix}_${it}.${fileExtensions[1]}" }
+            }
+
+            // --- Generate file lists for each configuration ---
+            def currentFiles = generateFileNames("current")
+            def previousFiles = generateFileNames("previous")
+            def nextFiles = generateFileNames("next")
+            // ADDED: Generate file list for PRERELEASE configuration
+            def prereleaseFiles = generateFileNames("prerelease")
+
+            // Combine all generated file lists for this base file
+            // ADDED: Included prereleaseFiles in the list
+            def allGeneratedFiles = [currentFiles, previousFiles, nextFiles, prereleaseFiles].flatten()
+
+            // --- Copy base file to the generated names ---
+            allGeneratedFiles.each { fileName ->
+                sh "cp ${baseFile} ${fileName}"
+            }
+
+            // --- Sign files with different configurations (using masign type) ---
+            signing(type: 'masign', configuration: 'CURRENT', files: currentFiles)
+            signing(type: 'masign', configuration: 'PREVIOUS', files: previousFiles)
+            signing(type: 'masign', configuration: 'NEXT', files: nextFiles)
+            // ADDED: Signing step for PRERELEASE configuration
+            signing(type: 'masign', configuration: 'PRERELEASE', files: prereleaseFiles)
+
+            // --- Archive signed files (assuming signing creates .sig files) ---
+            allGeneratedFiles.each { fileName ->
+                // Construct the expected signature file name
+                def sigFile = fileName.replace('.xml', '.sig')
+                // Check if the signature file exists before archiving
+                if (fileExists(sigFile)) {
+                    archive sigFile
+                } else {
+                    // Log a warning if the expected signature file is missing
+                    println "WARN: Expected signature file ${sigFile} not found for archiving."
+                }
+            }
+        } // End of baseFiles.each loop
+
+        // Calculate and print the elapsed time for the packaging stage
+        def endTime = System.currentTimeMillis()
+        def elapsedTime = endTime - startTime
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    } // End of packaging stage
+
+    // Define the 'delivery' stage
+    delivery() {
+        println "Artifactory upload"
+        // TODO: Add logic here to upload the signed files (.sig) to Artifactory if needed
+    } // End of delivery stage
+} // End of buildnode block

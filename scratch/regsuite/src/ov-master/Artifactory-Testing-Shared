@@ -1,0 +1,24 @@
+#!Groovy
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "github"
+env.DEBUGLEVEL = 4
+env.CAUSECHAIN_ENABLED = false
+env.skipECM = true
+buildnode('mlos3_latest') {
+    prebuild() {
+        buildProfile.addGIT([
+                instance : "shared",
+                project: "/trellix-shared/pds-pes-test",
+                branch : "diarmuid", 
+        ])
+        buildProfile.addGIT([
+                instance : "trellix",
+                project: "/trellix-utilities/daggarwa-test",
+                branch : "master", 
+        ])
+
+    }
+    delivery() {
+    }
+}
+ 

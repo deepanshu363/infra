@@ -1,0 +1,130 @@
+#!Groovy
+/**
+ * Build Orbit Jenkins Docker Image and Push to Artifactory
+ * --------------------------------------------------------
+ * Fix: wrap orbitDocker() with credential plumbing that covers BOTH
+ *   (a) docker pull of `FROM artifactory.trellix.com/...`  (uses ~/.docker/config.json)
+ *   (b) any RUN step inside the build that hits artifactory.trellix.com  (uses ~/.netrc)
+ *
+ * orbitDocker() itself only knows about the `artifactory_api_token` string cred,
+ * which is passed as --build-arg credId. That helps neither (a) nor any tool that
+ * expects .netrc. We add the missing pieces here in the Jenkinsfile.
+ */
+
+import com.mcafee.orbit.Credentials.CredentialStore
+
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = '4'
+env.EMAIL_ONLY_ON_FAILURE = 'true'
+env.EMAIL_DL = "_19ad99@McAfee.com"
+properties([
+    buildDiscarder(logRotator(
+        artifactDaysToKeepStr: '5', artifactNumToKeepStr: '5',
+        daysToKeepStr: '20',        numToKeepStr: '20'
+    )),
+    [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+    [$class: 'JobRestrictionProperty'],
+    parameters([
+        string(defaultValue: 'test-daggarwa',
+               description: 'Project name (optional), defaults to product name',
+               name: 'project'),
+        booleanParam(defaultValue: false,
+               description: 'Skip tagging and pushing tag name as latest (for use on master branch)',
+               name: 'SkipLatestTag'),
+        string(defaultValue: '',
+               description: 'tag name for image (optional)',
+               name: 'image_tag'),
+        string(defaultValue: 'ubuntu16',
+               description: 'distribution type e.g. centos7, mlos3, mlos2, debian',
+               name: 'distribution'),
+        string(defaultValue: 'linux-RHELS9x64-orbit-image-builder',
+               description: 'Project Build Node Label',
+               name: 'projNodeLabel')
+    ]),
+    pipelineTriggers([])
+])
+
+buildnode(params.projNodeLabel) {
+    global()
+    env.ORBIT_JOB_TYPE = 'BuildAndPackage'
+    env.packageType    = params.distribution ?: ""
+    def imageTag       = params.image_tag
+
+    prebuild() {
+        buildProfile.addGIT([
+            instance: "trellix",
+            project : "/trellix-utilities/daggarwa-test",
+            branch  : env.BRANCH_NAME,
+        ])
+        if (env.BRANCH_NAME.equals('master') && utils.isNullOrEmptyString(imageTag)) {
+            String versionFileLocation = params.distribution + '/version.txt'
+            if (utils.checkFilesExists(versionFileLocation)) {
+                imageTag = readFile(file: versionFileLocation)
+            }
+        }
+    }
+
+    // -------- credential plumbing --------
+    // Single usernamePassword cred ('artifactory_trellix_cred') drives both:
+    //   * `docker login` so the FROM-line pull works
+    //   * a .netrc consumable by any RUN step inside the docker build (via BuildKit secret-mount)
+    String registry  = 'artifactory.trellix.com'
+    String netrcPath = "${env.WORKSPACE}/.netrc"
+
+    withCredentials([
+        usernamePassword(
+            credentialsId   : CredentialStore.CREDENTIAL_FOR_ARTIFACTORY_AUTHENTICATION,
+            usernameVariable: 'ART_USER',
+            passwordVariable: 'ART_PASS',
+        )
+    ]) {
+        try {
+            // (a) docker pull auth for the FROM line
+            if (isUnix()) {
+                sh '''
+                    set +x
+                    echo "$ART_PASS" | docker login ''' + registry + ''' -u "$ART_USER" --password-stdin
+                '''
+            } else {
+                bat '''
+                    @echo off
+                    echo %ART_PASS%| docker login ''' + registry + ''' -u %ART_USER% --password-stdin
+                '''
+            }
+
+            // (b) .netrc for tools running inside the build (pip / curl / wget) -- and for
+            //     any agent-side step that needs it. Mode 0600 so docker build doesn't reject it.
+            writeFile(file: netrcPath, text:
+                "machine ${registry}\n" +
+                "login ${env.ART_USER}\n" +
+                "password ${env.ART_PASS}\n"
+            )
+            if (isUnix()) { sh "chmod 600 '${netrcPath}'" }
+
+            withEnv(["NETRC=${netrcPath}", "DOCKER_BUILDKIT=1"]) {
+                /**
+                 * orbitDocker() runs Build/Test/Publish stages.
+                 * - DOCKER_BUILDKIT=1 lets a Dockerfile use --mount=type=secret if it needs Artifactory
+                 *   creds in a RUN step (see Dockerfile note below).
+                 * - The credId build-arg path still works for any existing Dockerfile that uses it.
+                 */
+                orbitDocker([
+                    project     : params.project,
+                    distribution: params.distribution,
+                    image_tag   : imageTag,
+                ])
+            }
+        } finally {
+            // Always clean up. Logout removes the host entry from ~/.docker/config.json;
+            // deleting .netrc keeps creds off the agent between builds.
+            if (isUnix()) {
+                sh "docker logout ${registry} || true"
+                sh "rm -f '${netrcPath}' || true"
+            } else {
+                bat "docker logout ${registry} || ver > nul"
+                bat "del /f /q \"${netrcPath}\" 2> nul || ver > nul"
+            }
+        }
+    }
+}

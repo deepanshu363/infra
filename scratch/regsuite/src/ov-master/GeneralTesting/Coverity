@@ -1,0 +1,100 @@
+#!Groovy
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = 4
+env.CAUSECHAIN_ENABLED = "false"
+env.skipECM = true
+
+env.artifactory_repository_override="list/bri-approved-local/mcafee/dataprot/mvision-mde/extension/${env.BUILDVERSION}"
+
+properties([
+        // Parameters block - Handles the user defined parameters in the Jenkins UI.
+        parameters([
+                //TODO: Replace this builNodeLabel with the build node chosen.
+                string(defaultValue: "w2k16_stable", description: "MDE Extension Build Node", name: "build_node"),
+                string(defaultValue: "master", description: "Default build brance", name: "build_branch_name"),
+                booleanParam(name: "enable_coverity_scan", defaultValue: false, description: "Enable Coverity Scan, default to false")
+        ]),
+])
+
+buildnode(params.build_node) {
+
+    prebuild() {
+        // User can add build dependencies here, preparing the build environment,
+        // copying and unzipping files where necessary
+
+        buildProfile.addGIT(
+                instance: "trellix",
+                project: "trellix-products/mde-extension-mvn",
+                branch: params.build_branch_name
+        )
+
+        utils.silentCmdWithStatus("mkdir briToolIvybuild")
+        buildProfile.addGIT(
+                instance: "trellix",
+                project: "trellix-products/bri-tool-ivybuild",
+                branch: "master",
+                target : env.WORKSPACE + "\\briToolIvybuild\\"
+        )
+
+        utils.silentCmdWithStatus("mkdir dataUploaderDirectory")
+        buildProfile.addOrbit([
+                project : "Generic_Tools",
+                component : "DataUploader",
+                componentVersion: "1.0.0",
+                milestone : "RELEASED TO WEB (RTW)",
+                targetLocation : env.WORKSPACE + "\\dataUploaderDirectory\\"
+        ])
+
+    }
+
+    compile() {
+        try {
+
+            withEnv(["IVYBUILD_HOME=" + env.WORKSPACE + "\\briToolIvybuild\\",
+                     "IVY_HOME=" + env.WORKSPACE + "\\briToolIvybuild\\"]) {
+
+                def propertiesPath = env.IVYBUILD_HOME + "local\\"
+                withCredentials([usernamePassword(credentialsId: 'MVISION_MNE', passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+
+                    def new_path=propertiesPath.replaceAll("\\\\","/")
+                    log.info(new_path)
+                    dir(propertiesPath){
+                        utils.searchAndReplace(
+                                fileToReplace:propertiesPath+"local.properties.example",
+                                input: ["D:/IvyBuild/local":new_path,"dev" : USER, "12345":PASS],
+                                replacementFile: "local.properties"
+                        )
+                    }
+                }
+                // Replace the username and password
+
+
+                int buildStatus = buildKPIs([
+                        preCommand:"set_ivyhome.bat",
+                        coverityBuildOptions:"--instrument",
+                        buildCommand : "mbuild MDE-Mvision",
+                        enableCoverity : params.enable_coverity_scan
+                ])
+            }
+        } catch (er) {
+            error er
+        }
+
+        dir("ivy\\publish"){
+            buildProfile.stashForUpload([includes:"mde-extension-mvn.zip"])
+        }
+
+        def cmd='\"' + "dataUploaderDirectory" + '\\DataUploader.exe\" -b ' + env.BUILD_RECORD_ID +
+                ' -t \"Unit Test(MDE-Extension-MVN)\" -u  \"null\"' +
+                ' -p \"windows 10\" -a x64 -i Extension\\build\\jacoco\\debug\\reports\\coverage.xml -e ' + env.ORBIT_BUILD_ENV
+        utils.silentCmdWithStatus(cmd)
+
+
+    }
+
+    delivery() {
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

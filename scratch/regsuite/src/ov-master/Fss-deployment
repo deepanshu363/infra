@@ -1,0 +1,89 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.REMOTE_HOST = 'your-remote-host'
+env.REMOTE_USER = 'your-remote-user'
+env.SSH_CRED_ID = 'your-ssh-credential-id'
+
+buildnode("rhel81_latest") {
+
+    buildProfile.addArtifactory([
+        files : ["remote-output.txt"],
+        root : "your-artifactory-path/",            
+    ])
+
+    prebuild() {
+        println "Executing prebuild SSH connection test"
+        
+        withCredentials([sshUserPrivateKey(credentialsId: env.SSH_CRED_ID, 
+                                         keyFileVariable: 'SSH_KEY', 
+                                         usernameVariable: 'SSH_USER')]) {
+            def remote = [:]
+            remote.name = 'remote-server'
+            remote.host = env.REMOTE_HOST
+            remote.user = env.REMOTE_USER
+            remote.allowAnyHosts = true
+            remote.identityFile = SSH_KEY
+            
+            // Test SSH connection
+            sshCommand remote: remote, command: "echo 'Prebuild connection test' > connection_test.log"
+        }
+    }
+
+    prepackage() {
+        println "Executing prepackage SSH commands"
+        
+        withCredentials([sshUserPrivateKey(credentialsId: env.SSH_CRED_ID, 
+                                         keyFileVariable: 'SSH_KEY', 
+                                         usernameVariable: 'SSH_USER')]) {
+            def remote = [:]
+            remote.name = 'remote-server'
+            remote.host = env.REMOTE_HOST
+            remote.user = env.REMOTE_USER
+            remote.allowAnyHosts = true
+            remote.identityFile = SSH_KEY
+            
+            // Execute remote commands
+            sshScript remote: remote, script: '''
+                echo "Running prepackage tasks"
+                mkdir -p workspace/output
+                date > workspace/output/timestamp.txt
+            '''
+        }
+    }
+
+    packaging() {
+        println "Executing packaging SSH tasks"
+        
+        withCredentials([sshUserPrivateKey(credentialsId: env.SSH_CRED_ID, 
+                                         keyFileVariable: 'SSH_KEY', 
+                                         usernameVariable: 'SSH_USER')]) {
+            def remote = [:]
+            remote.name = 'remote-server'
+            remote.host = env.REMOTE_HOST
+            remote.user = env.REMOTE_USER
+            remote.allowAnyHosts = true
+            remote.identityFile = SSH_KEY
+            
+            // Package and collect remote files
+            sshCommand remote: remote, command: """
+                cd workspace/output
+                tar -czf remote-output.tar.gz *
+            """
+            
+            // Copy files from remote to Jenkins workspace
+            sh "scp -i $SSH_KEY ${env.REMOTE_USER}@${env.REMOTE_HOST}:workspace/output/remote-output.tar.gz ."
+            sh "tar -xzf remote-output.tar.gz"
+            archive "*.txt"
+        }
+    }
+
+    delivery() {
+        println "Executing delivery stage"
+        // Upload artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

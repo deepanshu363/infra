@@ -1,0 +1,69 @@
+﻿<?xml version="1.0" encoding="UTF-8"?><org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject>
+    <actions />
+    <properties>
+        <org.jenkinsci.plugins.pipeline.maven.MavenConfigFolderOverrideProperty>
+            <settings class="jenkins.mvn.DefaultSettingsProvider" />
+            <globalSettings class="jenkins.mvn.DefaultGlobalSettingsProvider" />
+            <override>false</override>
+        </org.jenkinsci.plugins.pipeline.maven.MavenConfigFolderOverrideProperty>
+        <org.jenkinsci.plugins.pipeline.modeldefinition.config.FolderConfig>
+            <dockerLabel />
+            <registry />
+        </org.jenkinsci.plugins.pipeline.modeldefinition.config.FolderConfig>
+    </properties>
+    <folderViews class="jenkins.branch.MultiBranchProjectViewHolder">
+        <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.." />
+    </folderViews>
+    <healthMetrics>
+        <com.cloudbees.hudson.plugins.folder.health.WorstChildHealthMetric>
+            <nonRecursive>false</nonRecursive>
+        </com.cloudbees.hudson.plugins.folder.health.WorstChildHealthMetric>
+    </healthMetrics>
+    <icon class="jenkins.branch.MetadataActionFolderIcon">
+        <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.." />
+    </icon>
+    <orphanedItemStrategy class="com.cloudbees.hudson.plugins.folder.computed.DefaultOrphanedItemStrategy">
+        <pruneDeadBranches>true</pruneDeadBranches>
+        <daysToKeep>30</daysToKeep>
+        <numToKeep>-1</numToKeep>
+    </orphanedItemStrategy>
+   
+                <triggers>
+                    <com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger>
+                        <spec>* * * * *</spec>
+                        <interval>300000</interval>
+                    </com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger>
+                </triggers>
+            
+   <disabled>False</disabled>
+    <sources class="jenkins.branch.MultiBranchProject$BranchSourceList">
+        <data>
+            <jenkins.branch.BranchSource>
+                <source class="jenkins.plugins.git.GitSCMSource">
+                    <id>d1abefa1-0d5e-4876-bab4-7c2fbdda8ba8</id>
+                    <remote>ssh://git@ssh.github.com:443/trellix-shared/pds-pes-test.git</remote>
+                    <credentialsId>ghe_shared_ssh</credentialsId>
+                    <traits>
+                  <jenkins.plugins.git.traits.BranchDiscoveryTrait />
+                  
+                  <jenkins.scm.impl.trait.WildcardSCMHeadFilterTrait>
+                            <includes>*</includes>
+                            <excludes />
+                        </jenkins.scm.impl.trait.WildcardSCMHeadFilterTrait>
+                    </traits>
+                </source>
+            
+            
+                    <buildStrategies>
+                        <jenkins.branch.buildstrategies.basic.SkipInitialBuildOnFirstBranchIndexing />
+                    </buildStrategies>
+                
+         </jenkins.branch.BranchSource>
+        </data>
+        <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.." />
+    </sources>
+    <factory class="org.jenkinsci.plugins.workflow.multibranch.WorkflowBranchProjectFactory">
+        <owner class="org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject" reference="../.." />
+        <scriptPath>Jenkinsfile</scriptPath>
+    </factory>
+</org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject>

@@ -1,0 +1,393 @@
+#!Groovy
+
+buildProfile                            = new org.mcafee.orbitbuild()
+env.REPO_NAME                           = 'MacSensor'
+env.BUILDVERSION                        = '50.0.2'
+env.artifactory_repository_override     = "XClient${env.REPO_NAME}-local/MAC_ARM_${env.BUILDVERSION}"
+env.ORBIT_JOB_TYPE                      = 'BuildAndPackage'
+env.DEBUGLEVEL                          = '4'
+env.SKIPECM                             = true
+
+library(
+    identifier: 'UEDRBuildLib@main',
+    retriever: modernSCM(
+        $class: 'GitSCMSource',
+        credentialsId: 'git_trellix_cred',
+        id: '8856466c-6306-4ca2-aa7f-71598f66b389',
+        remote: 'https://github.trellix.com/unified-agent/UEDRBuildLib.git',
+    )
+)
+
+// Job properties
+properties(
+    [
+        parameters([
+            booleanParam(defaultValue   : false,
+                         description    : 'Perform production build',
+                         name           : 'PROD_BUILD'),
+            booleanParam(defaultValue   : false,
+                         description    : 'Obfuscate binaries',
+                         name           : 'OBFUSCATE_BUILD'),
+            choice(choices              : 'Debug\nRelWithDebInfo',
+                    description         : 'Choose debug or relwithdebinfo build',
+                    name                : 'BUILD_TYPE'),
+            string(defaultValue         : 'UnifiedAgent',
+                    description         : 'Conan package user',
+                    name                : 'CONAN_USER_NAME'),
+            booleanParam(defaultValue   : false,
+                         description    : 'Upload Conan package to Artifactory',
+                         name           : 'UPLOAD_CONAN_PACKAGE'),
+            string(defaultValue         : '',
+                    description         : 'Enter an email to receive a notification if there is a failure',
+                    name                : 'SEND_EMAIL'),
+            string(defaultValue         : '',
+                    description         : 'Build Comment (250 char limit): \n e.g. the reason for the build',
+                    name                : 'BUILD_COMMENT'),
+        ])
+    ]
+)
+
+// Job notifications email address (comma seperated)
+env.EMAIL_DL                            = params.SEND_EMAIL
+env.EMAIL_ON_STARTED                    = false
+env.EMAIL_ONLY_ON_FAILURE               = true
+env.CAUSECHAIN_ENABLED                  = true
+env.KickOffComment                      = params.BUILD_COMMENT
+
+buildnode('osx12p66-x14-unifiedendpoint-orbit') {
+    // Make Orbit global variables available
+    global()
+
+    // Prepare git repo info if building from a fork (PR builds)
+    String gitOrg = env.CHANGE_FORK ?: 'unified-agent'
+    String gitBranch = env.CHANGE_BRANCH ?: env.BRANCH_NAME
+    String gitSHA = ''
+    echo 'branch name is :' + env.BRANCH_NAME
+
+    //parse the buildversion number, getting major, minor and subminor version numbers
+    parseVersion(env.BUILDVERSION)
+
+    env.ANT_HOME                        = '/usr/local/apache-ant-1.10.12'
+    env.CMAKE_PATH                      = '/Applications/CMake.app/Contents'
+    env.LC_TYPE                         = 'en_US.UTF-8'
+    env.PATH                            = "${env.PATH}:${env.CMAKE_PATH}/bin:${env.ANT_HOME}/bin:"
+    env.PYTHON_VERSION_SUFFIX           = '3'
+
+    env.SOURCE_DIR                      = env.WORKSPACE + '/source'
+    env.BUILD_DIR                       = env.WORKSPACE + '/build'
+    env.INSTALL_DIR                     = env.BUILD_DIR + '/install'
+    env.CONANFILE_DIR                   = env.SOURCE_DIR
+
+    // Conan-specific variables
+    env.CONAN_EXE           = 'conan'
+    env.CONAN_PACKAGE_NAME  = env.REPO_NAME
+    env.CONAN_CHANNEL       = params.PROD_BUILD ? 'production' : 'develop'
+    env.CONAN_REMOTE        = params.PROD_BUILD ? 'unified-conan-prod-local' : 'unified-conan-dev-local'
+    env.BUILD_TYPE          = params.PROD_BUILD ? 'RelWithDebInfo' : "${params.BUILD_TYPE}"
+    env.PROFILE_STRING      = "macOS-ARM-${env.BUILD_TYPE}"
+    env.USER_CHANNEL_STRING = "${params.CONAN_USER_NAME}/${env.CONAN_CHANNEL}"
+    env.PACKAGE_REFERENCE   = "${env.CONAN_PACKAGE_NAME}/v${env.BUILDVERSION}@${env.USER_CHANNEL_STRING}"
+    env.PROD_BUILD          = "${params.PROD_BUILD}"
+    env.OBFUSCATE_BUILD     = "${params.OBFUSCATE_BUILD}"
+    env.GITHUB_CONTEXT      = "${env.CONAN_PACKAGE_NAME} ${env.PROFILE_STRING} Build"
+
+    /**********************************************************************************************
+         PREBUILD STAGE
+         1. Trigger RelWithDebInfo build if doing a PR build
+         2. Checkout source code
+         3. Setup Artifactory
+    */
+    prebuild {
+        log.info('INFO: Start prebuild().')
+
+        // If this is a PR build (CHANGE_ID exists and it's a Debug build by default), then trigger
+        // a corresponding RelWithDebInfo build too.  This is hacky but it's the best way until
+        // build-in triggers work with multiple branches.
+        if (env.CHANGE_ID && params.BUILD_TYPE == 'Debug') {
+            log.info('INFO: Triggering RelWithDebInfo build job')
+            build job: "/${env.BUILD_PARAM_PRODUCT}/${BUILD_PARAM_COMPONENT}/mac_arm_build/${env.BRANCH_NAME}",
+                    wait: false,
+                    parameters: [
+                        string(name : 'BUILD_TYPE',
+                               value: 'RelWithDebInfo'),
+                    ]
+        }
+
+        log.info('INFO: Checkout source code')
+        gitSHA = buildProfile.addGIT(
+            [
+                instance                : 'trellix',
+                project                 : "sailesh-chandrasekar/MacSensor.git",
+                branch                  : "ES-4431",
+                target                  : 'source'
+            ]
+        )
+        log.info('INFO: Git commit hash is ' + gitSHA)
+        env.GIT_SHA = gitSHA
+
+        log.info('INFO: Creating build directory')
+        sh "mkdir -pv ${env.BUILD_DIR}"
+
+        sh 'source ~/uvenv/bin/activate'
+
+        withEnv(['PATH+NODE=/Users/orbit/uvenv/bin'])
+        {
+            log.info('INFO: Logging into Artifactory and installing Conan profiles')
+            if (conanSetup()) {
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to install Conan profile or log into Artifactory',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to set up Conan!')
+            }
+        }
+    }
+
+    /**********************************************************************************************
+         COMPILE STAGE
+         1. Run Conan install and build
+         2. Sign files
+         3. Create metadata file
+    */
+    compile {
+        log.info("INFO: Start Compile - Build ${env.CONAN_PACKAGE_NAME} & sign")
+        updateGitHubStatus([
+                    state   : 'pending',
+                    desc    : 'Building...',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+
+        log.info('INFO: ANT Start compile().')
+
+        withEnv(['PATH+NODE=/Users/orbit/uvenv/bin'])
+        {
+            log.info('INFO: Running Conan build...')
+            dir(env.BUILD_DIR) {
+                if (conanInstall()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : 'Failed to install dependencies',
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error('Failed to install dependencies')
+                }
+                if (conanBuild()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : "Failed to build ${env.CONAN_PACKAGE_NAME}",
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error("Failed to build ${env.CONAN_PACKAGE_NAME}")
+                }
+            }
+        }
+
+        log.info("INFO: Start macOS code signing.")
+        dir(env.BUILD_DIR + "/bin")
+        {   
+
+            log.info("Signing SensorApp Executable")
+            def app_path =["SensorApp.app/Contents/MacOS/SensorApp"]
+            signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: app_path
+                )
+            
+            dir (env.BUILD_DIR + "/bin/SensorApp.app/Contents/Library/SystemExtensions"){
+
+                log.info("Signing dylibs for adding timestamp")
+                def files = ["com.trellix.system-extension.systemextension/Contents/Frameworks/libuv.dylib",
+                            "com.trellix.system-extension.systemextension/Contents/Frameworks/libssl.3.dylib",
+                            "com.trellix.system-extension.systemextension/Contents/Frameworks/libcrypto.3.dylib"]
+                signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: files
+                )
+
+            }
+            
+            log.info("Signing Sensorapp")
+            sh "tar -cvf SensorApp.app.tar SensorApp.app"
+            log.info("deleting the SensorApp.app")
+            sh "rm -rf SensorApp.app"
+                
+            def sensor_path =["SensorApp.app.tar"]
+            signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: sensor_path
+                )
+
+            log.info("untar the orbit signed tar")
+            sh "tar -xvf SensorApp.app.tar"
+            log.info("deleting the tar")
+            sh "rm -rf SensorApp.app.tar"
+        }
+
+        dir(env.BUILD_DIR + "/bin")
+        {
+            def file = ["aac_test_tool"]
+            signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: file
+                )
+        }
+        
+         dir(env.BUILD_DIR + "/lib")
+        {
+            def file = ["libsensor_client.dylib"]
+            signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: file
+                )
+        }
+
+        // Notarize files, then download notarized apps from Artifactory so they are in final Conan package
+        try {
+            log.echo('Notarize .app files')
+            // Must submit .zip bundles for notarization
+            ziputils.createZip(
+                fileName: 'SensorApp.app.zip',
+                input: "${env.BUILD_DIR}/bin/SensorApp.app"
+            )
+
+            sh "rm -rf ${env.BUILD_DIR}/bin/SensorApp.app"
+            // Do notarization
+            signing.notarizeFiles(
+                files: 'SensorApp.app.zip',
+                mailDL: 'uedr-build-notification-uc@trellix.com',
+                wait: true
+            )
+            // Sleep to wait for notarization, since notarizeFile's wait option doesn't seem to work
+            sleep(300)
+            // Download signed app files and unzip them to output
+            buildProfile.addArtifactory(
+                root: "${env.artifactory_repository_override}/b${env.ORBIT_BUILD_NUMBER}/notarizedFiles-b*",
+                files: ['SensorApp.app.zip'],
+                target: "${env.WORKSPACE}/notarized"
+            )
+            
+            ziputils.unzipFile(
+                fileName: "${env.WORKSPACE}/notarized/SensorApp.app.zip",
+                targetDir: "${env.BUILD_DIR}/bin"
+            )
+            sh "spctl -a -vvv -t install ${env.BUILD_DIR}/bin/SensorApp.app"
+        }
+        catch (err) {
+            log.error('ERROR: Failed to notarize .app files')
+            updateGitHubStatusCheck("failure", "Failed to notarize files", gitSHA)
+            throw err
+        }
+
+        // END CODE SIGNING
+
+        if (generateMetadataFile('XMACSENSOR', env.REPO_NAME, gitOrg, gitSHA, buildProfile)) {
+            log.error('Error: Failed to generate bill of materials file')
+            updateGitHubStatus([
+                state   : 'failure',
+                desc    : 'Failed to generate bill of materials',
+                context : env.GITHUB_CONTEXT,
+                gitRepo : env.REPO_NAME,
+                gitSHA  : gitSHA])
+        }
+
+        log.info('INFO: ANT END compile().')
+
+    }
+    
+    /**********************************************************************************************
+         PACKAGING STAGE
+         1. Create zip file of all artifacts
+         2. Stash files for upload to Artifactory
+         3. Create Conan package
+    */
+    packaging {
+        String zip = "${env.CONAN_PACKAGE_NAME}_MAC_ARM_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER_ONLY}.zip"
+
+        // Set up zip of artifacts to upload to Artifactory in Delivery stage
+        log.info('INFO: Package any remaining artifacts required here')
+        try {
+            dir(env.BUILD_DIR)
+            {
+                ziputils.createZip([
+                    fileName : zip,
+                    input: 'bin/**, lib/**, symbols/**, MacSensor.json'
+                ])
+                buildProfile.stashForUpload([includes : zip])
+            }
+        }
+        catch (err) {
+            log.error('ERROR: Failed to stash files for upload')
+            updateGitHubStatus([
+                state   : 'failure',
+                desc    : 'Failed to stash files for upload',
+                context : env.GITHUB_CONTEXT,
+                gitRepo : env.REPO_NAME,
+                gitSHA  : gitSHA])
+            error('Failed to stash files for upload')
+        }
+
+        withEnv(['PATH+NODE=/Users/orbit/uvenv/bin'])
+        {
+            if (conanPackage()) {
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to create Conan package',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to create Conan package')
+            }
+        }
+    }
+
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload Conan package (if option is checked)
+         2. Upload files to Artifactory
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+    delivery {
+        withEnv(['PATH+NODE=/Users/orbit/uvenv/bin'])
+        {
+            if (params.UPLOAD_CONAN_PACKAGE) {
+                if (conanUpload()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : 'Failed to upload Conan package',
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error('Failed to upload Conan package')
+                }
+            }
+        }
+
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+
+        updateGitHubStatus([
+            state   : 'success',
+            desc    : 'Orbit build is complete',
+            context : env.GITHUB_CONTEXT,
+            gitRepo : env.REPO_NAME,
+            gitSHA  : gitSHA])
+    }
+}

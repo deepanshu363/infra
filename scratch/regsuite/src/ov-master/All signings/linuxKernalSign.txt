@@ -1,0 +1,95 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ]),
+        // pipelineTriggers([
+        //         cron('H */1 * * *')
+        // ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+nodesList = ["mlos3_latest"]
+ 
+for (nodeLabel in nodesList){
+
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+		
+      
+        prebuild() {
+        
+		def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+        def buildInfo = Artifactory.newBuildInfo()
+
+        def downloadSpecFedXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/mfe_aac_1007141206.ko",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecFedXml, buildInfo)
+	
+   
+		 def files = "mfe_aac_1007141206.ko"
+		 for (i = 0; i < 20; i++)
+		 {
+		 println "KoTarName : ${files}"
+		 def signingFolder = "tempFolder"
+		 utils.silentCmdWithStatus("mkdir ${signingFolder}")
+		 def tarfolder = "folder${i}"
+	
+		 def subfolder = "subfolder${i}"
+	
+
+		 
+		 dir ("${env.WORKSPACE}/${signingFolder}"){
+		     utils.silentCmdWithStatus("mkdir ${tarfolder}")
+			 
+		}
+			 dir ("${env.WORKSPACE}/${signingFolder}/${tarfolder}"){
+		     utils.silentCmdWithStatus("mkdir ${subfolder}")
+			 
+		}
+		
+			utils.silentCmdWithStatus("cp ${files} ${env.WORKSPACE}/${signingFolder}/${tarfolder}/${subfolder}")
+		
+			dir ("${env.WORKSPACE}/${signingFolder}/${tarfolder}"){
+			  findFiles(glob: '*/*.ko')?.each {file ->
+                	kofile = file.path
+			println "Ko File path : ${file.path}"
+			}
+			def FiletoSign = ["${kofile}"]
+			
+		      //pypeline.signing("musarubra_linux_kernel", "linux_kernel_sign", FiletoSign)
+		      signing(configuration: 'current', type: 'linux_kernel_sign', files: FiletoSign)
+			}
+			utils.silentCmdWithStatus("cd ../../")
+		}
+           
+        }    
+       
+    }
+}
+      

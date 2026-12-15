@@ -1,0 +1,178 @@
+<section class="chapter" id="overview">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 1</p>
+    <h2>Orbit at a glance</h2>
+    <p class="lede">Orbit is the company's internal CI/CD platform. It gives every product team its own Jenkins controller, a shared pipeline library, a fleet of ephemeral build machines, and a web app called Radar that records every build, artifact and promotion. This chapter is the map; every later chapter zooms into one region of it.</p>
+  </header>
+
+  <h3 id="overview-what">What problem Orbit solves</h3>
+  <p>Before Orbit, each product team ran its own build servers, wrote its own signing and upload scripts, and kept build history in its own way. Orbit standardises all of that behind four promises:</p>
+  <ul>
+    <li><strong>A Jenkins of your own.</strong> Each product gets a dedicated Jenkins controller, created on demand in Google Cloud and reachable at a stable URL such as <code>https://jenkins.orbit.corp.entsec.com/product/&lt;product&gt;/</code>.</li>
+    <li><strong>One way to build.</strong> Every Jenkinsfile uses the same shared Groovy library, <code>pipeline-common</code>. It wraps node allocation, source checkout, dependency fetching, signing, antivirus scanning, Artifactory upload and Radar reporting into a handful of steps.</li>
+    <li><strong>Machines on demand.</strong> A build asks for a node label such as <code>w2k22-orbit</code> or <code>rhel81_latest</code>. Orbit provisions a fresh VM or container for that build and normally releases it afterwards.</li>
+    <li><strong>One record of truth.</strong> Radar stores every build: its version, the source commits, the dependencies (the bill of materials, or BOM), the artifacts, the test results and the promotion milestones a build passes through on its way to release.</li>
+  </ul>
+
+  <h3 id="overview-map">The system map</h3>
+  <p>The diagram shows the main parts and the most important conversations between them. Each box has its own chapter.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 600" role="img" aria-label="Orbit system map: product teams push to GitHub Enterprise and use Radar; the GCP control plane runs Radar (with its in-process GCP provisioner) and the reverse proxy; per-product Jenkins controllers run pipelines that get build nodes from Kubernetes or from NPS and CDA, upload to Artifactory, call the signing service and report to Radar.">
+      <defs>
+        <marker id="ah-overview-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+      </defs>
+
+      <!-- zones -->
+      <rect class="zone" x="16" y="40" width="204" height="230" rx="10"/>
+      <text class="t z" x="28" y="60">Product teams</text>
+      <rect class="zone" x="240" y="40" width="300" height="230" rx="10"/>
+      <text class="t z" x="252" y="60">Orbit control plane · GCP</text>
+      <rect class="zone" x="580" y="40" width="364" height="230" rx="10"/>
+      <text class="t z" x="592" y="60">Per-product Jenkins controllers · GCP VMs</text>
+      <rect class="zone" x="16" y="320" width="204" height="264" rx="10"/>
+      <text class="t z" x="28" y="340">Shared services</text>
+      <rect class="zone" x="240" y="320" width="704" height="160" rx="10"/>
+      <text class="t z" x="252" y="340">Build capacity</text>
+
+      <!-- product teams -->
+      <rect class="box" x="40" y="75" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="100" text-anchor="middle">Developer</text>
+      <rect class="box" x="40" y="170" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="195" text-anchor="middle">GitHub Enterprise</text>
+
+      <!-- control plane -->
+      <rect class="box" x="260" y="75" width="120" height="40" rx="6"/>
+      <text class="t" x="320" y="100" text-anchor="middle">Radar UI</text>
+      <rect class="box" x="400" y="75" width="120" height="40" rx="6"/>
+      <text class="t" x="460" y="100" text-anchor="middle">Reverse proxy</text>
+      <rect class="box hot" x="400" y="145" width="120" height="40" rx="6"/>
+      <text class="t b" x="460" y="164" text-anchor="middle">Radar API</text>
+      <text class="t s" x="460" y="178" text-anchor="middle">+ MSSQL</text>
+      <rect class="box" x="260" y="145" width="120" height="40" rx="6"/>
+      <text class="t" x="320" y="170" text-anchor="middle">Background worker</text>
+      <rect class="box" x="260" y="215" width="120" height="40" rx="6"/>
+      <text class="t" x="320" y="234" text-anchor="middle">GcpProvisioner</text>
+      <text class="t s" x="320" y="248" text-anchor="middle">inside radar-backend</text>
+
+      <!-- jenkins -->
+      <rect class="box" x="600" y="75" width="150" height="40" rx="6"/>
+      <text class="t" x="675" y="100" text-anchor="middle">Jenkins · product A</text>
+      <rect class="box" x="600" y="135" width="150" height="40" rx="6"/>
+      <text class="t" x="675" y="160" text-anchor="middle">Jenkins · product B</text>
+      <rect class="box" x="600" y="195" width="150" height="40" rx="6"/>
+      <text class="t" x="675" y="220" text-anchor="middle">Jenkins · product C</text>
+      <rect class="box" x="780" y="75" width="150" height="40" rx="6"/>
+      <text class="t" x="855" y="94" text-anchor="middle">pipeline-common</text>
+      <text class="t s" x="855" y="108" text-anchor="middle">library "orbit"</text>
+      <rect class="box" x="780" y="195" width="150" height="40" rx="6"/>
+      <text class="t" x="855" y="220" text-anchor="middle">Kubernetes cloud</text>
+
+      <!-- build capacity -->
+      <rect class="box" x="600" y="355" width="150" height="40" rx="6"/>
+      <text class="t" x="675" y="380" text-anchor="middle">pypeline container</text>
+      <rect class="box" x="430" y="355" width="120" height="40" rx="6"/>
+      <text class="t" x="490" y="380" text-anchor="middle">NPS</text>
+      <rect class="box" x="260" y="355" width="120" height="40" rx="6"/>
+      <text class="t" x="320" y="380" text-anchor="middle">CDA · ePortal</text>
+      <rect class="box" x="260" y="420" width="330" height="40" rx="6"/>
+      <text class="t" x="425" y="445" text-anchor="middle">VM fleet · vSphere / AWS / GCP / Parallels</text>
+      <rect class="box" x="780" y="420" width="150" height="40" rx="6"/>
+      <text class="t" x="855" y="439" text-anchor="middle">K8s build pods</text>
+      <text class="t s" x="855" y="453" text-anchor="middle">x86 vSphere · ARM AWS</text>
+
+      <!-- shared services -->
+      <rect class="box" x="40" y="355" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="374" text-anchor="middle">AWS Secrets Manager</text>
+      <text class="t s" x="120" y="388" text-anchor="middle">behind Radar Vault</text>
+      <rect class="box" x="40" y="420" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="445" text-anchor="middle">Artifactory</text>
+      <rect class="box" x="40" y="480" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="505" text-anchor="middle">Signing service</text>
+      <rect class="box" x="40" y="535" width="160" height="40" rx="6"/>
+      <text class="t" x="120" y="560" text-anchor="middle">AV scan service</text>
+
+      <!-- edges -->
+      <line class="edge" x1="120" y1="115" x2="120" y2="168" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="128" y="146">git push</text>
+      <line class="edge" x1="200" y1="95" x2="258" y2="95" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="206" y="88">browse</text>
+      <polyline class="edge" points="200,190 228,190 228,24 675,24 675,73" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="420" y="18" text-anchor="middle">webhook triggers builds</text>
+      <line class="edge" x1="520" y1="95" x2="598" y2="95" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="559" y="88" text-anchor="middle">/product/…</text>
+      <line class="edge" x1="320" y1="115" x2="440" y2="145" marker-end="url(#ah-overview-1)"/>
+      <line class="edge" x1="400" y1="165" x2="382" y2="165" marker-end="url(#ah-overview-1)"/>
+      <line class="edge" x1="320" y1="185" x2="320" y2="213" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="328" y="204">job</text>
+      <polyline class="edge hot" points="380,235 560,235 560,215 598,215" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="470" y="250" text-anchor="middle">create VM, configure.py</text>
+      <line class="edge hot" x1="600" y1="160" x2="522" y2="165" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="562" y="150" text-anchor="middle">build records</text>
+      <line class="edge" x1="750" y1="95" x2="778" y2="95" marker-end="url(#ah-overview-1)"/>
+      <line class="edge" x1="675" y1="237" x2="675" y2="353" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="683" y="300">node(label)</text>
+      <line class="edge" x1="600" y1="375" x2="552" y2="375" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="576" y="368" text-anchor="middle">provision</text>
+      <line class="edge" x1="430" y1="375" x2="382" y2="375" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="406" y="368" text-anchor="middle">createPod</text>
+      <line class="edge" x1="320" y1="395" x2="320" y2="418" marker-end="url(#ah-overview-1)"/>
+      <line class="edge" x1="855" y1="237" x2="855" y2="418" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="863" y="300">pod template</text>
+      <line class="edge" x1="260" y1="440" x2="202" y2="440" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="231" y="433" text-anchor="middle">upload</text>
+      <polyline class="edge" points="300,460 300,500 202,500" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="252" y="494" text-anchor="middle">sign</text>
+      <polyline class="edge dash" points="470,185 470,296 120,296 120,353" marker-end="url(#ah-overview-1)"/>
+      <text class="t s" x="300" y="290" text-anchor="middle">Vault secrets</text>
+    </svg>
+    <figcaption>Developers push code and browse Radar; Radar creates a Jenkins controller VM per product with its built-in GCP provisioner; each controller's pipelines get a build node from Kubernetes or from NPS and CDA, and report every build back to Radar.</figcaption>
+  </figure>
+
+  <h3 id="overview-parts">The moving parts</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Part</th><th>What it is</th><th>Built with</th><th>Repo</th><th>Chapter</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Radar</strong></td><td>Web app and REST API: products, components, jobs, build records, BOM, milestones, test results, credentials (Vault). Also drives Jenkins and provisioning.</td><td>ASP.NET Core + MSSQL; React/TypeScript UI</td><td><code>radar-backend</code>, <code>radar-client</code></td><td><a href="#radar">2</a></td></tr>
+      <tr><td><strong>Jenkins controllers</strong></td><td>One per product, path-multiplexed behind a shared host. Configured as code (JCasC), with <code>configure.py</code> filling in product settings from Radar at configure time.</td><td>Jenkins LTS, Packer + Ansible images</td><td><code>orbit-jenkins-master-legacy</code>, <code>orbit-reverse-proxy</code></td><td><a href="#jenkins">3</a></td></tr>
+      <tr><td><strong>pipeline-common</strong></td><td>The shared Groovy library every Jenkinsfile uses, loaded implicitly as library <code>orbit</code>.</td><td>Groovy, Spock tests</td><td><code>pipeline-common</code></td><td><a href="#pipeline">4</a></td></tr>
+      <tr><td><strong>Controller provisioning</strong></td><td>Creates, configures, reboots and destroys the per-product Jenkins VMs in GCP from instance templates. Since PDSBUIL-3653 (merged July 2026, first on PROD with Orbit 4.21.0 in September 2026) this runs inside radar-backend (<code>RadarBackend/Provisioner/GcpProvisioner.cs</code>) as background jobs. Before that, Radar sent RabbitMQ messages to the separate orbit-provisioner service, which is now retired and not deployed in any environment.</td><td>C# / .NET</td><td><code>radar-backend</code> (was <code>orbit-provisioner</code>)</td><td><a href="#provisioning">5</a></td></tr>
+      <tr><td><strong>Terraform and images</strong></td><td>Kubernetes build pools, VM templates and Docker build images.</td><td>Terraform, Packer, Ansible, Docker</td><td><code>orbit-k8s-clusters-terraform</code>, <code>orbit-docker</code></td><td><a href="#provisioning">5</a></td></tr>
+      <tr><td><strong>NPS and CDA</strong></td><td>Node Provisioning Service and Cloud Deployment API: provision ephemeral build VMs from templates and hand them to Jenkins.</td><td>Groovy / Java (NPS), Python CLI</td><td><code>PDS-NPS</code>, <code>orbit-pypeline</code></td><td><a href="#nodes">6</a></td></tr>
+      <tr><td><strong>orbit-pypeline</strong></td><td>Python CLI (<code>orbit …</code>) that pipeline-common calls for NPS, signing, AV scan, HTTP and Radar work.</td><td>Python</td><td><code>orbit-pypeline</code></td><td><a href="#nodes">6</a></td></tr>
+      <tr><td><strong>Shared services</strong></td><td>Artifactory, the signing service, the AV scan service, AWS Secrets Manager.</td><td>external / Orbit-run</td><td><code>orbit-signing-service</code> and others</td><td><a href="#credentials">8</a></td></tr>
+      <tr><td><strong>Control-plane delivery</strong></td><td>Deploys Radar and the proxies to six GCP VMs (a Radar VM and a Jenkins proxy VM for each of DEV, QA and PROD). Its <code>provisioner</code> role now only stops and removes the old orbit-provisioner and RabbitMQ units.</td><td>Ansible, systemd, Docker</td><td><code>orbit-delivery</code></td><td><a href="#provisioning">5</a></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="overview-hierarchy">Products, components and jobs</h3>
+  <p>Everything in Orbit hangs off one hierarchy, and the same names appear in Radar, in Jenkins folder paths and in the Radar build record of every build:</p>
+  <dl class="terms">
+    <dt>Product</dt><dd>A team's tenancy, for example <code>ProTeTo</code>. One product owns one Jenkins controller, one credential Vault, one member list and a cost centre. The product short name becomes the Jenkins URL slug: <code>/product/proteto/</code>.</dd>
+    <dt>Component</dt><dd>A buildable unit inside a product, for example <code>NPS_Tests</code>. In Radar it is a <em>component config</em>; in Jenkins it is a folder under the product folder. The component config is unversioned and owns the jobs; each version of the component is a separate <em>component</em> row in Radar.</dd>
+    <dt>Job</dt><dd>A Jenkins job inside a component folder, registered in Radar as a <em>build system job</em> that points at a repo, a branch filter and a Jenkinsfile path. Radar creates the Jenkins job; teams don't create jobs by hand.</dd>
+    <dt>Build record</dt><dd>Radar's row for one run of a job. It is created by pipeline-common's <code>node()</code> step (the <code>radar()</code> decorator posts it, with the BOM and "Build started") before the build node is allocated, and collects steps, milestones, the BOM, artifacts and test results.</dd>
+  </dl>
+
+  <h3 id="overview-environments">Environments</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Environment</th><th>Radar</th><th>Jenkins host</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td>PROD</td><td><code>radar.orbit.corp.entsec.com</code></td><td><code>jenkins.orbit.corp.entsec.com/product/&lt;slug&gt;</code></td><td>Real product builds. Writes need explicit approval.</td></tr>
+      <tr><td>QA</td><td><code>radar-qa.orbit.corp.entsec.com</code></td><td><code>jenkins-qa.orbit.corp.entsec.com/product/&lt;slug&gt;</code></td><td>Validating each Orbit release before it reaches PROD.</td></tr>
+      <tr><td>DEV</td><td><code>radar-dev.orbit.corp.entsec.com</code></td><td><code>jenkins-dev.orbit.corp.entsec.com/product/&lt;slug&gt;</code></td><td>Orbit team development.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>No STAGE control plane.</strong> There is no separate STAGE Radar or Jenkins. "Staging" means the QA environment running with <code>ORBIT_BUILD_ENV=staging</code>, plus the STAGE tier of CDA and ePortal that QA builds use.</aside>
+
+  <h3 id="overview-read">How to read this atlas</h3>
+  <p>The chapters follow the order in which a new engineer usually needs them:</p>
+  <ol>
+    <li><a href="#radar">Radar</a> first, because it is the source of truth that everything else reports to.</li>
+    <li><a href="#jenkins">Jenkins controllers</a> and <a href="#pipeline">pipeline-common</a>, which together define how a build runs.</li>
+    <li><a href="#provisioning">Provisioning and the cloud footprint</a> and <a href="#nodes">build nodes</a>, which explain where the machines come from.</li>
+    <li><a href="#lifecycle">A build, end to end</a>, which ties the previous chapters together with a real console log.</li>
+    <li><a href="#credentials">Credentials</a>, <a href="#operations">operations</a> and <a href="#quality">quality</a>, which cover trust, running the platform, and how each Orbit release is validated.</li>
+  </ol>
+  <aside class="note"><strong>Where the facts come from.</strong> This atlas is compiled from the Orbit repositories (radar-backend, radar-client, pipeline-common, orbit-provisioner, orbit-pypeline, PDS-NPS, orbit-delivery, the Terraform and image repos) and from the QA team's verified notes. Where documents disagreed, the code won. Things nobody has documented yet are marked as such.</aside>
+</section>

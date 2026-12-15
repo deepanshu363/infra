@@ -1,0 +1,29 @@
+---
+- hosts: kubernetes_master_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+
+    - name: Create service account for Jenkins
+      shell: kubectl create serviceaccount jenkins
+      register: output
+      environment: "{{ proxy_env }}"
+
+    - name: Copy jenkins-service-account.yaml
+      copy:
+        src: files/jenkins-service-account.yaml
+        dest: /root
+        owner: root
+        group: root
+
+    - name: Create service account token for Jenkins
+      shell: kubectl apply -f jenkins-service-account.yaml
+      register: output
+      environment: "{{ proxy_env }}"
+
+    - name: Create a Kubernetes secret for Artifactory
+      shell: kubectl create secret docker-registry artifactorycred --docker-server=artifactory.trellix.com --docker-username={{ docker_login_username }} --docker-password="{{ docker_login_password }}" --docker-email={{ docker_login_email }}
+      register: output
+      environment: "{{ proxy_env }}"
+

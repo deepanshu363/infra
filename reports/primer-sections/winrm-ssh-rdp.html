@@ -1,0 +1,196 @@
+﻿<h2 id="winrm-ssh-rdp">WinRM vs SSH vs RDP vs Windows Admin Center â€” remote management options compared</h2>
+
+<div class="story">
+<strong>THE STORY.</strong> Someone in the ops channel pings you: "The build on <code>orbit-win-build-07</code> is stuck, can you kick the Jenkins agent?" The machine is a Windows Server sitting in a rack in a Virginia data center. You are in Bangalore. You need to <em>do something</em> on that box in the next two minutes. What do you type?
+<br><br>
+On Linux the answer has been the same for twenty-five years: <code>ssh orbit-lnx-build-07</code>. You get a shell, you run commands, you leave. On Windows it is not that simple. Windows was designed for people sitting at a keyboard clicking a mouse, and remote administration was bolted on <em>three separate times</em> by three different teams at Microsoft. So today, when you say "I need to run a command on that Windows box", the answer depends on which of those three bolted-on protocols the admin bothered to enable. Every Windows machine in your fleet is a slightly different lock, and you carry three keys.
+<br><br>
+This section is the shape of that keyring: RDP for eyes-on-glass, WinRM for scripting from PowerShell, and OpenSSH for everything that came after Microsoft finally gave up and shipped a real SSH server in 2018. Plus the newer things layered on top â€” Ansible, Windows Admin Center, Azure Arc â€” that hide the choice behind a friendlier surface.
+</div>
+
+<h3>The three main tools, one paragraph each</h3>
+
+<p><strong>RDP</strong> â€” Remote Desktop Protocol. Streams the entire graphical desktop of the remote machine to your local screen. You see the mouse, the taskbar, the wallpaper. Port 3389. This is what your parents mean when they say "remote into the computer". Great for anything that requires clicking through a wizard. Terrible for automation â€” you cannot script a mouse.</p>
+
+<p><strong>WinRM</strong> â€” Windows Remote Management. Headless PowerShell over HTTPS. You open a PowerShell session on your laptop, tell it "run this block of PowerShell on <code>box01</code>", and objects come back through the pipe. No screen, no mouse. Port 5985 (HTTP) or 5986 (HTTPS). This is the Microsoft-blessed way to script against a Windows fleet, and it has been the historical answer for CI, Ansible, and configuration management on Windows.</p>
+
+<p><strong>SSH</strong> â€” the same OpenSSH server you know from Linux, now shipping natively in Windows 10 and Server 2019+. Port 22. Gives you a shell (defaults to PowerShell now, but you can pick <code>cmd.exe</code> or Git Bash) and supports keys, port forwarding, <code>scp</code>, <code>rsync</code> â€” the whole Linux toolkit. This is the newest option and it is quickly becoming the default for anything cross-platform because you write one script that works on Linux and Windows agents alike.</p>
+
+<h3>Comparison table</h3>
+
+<table>
+  <tr>
+    <th>Aspect</th>
+    <th>SSH (OpenSSH)</th>
+    <th>WinRM / PSRemoting</th>
+    <th>RDP</th>
+  </tr>
+  <tr>
+    <td>Transport port</td>
+    <td>22/TCP</td>
+    <td>5985 (HTTP) / 5986 (HTTPS)</td>
+    <td>3389/TCP</td>
+  </tr>
+  <tr>
+    <td>Protocol under the hood</td>
+    <td>SSH v2 (RFC 4251)</td>
+    <td>WS-Management SOAP over HTTP(S)</td>
+    <td>Microsoft RDP (T.128 lineage)</td>
+  </tr>
+  <tr>
+    <td>Auth methods</td>
+    <td>Password, public key, GSSAPI/Kerberos</td>
+    <td>NTLM, Kerberos, Basic (only with HTTPS), CredSSP, certificate</td>
+    <td>NTLM, Kerberos, Network Level Authentication (NLA)</td>
+  </tr>
+  <tr>
+    <td>Session type</td>
+    <td>Text shell (PowerShell, cmd, or bash)</td>
+    <td>Headless PowerShell â€” objects in, objects out</td>
+    <td>Full graphical desktop</td>
+  </tr>
+  <tr>
+    <td>Enabled by default?</td>
+    <td>No (optional feature; on by default in some cloud images)</td>
+    <td>On on Server 2012+, off on client Windows</td>
+    <td>Off everywhere by default</td>
+  </tr>
+  <tr>
+    <td>Scriptable?</td>
+    <td>Yes â€” trivially</td>
+    <td>Yes â€” natively pipes .NET objects</td>
+    <td>No (screen scraping only)</td>
+  </tr>
+  <tr>
+    <td>Cross-platform client?</td>
+    <td>Yes, every OS ships one</td>
+    <td>PowerShell 7 on Linux/Mac can connect</td>
+    <td>Yes â€” Microsoft Remote Desktop for Mac/iOS</td>
+  </tr>
+  <tr>
+    <td>Common CI use</td>
+    <td>Jenkins SSH agent, GitHub Actions self-hosted runner</td>
+    <td>Legacy Jenkins JNLP-over-WinRM, Ansible <code>connection: winrm</code></td>
+    <td>None â€” humans only</td>
+  </tr>
+  <tr>
+    <td>Firewall reality</td>
+    <td>Corp firewalls sometimes block 22 outbound</td>
+    <td>5985/5986 usually blocked at internet edge</td>
+    <td>3389 famously targeted by ransomware; usually behind VPN</td>
+  </tr>
+</table>
+
+<h3>WinRM in detail â€” the Microsoft answer nobody outside Windows shops has heard of</h3>
+
+<p>WinRM has been in the box since Windows Vista and Server 2008. It is Microsoft's implementation of an open standard called WS-Management, which is basically SOAP-over-HTTP messages describing "run this command" or "read this WMI property". You almost never think about the SOAP; you think about the PowerShell wrapper on top, called <strong>PowerShell Remoting</strong> or <strong>PSRemoting</strong>.</p>
+
+<p>Two ways to use it. First, one-shot: run a script block on a remote machine, get the result, done.</p>
+
+<pre><code>Invoke-Command -ComputerName orbit-win-build-07 -ScriptBlock {
+    Get-Service | Where-Object Status -eq 'Stopped'
+}</code></pre>
+
+<p>Second, persistent session: open a <code>PSSession</code>, drop into an interactive prompt, run many commands, close it.</p>
+
+<pre><code>$s = New-PSSession -ComputerName orbit-win-build-07 -Credential (Get-Credential)
+Enter-PSSession $s
+[orbit-win-build-07]: PS C:\Users\svc-jenkins&gt; Get-ChildItem C:\Jenkins\workspace
+[orbit-win-build-07]: PS C:\Users\svc-jenkins&gt; Restart-Service jenkins-agent
+[orbit-win-build-07]: PS C:\Users\svc-jenkins&gt; Exit-PSSession
+Remove-PSSession $s</code></pre>
+
+<p>To turn it on on a machine that has never been remoted into, you run <code>Enable-PSRemoting -Force</code> as admin. That does three things: starts the WinRM service, configures a listener on 5985, and opens the Windows Firewall for it. If you want proper HTTPS on 5986 you also generate a cert and register an <code>HTTPS</code> listener.</p>
+
+<p>The killer feature is that objects, not text, flow across the wire. When you run <code>Get-Process</code> remotely and pipe it to <code>Where-Object CPU -gt 100</code> locally, PowerShell serializes real .NET process objects on the remote end, ships them over WinRM, and rehydrates them on your end. This is what people mean when they call PowerShell "not just a shell" â€” the pipeline is typed all the way through, even across a network.</p>
+
+<div class="deep">
+<strong>PowerShell Remoting internals.</strong> When you hit Enter on <code>Invoke-Command</code>, here is what actually crosses the wire. Your machine opens a TCP connection to port 5985 (or 5986 for HTTPS) on the remote host. It sends an HTTP POST to <code>/wsman</code> with a <code>Content-Type</code> of <code>application/soap+xml</code>. The body is a SOAP envelope in the WS-Management dialect â€” verbs like <code>Create</code>, <code>Command</code>, <code>Send</code>, <code>Receive</code>, <code>Signal</code>. Auth happens in the HTTP layer: with Kerberos, your machine has already grabbed a service ticket for <code>HTTP/orbit-win-build-07</code> from the domain controller and sticks it in the <code>Authorization: Negotiate</code> header. With NTLM, it is a three-round-trip challenge/response. Inside the SOAP body, PowerShell runs a sub-protocol called PSRP (PowerShell Remoting Protocol) which is what handles the object serialization â€” objects are converted to a format called CLIXML on the way out and reconstructed on arrival, minus methods (so a rehydrated <code>Process</code> object is a data snapshot, not a live handle you can <code>.Kill()</code>). All of this stacks up as: PSRP over WSMan over SOAP over HTTP over TLS over TCP. When it works it feels like magic. When it breaks, you have five protocol layers to debug.
+</div>
+
+<h3>SSH on Windows â€” the recent history</h3>
+
+<p>Until 2018, there was no first-party SSH server on Windows. If you wanted SSH you paid for a commercial tool or wrestled with Cygwin. Microsoft finally shipped OpenSSH (the same OpenBSD code every Linux distro uses) as an optional feature in Windows 10 build 1809 and Server 2019. It is now the officially recommended remote-management choice for cross-platform automation. Install it with:</p>
+
+<pre><code>Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Start-Service sshd
+Set-Service -Name sshd -StartupType Automatic</code></pre>
+
+<p>Configuration lives in <code>C:\ProgramData\ssh\sshd_config</code>. Authorized keys per user land in <code>C:\Users\&lt;user&gt;\.ssh\authorized_keys</code> â€” same layout as Linux. The default shell after login is <code>cmd.exe</code>; change it to PowerShell 7 by setting a registry key at <code>HKLM:\SOFTWARE\OpenSSH\DefaultShell</code> pointing at <code>C:\Program Files\PowerShell\7\pwsh.exe</code>.</p>
+
+<p>Once this is on, everything a Linux admin already knows works: <code>ssh</code>, <code>scp</code>, <code>rsync</code>, <code>ssh -L</code> port forwarding, <code>ssh-agent</code>, <code>known_hosts</code>. The Jenkins SSH-agent plugin talks to Windows exactly like it talks to Linux. Ansible can pick <code>connection: ssh</code> instead of <code>connection: winrm</code>. This is why new Orbit build nodes are increasingly SSH-first: one connection story for both operating systems.</p>
+
+<h3>When to use which â€” the two-minute decision</h3>
+
+<table>
+  <tr><th>You need to...</th><th>Use</th></tr>
+  <tr><td>Click through a graphical installer or see what a GUI app is doing</td><td>RDP</td></tr>
+  <tr><td>Run PowerShell cmdlets and pipe objects locally</td><td>WinRM / PSRemoting</td></tr>
+  <tr><td>Linux-style shell with tab completion, or run the same bash script on Windows and Linux</td><td>OpenSSH on Windows</td></tr>
+  <tr><td>Push a config change to 200 mixed Windows+Linux hosts from a control node</td><td>Ansible with <code>winrm</code> for Windows, <code>ssh</code> for Linux (or SSH everywhere on new builds)</td></tr>
+  <tr><td>File transfer between machines</td><td><code>scp</code>/<code>sftp</code> over SSH, or <code>Copy-Item -ToSession</code> over WinRM</td></tr>
+  <tr><td>Debug a stuck Jenkins agent and tail a live log</td><td>SSH (or PSRemoting) for the tail; RDP if you also need to look at Java process on the desktop</td></tr>
+  <tr><td>Run something that requires the interactive desktop session (rare â€” signed installers, some UI-mode tests)</td><td>RDP, or WinRM with a scheduled task hack</td></tr>
+</table>
+
+<h3>The rest of the ecosystem</h3>
+
+<p><strong>PSExec.</strong> A pre-WinRM tool from Sysinternals. Copies a small service binary to <code>ADMIN$</code>, starts it, runs your command, cleans up. Still works. Loved by penetration testers because it produces a full interactive-service session; hated by security teams for the same reason. If you see <code>psexec</code> in a runbook, that runbook was written before 2010 and should probably move to PSRemoting.</p>
+
+<p><strong>Ansible on Windows.</strong> Ansible's default Windows transport is WinRM. In your inventory you set <code>ansible_connection: winrm</code>, <code>ansible_winrm_transport: kerberos</code> (or <code>ntlm</code>, or <code>certificate</code>), and <code>ansible_winrm_server_cert_validation: validate</code>. The control node needs the <code>pywinrm</code> Python package. Every Ansible module written in PowerShell (there are hundreds â€” <code>win_service</code>, <code>win_chocolatey</code>, <code>win_iis_website</code>) ships as a PowerShell script that Ansible copies and executes remotely via WinRM. Ansible also now has an experimental <code>ssh</code> connection for Windows using OpenSSH, which is where new deployments are going.</p>
+
+<p><strong>Windows Admin Center.</strong> A browser-based management console Microsoft launched in 2018 as the successor to Server Manager. You install it on a gateway server, open <code>https://gateway/</code> in a browser, and get a web UI for every Windows server in your fleet â€” services, event logs, registry editor, PowerShell console, all in the browser. Under the hood it uses WinRM to talk to the managed nodes. Great for the ops person who does not want to remember which PowerShell cmdlet dumps event logs. Not for automation.</p>
+
+<p><strong>Azure Arc / AWS Systems Manager Session Manager.</strong> The modern cloud answer. You install a small agent on each machine (on-prem or cloud, Windows or Linux). The agent phones home to the cloud. You get a browser-based shell from the cloud console. Zero inbound firewall ports opened â€” the agent is the one making outbound HTTPS to the control plane. Increasingly this is how large enterprises manage sprawling fleets without maintaining bastion hosts and VPN concentrators.</p>
+
+<h3>Where this hits Orbit</h3>
+
+<p>Orbit runs a mixed build fleet â€” Linux nodes (RHEL, Ubuntu, macOS), Windows Server nodes, and containerized agents on top. Historically the Windows nodes were provisioned with WinRM enabled and the Jenkins JNLP agent was launched via WinRM. Newer provisioning through <code>orbit-provisioner</code> tends to lean on OpenSSH plus a cloud-init-style bootstrap, which lets the same Jenkins <code>ssh-slaves</code> plugin drive both operating systems. If you see a Windows build node connecting over port 5985 in a Jenkins log, it is the old path; port 22 with a key means the new path. Both work; the ops migration is gradual.</p>
+
+<div class="warn">
+<strong>GOTCHA â€” WinRM Basic auth over HTTP is essentially plaintext passwords.</strong> Basic auth encodes the credential as base64 in an HTTP header. Over HTTP (port 5985) that is one <code>tcpdump</code> away from a leaked password. Any production WinRM listener must be HTTPS (5986) with a real certificate, and Basic auth should be off unless you have a specific reason. Kerberos is the default and correct choice inside an Active Directory domain.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” the TrustedHosts list.</strong> When your client is not domain-joined to the same forest as the target, PowerShell refuses to authenticate to it unless the target hostname is in a client-side <code>WSMan:\localhost\Client\TrustedHosts</code> list. Half the internet fixes this with <code>Set-Item WSMan:\localhost\Client\TrustedHosts -Value *</code>. Never do that in production. It disables the check for every machine you will ever talk to, and turns a stolen laptop into a passthrough for credential relay attacks. Use specific hostnames.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” the CredSSP double-hop problem.</strong> Kerberos tickets do not delegate by default. So if you PSRemote from your laptop into <code>server-A</code> and from there try to open a network share on <code>server-B</code>, the connection to <code>server-B</code> fails with "access denied" â€” your credentials died on the first hop. The fix is CredSSP (Credential Security Support Provider), which does delegate credentials, but it also stores your password in memory on the intermediate machine. Enable it deliberately with <code>Enable-WSManCredSSP -Role Client -DelegateComputer server-A</code> on the client and <code>-Role Server</code> on the intermediate, and know that <code>server-A</code> is now trusted with your password.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” Kerberos requires DNS you can trust.</strong> Kerberos service tickets are issued for a service principal name like <code>HTTP/orbit-win-build-07.corp.trellix.com</code>. If your DNS resolves the short name differently or you connect by IP, Kerberos fails with a cryptic "Cannot authenticate the user" and falls back to NTLM (or fails outright). NTLM works but is deprecated; getting a "your session is using NTLM" warning in a modern environment means your DNS or SPN setup is off.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” firewalls.</strong> None of 22, 3389, 5985, or 5986 is open by default on a fresh Windows client. Server SKUs open 3389 and 5985 during initial setup only if you enable Remote Desktop and PSRemoting respectively. If you provision a VM and cannot connect, check <code>Get-NetFirewallRule | Where-Object DisplayName -like *Remote*</code> before assuming the service is broken. Also, corporate egress firewalls often block outbound 22 (they think everyone should use HTTPS), which surprises people trying to <code>ssh</code> out to GitHub or a cloud VM.
+</div>
+
+<div class="remember">
+<strong>REMEMBER.</strong> Three protocols, three niches. RDP if you need eyeballs, WinRM if you need PowerShell objects, SSH if you need a script that runs the same on Linux and Windows. New Orbit build-node provisioning is trending SSH-first because it collapses two operational stories into one; older nodes are still WinRM. When either fails, the layer to suspect first is auth (Kerberos vs NTLM vs delegated creds), not the transport.
+</div>
+
+<div class="diagram">
+                    <span class="b">Remote Windows box â€” which door do you pick?</span>
+
+    your laptop                                    orbit-win-build-07
+    -----------                                    ------------------
+        |
+        |  <span class="g">ssh svc-jenkins@host</span>   -- port 22 --&gt;    sshd  --&gt; pwsh.exe
+        |                                                 (or cmd.exe, or bash)
+        |
+        |  <span class="p">Enter-PSSession host</span>    -- port 5986 --&gt;   WinRM --&gt; PowerShell engine
+        |    (Invoke-Command ...)                          (WS-Man SOAP,
+        |                                                   objects in/out)
+        |
+        |  <span class="r">mstsc /v:host</span>           -- port 3389 --&gt;   RDP  --&gt; graphical
+        |                                                            desktop session
+        |
+        |  <span class="b">https://admin-center/</span>   -- port 443 --&gt;    WAC gateway
+                                                          |
+                                                          v
+                                                       WinRM to host
+</div>
+
+<p>The keyring is small once you memorize it. And if you can only pick one to remember: install OpenSSH Server on every new Windows node you touch. It collapses the whole diagram into one row.</p>

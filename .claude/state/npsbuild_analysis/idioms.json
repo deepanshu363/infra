@@ -1,0 +1,109 @@
+{
+  "adoptions": [
+    {
+      "pipeline_common_step": "log.info / log.debug / log.warn / log.error / log.echo",
+      "replaces_what_in_npsbuild": "npsbuild.txt:60 `println env.BUILD_SHA`, :62 `println env.BUILD_SHA`, :119 `println \">>>>>>\"`, :125 `println \"QwietAI not needed for node: ${nodeLabel}\"`, :297 `println \"Error: ${e.message}\"`, :299 `println \"Error: ${e.message}\"`, :303 `println \"Primary Java 17 found.\"` (and the bare `echo` calls on :75-77, :86-89). All ad-hoc, all unfiltered by env.DEBUGLEVEL.",
+      "invocation_shape": "log.info(\"QwietAI skipped for node: ${nodeLabel}\")\nlog.debug(\"BUILD_SHA before override: ${env.BUILD_SHA}\")\nlog.warn(\"Stage ${stageName} failed \u2014 retrying in ${delay}s\")\nlog.error(\"signingTest failed: ${e.message}\")",
+      "benefit": "(a) Respects env.DEBUGLEVEL (npsbuild already sets it to '4' on line 6 then overwrites with params.debuglevel on :39, but `println` ignores it entirely \u2014 so the debug-level switch is a lie today). (b) Each line gets timestamp + level + [origin.method()] trace via log.formatMessage \u2014 when one of 40 fanout children fails, you can grep `[npsbuild.commonTasks()]` instead of guessing which child printed `>>>>>>`. (c) Matches the rest of pipeline-common (`utils`, `notify`, `stage` all call log.*). (d) Replacing the bare `echo` on :75-89 with `log.info`/`log.warn` makes the retry trail debuggable without losing the failure context.",
+      "evidence": "repos/pipeline-common/vars/log.groovy:11 (echo), :20 (debug), :31 (info), :42 (warn), :53 (error), :63-69 (getSystemLevel reads env.DEBUGLEVEL), :124-130 (formatMessage adds timestamp + trace)"
+    },
+    {
+      "pipeline_common_step": "stage(name, timeLimit, onError, body) \u2014 the pipeline-common Radar-aware override",
+      "replaces_what_in_npsbuild": "npsbuild.txt:64 `stage(\"Testing started on ${params.buildNodeLabel}\")` and :67 `stage(stageName)`. These are raw Jenkins `steps.stage` invocations with no Radar `markBuildStep` calls and no `catchError` \u2014 Radar gets zero per-stage telemetry for the 40-way fanout.",
+      "invocation_shape": "stage(\"Build KPI\", [time: 30, unit: 'MINUTES'], 'ON_ERROR_CONTINUE') {\n    buildKpi()\n}",
+      "benefit": "(a) Every stage automatically posts IN_PROGRESS / SUCCESS / FAILED to Radar with stage name + node \u2014 turns the npsbuild fleet probe into a queryable Radar dashboard instead of needing to open 40 Jenkins console logs. (b) `onError: 'ON_ERROR_CONTINUE'` is the exact semantic npsbuild wants \u2014 when 'Visual Studio' fails on a Linux node it should keep going to 'Add Artifactory', and currently the bare `retry(retryLimit)` hard-fails the whole parent. (c) timeLimit per stage prevents a hung `signingTest` from holding the build slot for hours.",
+      "evidence": "repos/pipeline-common/vars/stage.groovy:24-69 (overload with onError), :32-34 (timeout + catchError wrapping), :36-57 (radar.markBuildStep IN_PROGRESS/SUCCESS/FAILED bookend)"
+    },
+    {
+      "pipeline_common_step": "utils.exponentialRetry",
+      "replaces_what_in_npsbuild": "npsbuild.txt:70-81 the hand-rolled `retry(retryLimit) { try { ... } catch (Exception e) { echo ...; sleep 20; throw e } }` block with a flat 20-second wait.",
+      "invocation_shape": "utils.exponentialRetry(retryLimit, 30, 5) {\n    commonTasks(stageName, params.buildNodeLabel)\n}",
+      "benefit": "(a) Exponential backoff (5s, 10s, 20s) \u2014 better behavior on transient Artifactory 503 storms than a fixed 20s. (b) Cumulative timeout cap (default 30 min) \u2014 a stuck stage cannot hold a build node forever, which matters at 40-way fanout \u00d7 per-child waste. (c) Emits `log.warn(\"Attempt N of M failed. Retrying in Xs\")` automatically \u2014 replaces the four hand-rolled `echo` lines (:75-78). (d) Removes the throw/catch boilerplate that currently makes the stage block 12 lines long.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:25-39 (exponentialRetry implementation, timeout + retry + exponential sleep + log.warn)"
+    },
+    {
+      "pipeline_common_step": "orbit.buildSha(value) \u2014 the immutable, Radar-bound setter",
+      "replaces_what_in_npsbuild": "npsbuild.txt:61 `env.BUILD_SHA = \"12345\"` \u2014 direct env-var mutation that bypasses orbit.Store.",
+      "invocation_shape": "orbit.buildSha(\"12345\")  // sets Store.buildSha AND env.BUILD_SHA, once",
+      "benefit": "(a) Correctness: orbit.Store.setBuildSha throws IllegalStateException on a second assignment (`oops(\"build sha\")`), so today's `env.BUILD_SHA = \"12345\"` silently desynchronizes from Store.buildSha \u2014 any downstream pipeline-common step that calls `orbit.buildSha()` getter still reads the original SCM SHA. (b) Wires env.BUILD_SHA in lockstep with Store. (c) If npsbuild really wants to test the immutability contract, it should call orbit.buildSha(\"12345\") and catch the IllegalStateException \u2014 that's the supported way. The current `println env.BUILD_SHA; env.BUILD_SHA=\"12345\"; println env.BUILD_SHA` (:60-62) reads like a deliberate probe but uses the wrong API.",
+      "evidence": "repos/pipeline-common/vars/orbit.groovy:91-97 (Store.setBuildSha enforces single-set), :185-191 (orbit.buildSha sets both Store and env in one call)"
+    },
+    {
+      "pipeline_common_step": "prebuild { ... } \u2014 the mandatory Orbit pre-build stage",
+      "replaces_what_in_npsbuild": "npsbuild.txt:54-58 the bare `buildProfile.addGIT(...)` sitting at the top of `node { }` with no enclosing stage. The mandatory Orbit lifecycle (prebuild \u2192 compile \u2192 ...) is absent.",
+      "invocation_shape": "prebuild {\n    buildProfile.addGIT([\n        instance : \"trellix\",\n        project  : \"/trellix-utilities/secret-cm.git\",\n        branch   : \"2f5abcf34a8f6d193d02b9562c36a31786fa3cfc\",\n    ])\n}",
+      "benefit": "(a) Per prebuild.groovy's javadoc: \"It must be included in all Jenkinsfiles in Orbit.\" npsbuild ships without it \u2014 that's a contract violation flagged by PDSVAL static analysis. (b) Adds the 5-hour default timeout around the SCM checkout (the Git clone on a slow Linux node has no upper bound today). (c) The git checkout becomes a labelled `Prebuild` stage in the Jenkins Stage View and Radar \u2014 currently the addGIT runs in 'no stage' limbo. (d) Sets `env.current_stage = \"Prebuild\"` for crash-trace attribution.",
+      "evidence": "repos/pipeline-common/vars/prebuild.groovy:7 (\"This is a mandatory stage. It must be included in all Jenkinsfiles in Orbit.\"), :20-22 (delegates to stage('Prebuild', timeLimit, body))"
+    },
+    {
+      "pipeline_common_step": "compile { ... } \u2014 the canonical Compile stage wrapper",
+      "replaces_what_in_npsbuild": "npsbuild.txt:64 `stage(\"Testing started on ${params.buildNodeLabel}\")` \u2014 the dynamic outer stage name. Dynamic stage names defeat Jenkins Stage View aggregation (each of the 40 children gets a unique column, the cross-job heatmap is unreadable).",
+      "invocation_shape": "compile {\n    stages.each { stageName ->\n        stage(stageName, 'ON_ERROR_CONTINUE') { ... }\n    }\n}",
+      "benefit": "(a) Stable, queryable stage name across all 40 fanout children \u2014 the Stage View finally aligns columns so 'Compile failed on osx12p66' is visible at a glance. (b) Build-node identity belongs in env/Radar metadata, not the stage name. (c) The Compile stage gets the 5-hour default timeLimit \u2014 currently the outer stage has no timeout. (d) Per `buildKpi()` on line 136 the code already self-describes as `\"Testing from inside of compile().\"` \u2014 adopting compile() makes that log line literally true.",
+      "evidence": "repos/pipeline-common/vars/compile.groovy:20-22 (`compile {}` delegates to `stage('Compile', timeLimit, body)`)"
+    },
+    {
+      "pipeline_common_step": "skipStage(stageName, skipIt) \u2014 for the skipECM/QwietAI gating",
+      "replaces_what_in_npsbuild": "npsbuild.txt:103-109 the `if (!skipEcmLabels.contains(nodeLabel)) { addEcm() } else { echo \"Skipping Add Ecm stage for node label: ${nodeLabel}\" }` pattern, and :110-111 / :122-128 the `if (params.EnableQwietAI == true) { ... }` empty-body fall-throughs.",
+      "invocation_shape": "skipStage(\"compile\", skipEcmLabels.contains(nodeLabel)) {\n    addEcm()\n}",
+      "benefit": "(a) Skipped runs show as 'NOT_BUILT' (greyed-out) in the Jenkins Stage View via `Utils.markStageSkippedForConditional` \u2014 currently they show as PASSED, hiding the fact that ECM was never exercised on sles12 / linuxarm. (b) Radar gets a 'SKIPPED' marker instead of a missing step (today it has no idea the stage ran-or-didn't on that node). (c) Single line replaces the if/else echo dance. CAVEAT: skipStage's allowed names are Compile/Prepackage/Package/Predelivery/Delivery (see :41-87) \u2014 for the 'Add Ecm'/'QwietAI' custom names you'd need either a stage-name remap or a small extension; flag for Orbit team.",
+      "evidence": "repos/pipeline-common/vars/skipStage.groovy:38-88 (case dispatcher), :98-103 (mockStage marks Jenkins + Radar SKIPPED)"
+    },
+    {
+      "pipeline_common_step": "utils.isNullOrEmptyString",
+      "replaces_what_in_npsbuild": "npsbuild.txt:21 `defaultValue: ''` and the absence of any guard \u2014 `params.payload` (:23) is declared but never validated; `params.stageRetryCount` (:32, :40) calls `.toInteger()` on a string param with no null/empty/non-numeric defence. A typo'd retry value crashes all 40 children with NumberFormatException at line 40 before any stage runs.",
+      "invocation_shape": "def retryLimit = utils.isNullOrEmptyString(params.stageRetryCount) ? 3 : params.stageRetryCount.toInteger()",
+      "benefit": "(a) Same null/empty/'null'/whitespace semantics used everywhere else in pipeline-common \u2014 consistent error story. (b) Fail-soft to a sensible default rather than crashing the fanout. (c) `utils.isNullOrEmptyInMap` is also relevant for the `buildProfile.addGIT/addOrbit` maps so a typo in `project:` doesn't go to Artifactory as a literal `null` string.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:83-88 (isNullOrEmptyString), :100-108 (isNullOrEmptyInMap)"
+    },
+    {
+      "pipeline_common_step": "utils.splitJenkinsJobName",
+      "replaces_what_in_npsbuild": "npsbuild.txt has no centralized identity \u2014 when one of 40 children fails, the log says `[FAILURE IN ${stageName}]` (:75) with no product/component/buildNodeLabel/JOB_NAME context. Operators have to reconstruct the failure provenance from the URL.",
+      "invocation_shape": "def jobInfo = utils.splitJenkinsJobName()\nlog.error(\"NPS smoke FAIL \u2014 product=${jobInfo.product} component=${jobInfo.component} node=${params.buildNodeLabel} stage=${stageName}: ${e.message}\")",
+      "benefit": "(a) Failure messages auto-tag with product/component pulled from env.JOB_NAME \u2014 when TriggerJobs.txt fires 40 parallel children, the consolidated email/Radar entry is greppable by node label without manual parsing. (b) Sets env.BUILD_PARAM_PRODUCT / env.BUILD_PARAM_COMPONENT (via defineBuildParameters, :287-292) which the notify.notifyBuild template consumes \u2014 currently the failure email lacks structured fields. (c) Free win \u2014 utils already maintains it; we just need to call it.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:304-327 (splitJenkinsJobName), :287-292 (defineBuildParameters consumer)"
+    },
+    {
+      "pipeline_common_step": "global() \u2014 the namespace bootstrap call",
+      "replaces_what_in_npsbuild": "npsbuild.txt:104 the hard-coded list `['sles12', 'sles15', 'linuxarm-al2023x64-orbit-image-builder', ...]` and :123 the hard-coded `[\"w2k16-base-orbit\", \"linux-centos6-orbit\", \"rhel72\", \"rhel9\", ...]` are scattered inline. Other Orbit fleet probes will copy-paste-drift these.",
+      "invocation_shape": "global()  // first call inside node { }\n// then read centralized config:\ndef skipEcmLabels = global.ECM_EXCLUDED_NODES\ndef qwietAiExcludedNodes = global.QWIETAI_EXCLUDED_NODES",
+      "benefit": "(a) The pipeline-common idiom for any step touching shared state (utils.disconnectDriveMapping:537, notify.notifyBuild:36, utils.mapNetworkFolder:691 all call global() first). (b) Today `global.groovy` already holds path tables, proxy config, Radar URL map, drive-letter pool \u2014 adding `ECM_EXCLUDED_NODES` / `QWIETAI_EXCLUDED_NODES` as a getter (one PR to pipeline-common) means every fleet probe shares the truth; node-image deprecations stop silently rotting in npsbuild. (c) Validates env.RADAR_API et al up front instead of NPE'ing inside an inner stage. RECOMMEND a follow-up pipeline-common PR adding these getters; npsbuild adopts on landing.",
+      "evidence": "repos/pipeline-common/vars/global.groovy:10-15 (CpsScript with read-only setProperty), :25-26 (existing list-style getters), :85-127 (radarUrl map pattern to mirror for node exclusion lists)"
+    },
+    {
+      "pipeline_common_step": "notify.notifyBuild + env.EMAIL_ON_STARTED / env.EMAIL_ONLY_ON_FAILURE",
+      "replaces_what_in_npsbuild": "npsbuild.txt:3 `env.EMAILONLYONFAILURE = 'true'` is correct-ish (notify falls back to it at :106-108) but there is NO `notify.notifyBuild(...)` call anywhere in the file. A failed child sends nothing \u2014 TriggerJobs.txt:propagate=false suppresses parent failure too, so a broken node image can go unnoticed indefinitely.",
+      "invocation_shape": "// at top of file:\nenv.EMAIL_ONLY_ON_FAILURE = 'true'   // preferred modern name; EMAILONLYONFAILURE is the legacy fallback\nenv.EMAIL_ON_STARTED = 'false'        // suppress the 40-way STARTED storm\n\nnode(params.buildNodeLabel) {\n    try {\n        notify.notifyBuild('STARTED')   // no-op because EMAIL_ON_STARTED=false\n        // ... existing body ...\n        notify.notifyBuild('PASSED')\n    } catch (Throwable e) {\n        notify.notifyBuild('FAILED')\n        throw e\n    }\n}",
+      "benefit": "(a) When a fleet probe actually catches a broken image, the email-DL gets a structured FAILED notification with build URL, Radar URL, and CauseChain \u2014 today the only way to know is to scroll the parent TriggerJobs console. (b) `EMAIL_ON_STARTED=false` is the documented switch to suppress 40 STARTED emails at trigger time (:99-102 sendStarted logic). (c) Renaming `EMAILONLYONFAILURE` \u2192 `EMAIL_ONLY_ON_FAILURE` aligns with the modern key (:104-108 \u2014 both work, but the modern one is read first).",
+      "evidence": "repos/pipeline-common/vars/notify.groovy:99-108 (sendStarted / sendOnlyOnFailure precedence rules), :118-121 (failNotify/startNotify/successNotify logic), :141-227 (template + email body construction)"
+    },
+    {
+      "pipeline_common_step": "Drop dead-code helpers getJavaHome / checkJavaVersions / isUnix(nodeLabels)",
+      "replaces_what_in_npsbuild": "npsbuild.txt:293-336 \u2014 three helper functions (44 lines, 13% of the file) that no caller invokes. The custom `isUnix(nodeLabels)` (:334) also shadows the pipeline-builtin `isUnix()` Jenkins step, which is a subtle CPS hazard.",
+      "invocation_shape": "// Delete lines 293-336 entirely.\n// For OS detection elsewhere use the pipeline-builtin isUnix() (no argument) \u2014 Jenkins infers from the current node.\nif (isUnix()) {\n    sh \"...\"\n} else {\n    bat \"...\"\n}",
+      "benefit": "(a) Dead code rots \u2014 these helpers reference hard-coded Java paths (/opt/apps/java/jdk-17.0.13+11, C:\\Tools\\OpenJDK\\microsoft-jdk-17.0.13) that will silently 404 next image rotation, and a future contributor will try to use them. (b) Custom `isUnix(label)` parses the label string for substrings 'nix'/'los'/'nux' \u2014 wrong abstraction; the Jenkins-builtin `isUnix()` knows for sure because it's executing on the node. (c) Shrinks the canonical fleet probe by 13% and lowers maintenance surface.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:737-757 (silentCmd uses the BUILTIN `isUnix()` with no args, the correct pattern), throughout pipeline-common (every isUnix() call is parameterless)"
+    },
+    {
+      "pipeline_common_step": "utils.getNodeVar \u2014 DO NOT adopt (deprecated)",
+      "replaces_what_in_npsbuild": "N/A \u2014 npsbuild.txt does not currently call it. Flagging because the original audit asked us to consider it.",
+      "invocation_shape": "// Do not introduce. utils.getNodeVar is @Deprecated (utils.groovy:769).\n// For env-var reads inside a node {} block, the Jenkins env binding already works on both OSes \u2014 just use env.JAVA_HOME directly.",
+      "benefit": "Keeps npsbuild off a deprecation path; the OS-aware shell hop is unnecessary because env.* is already cross-platform inside a node{}.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:769-781 (`@Deprecated private def getNodeVar(String varName)` + the `deprecated()` warning)"
+    },
+    {
+      "pipeline_common_step": "Replace `node(params.buildNodeLabel)` raw \u2014 keep `node`, drop the deprecated `buildnode`",
+      "replaces_what_in_npsbuild": "npsbuild.txt:52 \u2014 currently uses `node(params.buildNodeLabel) { ... }` which is correct. NOT recommending adoption of `buildnode()`; flagging because the original audit asked us to evaluate it.",
+      "invocation_shape": "// Keep as-is: node(params.buildNodeLabel) { ... }\n// Do NOT switch to buildnode(params.buildNodeLabel) \u2014 buildnode.groovy is @Deprecated and just calls node() internally with a deprecation warning.",
+      "benefit": "Avoids a no-op refactor onto a step that's slated for removal. The pipeline-common team's own documented direction is `node()` \u2014 buildnode.groovy is a one-line wrapper around node() that exists solely to print a deprecation warning. AMCoreSoak.groovy:185 still uses buildnode() and shouldn't be the template.",
+      "evidence": "repos/pipeline-common/vars/buildnode.groovy:1-7 (entire file: `@Deprecated([\"node()\"]) def call(...) { deprecated(); node(label, machineAttributes, closure) }`)"
+    },
+    {
+      "pipeline_common_step": "rethrow(e, msg, includeStack) \u2014 for the inner stage catch",
+      "replaces_what_in_npsbuild": "npsbuild.txt:74-80 the `catch (Exception e) { echo \"--- [FAILURE IN ${stageName}] ---\"; echo \"Error: ${e.message}\"; echo \"Waiting 20 seconds before retry...\"; sleep 20; throw e }` block \u2014 `throw e` loses the original cause-chain context for Radar/CauseChain telemetry.",
+      "invocation_shape": "catch (Throwable e) {\n    log.warn(\"Stage ${stageName} attempt failed: ${e.message}\")\n    sleep(20)\n    rethrow(e, \"npsbuild ${stageName} on ${params.buildNodeLabel}\", true)\n}",
+      "benefit": "(a) `rethrow` preserves the original stack while annotating with stage+node context \u2014 when the Radar BuildLog and notify email render the CauseChain (notify.notifyBuild:218 `tokenMap += [\"%CAUSECHAIN%\": env.CAUSECHAIN]`), operators see 'npsbuild Visual Studio on osx12p66' as the root cause, not a bare NumberFormatException. (b) Catches `Throwable` (not `Exception`) \u2014 important because Jenkins `error` step throws `AbortException` extends Error in some paths, which `Exception` misses. (c) Consistent with utils.searchAndReplace, utils.mapNetworkFolder, utils.checkoutBuildSHA which all use rethrow().",
+      "evidence": "repos/pipeline-common/vars/rethrow.groovy (the dedicated step), and call sites: repos/pipeline-common/vars/utils.groovy:217-220, :449-450, :517-518, :720-725, :1450-1453"
+    }
+  ]
+}

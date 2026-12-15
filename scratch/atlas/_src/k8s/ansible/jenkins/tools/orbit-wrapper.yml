@@ -1,0 +1,15 @@
+- name: Create folder for orbit_pypeline
+  file:
+    path: /opt/apps/orbit-pypeline
+    state: directory
+    owner: orbit
+    group: orbit
+    mode: '0774'
+
+- name: Copy orbit_pypeline wrapper
+  copy:
+    src: files/orbit_pypeline/orbit
+    dest: /opt/apps/orbit-pypeline/orbit
+    owner: orbit
+    group: orbit
+    mode: '0755'

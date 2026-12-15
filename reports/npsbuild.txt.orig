@@ -1,0 +1,390 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+env.DEBUGLEVEL = '4'
+
+properties([
+    parameters([
+        string(
+            defaultValue: 'w2k16_latest',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        string(
+            defaultValue: '',
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+            name: 'payload'
+        ),
+        booleanParam(
+            name: "EnableQwietAI",
+            description: "Enable QwietAI Windows",
+            defaultValue: false
+        ),
+        // NEW: Configuration for retries
+        string(
+            name: 'stageRetryCount',
+            defaultValue: '3',
+            description: 'How many times to retry a failed stage (for network stability)'
+        )
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+def retryLimit = params.stageRetryCount.toInteger()
+
+def stages = [
+    "Build KPI",
+    "QwietAI",
+    "Add Git",
+    "Visual Studio",
+    "Add Artifactory",
+    "Signing Test",
+    "Mac OSX Signing",
+    "Android Signing",
+    "Linux Kernel Signing",
+    "Add Orbit"
+]
+
+node(params.buildNodeLabel) {
+    // Stage: Initial Git Setup
+    buildProfile.addGIT([
+        instance : "trellix",
+        project: "/trellix-utilities/secret-cm.git",
+        branch : "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc",
+    ])
+
+    println env.BUILD_SHA
+    env.BUILD_SHA = "12345"
+    println env.BUILD_SHA
+
+    stage("Testing started on ${params.buildNodeLabel}") {
+        stages.each { stageName ->
+            // Re-using the 'steps.stage' wrapper logic
+            stage(stageName) {
+                def startTime = System.currentTimeMillis()
+                try {
+                    // RETRY BLOCK: Handles network issues
+                    retry(retryLimit) {
+                        try {
+                            commonTasks(stageName, params.buildNodeLabel)
+                        } catch (Exception e) {
+                            echo "--- [FAILURE IN ${stageName}] ---"
+                            echo "Error: ${e.message}"
+                            echo "Waiting 20 seconds before retry..."
+                            sleep 20
+                            throw e // Triggers the next attempt in the retry block
+                        }
+                    }
+                } finally {
+                    // DURATION CALCULATION
+                    def endTime = System.currentTimeMillis()
+                    def duration = (endTime - startTime) / 1000
+                    echo "--------------------------------------------------------"
+                    echo "FINISHED STAGE: ${stageName}"
+                    echo "DURATION: ${duration} seconds"
+                    echo "--------------------------------------------------------"
+                }
+            }
+        }
+    }
+}
+
+def commonTasks(String stageName, String nodeLabel) {
+    if (stageName == "Add Artifactory") {
+        addArtifactory()
+    } else if (stageName == "Signing Test") {
+        signingTest(nodeLabel)
+    } else if (stageName == "Mac OSX Signing") {
+        macOsxSigningTest()
+    } else if (stageName == "Android Signing") {
+        androidSigningTest()
+    } else if (stageName == "Linux Kernel Signing") {
+        linuxKernelSigningTest()
+    } else if (stageName == "Add Git") {
+        addGit()
+    } else if (stageName == "Add Ecm") {
+        def skipEcmLabels = ['sles12', 'sles15', 'linuxarm-al2023x64-orbit-image-builder', 'linuxarm-rh9x64-orbit-image-builder', 'linux-centos6-orbit','linux-RHELS9x64-orbit-image-builder']
+        if (!skipEcmLabels.contains(nodeLabel)) {
+            addEcm()
+        } else {
+            echo "Skipping Add Ecm stage for node label: ${nodeLabel}"
+        }
+    } else if (stageName == "Add Orbit" && env.ORBIT_BUILD_ENV == "staging") {
+        addOrbit()
+    } else if (stageName == "Visual Studio" && nodeLabel.startsWith('w')) {
+        if (nodeLabel == "w10_echelon_latest" || nodeLabel == "w10_latest" || nodeLabel == "w2k16-base-orbit" || nodeLabel == "w2k16-dlp-orbit" || nodeLabel == "w2k16_latest_bfa" || nodeLabel == "w2k22-docker-orbit" || nodeLabel == "w2k22-orbit") {
+            if (params.EnableQwietAI == true) { buildKpiWin() }
+        } else {
+            if (params.EnableQwietAI == true) { visualStudio2015() }
+        }
+    } else if (stageName == "Build KPI") {
+        println ">>>>>>"
+        buildKpi()
+    } else if (stageName == "QwietAI") {
+        if (params.EnableQwietAI == true) {
+            def qwietAiExcludedNodes = ["w2k16-base-orbit", "linux-centos6-orbit", "rhel72", "rhel9", "sles12", "sles15", "ubuntu1404", "w2k22-docker-orbit", "w2k22-orbit"]
+            if (qwietAiExcludedNodes.contains(nodeLabel)) {
+                println "QwietAI not needed for node: ${nodeLabel}"
+            } else {
+                qwietAI()
+            }
+        }
+    }
+}
+
+// --- ALL HELPER FUNCTIONS PRESERVED ---
+
+def buildKpi() {
+    log.info("Testing from inside of compile().")
+    buildKPIs([
+        buildCommand: "echo Hello World!",
+        buildLog: "buildKPI_build.log"
+    ])
+}
+
+def qwietAI() {
+    buildProfile.addGIT([
+        instance : "trellix",
+        project: "/trellix-utilities/secret-cm.git",
+        branch : "master",
+        target : "newQwiet"
+    ])
+    buildKPIs([
+        buildDir : "${env.WORKSPACE}/newQwiet",
+        buildCommand: "echo Hello World!",
+        buildLog : "test.log",
+        enableBullseye: false,
+        enableQwietAI : true,
+        qwietAIPathToCode: "${env.WORKSPACE}/newQwiet/ConsoleApplication3/ConsoleApplication3",
+    ])
+}
+
+def addArtifactory() {
+    buildProfile.addArtifactory([
+        files: ["SecureAssist-release-unsigned.apk"],
+        root: "isecg-test-appbuild-local/sign_testfiles/apksign/",
+    ])
+    buildProfile.addArtifactory([
+        files: ["test.exe"],
+        root: "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+    ])
+    buildProfile.addArtifactory([
+        files: ["MDCC_5.3.1.zip"],
+        root : "isecg-test-appbuild-local/epoExtSigning/",
+    ])
+}
+
+def addEcm() {
+    buildProfile.addECM([
+        project: "EPO",
+        version: "5.2.0",
+        configType: "Release",
+        files: [("\\Release\\naepodal.dll"): "epo\\"]
+    ])
+    buildProfile.addECM(
+        project: 'AVEngine',
+        buildNumber: '10107',
+        packageNumber: '4',
+        version: '6700',
+        files: ["**":"epo\\"]
+    )
+}
+
+def addOrbit() {
+    buildProfile.addOrbitBuild([
+        project: "TEST RESOURCES",
+        component: "COMPONENT_1",
+        componentVersion: "1.0.0",
+        files: "component-1.txt",
+        milestone: "RELEASED TO POINT-PRODUCTS (RTP)",
+        useExactMilestone: "true"
+    ])
+    remediationbo = buildProfile.addOrbit([
+        project: "orbit-product-testing-shared",
+        component: "products",
+        componentVersion: "5.0.0",
+        buildNumber: "2250",
+    ])
+    jcmcontent = buildProfile.addOrbitPackage([
+        project: "orbit-product-testing-shared",
+        component: "products",
+        componentVersion: "10.7.5",
+        buildNumber: "56",
+        packageNumber: "1",
+    ])
+    newBuildtwo = buildProfile.addOrbit([
+        project: "ProTeTo",
+        component: "GeneralTesting",
+        componentVersion: "10.7.0",
+        buildNumber: "133",
+    ])
+    newBuildfour = buildProfile.addOrbit([
+        project: "ProTeTo",
+        component: "GeneralTesting",
+        componentVersion: "10.7.0",
+        buildNumber: "135",
+    ])
+    packageTrellix = buildProfile.addOrbitPackage([
+        project: "deepanshu-tests",
+        component: "s3-validation",
+        componentVersion: "10.7.0",
+        buildNumber: "8",
+        packageNumber: "34",
+    ])
+}
+
+def buildKpiWin() {
+    buildProfile.addGIT([
+        instance : "trellix",
+        project: "/trellix-utilities/secret-cm.git",
+        branch : "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc",
+    ])
+    buildKPIs([
+        buildCommand: "echo Hello World!",
+        buildLog: "buildKPI_build.log",
+    ])
+}
+
+def visualStudio2015() {
+    buildProfile.addGIT([
+        instance : "trellix",
+        project: "/trellix-utilities/secret-cm.git",
+        branch : "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc",
+    ])
+    visualstudio([
+        version: "2015",
+        solutionFile: pwd() + "\\Windows\\VS2015.sln",
+        targets: "RELEASE|Win32",
+        logName: "helloWorld_windows.log",
+        vsEdition: "2015",
+        language: "csharp",
+        pathToCode: env.WORKSPACE
+    ])
+}
+
+def signingTest(String nodeLabel) {
+    if (nodeLabel == "linuxarm-rh9x64-orbit-image-builder" || nodeLabel == "linuxarm-al2023x64-orbit-image-builder") {
+        buildProfile.addArtifactory([
+            files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys" ],
+            root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+        ])
+        signing(files: ["test.exe"], type: 'sha2_csph')
+    } else {
+        buildProfile.addArtifactory([
+            files : ["test.cab","test.cat","test.com","test.dll","test.exe", "test.msi", "test.ps1", "test.psm1" ,"test.sys" ],
+            root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",
+        ])
+        signing(files: ["test.exe"], type: 'sha2')
+    }
+}
+
+// --- PDSX-383: signing flavors ported from signing-sha2 branch ---
+// Pure cross-OS: each helper uses only OS-agnostic Jenkins steps
+// (Artifactory.server.download / buildProfile.addGIT / dir / signing).
+// No sh/bat/cp — runs on linux, mac, windows alike.
+
+def macOsxSigningTest() {
+    buildProfile.addGIT([
+        instance: "trellix",
+        project : "/trellix-utilities/daggarwa-test",
+        branch  : "master"
+    ])
+    dir("${env.WORKSPACE}/trellix_osx_sign/codesign") {
+        signing(
+            type         : 'mac_osx_bin_sign',
+            configuration: 'CURRENT',
+            customCert   : 'fireeye',
+            files        : ["safariapp.tar.gz"]
+        )
+    }
+}
+
+def androidSigningTest() {
+    def server = Artifactory.server('TRELLIX_PROD')
+    server.download('''{
+        "files": [
+            {"pattern":"isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk","flat":true}
+        ]
+    }''', Artifactory.newBuildInfo())
+    signing.androidSign([files: ["SecureAssist-release-unsigned.apk"]])
+}
+
+def linuxKernelSigningTest() {
+    def server = Artifactory.server('TRELLIX_PROD')
+    server.download('''{
+        "files": [
+            {"pattern":"isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/mfe_aac_1007141206.ko","flat":true}
+        ]
+    }''', Artifactory.newBuildInfo())
+    signing(
+        type         : 'linux_kernel_sign',
+        configuration: 'current',
+        files        : ["mfe_aac_1007141206.ko"]
+    )
+}
+
+def addGit() {
+    buildProfile.addGIT([
+        instance: "trellix",
+        project: "/trellix-utilities/daggarwa-test",
+        branch: "master",
+    ])
+/* buildProfile.addGIT([
+        instance: "shared",
+        project: "trellix-shared/AVEngine",
+        branch: "master",
+        target: "${env.WORKSPACE}",
+    ]) */
+}
+
+def getJavaHome(nodeLabels) {
+    def javaHome = null
+    if (nodeLabels?.startsWith("w")) {
+        try {
+            javaHome = powershell(returnStdout: true, script: '$env:JAVA_HOME').trim()
+            //javaHome = "No Installation required!!"
+        } catch (Exception e) { println "Error: ${e.message}" }
+    } else if (nodeLabels?.contains("nix") || nodeLabels?.contains("los") || nodeLabels?.contains("nux") || nodeLabels?.contains("linux") || nodeLabels?.contains("osx")) {
+        try {
+            javaHome = nodeLabels?.contains("osx") ? "Check Not needed for OSX." : "Check Not needed for linux."
+        } catch (Exception e) { println "Error: ${e.message}" }
+    }
+    return javaHome
+}
+
+def checkJavaVersions(javaHome, nodeLabels) {
+    if (javaHome) {
+        try {
+            def versionOutput = ""
+            if (isUnix(nodeLabels)) {
+                def cmd = nodeLabels.contains("osx") ? "/opt/apps/java/jdk-17.0.13+11/Contents/Home/bin/java" : "/lib/java/jdk-17.0.13+11/bin/java"
+                versionOutput = sh(returnStdout: true, script: "${cmd} -version 2>&1").trim()
+            } else {
+                versionOutput = powershell(returnStdout: true, script: "& \"C:\\Tools\\OpenJDK\\microsoft-jdk-17.0.13\\bin\\java\" -version 2>&1").trim()
+            }
+
+            if (!isUnix(nodeLabels) && versionOutput.startsWith("java.exe: ")) {
+                versionOutput = versionOutput.substring("java.exe: ".length()).trim()
+            }
+
+            if (versionOutput.contains("17.0")) {
+                println "Primary Java 17 found."
+            } else {
+                throw new Exception("Java version mismatch or home not found!")
+            }
+        } catch (Exception e) {
+            throw new Exception("Java Home not found!!! Error: ${e.message}")
+        }
+    }
+}
+
+def isUnix(nodeLabels) {
+    return nodeLabels?.contains("nix") || nodeLabels?.contains("los") || nodeLabels?.contains("nux") || nodeLabels?.contains("linux") || nodeLabels?.contains("osx")
+}

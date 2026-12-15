@@ -1,0 +1,57 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+// Define environment variables for the build
+env.BUILDVERSION = '0.0.1'
+env.DEBUGLEVEL = '4'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/SIGNING_SERVICE_WIN_WORKER' // Adjust if needed
+
+// Define the build node where this Jenkinsfile will execute
+buildnode('w2k22-docker-orbit') { // This should be a Windows agent capable of Docker
+    // Stage: Pre-build - Checkout source code
+    prebuild {
+        // Clone the orbit-validation repository into the 'files' directory
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-utilities/orbit-validation",
+            branch: "master",
+            target: "files" // This will clone the repo into a directory named 'files'
+        ])
+    }
+
+    // Stage: Compile - Build and test Docker images
+    compile {
+        // Work within the 'files' directory where the repository was cloned
+        dir("files") {
+            // --- Test Case 1: Dockerfile with ENTRYPOINT ---
+            // Copy Dockerfile-Windows.txt to Dockerfile
+            // The 'F' prevents prompting if Dockerfile already exists.
+            echo "Copying Dockerfile-Windows.txt to Dockerfile for build with ENTRYPOINT"
+            bat "echo F | xcopy /F /Y ${env.WORKSPACE}\\files\\Dockerfiles\\Dockerfile-Windows.txt ${env.WORKSPACE}\\files\\Dockerfiles\\Dockerfile"
+
+            // Build and test the Docker image with ENTRYPOINT
+            println("Running Docker Build and Test for Dockerfile with ENTRYPOINT (Windows)")
+            orbitDocker([
+                project: 'signing-win-worker-entrypoint-test', // Unique project name for clarity
+                distribution: 'dockerfiles', // *** CHANGED TO LOWERCASE 'dockerfiles' ***
+                image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+            ])
+
+            // --- Test Case 2: Dockerfile without ENTRYPOINT ---
+            println("Running Docker Build and Test for Dockerfile without ENTRYPOINT (Windows)")
+            // Copy Dockerfile-Windows-No-Entrypoint.txt to Dockerfile
+            bat "echo F | xcopy /F /Y ${env.WORKSPACE}\\files\\Dockerfiles\\Dockerfile-Windows-No-Entrypoint.txt ${env.WORKSPACE}\\files\\Dockerfiles\\Dockerfile"
+
+            // Build and test the Docker image without ENTRYPOINT
+            orbitDocker([
+                project: 'signing-win-worker-no-entrypoint-test', // Unique project name for clarity
+                distribution: 'dockerfiles', // *** CHANGED TO LOWERCASE 'dockerfiles' ***
+                image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+            ])
+        }
+    }
+
+    // Stage: Delivery (can be left empty if not delivering artifacts)
+    delivery {
+        // Add any post-build delivery steps here, e.g., pushing to a registry
+    }
+}

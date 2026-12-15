@@ -1,0 +1,541 @@
+<!doctype html><meta charset=utf-8><title>Orbit infrastructure atlas</title>
+<meta name="claude:search" content="A long-form reference manual for the Orbit CI/CD platform: Radar, per-product Jenkins controllers, pipeline-common, orbit-provisioner, Terraform, build nodes (NPS, CDA, orbit-pypeline), credentials, operations and release validation. Readers move through numbered chapters from a sticky index, with hand-drawn architecture diagrams, reference tables and a glossary. It reads like an engineering field manual or architecture handbook.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: engineering field manual. Sticky chapter index on the left, one reading column, wide figures. */
+:root {
+  --paper: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #17202a;
+  --muted: #586473;
+  --rule: #d7dde5;
+  --rule-strong: #9aa6b4;
+  --accent: #0b6b72;
+  --accent-soft: #d9eeee;
+  --warn: #8c5300;
+  --warn-soft: #f8ecd8;
+  --code-bg: #eaeef3;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.1875rem;
+  --step-2: 1.5rem;
+  --step-3: 2.125rem;
+  --step-4: clamp(2.25rem, 5vw, 3.5rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f141a; --panel: #161d25; --ink: #e4e9ef; --muted: #98a4b3; --rule: #27313d;
+    --rule-strong: #4a5868; --accent: #4cbcc3; --accent-soft: #12353a; --warn: #f0b35b;
+    --warn-soft: #34260f; --code-bg: #1b232e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f141a; --panel: #161d25; --ink: #e4e9ef; --muted: #98a4b3; --rule: #27313d;
+  --rule-strong: #4a5868; --accent: #4cbcc3; --accent-soft: #12353a; --warn: #f0b35b;
+  --warn-soft: #34260f; --code-bg: #1b232e; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.62;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.layout {
+  max-width: 1280px; margin: 0 auto;
+  display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 3rem;
+}
+
+/* ---------- index ---------- */
+.index { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; max-height: 100vh; overflow-y: auto; padding-block: 2rem; }
+.index summary { list-style: none; cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-block: 0.25rem; }
+.index summary::-webkit-details-marker { display: none; }
+.index ol { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+.index ul { list-style: none; margin: 0.15rem 0 0.5rem 2.1rem; padding: 0; display: none; }
+.index li.active ul, .index li:focus-within ul { display: grid; gap: 0.1rem; }
+.index a { text-decoration: none; color: var(--ink); }
+.toc-ch { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.5rem; align-items: baseline; padding: 0.3rem 0.5rem; border-radius: 6px; font-weight: 500; font-size: 0.9375rem; line-height: 1.35; }
+.toc-ch:hover { background: var(--accent-soft); }
+.toc-n { font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); font-variant-numeric: tabular-nums; }
+li.active > .toc-ch { background: var(--accent-soft); color: var(--accent); }
+li.active > .toc-ch .toc-n { color: var(--accent); }
+.index ul a { font-size: var(--step--1); color: var(--muted); display: block; padding: 0.12rem 0; line-height: 1.4; }
+.index ul a:hover { color: var(--accent); }
+
+/* ---------- hero ---------- */
+.hero { padding-block: 3.5rem 2rem; border-bottom: 1px solid var(--rule); }
+.hero .kicker { font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); letter-spacing: 0.04em; margin: 0 0 1rem; }
+.hero h1 { font-family: var(--font-display); font-weight: 800; font-size: var(--step-4); line-height: 1.02; letter-spacing: -0.02em; margin: 0; text-wrap: balance; max-width: 16ch; }
+.hero p.sub { font-size: var(--step-1); color: var(--muted); max-width: 60ch; margin: 1.25rem 0 0; }
+.hero dl { display: flex; flex-wrap: wrap; gap: 0.5rem 2.5rem; margin: 2rem 0 0; }
+.hero dl div { display: grid; gap: 0.1rem; }
+.hero dt { font-size: var(--step--1); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.hero dd { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: var(--step-2); font-variant-numeric: tabular-nums; }
+.layers { margin: 2rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; list-style: none; }
+.layers a { display: inline-block; font-family: var(--font-mono); font-size: var(--step--1); padding: 0.25rem 0.6rem; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); text-decoration: none; }
+.layers a:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- chapters ---------- */
+main { min-width: 0; padding-bottom: 6rem; }
+.chapter { padding-block: 3.5rem 1rem; border-bottom: 1px solid var(--rule); max-width: 980px; }
+.chapter-head { margin-bottom: 1.5rem; }
+.eyebrow { font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); text-transform: uppercase; letter-spacing: 0.1em; margin: 0 0 0.5rem; }
+.chapter h2 { font-family: var(--font-display); font-weight: 800; font-size: var(--step-3); line-height: 1.1; letter-spacing: -0.015em; margin: 0; text-wrap: balance; }
+.lede { font-size: var(--step-1); color: var(--muted); margin: 0.9rem 0 0; max-width: 64ch; }
+.chapter h3 { font-family: var(--font-display); font-weight: 700; font-size: var(--step-2); line-height: 1.2; margin: 2.75rem 0 0.75rem; text-wrap: balance; }
+.chapter h4 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-1); margin: 1.75rem 0 0.5rem; }
+.chapter p, .chapter li { max-width: 68ch; }
+.chapter p { margin: 0 0 1rem; }
+.chapter ul, .chapter ol { padding-left: 1.3rem; margin: 0 0 1.1rem; display: grid; gap: 0.35rem; }
+code { font-family: var(--font-mono); font-size: 0.875em; background: var(--code-bg); padding: 0.08em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.path { font-family: var(--font-mono); font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
+pre.code { background: var(--code-bg); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; margin: 0 0 1.25rem; line-height: 1.5; }
+pre.code code { background: none; padding: 0; font-size: 0.8125rem; overflow-wrap: normal; white-space: pre; }
+
+.table-wrap { overflow-x: auto; margin: 0 0 1.5rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+table.spec { border-collapse: collapse; width: 100%; font-size: 0.875rem; line-height: 1.45; }
+table.spec th { text-align: left; font-weight: 600; font-size: var(--step--1); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--code-bg); padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.spec td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.spec tr:last-child td { border-bottom: 0; }
+table.spec td code { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+table.spec td { overflow-wrap: anywhere; }
+table.spec th:first-child, table.spec td:first-child { min-width: 7rem; }
+table.spec td:first-child { font-variant-numeric: tabular-nums; }
+
+aside.note { border: 1px solid var(--rule); border-left: 3px solid var(--accent); background: var(--panel); border-radius: 6px; padding: 0.8rem 1rem; margin: 0 0 1.25rem; max-width: 68ch; font-size: 0.9375rem; }
+aside.note.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+aside.note.warn strong:first-child { color: var(--warn); }
+aside.note strong:first-child { color: var(--accent); }
+
+dl.terms { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: 0.6rem 1.5rem; margin: 0 0 1.5rem; max-width: 76ch; }
+dl.terms dt { font-weight: 600; }
+dl.terms dd { margin: 0; color: var(--ink); }
+dl.glossary dt { font-family: var(--font-mono); font-size: 0.875rem; font-weight: 500; }
+dl.glossary dt strong { font-weight: 600; }
+.kind { display: block; font-family: var(--font-body); font-size: 0.75rem; color: var(--muted); font-weight: 400; text-transform: uppercase; letter-spacing: 0.05em; }
+
+ol.steps { list-style: none; counter-reset: step; padding-left: 0; gap: 0.6rem; }
+/* Block layout with an absolutely placed counter: a grid here would turn every inline child
+   (strong, text, code) into its own grid cell and squeeze code into the number column. */
+ol.steps > li { counter-increment: step; display: block; position: relative; padding-left: 2.6rem; max-width: 72ch; min-height: 1.8rem; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.1rem; font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; }
+
+
+.code-cap { font-size: var(--step--1); color: var(--muted); margin: 0.25rem 0 0.4rem; }
+.chapter h4 + .code-cap { margin-top: -0.25rem; }
+.qa { border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); padding: 0.9rem 1.1rem; margin: 0 0 1rem; max-width: 76ch; }
+.qa .q { font-family: var(--font-display); font-weight: 700; font-size: 1.0625rem; margin: 0 0 0.5rem; }
+.qa .q::before { content: "Q"; font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 0.35rem; margin-right: 0.55rem; vertical-align: 0.1em; }
+.qa .a p:last-child, .qa .a ul:last-child, .qa .a pre:last-child { margin-bottom: 0; }
+.qa .a { border-left: 2px solid var(--rule); padding-left: 0.9rem; }
+
+/* ---------- diagrams ---------- */
+figure.diagram { margin: 1.5rem 0 2rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem; overflow-x: auto; max-width: 100%; }
+figure.diagram svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--ink); }
+figure.diagram figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.75rem; max-width: 70ch; position: sticky; left: 0; }
+figure.diagram .box { fill: var(--panel); stroke: var(--rule-strong); stroke-width: 1.2; }
+figure.diagram .box.hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+figure.diagram .zone { fill: none; stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 5 4; }
+figure.diagram .t { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
+figure.diagram .t.s { fill: var(--muted); font-size: 11px; }
+figure.diagram .t.b { font-weight: 600; }
+figure.diagram .t.z { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+figure.diagram .edge { fill: none; stroke: var(--ink); stroke-width: 1.3; opacity: 0.72; }
+figure.diagram .edge.dash { stroke-dasharray: 5 4; }
+figure.diagram .edge.hot { stroke: var(--accent); stroke-width: 1.8; opacity: 1; }
+figure.diagram .ah { fill: var(--ink); }
+
+.colophon { color: var(--muted); font-size: var(--step--1); padding-block: 2rem; max-width: 70ch; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .index { position: static; max-height: none; padding-block: 1rem 0; border-bottom: 1px solid var(--rule); }
+  .index summary { font-size: var(--step-0); }
+  .index summary::after { content: " +"; }
+  .index details[open] summary::after { content: " –"; }
+  .hero { padding-block: 2rem 1.5rem; }
+  dl.terms { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  dl.terms dd { margin-bottom: 0.6rem; }
+}
+</style>
+
+<div class="layout">
+  <nav class="index" aria-label="Chapters">
+    <details id="toc" open>
+      <summary>Chapters</summary>
+      <ol>
+
+      </ol>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero" hidden>
+      <p class="kicker">Orbit platform · reference manual</p>
+      <h1>Orbit infrastructure atlas</h1>
+      <p class="sub">How the Orbit CI/CD platform is built and how its parts talk to each other: Radar, the per-product Jenkins controllers, pipeline-common, orbit-provisioner and Terraform, the build-node fleet, credentials, operations and release validation.</p>
+      <dl>
+        <div><dt>Chapters</dt><dd>-</dd></div>
+        <div><dt>Diagrams</dt><dd>-</dd></div>
+        <div><dt>Words</dt><dd>-</dd></div>
+      </dl>
+      <ul class="layers" aria-label="Jump to a layer">
+        <li><a href="#radar">Radar</a></li>
+        <li><a href="#jenkins">Jenkins</a></li>
+        <li><a href="#pipeline">pipeline-common</a></li>
+        <li><a href="#provisioning">Provisioner + Terraform</a></li>
+        <li><a href="#nodes">NPS · CDA · pypeline</a></li>
+        <li><a href="#lifecycle">Build lifecycle</a></li>
+        <li><a href="#flows">Information flows</a></li>
+        <li><a href="#credentials">Credentials</a></li>
+        <li><a href="#operations">Operations</a></li>
+        <li><a href="#interview">Interview playbook</a></li>
+        <li><a href="#glossary">Glossary</a></li>
+      </ul>
+    </header>
+
+<section class="chapter" id="operations">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 9</p>
+    <h2>Operating Orbit: environments, observability and failure modes</h2>
+    <p class="lede">Orbit runs as three environments (dev, QA, PROD) with a deliberate write policy between them, ships its own releases every few weeks, and is watched mostly through logs. This chapter covers how the environments differ, how an Orbit release moves through them, what is and is not monitored, the failures operators see most, who owns what, and the decisions behind the shape of the platform.</p>
+  </header>
+
+  <h3 id="operations-environments">Environment matrix</h3>
+  <p>Each environment has two control-plane VMs deployed by <code>orbit-delivery</code>: a radar server (radar-backend, radar-client, radar-mcp and the radar-proxy nginx, all Docker containers managed by systemd) and a proxy server (orbit-reverse-proxy on OpenResty plus memcached, and GitHub runners). Per-product Jenkins controllers are separate GCE VMs created by radar-backend's in-process GcpProvisioner, path-multiplexed behind the proxy host as <code>/product/&lt;name&gt;/</code>. The standalone orbit-provisioner and RabbitMQ were retired with PDSBUIL-3653 (on PROD since Orbit 4.21.0); orbit-delivery's <code>provisioner</code> role now only stops and disables their old units.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th></th><th>dev</th><th>QA</th><th>PROD</th></tr></thead>
+    <tbody>
+      <tr><td>Radar</td><td><code>radar-dev.orbit.corp.entsec.com</code></td><td><code>radar-qa.orbit.corp.entsec.com</code> (older docs also cite <code>radar.qa.corp.mcafee.com</code>)</td><td><code>radar.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>Radar API</td><td colspan="3"><code>https://&lt;radar host&gt;:8080/v1/api</code> (legacy path rewritten by radar-proxy) and <code>https://&lt;radar host&gt;/api/</code></td></tr>
+      <tr><td>Jenkins proxy host</td><td><code>jenkins-dev.orbit.corp.entsec.com</code></td><td><code>jenkins-qa.orbit.corp.entsec.com</code></td><td><code>jenkins.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>GCP project</td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-prod-11</code></td></tr>
+      <tr><td>AWS SM prefix</td><td><code>dev/</code></td><td><code>qa/</code></td><td><code>prod/</code></td></tr>
+      <tr><td><code>ORBIT_BUILD_ENV</code> (Radar config)</td><td>not documented</td><td><code>staging</code></td><td><code>production</code></td></tr>
+      <tr><td>CDA / ePortal tier for NPS</td><td>not documented</td><td>STAGE (<code>eportalstage.corp.entsec.com</code>)</td><td>production ePortal</td></tr>
+      <tr><td>radar-backend / radar-client</td><td>0.0.0.1515 / 0.0.0.11</td><td>4.44.0.1 / 4.44.0.4</td><td>4.44.0.1 / 4.44.0.4</td></tr>
+      <tr><td>orbit-provisioner</td><td colspan="3">Retired, not deployed (a stale <code>provisioner_version: 2.1.0.3</code> variable remains in group vars)</td></tr>
+      <tr><td>Jenkins controller template</td><td>not documented</td><td>4.24.0.4 (heap scales with VM size)</td><td>4.23.0.9 (2 GB heap on every size), observed before the 4.24.0 PROD release</td></tr>
+      <tr><td>Write policy for tools</td><td>Writes allowed</td><td>Writes allowed, logged</td><td>Every write confirmed by a human, one at a time</td></tr>
+    </tbody>
+  </table></div>
+  <p>Radar versions come from orbit-delivery's group vars on main (2026-12-10). Controller template versions come from an early-December 2026 heap check; orbit-delivery records a "4.24.0 release to prod" on 2026-12-07, so PROD may have moved since. Template 4.24 sets the heap per VM size in <code>configureHeapSize()</code> (small 3 GB, medium 8 GB, large 16 GB, PDSBUIL-3952). Versions move with every release. There is no separate "stage" control plane. "Staging" in Orbit means the QA environment's <code>ORBIT_BUILD_ENV=staging</code>, the STAGE tier of CDA/ePortal that QA's NPS provisioning uses, and NPS's <code>splunk_deploy_index_stage</code>.</p>
+  <h4>What differs between QA and PROD in practice</h4>
+  <ul>
+    <li><strong>Ids.</strong> Product and component-config ids are environment-local. ProTeTo is product 365 on QA and 250 on PROD; the <code>NPS_Tests</code> component config is 606 on QA and 1052 on PROD. Re-resolve ids when copying jobs.</li>
+    <li><strong>Machines.</strong> QA CDA provisions only machines registered in STAGE CDA. <code>w2k16_latest</code> maps to <code>w2k16-latest-orbit-obsolete</code> and 404s on QA, while <code>w2k22-csi-orbit</code> provisions. PROD has more Windows machines available.</li>
+    <li><strong>Signing and notarization.</strong> QA signers can have broken credentials or HSM config that PROD does not (see the failure table). Some trusted-cert checks only pass on PROD because QA signs with different certificates.</li>
+    <li><strong>Jenkins auth.</strong> One <code>svc-pdsval-test</code> token works on both hosts, but QA requires a CSRF crumb even with API-token auth; the crumb is bound to the session that fetched it.</li>
+    <li><strong>Pushes to orbit-validation.</strong> 3 PROD and 15 QA wildcard multibranch jobs watch the repo. A push to any branch fires real builds, including on PROD. Use a fork.</li>
+  </ul>
+  <h4>The QA/PROD write policy</h4>
+  <p>All validation tooling (the Radar MCP, the <code>jenkins-job</code> skill, <code>release-writeback</code>, and anything new) follows one rule. Reads are always allowed. Writes on QA and dev run without asking and are logged. Writes on PROD need explicit confirmation each time, naming the endpoint, target id and payload, never batched. Environment detection is by URL: a host containing <code>-qa.</code>, <code>-dev.</code> or <code>qa-</code> is QA; any other recognized Orbit host is PROD. The Radar MCP enforces this with a <code>confirm_prod_write</code> argument that must be true on every write when it points at PROD. Destructive operations ask even on QA.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 380" role="img" aria-label="An Orbit change is deployed first to dev, then to QA where the validation team tests it against the PDSI testing document, then to PROD after release notes are published in PDS; tooling writes freely on dev and QA but needs per-write confirmation on PROD.">
+      <defs><marker id="ah-operations-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="20" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="34" y="60">dev (svc-orbit-dev-11)</text>
+      <rect class="zone" x="340" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="354" y="60">QA (svc-orbit-dev-11)</text>
+      <rect class="zone" x="660" y="40" width="280" height="230" rx="8"/>
+      <text class="t z" x="674" y="60">PROD (svc-orbit-prod-11)</text>
+
+      <rect class="box" x="40" y="75" width="240" height="44" rx="6"/>
+      <text class="t" x="160" y="95" text-anchor="middle">radar-dev</text>
+      <text class="t s" x="160" y="110" text-anchor="middle">newest backend/client builds</text>
+      <rect class="box" x="40" y="130" width="240" height="44" rx="6"/>
+      <text class="t" x="160" y="150" text-anchor="middle">jenkins-dev</text>
+      <text class="t s" x="160" y="165" text-anchor="middle">/product/&lt;name&gt;/</text>
+
+      <rect class="box hot" x="360" y="75" width="240" height="44" rx="6"/>
+      <text class="t b" x="480" y="95" text-anchor="middle">radar-qa</text>
+      <text class="t s" x="480" y="110" text-anchor="middle">release candidate, ORBIT_BUILD_ENV=staging</text>
+      <rect class="box hot" x="360" y="130" width="240" height="44" rx="6"/>
+      <text class="t b" x="480" y="150" text-anchor="middle">jenkins-qa</text>
+      <text class="t s" x="480" y="165" text-anchor="middle">ProTeTo, regression runner</text>
+      <rect class="box" x="360" y="185" width="240" height="44" rx="6"/>
+      <text class="t" x="480" y="205" text-anchor="middle">ePortal / CDA STAGE</text>
+      <text class="t s" x="480" y="220" text-anchor="middle">NPS build-node VMs</text>
+
+      <rect class="box" x="680" y="75" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="95" text-anchor="middle">radar</text>
+      <text class="t s" x="800" y="110" text-anchor="middle">all product teams</text>
+      <rect class="box" x="680" y="130" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="150" text-anchor="middle">jenkins</text>
+      <text class="t s" x="800" y="165" text-anchor="middle">about 124 controllers</text>
+      <rect class="box" x="680" y="185" width="240" height="44" rx="6"/>
+      <text class="t" x="800" y="205" text-anchor="middle">ePortal / CDA production</text>
+      <text class="t s" x="800" y="220" text-anchor="middle">NPS build-node VMs</text>
+
+      <line class="edge hot" x1="300" y1="250" x2="338" y2="250" marker-end="url(#ah-operations-1)"/>
+      <text class="t s" x="320" y="290" text-anchor="middle">orbit-delivery</text>
+      <text class="t s" x="320" y="303" text-anchor="middle">--limit qa</text>
+      <line class="edge hot" x1="620" y1="250" x2="658" y2="250" marker-end="url(#ah-operations-1)"/>
+      <text class="t s" x="640" y="290" text-anchor="middle">--limit prod after</text>
+      <text class="t s" x="640" y="303" text-anchor="middle">PDSI sign-off</text>
+
+      <rect class="box" x="20" y="320" width="600" height="44" rx="6"/>
+      <text class="t" x="320" y="340" text-anchor="middle">Tool writes auto-OK (logged)</text>
+      <text class="t s" x="320" y="355" text-anchor="middle">host contains -qa. / -dev. / qa-</text>
+      <rect class="box" x="660" y="320" width="280" height="44" rx="6"/>
+      <text class="t" x="800" y="340" text-anchor="middle">Each write confirmed by a human</text>
+      <text class="t s" x="800" y="355" text-anchor="middle">confirm_prod_write=True</text>
+    </svg>
+    <figcaption>An Orbit release moves dev to QA to PROD through orbit-delivery runs, with QA validation and release notes as the gate before PROD and a stricter write policy on PROD.</figcaption>
+  </figure>
+  <p>The PROD controller count comes from Radar's <code>GET /api/Product/Servers</code> on 2026-12-01 (106 small, 8 medium, 10 large).</p>
+
+  <h3 id="operations-release">How Orbit itself is released</h3>
+  <p>Orbit ships a platform version (4.17, 4.18, 4.19 through 4.24 across 2026) every few weeks. A release bundles separately versioned components: <code>orbit-provisioner</code> (until it was retired in 4.21.0), "Orbit Jenkins" (the controller image and template), <code>Radar</code> (backend and client), <code>pipeline-common</code> and <code>orbit-pypeline</code>. For example 4.19.0 shipped provisioner 2.0.0, Jenkins 4.19.0, Radar 4.39.0 and pipeline-common 2.37.0, and was the release that moved Jenkins controllers to GCP and removed the Jira integration. Hotfixes are labelled HF (for example "Orbit Release HF 4.18.2") and get a slimmer validation pass.</p>
+  <ol class="steps">
+    <li><strong>Work is tracked in Jira.</strong> <code>PDSBUIL</code> (PDS Build) holds platform tickets, <code>ORST</code> (Orbit Support) holds team-reported support issues, and <code>PDSVAL</code> (PDS Validation) holds validation work. PR titles carry the key, for example <code>[PDSBUIL-1234] ...</code>.</li>
+    <li><strong>Release notes are written.</strong> The release manager publishes "Orbit X.Y.Z Release Notes" in the Confluence space <code>PDS</code> (Product Development Services), with the component-version table and linked tickets.</li>
+    <li><strong>QA deploy.</strong> Orbit deployments runs orbit-delivery with <code>--limit qa</code> (or a narrower scope such as <code>qa:&amp;radar_servers</code>). New controller templates are baked separately and picked up when controllers are provisioned or reconfigured.</li>
+    <li><strong>Validation.</strong> The QA team owns "Orbit Release X.Y.Z - Testing Document" in the space <code>PDSI</code> (Product Development Services Internal). The <code>/validate-release</code> workflow reads both pages, maps PR diffs to Jenkins jobs, fires them on QA Jenkins only, and writes findings back to Jira and the PDSI page after two human gates (before triggering jobs, before writing). The full regression run goes through <code>trigger_master_builds.py</code> and posts to Radar's Test tab.</li>
+    <li><strong>PROD deploy.</strong> orbit-delivery with <code>--limit prod</code>. There is no rollback mechanism: to go back, change version numbers in <code>group_vars/&lt;env&gt;/*.yml</code> and redeploy. The cleanup role prunes all unused images after each deploy, so the previous image must be pulled again.</li>
+  </ol>
+  <aside class="note warn"><strong>No canary.</strong> orbit-delivery deploys a whole environment scope in one <code>ansible-playbook</code> run. Whether pre-deploy health checks or smoke tests exist is not documented. After radar-backend deploys, Ansible runs a one-off <code>migrate</code> container with an admin connection string, so schema changes land in the same step.</aside>
+
+  <h3 id="operations-observability">Observability landscape</h3>
+  <p>Coverage is thin. Logs are collected well for the control plane; metrics, dashboards, alerting and tracing are mostly absent.</p>
+  <h4>Logging</h4>
+  <ul>
+    <li><strong>GCP Ops Agent</strong> runs on all six control-plane VMs (the <code>agent</code> role in orbit-delivery) and on every Jenkins controller (the <code>agent</code> role in orbit-jenkins-master-legacy). Logs go to GCP Cloud Logging.</li>
+    <li>Radar servers have six pipelines, filtering Docker logs by <code>app</code> label: <code>provisioner_log</code>, <code>radar_backend_log</code>, <code>radar_client_access_log</code>, <code>radar_client_error_log</code>, <code>radar_proxy_access_log</code>, <code>radar_proxy_error_log</code>. <code>provisioner_log</code> is stale: the orbit-provisioner container no longer runs, so controller provisioning logs now appear in <code>radar_backend_log</code>.</li>
+    <li>Proxy servers have <code>docker_stdout</code> (JSON access logs) and <code>docker_stderr</code> (OpenResty Lua error regex).</li>
+    <li>Jenkins controllers ship <code>/var/log/jenkins/*.log</code> with Java multiline grouping; severity defaults to ERROR.</li>
+    <li>radar-backend (and, before it was retired, orbit-provisioner) logs structured JSON through Serilog with the GCP Cloud Logging format. This is the most structured logging in the platform.</li>
+    <li>Containers use the <code>json-file</code> driver with <code>max-size=100m</code> and <code>max-file=3</code>, non-blocking (memcached excepted), so local history is short.</li>
+    <li><strong>NPS Splunk.</strong> <code>PDS-NPS</code> has a <code>SplunkConnector</code> that sends per-job telemetry to Splunk (index <code>splunk_deploy_index_stage</code> or <code>splunk_deploy_index</code>), with connection details from CDA defaults. It is separate from everything else.</li>
+  </ul>
+  <h4>Metrics and health</h4>
+  <ul>
+    <li>Ops Agent host metrics (CPU, memory, disk, network) every 60 seconds into GCP Cloud Monitoring. Only the auto-generated dashboards exist.</li>
+    <li>Since PDSBUIL-3641 (October 2026) the controller image's Ops Agent scrapes Jenkins' <code>prometheus</code> plugin every 30 seconds into Cloud Monitoring; <code>configureOpsAgentMetricsPath()</code> moves the scrape path to <code>/product/&lt;slug&gt;/prometheus/</code>. No dashboards or alerts on those metrics are in any repo.</li>
+    <li>Four other Jenkins plugins are installed from <code>plugins.yml</code> with no configuration: <code>monitoring</code> (JavaMelody, default config), <code>influxdb</code>, <code>metrics-graphite</code> and <code>logstash</code> (no endpoints). JavaMelody's <code>/product/&lt;slug&gt;/monitoring</code> page does work and is how the QA team checks controller heap by hand.</li>
+    <li>Health checks: controller provisioning runs as in-process background jobs in radar-backend, with status kept in the server record and provisioning log in Radar; there is no separate queue to watch. orbit-reverse-proxy's port 9999 is a cache-flush API, not health. radar-backend may have ASP.NET health middleware; no custom logic was found.</li>
+    <li>AppDynamics agents appear on Windows build-node templates and in controller JVM option code, managed outside the Orbit repos.</li>
+  </ul>
+  <h4>What exists instead of alerting</h4>
+  <p>No PagerDuty, OpsGenie or GCP alert policies exist in any repo, and there is no on-call configuration. The only push notifications are build-level: Jenkins email (<code>email-ext</code>, Office-365 connector) and the GChat card that the regression runner posts.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 420" role="img" aria-label="Control-plane containers and Jenkins controllers send logs, host metrics and Jenkins Prometheus metrics to GCP Cloud Logging and Monitoring, NPS sends telemetry to Splunk, and builds send email or GChat; there is no alerting, no tracing, no custom dashboards, and the InfluxDB, Graphite and Logstash plugins have no consumer.">
+      <defs><marker id="ah-operations-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <text class="t z" x="20" y="24">Sources</text>
+      <text class="t z" x="340" y="24">Where signals land</text>
+      <text class="t z" x="660" y="24">Blind or unconfigured</text>
+      <rect class="box" x="20" y="40" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="63" text-anchor="middle">radar-backend, radar-client, radar-proxy</text>
+      <rect class="box" x="20" y="90" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="113" text-anchor="middle">GcpProvisioner (radar-backend)</text>
+      <rect class="box" x="20" y="140" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="163" text-anchor="middle">orbit-reverse-proxy, memcached</text>
+      <rect class="box" x="20" y="190" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="213" text-anchor="middle">Jenkins controllers</text>
+      <rect class="box" x="20" y="240" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="263" text-anchor="middle">NPS (PDS-NPS)</text>
+      <rect class="box" x="20" y="290" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="313" text-anchor="middle">Builds and regression runner</text>
+      <rect class="box" x="20" y="340" width="240" height="36" rx="6"/>
+      <text class="t" x="140" y="363" text-anchor="middle">Provisioning job backlog</text>
+
+      <rect class="box hot" x="340" y="70" width="240" height="56" rx="6"/>
+      <text class="t b" x="460" y="94" text-anchor="middle">GCP Cloud Logging</text>
+      <text class="t s" x="460" y="112" text-anchor="middle">Ops Agent pipelines, Serilog JSON</text>
+      <rect class="box" x="340" y="150" width="240" height="50" rx="6"/>
+      <text class="t" x="460" y="172" text-anchor="middle">GCP Cloud Monitoring</text>
+      <text class="t s" x="460" y="189" text-anchor="middle">host 60 s, Jenkins /prometheus 30 s</text>
+      <rect class="box" x="340" y="240" width="240" height="36" rx="6"/>
+      <text class="t" x="460" y="263" text-anchor="middle">Splunk</text>
+      <rect class="box" x="340" y="290" width="240" height="36" rx="6"/>
+      <text class="t" x="460" y="313" text-anchor="middle">Email / GChat (build level)</text>
+
+      <line class="edge" x1="260" y1="58" x2="338" y2="88" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="108" x2="338" y2="98" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="158" x2="338" y2="110" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="208" x2="338" y2="120" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="200" x2="338" y2="180" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="258" x2="338" y2="258" marker-end="url(#ah-operations-2)"/>
+      <line class="edge" x1="260" y1="308" x2="338" y2="308" marker-end="url(#ah-operations-2)"/>
+      <path class="edge dash" d="M260,358 L620,358 L620,386 L658,386" marker-end="url(#ah-operations-2)"/>
+
+      <rect class="zone" x="650" y="40" width="290" height="370" rx="8"/>
+      <rect class="box" x="670" y="60" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="83" text-anchor="middle">Alert policies: none</text>
+      <rect class="box" x="670" y="106" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="129" text-anchor="middle">Custom dashboards: none</text>
+      <rect class="box" x="670" y="152" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="175" text-anchor="middle">Distributed tracing: none</text>
+      <rect class="box" x="670" y="198" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="221" text-anchor="middle">Jenkins metrics: no alerts</text>
+      <rect class="box" x="670" y="244" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="267" text-anchor="middle">influxdb, graphite, logstash: no endpoint</text>
+      <rect class="box" x="670" y="290" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="313" text-anchor="middle">Uptime / synthetic checks: none</text>
+      <rect class="box" x="670" y="368" width="250" height="36" rx="6"/>
+      <text class="t" x="795" y="391" text-anchor="middle">Job backlog: not monitored</text>
+      <path class="edge dash" d="M260,214 L300,214 L300,232 L640,232 L640,216 L668,216" marker-end="url(#ah-operations-2)"/>
+    </svg>
+    <figcaption>Logs and metrics from the control plane and controllers reach GCP, NPS reports to Splunk, and everything in the right column is either missing or installed without a consumer.</figcaption>
+  </figure>
+
+  <h4>The major gaps</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Area</th><th>Today</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td>Dashboards</td><td>Auto-generated host dashboards only</td><td>No single view of Radar latency, queue depth or controller health</td></tr>
+      <tr><td>Alerting</td><td>None</td><td>Outages are found by users or by validation runs</td></tr>
+      <tr><td>Tracing</td><td>None</td><td>A request that crosses Radar, Jenkins, orbit-pypeline and CDA cannot be followed with one id; correlate by timestamps and build record ids</td></tr>
+      <tr><td>Application metrics</td><td>Plugins installed, unconfigured</td><td>Executor starvation and heap pressure are discovered by hand (JavaMelody page)</td></tr>
+      <tr><td>Provisioning backlog</td><td>In-process background worker in radar-backend; status per server in Radar</td><td>No metric shows queued or stuck provisioning jobs; a failure shows only as an <code>Error</code> server status and a provisioning log entry</td></tr>
+      <tr><td>Build-node health</td><td>Not centrally monitored</td><td>Orphan VMs from lease leaks are noticed late</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Where to look first.</strong> For a provisioning problem on a GCP controller, check the server's status and provisioning log in Radar, then <code>radar_backend_log</code> in Cloud Logging (the controller keeps <code>/tmp/configure.log</code>). For an NPS build-node problem, check the build console for <code>pypeline.provisionNode</code> and <code>pypeline.releaseNode</code>, then Splunk. For a Radar API error, check <code>radar_backend_log</code>.</aside>
+
+  <h3 id="operations-failures">Known failure-mode catalogue</h3>
+  <p>These signatures come from confirmed investigations. The surface message is often misleading, so the table shows what to grep for and what it really means. Grep this list before debugging from scratch.</p>
+  <h4>Pipeline and Jenkinsfile authoring</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>The ComponentVersion field is required</code> (HTTP 400), then <code>Failed to create the build record in Radar</code></td><td>The <code>node()</code> decorator reads <code>env.BUILDVERSION</code> and posts <code>Build/BuildRecord</code> before the user closure. A declarative <code>environment {}</code> block sets it too late.</td><td>Use a scripted pipeline and set <code>env.BUILDVERSION</code> at the top, before <code>buildnode()</code>.</td></tr>
+      <tr><td><code>No signature of method: node.call() is applicable for argument types: (...CpsClosure2)</code></td><td>The implicit <code>orbit</code> library overrides <code>node</code> and requires a label. <code>agent any</code> calls it without one.</td><td>Use <code>agent { label '...' }</code> or <code>node('&lt;label&gt;') {}</code>.</td></tr>
+      <tr><td><code>MissingPropertyException: No such property: X for class: WorkflowScript</code></td><td>Typed or <code>def</code> top-level names are invisible to methods; or a binding is assigned below <code>buildnode()</code> and has not run yet.</td><td>Use bare bindings or <code>@Field</code>; assign above <code>buildnode()</code>.</td></tr>
+      <tr><td><code>unexpected char: '\'</code> at compile time</td><td>Groovy processes backslash escapes even in <code>'''</code> strings, including comment lines inside embedded PowerShell.</td><td>Double every backslash.</td></tr>
+      <tr><td><code>hostname: command not found</code>, exit 127</td><td>Minimal RHEL pod images (<code>rhel81_latest</code>) lack <code>/usr/bin/hostname</code>.</td><td>Use <code>uname -n</code> or <code>$HOSTNAME</code>.</td></tr>
+      <tr><td><code>Standard build failed</code> / <code>see logs</code> from <code>buildKPIs</code></td><td>Compiler output is redirected to a file, not the console.</td><td>Open <code>&lt;component&gt;.log</code> uploaded to Artifactory.</td></tr>
+      <tr><td><code>Can't add artifact records after the av scan has started</code> (HTTP 400)</td><td><code>parallel</code> with no outer <code>node()</code>: the first branch to create the build record finalizes it while others still upload.</td><td>Wrap <code>parallel</code> in an outer <code>node('&lt;cheap label&gt;')</code>.</td></tr>
+      <tr><td><code>bullseye()</code>: source file not found</td><td><code>dir(sourceDir)</code> changes cwd but not <code>$WORKSPACE</code>.</td><td>Use paths relative to <code>sourceDir</code>.</td></tr>
+      <tr><td><code>Did you forget the def keyword? ... buildProfile</code> / <code>bomResponse</code></td><td>pipeline-common lint warning.</td><td>Ignore.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Build nodes, provisioning and capacity</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>No matching distribution found for orbit_pypeline==...</code>, then <code>Failed to initialize BOM in Radar</code></td><td>A pod template image has a stale pip config pointing at <code>pds-pypi-copy-dnu-virtual</code>. Per template, not per controller.</td><td>Switch label; real fix is rebuilding the image in orbit-docker. Grep for <code>pds-pypi-copy-dnu</code> and <code>provisioned from template</code>. Not reproducible on QA since 2026-06-11.</td></tr>
+      <tr><td><code>Failed to initialize BOM in Radar</code> with <code>AccessDeniedException: E:\workspace</code> earlier in the stack</td><td>The Windows node cannot create its workspace.</td><td>Fix ACLs or the E: drive on the VM.</td></tr>
+      <tr><td><code>CDA Machine not found! machine Name=w2k16-latest-orbit-obsolete</code> (404 on <code>createPod</code>)</td><td><code>mapLabel</code> rewrites <code>w2k16_latest</code> via Radar config group <code>CDA_TEMPLATES</code> to a retired machine on QA.</td><td>Pick a live label such as <code>w2k22-docker-orbit</code>.</td></tr>
+      <tr><td><code>Still waiting to schedule task</code> / <code>Waiting for next available executor on 'mlos3_latest'</code>, runner marks <code>STUCK_PROVISIONING</code> at about 1510 s</td><td><strong>Executor starvation.</strong> On QA ProTeTo only about three <code>mlos3_latest</code> pods ran at once, and long jobs held theirs for 30 to 60 minutes. The runner starts up to 10 jobs (<code>max_workers=10</code>) and counts executor queue time as a provisioning stall, then aborts.</td><td>Treat executor waits as queue time, throttle per label, ask the Orbit team about the pod cap.</td></tr>
+      <tr><td>Build sits at <code>... is offline</code> after <code>CreateNode</code></td><td>pipeline-common has no watchdog after <code>agent.CreateNode</code> and <code>pypeline.connectNode</code>. The Windows <code>:9092</code> connect POST has no timeout or status check.</td><td>Wait for the executor timeout (about 30 min) or the 24 h ceiling, or abort. The runner's 20 min stall guard catches it sooner.</td></tr>
+      <tr><td>Orphan VM, no <code>pypeline.releaseNode</code> in the log tail</td><td>A lease-leak path fired (see below).</td><td><code>nps release-node --job-guid &lt;guid&gt;</code>.</td></tr>
+      <tr><td><code>Invoke-WebRequest</code> download then 7-Zip <code>Data Error</code></td><td>PowerShell 5.1 IWR corrupts multi-GB downloads.</td><td>Use <code>WebClient.DownloadFile</code> and test with <code>7z t</code>.</td></tr>
+      <tr><td><code>C1090: PDB API call failed, error code '23'</code> under BullseyeCoverage</td><td><code>mspdbsrv.exe</code> RPC failure under load.</td><td>Use <code>/Z7</code> instead of <code>/Zi</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Lease leaks and the 24-hour ceiling</h4>
+  <p>Whether a label becomes a Kubernetes pod or an NPS VM is decided by the live <code>kubernetes</code> cloud config in each controller's memory (<code>utils.getCloudTemplateDetails</code>), not by Radar. On the NPS path, <span class="path">pipeline-common/vars/node.groovy</span> wraps provisioning and execution in <code>timeout([time: 1, unit: 'DAYS'])</code>, which callers cannot override. Its <code>finally</code> block releases the lease on most paths, but not all.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Condition</th><th>Leaks?</th></tr></thead>
+    <tbody>
+      <tr><td><code>provisionNode</code> throws after leasing but before returning JSON</td><td>Yes: <code>nps</code> is never assigned, so <code>finally</code> skips release</td></tr>
+      <tr><td><code>create_pod</code> returns non-Ok</td><td>Yes: pypeline does not release on this path</td></tr>
+      <tr><td><code>is_node_ready</code> returns <code>COMPLETED_WITH_ERROR</code></td><td>Yes: only the timeout path releases</td></tr>
+      <tr><td><code>wait_for_node</code> times out</td><td>No: pypeline releases best-effort</td></tr>
+      <tr><td><code>radar.getProductByShortName()</code> throws inside <code>finally</code> (called only when the build failed and <code>KeepFailedNode=true</code>)</td><td>Yes: the whole <code>finally</code> aborts</td></tr>
+      <tr><td><code>releaseNode</code> itself throws</td><td>The Jenkins DumbSlave leaks; the VM is freed</td></tr>
+      <tr><td>Normal success or failure</td><td>No</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Radar, signing and integration</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Signature</th><th>Root cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>(504) Gateway Time-out</code> surfaced as HTTP 500 from <code>BuildSystemJob/WebhookJobTrigger</code>, about 60 s after the call</td><td>Radar runs <code>ScheduleBuild.groovy</code> synchronously through the controller's script console. orbit-reverse-proxy's <code>/product/</code> location has no <code>proxy_read_timeout</code>, so nginx's 60 s default fires when the controller is busy. The build may still queue (double-trigger risk). ORST-5545.</td><td>Candidate: raise proxy timeouts on <code>/product/</code>; check Jenkins history before retrying.</td></tr>
+      <tr><td>Parent polls <code>Build/GetBuildByGuid</code> and gets 404 forever after <code>triggerOrbitBuild</code></td><td>Radar accepted the trigger but no build record was created for the GUID.</td><td>Check whether Jenkins received the trigger; Radar team owns it. Short-lived 404s and <code>Sequence contains no elements</code> (500) while a child starts are normal.</td></tr>
+      <tr><td>Runner <code>HANDLER_ERROR</code>: <code>can only concatenate str (not "int") to str</code></td><td><strong>Radar auth quirk.</strong> <span class="path">pdsValidation/ProTeTo/lib/radar/api/services.py:349</span> returns int <code>1</code> on a failed auth and the caller builds <code>'Bearer ' + 1</code>.</td><td>Return <code>None</code> or raise. Until fixed, open the child console to confirm real status.</td></tr>
+      <tr><td><code>Error occurred in authentication</code> right after <code>Membership/Authenticate</code></td><td><strong>Radar auth quirk.</strong> Radar QA rejects <code>svcpdsvaltestingokta</code>; the runner then hits the bearer-int bug.</td><td>Use the Jenkins credential <code>pdsval_test</code> (verified 2026-12-03).</td></tr>
+      <tr><td><code>403 No valid crumb</code> on QA job triggers</td><td>QA Jenkins requires a CSRF crumb even with API tokens, bound to the session.</td><td>Fetch <code>/crumbIssuer/api/json</code> and POST in the same session.</td></tr>
+      <tr><td><code>Could not find the user info</code> warnings</td><td>Build started by a service account with no Okta mapping; cost center falls back to defaults.</td><td>Cosmetic.</td></tr>
+      <tr><td>Linux kernel signing: 500 from <code>linux-fastsigningsvr-qa</code> after 3 retries</td><td>The QA signer cannot read <code>/etc/fortanix/pkcs11.conf</code>, so it cannot log into its HSM.</td><td>Signing infra restores the file.</td></tr>
+      <tr><td><code>Checking if location exists and is a file: X.app</code></td><td><code>orbit signing sign-file</code> only accepts regular files; a <code>.app</code> is a directory.</td><td>Sign nested Mach-O files or a gzipped tar bundle.</td></tr>
+      <tr><td>Notarization rejects <code>.tar</code>; staple exit 66; notary <code>Invalid</code></td><td><code>Notarization_Job</code> accepts only <code>.zip</code>, <code>.dmg</code>, <code>.pkg</code>; the inner <code>.app</code> name must match the zip basename; bundles must be sealed, which the file signer cannot do.</td><td>Re-zip the signed <code>.app</code> with a matching name; bundle sealing needs a service-side change.</td></tr>
+      <tr><td>Notarization 403 <code>Invalid or inaccessible developer team ID</code></td><td>The QA notarization Mac's Apple ID is no longer in the team.</td><td>Infrastructure fix only.</td></tr>
+      <tr><td><code>trustedcerts post-sign gate ... NOT present</code></td><td>The Vault cert and the signer's real cert share a subject but differ.</td><td>Export the cert from a binary signed in that environment.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="operations-owners">Who owns what</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Area</th><th>Owner</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Orbit platform: <code>pipeline-common</code>, controller images and provisioning, delivery</td><td>Orbit Team; Orbit Support (Public) GChat room for questions</td><td>Diarmuid Lane (Orbit dev/PM) maintains most infrastructure Confluence pages</td></tr>
+      <tr><td>Orbit releases</td><td>Rouslan Placella, release manager</td><td>Writes the PDS release notes</td></tr>
+      <tr><td>Deploying releases to QA</td><td>Daragh OKeeffe, Orbit deployments</td><td></td></tr>
+      <tr><td>Support and triage (credentials, CDA)</td><td>Ashwath Manimudi, Sheamus Roche</td><td>Orbit Support Notes page, Build Sync meetings</td></tr>
+      <tr><td><code>radar-backend</code>, <code>radar-client</code></td><td>Radar Team</td><td>Deployments and PR approvals</td></tr>
+      <tr><td><code>orbit-pypeline</code></td><td>PDS Build (<code>MBPDSBuild_@trellix.com</code>)</td><td></td></tr>
+      <tr><td>Platform validation, <code>orbit-validation</code></td><td>Deepanshu Aggarwal, Anurag Pattanayak (QA)</td><td>PDSI testing documents, PDSVAL tickets</td></tr>
+      <tr><td>ProTeTo / <code>pdsValidation</code></td><td>Shravan Bommu (team lead), Ramachandra Venkobachar (product owner), PDS Validation Team</td><td></td></tr>
+      <tr><td>GitHub Enterprise</td><td>Chandra Shekhar Gupta, GitHub IT</td><td></td></tr>
+      <tr><td>Signing servers and notarization Macs</td><td>Signing infrastructure / platform team</td><td>No named individual documented</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="operations-decisions">Key architecture decisions</h3>
+  <dl class="terms">
+    <dt>Path-multiplexed Jenkins</dt><dd>One DNS host per environment, each controller under <code>/product/&lt;team&gt;/</code>. Likely reasons: one TLS certificate, one ingress, central auth. Consequence: <code>https://&lt;host&gt;/api/json</code> returns 404; one API token works everywhere.</dd>
+    <dt>Ephemeral build nodes</dt><dd>Builds pick a label; NPS or a Kubernetes pod template supplies a fresh node. This removes stuck or noisy shared agents. Label names become part of each team's API, and retirements are announced with dates.</dd>
+    <dt>Pinned Docker tags</dt><dd>Use <code>stable-X.Y.Z</code> images. <code>latest</code> is rebuilt from master and changes under you; suspect it first when a Docker label "worked yesterday".</dd>
+    <dt>Numeric promotion states</dt><dd>Radar tracks each build with a milestone from 0 to 525: 100 is RTQA (released to QA), 200 BVT passed, 420 release candidate, 500 released. CDA and validation key off these integers.</dd>
+    <dt>Jira integration removed (4.19.0)</dt><dd>Radar no longer links to Jira. Ticket keys travel in PR titles instead.</dd>
+    <dt>BYOC</dt><dd>Teams own their credentials; Orbit keeps no record. This limits Orbit's blast radius and liability but leaves inventory and rotation to teams.</dd>
+    <dt>Implicit shared library</dt><dd>pipeline-common is mounted on every controller and registered as the implicit library <code>orbit</code>. Jenkinsfiles must not use <code>@Library</code>.</dd>
+    <dt>Provisioning moved in-process</dt><dd>Controller provisioning used to be the one async hop (Radar to RabbitMQ to orbit-provisioner). PDSBUIL-3653 moved it into radar-backend as background jobs (<code>ProvisioningService</code> to <code>IBackgroundWorker</code> to <code>GcpProvisioner</code>), first on PROD with 4.21.0. This removes a service and a broker, but a provisioning job now shares radar-backend's process and its background thread limit.</dd>
+    <dt>No rollback tooling</dt><dd>orbit-delivery redeploys by version number. Simple, but recovery means another full deploy.</dd>
+  </dl>
+</section>
+
+    <p class="colophon">Compiled from the Orbit source repositories and the QA team's verified notes. Code was treated as the source of truth where documents disagreed; anything not yet documented is marked as such in the text.</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  var toc = document.getElementById('toc');
+  function syncOpen() { if (window.innerWidth > 1000) { toc.open = true; } }
+  syncOpen();
+  if (window.innerWidth <= 1000) { toc.open = false; }
+  window.addEventListener('resize', syncOpen);
+
+  var items = {};
+  document.querySelectorAll('.index li[data-chapter]').forEach(function (li) { items[li.dataset.chapter] = li; });
+  var current = null;
+  function setActive(id) {
+    if (id === current || !items[id]) { return; }
+    if (current && items[current]) { items[current].classList.remove('active'); }
+    items[id].classList.add('active');
+    current = id;
+  }
+  var chapters = Array.prototype.slice.call(document.querySelectorAll('section.chapter'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { setActive(e.target.id); } });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    chapters.forEach(function (c) { obs.observe(c); });
+  }
+  if (chapters.length) { setActive(chapters[0].id); }
+  document.querySelectorAll('.index a').forEach(function (a) {
+    a.addEventListener('click', function () { if (window.innerWidth <= 1000) { toc.open = false; } });
+  });
+})();
+</script>

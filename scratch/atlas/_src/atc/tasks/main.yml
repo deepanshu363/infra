@@ -1,0 +1,16 @@
+- name: create folder for configuration scripts
+  file:
+    path: /home/orbit/scripts/
+    state: directory
+    owner: orbit
+    group: orbit
+
+- name: copy environment configuration script libraries
+  copy:
+    src: "{{ item }}"
+    dest: /home/orbit/scripts/
+    owner: orbit
+    group: orbit
+    mode: '0644'
+  with_fileglob:
+    - files/*.py

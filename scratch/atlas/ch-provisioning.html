@@ -1,0 +1,602 @@
+<section class="chapter" id="provisioning">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 5</p>
+    <h2>Provisioning, Terraform and the cloud footprint</h2>
+    <p class="lede">Orbit runs on three kinds of infrastructure: a small fixed control plane in GCP, one Jenkins controller VM per product team (created on demand from a GCE instance template), and fleets of build capacity (Kubernetes pools and NPS virtual machines) spread across GCP, on-prem vSphere and AWS. This chapter covers what creates each piece, with which tool, from which repo, and what breaks. It also settles a long-running confusion about what "the provisioner" provisions.</p>
+  </header>
+
+  <h3 id="provisioning-vocabulary">Vocabulary for this chapter</h3>
+  <dl class="terms">
+    <dt>Radar</dt><dd>Orbit's control-plane web application: <code>radar-backend</code> (ASP.NET Core, MSSQL) plus <code>radar-client</code> (React/TypeScript). It holds the product catalog, build records and configuration. Since Orbit 4.21.0 it also contains the code that creates Jenkins controller VMs.</dd>
+    <dt>Jenkins controller (master)</dt><dd>The Jenkins server a product team uses. Each product gets its own VM, reached at <code>https://jenkins.orbit.corp.entsec.com/product/&lt;name&gt;/</code>.</dd>
+    <dt>orbit-provisioner</dt><dd>The standalone .NET 8 service (repo <code>orbit-provisioner</code>) that created, configured, rebooted and destroyed Jenkins controller VMs in GCP up to Orbit 4.20. Its code now lives inside <code>radar-backend</code> under <span class="path">RadarBackend/Provisioner/</span>.</dd>
+    <dt>NPS</dt><dd>Node Provisioning Service. It creates per-build VMs (Windows, macOS, some Linux) by asking CDA to clone a vSphere template. Driven from <code>orbit-pypeline</code> (<code>orbit nps provision-node</code>).</dd>
+    <dt>CDA / ePortal</dt><dd>Cloud Deployment API, Orbit's VM-leasing back end. ePortal is its HTTP front door (<code>/Services/Provisioning/CDAAPI/createPod</code>, <code>freeLease</code>, and so on).</dd>
+    <dt>JCasC</dt><dd>Jenkins Configuration as Code. The plugin that builds a Jenkins controller's configuration (clouds, credentials, auth) from YAML files.</dd>
+    <dt>GCE instance template</dt><dd>A GCP Compute Engine resource that captures a boot image plus machine settings. Orbit bakes one per Jenkins controller image version.</dd>
+    <dt>"GKE" / "EKS"</dt><dd>The names of the two Kubernetes clouds on every Jenkins controller: amd64 and arm64. On the legacy <code>master</code> branch of the Terraform repo these are self-managed kubeadm pools, not Google or Amazon managed Kubernetes. See <a href="#provisioning-k8s">Kubernetes build clusters</a>.</dd>
+  </dl>
+
+  <h3 id="provisioning-big-picture">The cloud footprint at a glance</h3>
+  <p>Before looking at mechanisms, it helps to see where everything lives. The map below shows the long-lived pieces. Build pods and NPS VMs are short-lived and come and go per build.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 620" role="img" aria-label="Orbit cloud footprint: GCP hosts the control plane, per-product Jenkins VMs and the new GKE cluster; on-prem hosts GHE, Artifactory, ePortal/CDA, the legacy kubeadm clusters and the NPS VM fleet on vSphere; AWS hosts ARM workers, EKS and shared signing/AV services.">
+      <defs><marker id="ah-provisioning-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="16" y="40" width="440" height="360"/>
+      <text class="t z" x="28" y="58">GCP us-central1 (svc-orbit-dev-11 / svc-orbit-prod-11)</text>
+      <rect class="zone" x="476" y="40" width="468" height="360"/>
+      <text class="t z" x="488" y="58">Corporate network / on-prem</text>
+      <rect class="zone" x="16" y="420" width="928" height="180"/>
+      <text class="t z" x="28" y="440">AWS us-west-2</text>
+
+      <rect class="box" x="36" y="80" width="170" height="60"/>
+      <text class="t b" x="121" y="102" text-anchor="middle">Proxy server</text>
+      <text class="t s" x="121" y="118" text-anchor="middle">orbit-reverse-proxy</text>
+      <text class="t s" x="121" y="132" text-anchor="middle">+ memcached</text>
+
+      <rect class="box hot" x="266" y="80" width="170" height="60"/>
+      <text class="t b" x="351" y="102" text-anchor="middle">Radar server</text>
+      <text class="t s" x="351" y="118" text-anchor="middle">radar-backend (provisioner)</text>
+      <text class="t s" x="351" y="132" text-anchor="middle">client, mcp, nginx</text>
+
+      <rect class="box" x="36" y="190" width="170" height="60"/>
+      <text class="t b" x="121" y="212" text-anchor="middle">Jenkins controllers</text>
+      <text class="t s" x="121" y="228" text-anchor="middle">one GCE VM per product</text>
+      <text class="t s" x="121" y="242" text-anchor="middle">orbit-jenkins-&lt;product&gt;-&lt;ts&gt;</text>
+
+      <rect class="box" x="266" y="190" width="170" height="60"/>
+      <text class="t b" x="351" y="212" text-anchor="middle">GCE API</text>
+      <text class="t s" x="351" y="228" text-anchor="middle">instance templates</text>
+      <text class="t s" x="351" y="242" text-anchor="middle">and instances</text>
+
+      <rect class="box" x="36" y="300" width="170" height="60"/>
+      <text class="t b" x="121" y="322" text-anchor="middle">GKE cluster</text>
+      <text class="t s" x="121" y="338" text-anchor="middle">DEV/QA, GCP branch</text>
+      <text class="t s" x="121" y="352" text-anchor="middle">nodeType=linux-amd64</text>
+
+      <rect class="box" x="266" y="300" width="170" height="60"/>
+      <text class="t b" x="351" y="322" text-anchor="middle">Radar DB</text>
+      <text class="t s" x="351" y="338" text-anchor="middle">MSSQL, external</text>
+      <text class="t s" x="351" y="352" text-anchor="middle">to the VMs</text>
+
+      <rect class="box" x="496" y="80" width="200" height="60"/>
+      <text class="t b" x="596" y="104" text-anchor="middle">Engineers' browsers</text>
+      <text class="t s" x="596" y="122" text-anchor="middle">and GHE webhooks</text>
+
+      <rect class="box" x="724" y="80" width="200" height="60"/>
+      <text class="t b" x="824" y="104" text-anchor="middle">Corp HTTP proxy</text>
+      <text class="t s" x="824" y="122" text-anchor="middle">proxy.ess.gslb.entsec.com:9090</text>
+
+      <rect class="box" x="496" y="190" width="200" height="60"/>
+      <text class="t b" x="596" y="214" text-anchor="middle">GHE + Artifactory</text>
+      <text class="t s" x="596" y="232" text-anchor="middle">github / artifactory.trellix.com</text>
+
+      <rect class="box" x="724" y="190" width="200" height="60"/>
+      <text class="t b" x="824" y="214" text-anchor="middle">ePortal / CDA</text>
+      <text class="t s" x="824" y="232" text-anchor="middle">NPS createPod, leases</text>
+
+      <rect class="zone" x="490" y="270" width="440" height="118"/>
+      <text class="t z" x="500" y="288">vSphere INTEROP datacenter</text>
+      <rect class="box" x="500" y="300" width="205" height="76"/>
+      <text class="t b" x="602" y="324" text-anchor="middle">kubeadm clusters</text>
+      <text class="t s" x="602" y="342" text-anchor="middle">legacy, one per env</text>
+      <text class="t s" x="602" y="358" text-anchor="middle">master + CentOS/RHEL workers</text>
+      <rect class="box" x="715" y="300" width="205" height="76"/>
+      <text class="t b" x="817" y="324" text-anchor="middle">NPS build-node VMs</text>
+      <text class="t s" x="817" y="342" text-anchor="middle">cloned per build</text>
+      <text class="t s" x="817" y="358" text-anchor="middle">MasterImage/Stage/Prod</text>
+
+      <rect class="box" x="36" y="460" width="260" height="60"/>
+      <text class="t b" x="166" y="484" text-anchor="middle">ARM workers (legacy pool)</text>
+      <text class="t s" x="166" y="502" text-anchor="middle">EC2 t4g.xlarge, kubeadm join</text>
+      <rect class="box" x="316" y="460" width="260" height="60"/>
+      <text class="t b" x="446" y="484" text-anchor="middle">EKS cluster</text>
+      <text class="t s" x="446" y="502" text-anchor="middle">DEV/QA, GCP branch, t4g.medium</text>
+      <rect class="box" x="596" y="460" width="330" height="60"/>
+      <text class="t b" x="761" y="484" text-anchor="middle">Shared services</text>
+      <text class="t s" x="761" y="502" text-anchor="middle">signing, AVScan (Batch), Secrets Manager</text>
+
+      <path class="edge hot" d="M596,80 V26 H121 V80" fill="none" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="360" y="20" text-anchor="middle">HTTPS /product/&lt;name&gt;/</text>
+      <line class="edge hot" x1="121" y1="140" x2="121" y2="188" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="127" y="170">HTTP :8080</text>
+      <line class="edge" x1="206" y1="105" x2="264" y2="105" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="236" y="98" text-anchor="middle">IP lookup</text>
+      <line class="edge" x1="351" y1="140" x2="351" y2="188" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="357" y="170">GCE calls</text>
+      <path class="edge" d="M266,128 H236 V215 H208" fill="none" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="241" y="172">SSH</text>
+      <line class="edge" x1="121" y1="250" x2="121" y2="298" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="127" y="280">pods</text>
+      <path class="edge" d="M206,240 H246 V386 H602 V378" fill="none" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="330" y="381" text-anchor="middle">pods / NPS VMs</text>
+      <path class="edge" d="M36,220 H26 V490 H34" fill="none" marker-end="url(#ah-provisioning-1)"/>
+      <text class="t s" x="40" y="413">K8s API (arm64)</text>
+    </svg>
+    <figcaption>Users reach a product's Jenkins controller through the GCP proxy server; Radar creates those controllers through the GCE API and configures them over SSH; controllers run builds on Kubernetes pools (vSphere, AWS, and the newer GKE/EKS clusters) or on NPS VMs cloned in vSphere.</figcaption>
+  </figure>
+
+  <h3 id="provisioning-environments">Environments and GCP projects</h3>
+  <p>Orbit has three control-plane environments: <strong>dev</strong>, <strong>qa</strong> and <strong>prod</strong>. Each has two GCP VMs (a Radar server and a proxy server), six in total, all declared in <span class="path">orbit-delivery/inventory.ini</span>. Dev and qa share the GCP project <code>svc-orbit-dev-11</code>. Prod has its own project, <code>svc-orbit-prod-11</code>. Both projects use region <code>us-central1</code>.</p>
+  <p>There is no "stage" control plane. The word "Stage" shows up in two other places: as the middle tier of the vSphere template folders (<code>MasterImage</code> → <code>Stage</code> → <code>Prod</code>) that NPS clones from, and as a CDA/vSphere folder option (<code>--vsphere-folder {DEV|STAGE|PROD|TEST}</code>) on <code>orbit nps provision-node</code>. When people say "staging" they usually mean the QA control plane running with <code>ORBIT_BUILD_ENV=staging</code> together with CDA/ePortal's STAGE tier.</p>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th></th><th>dev</th><th>qa</th><th>prod</th></tr></thead>
+    <tbody>
+      <tr><td>Radar host</td><td><code>radar-dev.orbit.corp.entsec.com</code></td><td><code>radar-qa.orbit.corp.entsec.com</code></td><td><code>radar.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>Jenkins proxy host</td><td><code>jenkins-dev.orbit.corp.entsec.com</code></td><td><code>jenkins-qa.orbit.corp.entsec.com</code></td><td><code>jenkins.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>GCP project</td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-dev-11</code></td><td><code>svc-orbit-prod-11</code></td></tr>
+      <tr><td>Controller VM service account</td><td colspan="2"><code>orbit-jenkins-dev-sa@svc-orbit-dev-11.iam.gserviceaccount.com</code></td><td><code>orbit-jenkins-prod-sa@svc-orbit-prod-11.iam.gserviceaccount.com</code></td></tr>
+      <tr><td>radar-backend</td><td>0.0.0.1515 (dev build)</td><td>4.44.0.1</td><td>4.44.0.1</td></tr>
+      <tr><td>radar-client</td><td>0.0.0.11</td><td>4.44.0.4</td><td>4.44.0.4</td></tr>
+      <tr><td>orbit-reverse-proxy</td><td>0.0.0.3815.6</td><td>1.2.0.1</td><td>1.2.0.1</td></tr>
+      <tr><td>nginx / memcached</td><td colspan="3"><code>stable-alpine3.21</code> / <code>1.6.40-alpine</code> in all envs</td></tr>
+      <tr><td>Legacy kubeadm cluster (Terraform <code>master</code>)</td><td>3 CentOS + 1 RHEL + 1 RHEL-ARM + 1 AL-ARM</td><td>3 CentOS + 2 RHEL + 1 + 1</td><td>7 CentOS + 2 RHEL + 1 + 1</td></tr>
+      <tr><td>Managed clusters (Terraform <code>GCP</code> branch)</td><td><code>orbit-dev-cluster</code> (GKE), <code>orbit-dev-cluster-aws</code> (EKS)</td><td><code>orbit-qa-cluster</code>, <code>orbit-qa-cluster-aws</code></td><td>not defined; PROD stays on legacy</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Version snapshot.</strong> Versions come from <span class="path">orbit-delivery/group_vars/&lt;env&gt;/radar.yml</span> and <span class="path">orbit_proxy.yml</span> at origin commit <code>1589d3a</code> (2026-12-10). PROD moved to the QA versions with the "4.24.0 release to prod" commit on 2026-12-07. The version matrix in <span class="path">.claude/knowledge/orbit-delivery.md</span> (4.40.x, provisioner 2.1.0.3, RabbitMQ 4.1.3) is from July 2026 and is out of date.</aside>
+
+  <h3 id="provisioning-what-provisioner-does">What the provisioner actually provisions</h3>
+  <p>Two of our own notes disagree. The workspace repo map and <span class="path">orbit-architecture.md</span> say <code>orbit-provisioner</code> creates per-product <em>Jenkins controllers</em>. A later memory note (<code>reference_orbit_provisioner_corrected.md</code>) says it creates GCP <em>build-agent</em> VMs and that controllers are created some other way. The code settles it: <strong>it creates Jenkins controller VMs, one per product. It does not create build agents.</strong></p>
+  <p>The evidence, all from source:</p>
+  <ul>
+    <li>Radar names the VM <code>"orbit-jenkins-" + productShortName + "-" + yyyyMMddHHmmss</code> (short name lower-cased, spaces removed, underscores turned into dashes) and stores it as the product's single <code>Server</code> row (<span class="path">RadarBackend/Provisioner/GcpProvisioner.cs</span>, earlier <span class="path">Services/impl/ProvisioningService.cs</span>). A product has one active server. Provisioning a new active one destroys the old one first.</li>
+    <li>The destroy path runs <span class="path">RadarBackend/Scripts/TerminateInstance.groovy</span> on the product's Jenkins: <code>Jenkins.instance.doQuietDown()</code>, clear the queue, abort executors, terminate Kubernetes agent pods, remove all agent nodes. You only do that to a controller.</li>
+    <li>Destroy also cancels every running build for the product, frees the product's NPS leases in CDA, and evicts the product from the reverse-proxy cache. The reverse proxy maps <code>/product/&lt;name&gt;/</code> to the controller's IP, so a new controller needs a cache flush.</li>
+    <li>The configuration payload sent to the VM carries controller-only material: LDAP bind credentials (Jenkins login), a JCasC reload token, Kubernetes cloud tokens and CA certificates (so the controller can launch pods), and the product's Radar token. <code>configure.py</code> on the VM then sets the Jenkins URL prefix to <code>/product/&lt;name&gt;/</code>, renders JCasC and registers jobs.</li>
+    <li>The image comes from <code>orbit-jenkins-master-legacy</code>, whose Packer file describes it as <code>image_description = "Orbit Jenkins Server"</code>, <code>image_family = "orbit-jenkins-server"</code>. The standalone provisioner's own commit log says "Added labels to provisioned jenkins machine" (PDSBUIL-3612).</li>
+  </ul>
+  <p>The memory note probably came from <span class="path">orbit-provisioner/CLAUDE.md</span>, which says the VMs "become Orbit build agents". That line is wrong. Build agents come from two other systems: Kubernetes pod templates on the controller, and NPS VMs leased through CDA (Chapter 6 covers both). The architecture note is right about the role but out of date about the deployment: the standalone service no longer runs. The next section explains.</p>
+
+  <h3 id="provisioning-history">From orbit-provisioner to Radar's built-in provisioner</h3>
+  <p>The code has had three shapes. Knowing which one you are reading saves confusion, because the local <span class="path">repos/orbit-provisioner</span> and <span class="path">repos/radar-backend</span> checkouts in this workspace are behind <code>origin</code>.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Era</th><th>Where the code runs</th><th>Transport</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>orbit-provisioner 2.0.0 (Orbit 4.19)</td><td><code>provisioner</code> container on each Radar server</td><td>RabbitMQ queues <code>provision</code>, <code>configure</code>, <code>destroy</code>, <code>restart</code>; status back via HTTP <code>POST api/Provisioning/Success|Error</code></td><td>One GCP zone (<code>GcpZone</code>), one Kubernetes cert/token.</td></tr>
+      <tr><td>orbit-provisioner 2.1.0 (Orbit 4.20, PROD 2026-07-08)</td><td>same</td><td>same</td><td>PDSBUIL-3686: sends two Kubernetes certs and tokens (GKE and EKS) instead of one.</td></tr>
+      <tr><td>Radar-integrated, the current path (PDSBUIL-3653: developed July 2026, merged into <code>development</code> with the 4.41.0 line in August 2026; first PROD deployment with Orbit 4.21.0, radar-backend 4.41.0.6, 2026-09-15)</td><td>Inside <code>radar-backend</code>, as <code>IProvisioner</code> / <code>GcpProvisioner</code> jobs on Radar's <code>BackgroundWorker</code></td><td>No queue. Direct in-process calls; status written straight to the DB.</td><td>RabbitMQ and the provisioner container are removed by the <code>provisioner</code> Ansible role. Multi-zone (later multi-region, PDSBUIL-3872) and zone shuffle (PDSBUIL-3933).</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Is the old service still deployed?</strong> Not in any environment, according to <code>orbit-delivery</code> <code>origin/HEAD</code> (2026-12-10). The <code>provisioner</code> role still runs against every host in <code>radar_servers</code> (dev, qa and prod), but it now only <em>removes</em> things: it stops and disables <code>rabbitmq.service</code> and <code>provisioner.service</code>. No role pulls or starts a provisioner or RabbitMQ image any more. The Kubernetes certificates moved to the <code>radar</code> role and are mounted read-only into the <code>radar-backend</code> container. The <code>/provisioner/</code> and <code>/rabbitmq/</code> routes are gone from the radar-proxy nginx config. Some leftovers remain: <span class="path">group_vars/{dev,qa,prod}/provisioner.yml</span> still declares <code>provisioner_version: 2.1.0.3</code>, which nothing reads, and <code>radar.yml</code> still sets <code>provisioner_api_url</code>. The last commit in the local <code>orbit-provisioner</code> mirror is from 2026-06-29 (version bump to 2.1.0 for 4.20), and in December 2026 a fetch from GHE returned "Repository not found", so the repo has been removed, renamed or closed to this account. Treat it as retired.</p>
+  <aside class="note warn"><strong>Cleanup bug.</strong> The "Remove rabbitmq and provisioner service definitions" task lists <code>/etc/systemd/system/rabbitmq.service</code> and <code>rabbitmq.env</code> twice and never lists <code>provisioner.service</code> or <code>provisioner.env</code>. On every Radar host the provisioner unit file and its env file (which held the platform secrets) stay on disk, stopped and disabled.</aside>
+
+  <h4>Message types in the standalone design</h4>
+  <p>The standalone design still matters for reading old logs and the <code>orbit-provisioner</code> repo. Its queues carried three DTOs, each inheriting from the one before it:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>DTO</th><th>Queue(s)</th><th>Fields</th></tr></thead>
+    <tbody>
+      <tr><td><code>WithTrace</code> → <code>MachineOperationRequest</code></td><td><code>destroy</code>, <code>restart</code></td><td><code>RequestId</code>, <code>Id</code> (Radar server id), <code>VMName</code></td></tr>
+      <tr><td><code>MachineConfigureRequest</code></td><td><code>configure</code></td><td>+ <code>ProductName</code>, <code>ProductId</code>, <code>VMSize</code>, <code>Token</code> (product Radar token), <code>Action</code></td></tr>
+      <tr><td><code>MachineProvisionRequest</code></td><td><code>provision</code></td><td>+ <code>Name</code> (template), <code>Version</code>, <code>Active</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>The <code>Action</code> field takes the values <code>PROVISION</code>, <code>CONFIGURE</code>, <code>RECONFIGURE</code> and <code>RENAME</code>. Radar sent <code>PROVISION</code> on the provision queue. <code>Validator.ValidActions</code> accepted only <code>CONFIGURE</code>, <code>RECONFIGURE</code> and <code>RENAME</code> on the configure queue. After creating a VM, <code>GcpProvisioner.ProvisionVM</code> rewrote <code>Action</code> to <code>CONFIGURE</code> and re-published to <code>configure</code>. There was no <code>DESTROY</code> action value. Destroy was its own queue. Four <code>MessageListener&lt;T,P&gt;</code> hosted services consumed the queues with <code>autoAck: true</code> on non-durable queues, and reconnected every 5 seconds after a broker drop. The service also exposed <code>POST /image/provision|configure|destroy|reboot</code>, which only published to the queue, and <code>GET /image/all</code>, which listed templates. All of these needed <code>Authorization: Bearer &lt;ApiToken&gt;</code>.</p>
+  <aside class="note warn"><strong>Lost-message risk (legacy).</strong> With <code>autoAck: true</code> and non-durable queues, a message was gone once delivered, even if the provisioner crashed while handling it. A RabbitMQ restart dropped anything still queued. Radar would show a server stuck in <code>Provisioning</code> with no error. The integrated design removes this failure class.</aside>
+
+  <h3 id="provisioning-flow">The provision flow, step by step</h3>
+  <p>An Orbit admin starts provisioning from the Radar UI. That calls <code>POST /api/Provisioning/Provision</code> with <code>{ProductId, TemplateName, TemplateVersion, VMSize, Active}</code>. <code>BulkProvision</code> takes a list of product ids and runs the same logic for each one.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 600" role="img" aria-label="Sequence: Radar UI posts Provision; radar-backend validates and enqueues a background pipeline; GcpProvisioner creates the server row, fetches the instance template, inserts the GCE instance zone by zone, records the IP, uploads payload.json over SFTP, runs configure.py over SSH, and marks the server Ready.">
+      <defs><marker id="ah-provisioning-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="20" width="120" height="40"/><text class="t b" x="80" y="45" text-anchor="middle">Radar UI</text>
+      <rect class="box" x="185" y="20" width="130" height="40"/><text class="t b" x="250" y="45" text-anchor="middle">radar-backend API</text>
+      <rect class="box hot" x="360" y="20" width="140" height="40"/><text class="t b" x="430" y="38" text-anchor="middle">BackgroundWorker</text><text class="t s" x="430" y="53" text-anchor="middle">GcpProvisioner</text>
+      <rect class="box" x="550" y="20" width="120" height="40"/><text class="t b" x="610" y="45" text-anchor="middle">GCE API</text>
+      <rect class="box" x="715" y="20" width="130" height="40"/><text class="t b" x="780" y="38" text-anchor="middle">New VM</text><text class="t s" x="780" y="53" text-anchor="middle">/home/orbit</text>
+      <rect class="box" x="860" y="20" width="90" height="40"/><text class="t b" x="905" y="45" text-anchor="middle">Radar DB</text>
+
+      <line class="edge dash" x1="80" y1="60" x2="80" y2="510"/>
+      <line class="edge dash" x1="250" y1="60" x2="250" y2="510"/>
+      <line class="edge dash" x1="430" y1="60" x2="430" y2="510"/>
+      <line class="edge dash" x1="610" y1="60" x2="610" y2="510"/>
+      <line class="edge dash" x1="780" y1="60" x2="780" y2="510"/>
+      <line class="edge dash" x1="905" y1="60" x2="905" y2="510"/>
+
+      <line class="edge hot" x1="80" y1="96" x2="248" y2="96" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="165" y="90" text-anchor="middle">POST Provisioning/Provision</text>
+      <line class="edge hot" x1="250" y1="128" x2="428" y2="128" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="340" y="122" text-anchor="middle">Enqueue BackgroundPipeline</text>
+      <line class="edge dash" x1="250" y1="146" x2="82" y2="146" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="165" y="140" text-anchor="middle">returns at once</text>
+      <line class="edge dash" x1="430" y1="178" x2="608" y2="178" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="520" y="172" text-anchor="middle">DestroyAsync old VM (if Active)</text>
+      <line class="edge" x1="430" y1="210" x2="903" y2="210" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="690" y="204" text-anchor="middle">CreateServer: None, then Provisioning</text>
+      <line class="edge hot" x1="430" y1="242" x2="608" y2="242" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="520" y="236" text-anchor="middle">get template {name}-{version}</text>
+      <line class="edge hot" x1="430" y1="274" x2="608" y2="274" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="520" y="268" text-anchor="middle">Insert instance (per zone, 10 min)</text>
+      <line class="edge dash" x1="610" y1="304" x2="432" y2="304" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="520" y="298" text-anchor="middle">NetworkIP</text>
+      <line class="edge" x1="430" y1="336" x2="903" y2="336" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="690" y="330" text-anchor="middle">SetServerIpAddress, Configuring</text>
+      <line class="edge hot" x1="430" y1="368" x2="778" y2="368" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="605" y="362" text-anchor="middle">SFTP payload.json (as root)</text>
+      <line class="edge hot" x1="430" y1="400" x2="778" y2="400" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="605" y="394" text-anchor="middle">ssh ./configure.py | tee /tmp/configure.log</text>
+      <line class="edge dash" x1="780" y1="432" x2="432" y2="432" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="605" y="426" text-anchor="middle">exit 0 within SshTimeout</text>
+      <line class="edge" x1="430" y1="464" x2="903" y2="464" marker-end="url(#ah-provisioning-2)"/>
+      <text class="t s" x="690" y="458" text-anchor="middle">Ready (or Error + log row)</text>
+
+      <rect class="zone" x="150" y="526" width="660" height="62"/>
+      <text class="t s" x="480" y="548" text-anchor="middle">Until Orbit 4.20 the API-to-worker hop was RabbitMQ queue 'provision' consumed by the orbit-provisioner container,</text>
+      <text class="t s" x="480" y="566" text-anchor="middle">which re-queued itself on 'configure' and reported each status change with POST api/Provisioning/Success | Error.</text>
+    </svg>
+    <figcaption>Radar validates the request synchronously, then a background job creates the GCE VM from the template, stores its private IP, pushes payload.json and runs configure.py, writing each status change to the Radar DB.</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Validate (synchronous).</strong> <code>ProvisioningService.ProvisionServer</code> checks that the product exists. It checks that <code>TemplateName</code>/<code>TemplateVersion</code> appear in the live template list (<code>GceTemplateUtils.GetOrbitTemplates()</code>, see below). It checks that <code>VMSize</code> is a value in the Radar enumerate domain <code>ValidVmSizeValuesDomain</code> (15) and is no bigger than the product's <code>MaxVmsize</code> (compared by the enumerate's <code>PromotionState</code>).</li>
+    <li><strong>Plan the replacement.</strong> If the product already has a server and the request is <code>Active</code>, that server must be <code>ready</code> or <code>error</code>, otherwise <code>InvalidServerStatusException</code>. A <code>DestroyAsync</code> task for it goes into the pipeline first. A standby request (<code>Active=false</code>) leaves the current server alone.</li>
+    <li><strong>Enqueue.</strong> The tasks go to Radar's <code>BackgroundWorker</code> as one <code>BackgroundPipeline</code>, and the HTTP call returns. The worker waits at most <code>BackgroundThreadTimeoutMinutes</code> (10 in <span class="path">appsettings.json</span>) for the whole pipeline. That wait uses <code>WaitAsync</code>, so on timeout the worker only logs "Timed out while waiting for background task" and moves on. The provisioning work itself keeps running and still sets its own final status.</li>
+    <li><strong>Create the server row.</strong> <code>GcpProvisioner.ProvisionAsync</code> inserts a <code>Server</code> (<code>VmName</code>, <code>VmSize</code>, <code>ServerImageType</code>/<code>Version</code>, <code>Active</code>, creator) with status <code>None</code>, then sets <code>Provisioning</code>.</li>
+    <li><strong>Try zones in order.</strong> For each zone in <code>Provisioner:GcpZoneNames</code> (shuffled when <code>GcpShuffleZones=true</code>): record the zone on the server row, fetch the regional instance template <code>{TemplateName}-{TemplateVersion with dots replaced by dashes}</code> from the zone's region, build the instance resource, and insert it. The insert operation is polled for up to 10 minutes, every 10 seconds (<code>Polling.TEN_MINUTES</code>). A failure logs a warning and moves to the next zone. If every zone fails, the server goes to <code>Error</code>.</li>
+    <li><strong>Record the IP.</strong> Read the first network interface's <code>NetworkIP</code> (a private address; external access configs are stripped) and save it on the server row. The reverse proxy will later find the controller through this field.</li>
+    <li><strong>Standby or configure.</strong> If <code>Active=false</code>, set <code>StandBy</code> and stop. Otherwise call <code>ConfigureAsync(..., "CONFIGURE")</code>.</li>
+    <li><strong>Configure.</strong> Mint a Radar token for the product's service account. Set <code>Configuring</code>. Build and SFTP <code>/home/orbit/payload.json</code>, <code>chmod 600</code> it, then run <code>bash -eo pipefail -c 'cd /home/orbit &amp;&amp; ./configure.py | tee /tmp/configure.log'</code>. On exit 0, set <code>Ready</code>. On any exception, set <code>Error</code> and write a provisioning-log row.</li>
+  </ol>
+
+  <h4>Server status values</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Status</th><th>Set by</th><th>Meaning / allowed next actions</th></tr></thead>
+    <tbody>
+      <tr><td><code>None</code></td><td><code>CreateServer</code></td><td>Row exists, nothing has happened yet.</td></tr>
+      <tr><td><code>Provisioning</code></td><td>ProvisionAsync</td><td>GCE insert in progress.</td></tr>
+      <tr><td><code>StandBy</code></td><td>ProvisionAsync (<code>Active=false</code>)</td><td>VM exists, not configured. <code>Reconfigure</code> sends <code>CONFIGURE</code> and activates it, which destroys the product's other servers.</td></tr>
+      <tr><td><code>Configuring</code></td><td>ConfigureAsync, rename</td><td>configure.py running.</td></tr>
+      <tr><td><code>Ready</code></td><td>configure / reboot success</td><td>Usable. Reboot, Reconfigure, Destroy and re-Provision are allowed.</td></tr>
+      <tr><td><code>Restarting</code></td><td>RebootAsync</td><td>GCE reset in progress.</td></tr>
+      <tr><td><code>Terminating</code>, <code>Destroying</code></td><td>DestroyAsync</td><td>Graceful Jenkins shutdown, then GCE delete. The row is deleted on success.</td></tr>
+      <tr><td><code>Error</code></td><td>any failure</td><td>See the provisioning log (<code>ServerLogging</code> rows) in the Radar UI. Destroy and re-Provision are allowed.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="provisioning-operations">Configure, reconfigure, rename, reboot, destroy</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Radar endpoint</th><th>Precondition</th><th>What runs</th><th>Action sent to configure.py</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST Provisioning/Reconfigure</code> (+ <code>BulkReconfigure</code>)</td><td>Zone known; status <code>ready</code> or <code>standby</code>. A standby server is activated first.</td><td><code>ConfigureAsync</code></td><td><code>CONFIGURE</code> from standby, else <code>RECONFIGURE</code></td></tr>
+      <tr><td>Product rename (<code>ProductController</code>, status <code>ready</code>)</td><td>Short name changed</td><td>Renames Jenkins folder, evicts old name from proxy cache, <code>ConfigureAsync</code></td><td><code>RENAME</code></td></tr>
+      <tr><td><code>POST Provisioning/Reboot</code> (+ <code>BulkReboot</code>)</td><td>Status <code>ready</code></td><td>GCE <code>Reset</code> (hard reset). The standalone service did stop + start instead.</td><td>none</td></tr>
+      <tr><td><code>POST Provisioning/Destroy</code> (+ <code>BulkDestroy</code>)</td><td>Status <code>ready</code>, <code>error</code> or <code>terminating</code>; zone known</td><td>See below</td><td>none</td></tr>
+      <tr><td><code>GET Provisioning/Templates</code></td><td>none</td><td>Lists GCE templates</td><td>none</td></tr>
+      <tr><td><code>GET Provisioning/GetActiveVMs</code>, <code>GET Provisioning/Server</code></td><td>none</td><td>Reads DB</td><td>none</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>configure.py</code> reads the action from <code>payload.json</code>. In <span class="path">orbit-jenkins-master-legacy/roles/orbit/files/scripts/payload.py</span>, <code>skip_jobs = action in ['RENAME', 'RECONFIGURE']</code>. So only a first-time <code>CONFIGURE</code> registers the product's jobs.</p>
+  <h4>Destroy, in order</h4>
+  <ol class="steps">
+    <li><strong>Terminating.</strong> Run <code>TerminateInstance.groovy</code> on the product's Jenkins through the reverse proxy (<code>jenkinsService.Execute</code>): quiet-down, clear queue, interrupt every busy executor with <code>Result.ABORTED</code>, terminate Kubernetes agent pods, remove every agent node.</li>
+    <li><strong>Cancel and free.</strong> Mark all running builds for the product Cancelled. For each, look up its <code>BuildNode</code> rows and call CDA <code>freeLease</code> for every <code>JobGuid</code> (CDA base URL from Radar config <code>CDA_URL</code>). Failures in steps 1-2 are logged and ignored.</li>
+    <li><strong>Destroying.</strong> GCE <code>Delete</code> (a <code>NotFound</code> counts as success), delete the server row, evict the product from the reverse-proxy cache.</li>
+  </ol>
+  <aside class="note warn"><strong>Legacy destroy gaps.</strong> In the standalone design Radar deleted the server row <em>before</em> publishing the destroy message. If the GCE delete then failed, the provisioner's <code>POST Provisioning/Error</code> hit a missing server id and returned 404, so the failure appeared only in provisioner logs and left an orphan VM. The old <code>TerminateInstance.groovy</code> also called <code>executor.inerrupt(...)</code> (misspelled), which throws on any busy executor. Both are fixed on <code>radar-backend</code> <code>origin/development</code>.</aside>
+
+  <h3 id="provisioning-templates">GCE instance templates and VM sizes</h3>
+  <h4>How templates are made</h4>
+  <p>Controller images are baked by <code>orbit-jenkins-master-legacy</code> (<span class="path">packer.pkr.hcl</span>, Jenkins job on node label <code>packer_and_gcloud</code>):</p>
+  <ul>
+    <li>Builder <code>googlecompute</code> 1.2.6 in project <code>svc-orbit-dev-11</code>, zone <code>us-central1-a</code>, from image family <code>rocky-linux-9</code> (<code>rocky-linux-cloud</code>), <code>e2-medium</code>, 40 GB <code>pd-balanced</code>. It uses IAP, internal IP only, no external IP, on network <code>svc-orbit-dev-11-purple-localvpc1</code>, subnet <code>svc-orbit-dev-11-subnet-provision-us-central1-01</code>.</li>
+    <li>An Ansible provisioner runs <span class="path">playbook.yml</span>, which installs Jenkins, plugins, JCasC templates and <code>/home/orbit/configure.py</code> with its <code>scripts/</code> package.</li>
+    <li>The output image is <code>{template_name}-{version with dashes}</code>. The default <code>template_name</code> is <code>orbit-jenkins</code>, and the version is <code>JENKINS_PACKAGE_VERSION.ORBIT_BUILD_NUMBER</code>. The image carries label <code>released=false</code>.</li>
+    <li>A <code>shell-local</code> post-processor runs <code>gcloud compute instance-templates create</code> with the same name, <code>--instance-template-region=us-central1</code>, resource-manager tags, and <code>--labels=name=&lt;template_name&gt;,version=&lt;dashed version&gt;</code>.</li>
+  </ul>
+  <p>Older notes give the example <code>jenkins-master-4-18-0</code>. The template name actually comes from the Packer variable, so check <code>GET Provisioning/Templates</code> for the real names.</p>
+  <h4>Promotion, archive and cleanup</h4>
+  <p>Packer always builds in the dev project. Three more Jenkins pipelines in <span class="path">orbit-jenkins-master-legacy/.orbit/</span> (all on node <code>packer_and_gcloud</code>; <code>PromoteTemplate</code> and <code>ArchiveTemplate</code> use credential <code>gcp_promotion_service_account</code>, <code>CleanupTemplates</code> uses <code>gcp_service_account</code>) manage the template lifecycle:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Pipeline</th><th>Parameters</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>PromoteTemplate</code></td><td><code>TEMPLATE_NAME</code>, <code>TEMPLATE_VERSION</code></td><td>Copies the image from <code>svc-orbit-dev-11</code> to <code>svc-orbit-prod-11</code> (<code>gcloud compute images create … --source-image-project=svc-orbit-dev-11</code>), then creates an instance template of the same name in prod with labels <code>name</code>/<code>version</code>. A version exists in prod only after it is promoted.</td></tr>
+      <tr><td><code>ArchiveTemplate</code></td><td>same</td><td>Deletes that instance template (regional, falling back to global) and image from <code>svc-orbit-prod-11</code>.</td></tr>
+      <tr><td><code>CleanupTemplates</code></td><td><code>DRY_RUN</code></td><td>In <code>svc-orbit-dev-11</code>, deletes instance templates labelled <code>name=orbit-jenkins</code> and images in family <code>orbit-jenkins-server</code> that are older than 90 days.</td></tr>
+    </tbody>
+  </table></div>
+  <h4>How Radar lists them</h4>
+  <p><code>GceTemplateUtils.ParseTemplates</code> lists regional templates and keeps only those whose labels include <code>name</code> and <code>version</code> and do <em>not</em> include a <code>deprecated</code> key. The label's value is ignored: any <code>deprecated</code> label hides the template. Templates are grouped by <code>name</code>, and versions are converted back to dotted form and sorted descending by up to five numeric parts. The integrated Radar returns a single <code>Versions</code> list. The standalone service split it into <code>Snapshots</code> (non-prod) and <code>Released</code> (prod) based only on <code>OrbitEnvironment</code>. Neither reads the image's <code>released</code> label. The list depends on which project Radar points at: dev and qa list everything Packer built in <code>svc-orbit-dev-11</code> (until <code>CleanupTemplates</code> removes it after 90 days), and prod lists only what <code>PromoteTemplate</code> copied. You can hide a template without deleting it by adding a <code>deprecated</code> label in GCP. <code>ArchiveTemplate</code> deletes it from prod.</p>
+  <h4>Instance resource built from a template</h4>
+  <ul>
+    <li><strong>Machine type and disk</strong> come from <code>VmConfiguration.Get(size)</code>, overriding the template:</li>
+  </ul>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>VMSize</th><th>GCE machine type</th><th>Boot disk</th><th>Jenkins heap (<code>jenkins.py</code>)</th></tr></thead>
+    <tbody>
+      <tr><td>small</td><td><code>n2-standard-2</code> (2 vCPU, 8 GB)</td><td>200 GB</td><td>3g (PDSBUIL-3995, 2026-12-08)</td></tr>
+      <tr><td>medium</td><td><code>n2-standard-4</code> (4 vCPU, 16 GB)</td><td>400 GB</td><td>8g</td></tr>
+      <tr><td>large</td><td><code>n2-standard-8</code> (8 vCPU, 32 GB)</td><td>600 GB</td><td>16g</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>Disk:</strong> the template's first disk, with <code>DiskSizeGb</code> overridden. The disk type is re-qualified to the chosen zone, and the source image is kept.</li>
+    <li><strong>Network:</strong> the template's first NIC with <code>AccessConfigs</code> cleared, so there is no public IP. GCE assigns the private IP from the template's subnet. Orbit does no IP allocation of its own. The standalone service registered a GCE <code>AddressesClient</code> but never used it, and Radar's <code>"No IP addresses available"</code> Swagger response is left over from older code.</li>
+    <li><strong>Labels:</strong> all template labels, plus <code>pds_environment</code>, <code>pds_service=orbit</code>, <code>pds_productname</code>, <code>pds_user_costcenter</code>, <code>pds_user_businessgroup</code> and <code>pds_user_businessunit</code>. Values are lower-cased, spaces become underscores, other characters are stripped, and values are cut to 63 characters. The standalone service added only <code>environment</code>.</li>
+    <li><strong>Resource-manager tags</strong> are copied from the template. The <strong>service account</strong> is replaced with <code>Provisioner:ServiceAccountEmail</code> and scope <code>cloud-platform</code> (PDSBUIL-3632).</li>
+  </ul>
+
+  <h3 id="provisioning-configure-py">configure.py and the payload</h3>
+  <p>The VM image already contains <code>/home/orbit/configure.py</code>. Radar only delivers its input. <code>payload.json</code> (<code>ConfigurationSshPayload</code>) has these top-level keys: <code>action</code>, <code>orbit_environment</code> (must be <code>dev</code>, <code>qa</code> or <code>prod</code>), <code>ip_address</code>, <code>product_id</code>, <code>product_name</code>, <code>vm_size</code> (must be <code>small</code>, <code>medium</code> or <code>large</code>) and <code>secrets</code>. The current <code>configure.py</code> (orbit-jenkins-master-legacy <code>origin/master</code>) makes 11 calls, in this order (grouped here into six items):</p>
+  <ol>
+    <li><code>configureSecrets()</code>: copies JCasC and job templates into place, substitutes <code>%SECRET_NAME%</code> placeholders from <code>secrets</code>, writes <code>netrc</code>, and generates a fresh SSH key pair for NPS node access (<code>ORBIT_NODE_SSH_PLACEHOLDER</code>).</li>
+    <li><code>fixJavaOptions()</code>, <code>configureHeapSize()</code> (heap by size, table above).</li>
+    <li><code>configureAuthMatrix()</code> from Radar users and groups, then <code>configureUrlAndUrlPrefix()</code> to <code>/product/&lt;name&gt;/</code>.</li>
+    <li><code>configureOpsAgentMetricsPath()</code>.</li>
+    <li><code>configureJenkins()</code>: pulls Radar config group <code>JENKINS_CONFIG</code>, renders <code>kubernetes.j2</code> from Radar's Docker-image list (each image's <code>NodeKey</code> goes through <code>jcasc._classify</code> to cloud <code>gke</code> or <code>eks</code>), applies Zuul throttling values by size, and renders the Artifactory config.</li>
+    <li><code>restartJenkins()</code>, <code>configureJobs()</code> (skipped for RENAME/RECONFIGURE), <code>installPypeline()</code>, <code>deleteAuthMatrix()</code>.</li>
+  </ol>
+  <p>The Kubernetes API URLs (<code>%KUBERNETES_API_URL_GKE%</code>, <code>%KUBERNETES_API_URL_EKS%</code>) do not travel in the payload. They are values in Radar's <code>JENKINS_CONFIG</code> group, substituted during <code>configureJenkins()</code>.</p>
+  <aside class="note warn"><strong>Two timeouts bound configure.py.</strong> Every SSH command runs with <code>CommandTimeout = SshTimeout</code>. That is 360 s in all environments (<code>provisioner_ssh_timeout</code> in <span class="path">orbit-delivery/group_vars/all/provisioner.yml</span>) and 120 s by default in <span class="path">appsettings.json</span>. If configure.py runs longer than that, the SSH call throws and the server goes to <code>Error</code>. The 10-minute background-worker limit does not change the status; it only stops the worker waiting. A slow plugin download or a Radar outage during <code>configureJobs()</code> can therefore push the server to <code>Error</code> even though Jenkins finishes coming up afterwards. Read <code>/tmp/configure.log</code> on the VM.</aside>
+  <aside class="note warn"><strong>Masked failures (legacy).</strong> The standalone provisioner ran <code>./configure.py | tee /tmp/configure.log</code> without <code>pipefail</code>, so the exit status was <code>tee</code>'s. A failing configure.py still reported <code>Ready</code>. The integrated version wraps it in <code>bash -eo pipefail</code>.</aside>
+  <p>SSH connects as <strong><code>root</code></strong> with the private key at <code>Provisioner:SshKeyPath</code> (<code>/home/orbit/.ssh/orbit.key</code>, deployed by the <code>system</code> role and mounted read-only into the backend container). <code>SshFactory</code> retries the connection <code>MaxRetries</code> times (12), <code>SshDelaySeconds</code> (10 s) apart, which gives a fresh VM about two minutes to start sshd. The memory note that says it connects as the <code>orbit</code> user is wrong. Files land in <code>/home/orbit</code>, but the login is root.</p>
+
+  <h3 id="provisioning-settings">Settings and secrets scope</h3>
+  <p>The integrated provisioner reads the <code>Provisioner</code> configuration section (<code>IProvisionerConfiguration</code>). <code>orbit-delivery</code> fills it through <code>Provisioner__*</code> environment variables in <span class="path">roles/radar/files/radar-backend.env.j2</span>, with values from per-environment Ansible Vault files. The standalone service used the same names under <code>AppSettings__*</code>.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Setting</th><th>Purpose</th><th>Scope of the secret</th></tr></thead>
+    <tbody>
+      <tr><td><code>GcpProjectId</code>, <code>GcpZoneNames[]</code>, <code>GcpShuffleZones</code></td><td>Where VMs go</td><td>not secret</td></tr>
+      <tr><td><code>ServiceAccountEmail</code></td><td>Identity attached to each controller VM</td><td>not secret</td></tr>
+      <tr><td><code>OrbitEnvironment</code></td><td><code>dev</code>/<code>qa</code>/<code>prod</code>. Goes into labels, payload, CDA and signing usernames.</td><td>not secret</td></tr>
+      <tr><td><code>SshKeyPath</code>, <code>SshTimeout</code>, <code>SshDelaySeconds</code>, <code>MaxRetries</code></td><td>SSH to new VMs</td><td>key file is platform-wide</td></tr>
+      <tr><td><code>AwsAccessKey</code>/<code>AwsSecretKey</code></td><td>Copied into every controller (AWS Secrets Manager access for the Radar Vault)</td><td><strong>platform-wide, same on every controller</strong></td></tr>
+      <tr><td><code>LdapBindUsername</code>/<code>Password</code></td><td>Jenkins LDAP login</td><td>platform-wide</td></tr>
+      <tr><td><code>JcascReloadToken</code></td><td>JCasC reload endpoint</td><td>platform-wide</td></tr>
+      <tr><td><code>KubernetesTokenGke</code>/<code>KubernetesTokenEks</code> + files <code>kubernetes-gke.crt</code>/<code>kubernetes-eks.crt</code></td><td>Kubernetes cloud credentials (service account <code>jenkins</code>)</td><td>platform-wide per environment</td></tr>
+      <tr><td><code>BmpmServiceAcc*</code>, <code>PypelineArtifactory*</code>, <code>EcmLocalCred</code>, <code>Sendgrid*</code></td><td>Build-side integrations</td><td>platform-wide</td></tr>
+      <tr><td><code>CdaUsername</code>/<code>CdaPassword</code></td><td>Calls CDA <code>/Services/CDA/Users/CreateForOrbit</code> to mint a per-product CDA user <code>{env}_{product}_Orbit</code></td><td>admin credential stays in Radar. The product gets its own.</td></tr>
+      <tr><td><code>FastsignUsername</code>/<code>Password</code></td><td>Gets a token from <code>https://&lt;FS_WINDOWS_SIGNING_SERVER&gt;:4567/token</code>, then <code>retrievecredentials</code> for <code>{env}_{product}_Orbit</code></td><td>admin stays in Radar. Per-product credential goes to the VM.</td></tr>
+      <tr><td><code>SigningServiceSecret</code> (32 chars)</td><td>Signing-service password = <code>SHA256("{product}-{env}-{secret}")</code> hex, username = product name</td><td>derived per product</td></tr>
+      <tr><td>(runtime) product Radar token</td><td><code>tokenService.GetToken</code> for the product's service account</td><td>per product</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Config drift in orbit-delivery.</strong> <span class="path">radar-backend.env.j2</span> still sets <code>Provisioner__GcpRegion</code>, <code>Provisioner__GcpZones__N</code> (from <code>gcp_zones: [a, b, c, f]</code>) and <code>Provisioner__KubernetesToken</code>. The current code reads none of these. It reads <code>GcpZoneNames</code> and <code>GcpShuffleZones</code>, which the template never sets. Every environment therefore runs on the <span class="path">appsettings.json</span> defaults (<code>us-central1-a</code>, <code>-b</code>, <code>-c</code>, no shuffle), and zone <code>f</code> is never tried. If you need to change zones, fix the template first.</aside>
+  <aside class="note"><strong>Blast radius.</strong> Every product controller holds the same AWS key pair, LDAP bind account, JCasC reload token and Kubernetes tokens for its environment. Rotating any of them means a <code>BulkReconfigure</code> of every server in that environment.</aside>
+
+  <h3 id="provisioning-gotchas">Failure modes and gotchas</h3>
+  <ul>
+    <li><strong>Template not found.</strong> The name must match exactly <code>{name}-{version with dots as dashes}</code> in the zone's region. Radar validates against the listing first, so this usually means the template exists in one region but not another (multi-region, PDSBUIL-3872).</li>
+    <li><strong>Zone exhaustion.</strong> <code>n2</code> capacity errors are retried in the next zone. Only the last state reaches the UI. Per-zone warnings are in Radar's logs (GCP Cloud Logging through the Ops Agent).</li>
+    <li><strong>Zone unknown.</strong> Servers created before multi-zone support may have a null <code>Zone</code>. Reboot, Reconfigure and Destroy then fail with <code>"The vm zone is not known for server N"</code>.</li>
+    <li><strong>Standby left behind.</strong> <code>Active=false</code> leaves a running, billed VM in <code>StandBy</code> until someone runs Reconfigure. That run also destroys the product's other servers.</li>
+    <li><strong>Proxy still points to the old IP.</strong> Destroy and rename evict the cache. A manual GCE change does not. Flush via the reverse proxy's port-9999 API (see <a href="#provisioning-networking">Networking</a>).</li>
+    <li><strong>No retries beyond zones.</strong> A configure failure is not retried. Fix the cause, then press Reconfigure.</li>
+  </ul>
+
+  <h3 id="provisioning-k8s">Kubernetes build clusters</h3>
+  <p>Jenkins controllers launch most Linux builds as Kubernetes pods (Chapter 6 covers how a label picks pod or NPS VM). The clusters come from <code>orbit-k8s-clusters-terraform</code>. There are two generations, and the "GKE/EKS" naming means different things in each.</p>
+  <h4>Generation 1: self-managed kubeadm (branch <code>master</code>, live for PROD)</h4>
+  <ul>
+    <li>One cluster per environment. The control-plane node is a CentOS VM on vSphere (vCenter <code>interop-vc01.beaeng.mfeeng.org</code>, datacenter <code>INTEROP</code>, network <code>VLAN3700</code>).</li>
+    <li>x86 workers: CentOS VMs (cluster <code>DNV-K8-Cluster-Prod</code> for PROD, <code>DNV-K8-Cluster-Test</code> for QA/DEV) and RHEL 8 VMs (cluster <code>DNV-RedHat</code>). All nodes have 12 vCPU, 32 GB RAM and a 500 GB disk, cloned (full clone, not linked) from <code>PDSTemplates/centos/CENTOS-9-1.2.0.19</code> and <code>PDSTemplates/redhat/REDHAT-RHEL8-1.2.1.34</code>. Datastores: <code>LVSTintri10</code> (PROD), <code>LVSTintri13</code> (QA/DEV).</li>
+    <li>ARM workers: AWS EC2 <code>t4g.xlarge</code> (Graviton) in <code>us-west-2</code>, one RHEL-ARM and one Amazon-Linux-ARM per environment, 50 GB gp3, key pair <code>OrbitEc2ProdPEM</code> (PROD) or <code>OrbitEc2DevPEM</code>, tagged <code>PDS_Service=orbit-k8s</code>, cost center 53188. They join the vSphere-hosted control plane over the corporate network.</li>
+    <li>Ansible bootstraps everything: firewall ports (6443, 2379-2380, 10250-10252 on the master; 10250 and 30000-32767 on workers; 8285/udp and 8472/udp everywhere), containerd, <code>kubeadm init</code> with the pod CIDR from the Ansible variable <code>cidr_v</code>, Calico v3.25.0, a separate ARM kube-proxy DaemonSet, and <code>kubeadm join</code>. Kubernetes is 1.28.7.</li>
+    <li><code>label-nodes.yml</code> applies <code>nodeType=centos|rhel|arm-rh|arm-al</code>. <code>create-jenkins-service.yml</code> creates ServiceAccount <code>jenkins</code> with a Role covering pods CRUD, <code>pods/exec</code>, <code>pods/log</code> and <code>secrets get</code> in <code>default</code>, plus the Artifactory pull secret. Workers also get Gradle 4.5.1, CLS/uvscan 7.0.2 and the orbit-pypeline wrapper (a git submodule).</li>
+  </ul>
+  <p>In this generation "GKE" is the x86 vSphere pool and "EKS" is the ARM EC2 pool. Neither is a managed cloud service. That is the "misnomer" recorded in <code>reference_gke_eks_misnomer.md</code>.</p>
+  <h4>Generation 2: managed GKE and EKS (branch <code>GCP</code>, June 2026, unmerged)</h4>
+  <ul>
+    <li><code>modules/gke</code>: <code>google_container_cluster</code> (regional, VPC-native, private nodes with a public endpoint, Workload Identity, release channel <code>REGULAR</code>, default pool removed) plus <code>google_container_node_pool</code> "primary-node-pool" (autoscaling 1-3, default <code>e2-standard-2</code>). DEV/QA run in <code>svc-orbit-dev-11</code>, <code>us-central1</code>, on subnet <code>svc-orbit-dev-11-subnet-infra-us-central1-01</code>, with node labels <code>nodeType=linux-amd64</code>.</li>
+    <li><code>modules/eks</code>: <code>aws_eks_cluster</code> (Kubernetes 1.36), OIDC provider, IAM roles, launch template, <code>aws_eks_node_group</code> "primary-node-group" (<code>t4g.medium</code>, desired 3, min 1, max 4, 100 GB, <code>AL2023_ARM_64_STANDARD</code>), in <code>us-west-2</code>.</li>
+    <li>The branch README says plainly that <code>PROD/</code> is still legacy kubeadm and is broken on this branch (it references deleted templates and playbooks). A <code>DEV/AWS/terraform.tfstate</code> listing a real <code>aws_eks_cluster</code> is committed, so DEV EKS was applied at least once.</li>
+  </ul>
+  <p>The rest of the stack was rewritten for this generation at the same time (late June 2026). <code>jcasc._classify</code> maps <code>NodeKey</code> values <code>centos|rhel|linux-amd64</code> to cloud <code>gke</code> (node selector <code>linux-amd64</code>) and <code>arm-rh|arm-al|linux-arm64</code> to cloud <code>eks</code> (<code>linux-arm64</code>). Unknown keys fall back to <code>gke</code>. <code>kubernetes.j2</code> now declares two clouds named <code>gke</code> and <code>eks</code> with credentials <code>kubernetes_token_gke</code>/<code>_eks</code>. Pods get an <code>init-tools</code> initContainer (<code>orbit-slave/k8-init-tools</code>) that copies orbit-pypeline into a shared <code>emptyDir</code>, replacing the per-worker Ansible install. pipeline-common's <code>utils.getCloudTemplateDetails</code> on <code>development</code> now searches every <code>KubernetesCloud</code>, not just one named <code>kubernetes</code>.</p>
+  <aside class="note warn"><strong>Which cluster a controller really talks to is not in any repo.</strong> The API server URLs come from Radar config (<code>JENKINS_CONFIG</code> keys <code>KUBERNETES_API_URL_GKE</code>/<code>_EKS</code>) and the CA certificates from <span class="path">orbit-delivery/roles/radar/files/&lt;env&gt;/kubernetes-{gke,eks}.crt</span>. Note also that node selectors are now <code>linux-amd64</code>/<code>linux-arm64</code>, while the legacy kubeadm nodes are labelled <code>centos</code>/<code>rhel</code>/<code>arm-rh</code>/<code>arm-al</code>. Pods aimed at a legacy cluster with the new selectors would stay Pending unless those nodes were relabelled. Check the live Radar config and <code>kubectl get nodes --show-labels</code> before assuming either generation.</aside>
+
+  <h3 id="provisioning-terraform">Terraform layout, state and variables</h3>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 440" role="img" aria-label="Terraform structure: on master, three flat per-environment stacks create vSphere VMs and EC2 instances and write Ansible inventories consumed by shell scripts; on the GCP branch, DEV and QA stacks per cloud call shared gke and eks modules while PROD stays legacy.">
+      <defs><marker id="ah-provisioning-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="16" y="20" width="454" height="404"/>
+      <text class="t z" x="28" y="40">branch master (kubeadm, live for PROD)</text>
+      <rect class="zone" x="490" y="20" width="454" height="404"/>
+      <text class="t z" x="502" y="40">branch GCP (managed, unmerged)</text>
+
+      <rect class="box" x="36" y="56" width="130" height="50"/><text class="t b" x="101" y="78" text-anchor="middle">DEV/</text><text class="t s" x="101" y="95" text-anchor="middle">main.tf + tfvars</text>
+      <rect class="box" x="178" y="56" width="130" height="50"/><text class="t b" x="243" y="78" text-anchor="middle">QA/</text><text class="t s" x="243" y="95" text-anchor="middle">main.tf + tfvars</text>
+      <rect class="box" x="320" y="56" width="130" height="50"/><text class="t b" x="385" y="78" text-anchor="middle">PROD/</text><text class="t s" x="385" y="95" text-anchor="middle">main.tf + tfvars</text>
+
+      <rect class="box hot" x="36" y="150" width="200" height="60"/><text class="t b" x="136" y="172" text-anchor="middle">vsphere_virtual_machine</text><text class="t s" x="136" y="189" text-anchor="middle">master, worker_centos[n],</text><text class="t s" x="136" y="203" text-anchor="middle">worker_rhel[n]</text>
+      <rect class="box hot" x="250" y="150" width="200" height="60"/><text class="t b" x="350" y="172" text-anchor="middle">aws_instance</text><text class="t s" x="350" y="189" text-anchor="middle">rhel_arm_instance[n],</text><text class="t s" x="350" y="203" text-anchor="middle">al_arm_instance[n]</text>
+      <rect class="box" x="36" y="252" width="414" height="50"/><text class="t b" x="243" y="273" text-anchor="middle">local_file + null_resource</text><text class="t s" x="243" y="290" text-anchor="middle">config/hosts, hosts_aws, ansible/*/env_variables, hosts-nodes-added</text>
+      <rect class="box" x="36" y="344" width="414" height="60"/><text class="t b" x="243" y="366" text-anchor="middle">create-cluster.sh / add-node.sh / remove-node.sh</text><text class="t s" x="243" y="384" text-anchor="middle">Ansible: prerequisites, kubeadm init/join, Calico,</text><text class="t s" x="243" y="398" text-anchor="middle">tools, jenkins SA, label-nodes</text>
+
+      <line class="edge" x1="243" y1="106" x2="243" y2="128"/>
+      <line class="edge" x1="101" y1="106" x2="101" y2="128"/>
+      <line class="edge" x1="385" y1="106" x2="385" y2="128"/>
+      <line class="edge" x1="101" y1="128" x2="385" y2="128"/>
+      <line class="edge" x1="136" y1="128" x2="136" y2="148" marker-end="url(#ah-provisioning-3)"/>
+      <line class="edge" x1="350" y1="128" x2="350" y2="148" marker-end="url(#ah-provisioning-3)"/>
+      <text class="t s" x="243" y="142" text-anchor="middle">terraform apply</text>
+      <line class="edge" x1="136" y1="210" x2="136" y2="250" marker-end="url(#ah-provisioning-3)"/>
+      <line class="edge" x1="350" y1="210" x2="350" y2="250" marker-end="url(#ah-provisioning-3)"/>
+      <text class="t s" x="243" y="236" text-anchor="middle">IPs, hostnames</text>
+      <line class="edge" x1="243" y1="302" x2="243" y2="342" marker-end="url(#ah-provisioning-3)"/>
+      <text class="t s" x="250" y="327">inventories</text>
+
+      <rect class="box hot" x="510" y="56" width="200" height="60"/><text class="t b" x="610" y="78" text-anchor="middle">modules/gke</text><text class="t s" x="610" y="95" text-anchor="middle">container_cluster +</text><text class="t s" x="610" y="109" text-anchor="middle">node_pool (1-3)</text>
+      <rect class="box hot" x="724" y="56" width="200" height="60"/><text class="t b" x="824" y="78" text-anchor="middle">modules/eks</text><text class="t s" x="824" y="95" text-anchor="middle">eks_cluster, IAM, OIDC,</text><text class="t s" x="824" y="109" text-anchor="middle">node_group (1-4)</text>
+
+      <rect class="box" x="510" y="180" width="95" height="50"/><text class="t b" x="557" y="202" text-anchor="middle">DEV/GCP</text><text class="t s" x="557" y="219" text-anchor="middle">own state</text>
+      <rect class="box" x="615" y="180" width="95" height="50"/><text class="t b" x="662" y="202" text-anchor="middle">QA/GCP</text><text class="t s" x="662" y="219" text-anchor="middle">own state</text>
+      <rect class="box" x="724" y="180" width="95" height="50"/><text class="t b" x="771" y="202" text-anchor="middle">DEV/AWS</text><text class="t s" x="771" y="219" text-anchor="middle">tfstate committed</text>
+      <rect class="box" x="829" y="180" width="95" height="50"/><text class="t b" x="876" y="202" text-anchor="middle">QA/AWS</text><text class="t s" x="876" y="219" text-anchor="middle">own state</text>
+      <line class="edge" x1="557" y1="180" x2="590" y2="118" marker-end="url(#ah-provisioning-3)"/>
+      <line class="edge" x1="662" y1="180" x2="630" y2="118" marker-end="url(#ah-provisioning-3)"/>
+      <line class="edge" x1="771" y1="180" x2="804" y2="118" marker-end="url(#ah-provisioning-3)"/>
+      <line class="edge" x1="876" y1="180" x2="844" y2="118" marker-end="url(#ah-provisioning-3)"/>
+      <text class="t s" x="717" y="152" text-anchor="middle">module source</text>
+
+      <rect class="box" x="510" y="270" width="414" height="50"/><text class="t b" x="717" y="291" text-anchor="middle">PROD/ (legacy kubeadm stack)</text><text class="t s" x="717" y="308" text-anchor="middle">references deleted templates and playbooks: broken on this branch</text>
+      <rect class="box" x="510" y="344" width="414" height="60"/><text class="t b" x="717" y="366" text-anchor="middle">k8s/jenkins-service-account.yaml</text><text class="t s" x="717" y="384" text-anchor="middle">applied by hand after cluster creation:</text><text class="t s" x="717" y="398" text-anchor="middle">SA jenkins, token Secret, Role, RoleBinding</text>
+    </svg>
+    <figcaption>On master each environment is one flat Terraform stack that clones vSphere VMs and launches EC2 instances, then writes the Ansible inventories the shell scripts use; on the GCP branch each environment and cloud is its own stack calling a shared gke or eks module.</figcaption>
+  </figure>
+  <h4>master branch details</h4>
+  <ul>
+    <li><strong>No modules.</strong> <span class="path">DEV/</span>, <span class="path">QA/</span> and <span class="path">PROD/</span> each have their own <code>main.tf</code>, <code>variables.tf</code> and <code>terraform.tfvars</code>. The <code>main.tf</code> files are identical except for the AWS tag <code>PDS_ResourcePrefix</code>. Only <code>tfvars</code> differ, in names, folder (<code>Orbit-k8s-clusters/&lt;ENV&gt;</code>), datastore, CentOS cluster and worker counts.</li>
+    <li><strong>Providers.</strong> <code>hashicorp/vsphere</code> pinned at 1.14.0 with <code>allow_unverified_ssl</code>. The <code>aws</code> provider is used but not declared in <code>required_providers</code>, so its version is unpinned. State was written by Terraform 0.14.7.</li>
+    <li><strong>State lives in git.</strong> There is no remote backend. <code>terraform.tfstate</code> (and <code>.backup</code>) are committed per environment, along with the GPG-encrypted kubeadm <code>join_token</code>. The README tells operators to commit state after every change. Two people applying at once will clobber each other.</li>
+    <li><strong>Variables.</strong> <code>variables.tf</code> has no defaults. Credentials come from <code>TF_VAR_vm_user</code>/<code>TF_VAR_vm_password</code>, <code>TF_VAR_vsphere_user</code>/<code>TF_VAR_vsphere_password</code> and the AWS env vars. The Ansible stage uses <code>ROOT_PASSWORD</code>, <code>REDHAT_ACTIVATION_KEY</code> and <code>REDHAT_ORG_ID</code>. One naming oddity: the variable <code>centos7_vm_template</code> holds the CentOS 9 template.</li>
+    <li><strong>Lifecycle hooks.</strong> On create, each worker appends <code>name ansible_host=…</code> to <code>hosts-nodes-added(-aws)</code>, which <code>add-node.sh</code> uses to set up only new nodes. On destroy, a <code>sed</code> adds the hostname to <code>remove_nodes:</code> in <span class="path">ansible/cluster/env_variables</span> for <code>remove-node.yml</code> (drain and delete), and RHEL workers run <code>unsubscribe-rhel.yml</code>. EC2 creates block on <code>aws ec2 wait instance-status-ok</code>. <code>var.action</code> (<code>add_worker</code>/<code>remove_worker</code>) switches which env files are regenerated.</li>
+    <li><strong>Not touched by orbit-delivery.</strong> Clusters are changed only by an operator running the shell scripts after sourcing <span class="path">setup.sh</span> (corporate proxy variables). How the kubeconfig and tokens reach Radar is not documented. The tokens appear as Ansible Vault values in <code>orbit-delivery</code>.</li>
+  </ul>
+
+  <h3 id="provisioning-images">Images: VM templates, Docker images, node docs</h3>
+  <p>Four image pipelines feed the footprint. Each has its own repo and versioning:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Image</th><th>Repo / tool</th><th>Output and naming</th><th>Consumed by</th></tr></thead>
+    <tbody>
+      <tr><td>Jenkins controller</td><td><code>orbit-jenkins-master-legacy</code>, Packer <code>googlecompute</code> + Ansible</td><td>GCE image + regional instance template <code>orbit-jenkins-&lt;ver-dashed&gt;</code>, labels <code>name</code>/<code>version</code>; built in dev, copied to prod by <code>PromoteTemplate</code></td><td>Radar provisioner</td></tr>
+      <tr><td>vSphere base templates</td><td><code>PDS-templates</code>, Packer <code>vsphere-iso</code> + kickstart + Ansible (<code>pds-k8s-setup-ansible</code>)</td><td><code>PDSTemplates/centos/CENTOS-9-1.2.0.19</code>, <code>PDSTemplates/redhat/REDHAT-RHEL8-1.2.1.34</code> (CentOS 7 also defined)</td><td>kubeadm cluster VMs</td></tr>
+      <tr><td>Build-agent containers</td><td><code>orbit-docker</code>, Dockerfiles built with pipeline-common <code>orbitDocker()</code></td><td><code>artifactory.trellix.com/orbit-docker-local/orbit-slave/&lt;distro&gt;:&lt;tag&gt;</code>. 47 distro folders (CentOS, RHEL 7.2 to 10, Ubuntu 14.04 to 24.04, Debian 9 to 12, SLES, MLOS, Amazon Linux, Oracle, Alma, Rocky, ARM variants) plus <code>k8-init-tools(-arm)</code></td><td>Kubernetes pod templates (image list held in Radar, Admin → Docker)</td></tr>
+      <tr><td>NPS VM templates (Windows, macOS, Linux VMs)</td><td>Built and promoted in vSphere (<code>MasterImage</code> → <code>Stage</code> → <code>Prod</code>). The build process is not in any repo we have.</td><td>Labels like <code>w2k22-orbit</code>, <code>osxarm-13p41-orbit</code></td><td>NPS via ePortal/CDA <code>createPod</code></td></tr>
+    </tbody>
+  </table></div>
+  <h4>PDS-templates</h4>
+  <p>The CentOS 9 build boots the ISO from datastore <code>LVSTintri13</code> with <code>inst.ks=https://files.orbit.corp.entsec.com/packer/centos9/ks.cfg</code>. It uses 4 vCPU, 8 GB RAM, an 80 GB thin disk, pvscsi, EFI and vmxnet3, then converts the VM to a template. The kickstart is minimal (<code>@core</code>, LVM autopart, DHCP on <code>ens192</code>, firewall SSH-only) and writes the corporate proxy into <code>yum.conf</code> and <code>/etc/profile.d/proxy.sh</code>. RHEL 8 skips EFI/pvscsi and registers with the activation key. The Jenkins job runs in the <code>ubuntu_with_packer</code> pod (image from <span class="path">PDS-templates/docker/ubuntu2204</span>: Packer 1.9.2 plus vSphere and Ansible plugins) with credentials <code>local_admin</code>, <code>interop_vsphere</code>, <code>pds_redhat_activation_key</code> and <code>pds_redhat_org_id</code>. The last commit is from April 2024, so these templates change rarely.</p>
+  <h4>orbit-docker versioning</h4>
+  <p>The Jenkinsfile takes <code>distribution</code>, <code>image_tag</code>, <code>project</code> (default <code>orbit-slave</code>) and a builder label (for example <code>linux-RHELS9x64-orbit-image-builder</code>, <code>linuxarm-al2023x64-orbit-image-builder</code>). On master the tag is <code>image_tag</code>, else <code>version.txt</code>, else <code>branch.build</code>, and the image is also pushed as <code>latest</code> unless <code>SkipLatestTag</code> is set. <code>latest</code> is overwritten constantly. Pin <code>stable-X.Y.Z</code> or a version tag for reproducibility. Recent changes: <code>k8-init-tools</code> for GKE+EKS (PDSBUIL-3682), all proxy settings removed from the images (PDSBUIL-3712, August 2026), and RHEL 9 PAYG licensing for GCP (PDSBUIL-3844).</p>
+  <aside class="note warn"><strong>Stale proxy guidance.</strong> <span class="path">orbit-docker-images.md</span> and <span class="path">orbit-architecture.md</span> say every base image sets <code>HTTP_PROXY=http://proxy.ess.gslb.entsec.com:9090</code>. That stopped with PDSBUIL-3712. Pod templates now set only <code>no_proxy</code>/<code>NO_PROXY</code> (<code>.corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1</code>).</aside>
+  <h4>orbit-node-changes</h4>
+  <p>This repo is documentation, not a build. It holds a <code>summary.log</code> (PATH, Program Files listing, installed tools) and <code>change.log</code> per NPS VM template: 33 Windows templates (<code>ORBITW2K16*</code>, <code>ORBITW2K22*</code>, <code>ORBITW10*</code>, <code>ORBITW11ARM64</code>, ...) and 12 macOS ones (<code>osx10p*</code>, <code>osx11p23_x11_orbit</code>, <code>osxarm-13p41-orbit</code>). Its Jenkinsfile copies them into <code>trellix-utilities/orbit-documentation</code>, which publishes them at <code>docs.orbit.corp.entsec.com/nodes/&lt;os&gt;/&lt;TEMPLATE_ID&gt;/</code>. This is the place to check before asking whether a tool exists on a Windows or Mac node.</p>
+
+  <h3 id="provisioning-delivery">Control-plane delivery (orbit-delivery)</h3>
+  <p><code>orbit-delivery</code> is one Ansible playbook, run from a Jenkins job, that installs the whole control plane on the six VMs. There is no Kubernetes and no docker-compose. Each service is a systemd unit whose <code>ExecStart</code> is <code>docker run --rm --name %n --network orbit_network …</code>, so containers find each other by unit name (<code>radar-backend.service</code>, <code>memcached.service</code>) through Docker DNS.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 480" role="img" aria-label="Delivery topology: the orbit-delivery Jenkins job decrypts Ansible Vault with the local_admin password and runs ansible-playbook over SSH against the Radar server (nginx, radar-backend, radar-client, radar-mcp on orbit_network) and the proxy server (orbit-reverse-proxy, memcached, GitHub runner).">
+      <defs><marker id="ah-provisioning-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box hot" x="20" y="60" width="200" height="70"/>
+      <text class="t b" x="120" y="84" text-anchor="middle">orbit-delivery job</text>
+      <text class="t s" x="120" y="102" text-anchor="middle">pod ubuntu_with_packer</text>
+      <text class="t s" x="120" y="118" text-anchor="middle">param Limit, e.g. qa:&amp;radar_servers</text>
+      <rect class="box" x="20" y="180" width="200" height="56"/>
+      <text class="t b" x="120" y="202" text-anchor="middle">local_admin password</text>
+      <text class="t s" x="120" y="220" text-anchor="middle">written to .ansible-vault-pass</text>
+      <rect class="box" x="20" y="286" width="200" height="56"/>
+      <text class="t b" x="120" y="308" text-anchor="middle">group_vars/&lt;env&gt;/*_secrets</text>
+      <text class="t s" x="120" y="326" text-anchor="middle">Ansible Vault, decrypted</text>
+      <rect class="box" x="20" y="392" width="200" height="56"/>
+      <text class="t b" x="120" y="414" text-anchor="middle">*.env.j2 on the host</text>
+      <text class="t s" x="120" y="432" text-anchor="middle">/etc/systemd/system/*.env</text>
+      <line class="edge" x1="120" y1="130" x2="120" y2="178" marker-end="url(#ah-provisioning-4)"/>
+      <line class="edge" x1="120" y1="236" x2="120" y2="284" marker-end="url(#ah-provisioning-4)"/>
+      <line class="edge" x1="120" y1="342" x2="120" y2="390" marker-end="url(#ah-provisioning-4)"/>
+
+      <rect class="zone" x="280" y="40" width="660" height="210"/>
+      <text class="t z" x="292" y="58">radar[-env].orbit.corp.entsec.com (systemd + docker run, orbit_network)</text>
+      <rect class="box hot" x="300" y="80" width="170" height="60"/>
+      <text class="t b" x="385" y="102" text-anchor="middle">radar-proxy (nginx)</text>
+      <text class="t s" x="385" y="120" text-anchor="middle">:80 → :443, :8080 SSL</text>
+      <rect class="box" x="500" y="80" width="170" height="60"/>
+      <text class="t b" x="585" y="102" text-anchor="middle">radar-backend</text>
+      <text class="t s" x="585" y="120" text-anchor="middle">:8080, incl. provisioner</text>
+      <rect class="box" x="700" y="80" width="170" height="60"/>
+      <text class="t b" x="785" y="102" text-anchor="middle">radar-client</text>
+      <text class="t s" x="785" y="120" text-anchor="middle">:80</text>
+      <rect class="box" x="500" y="170" width="170" height="60"/>
+      <text class="t b" x="585" y="192" text-anchor="middle">radar-mcp</text>
+      <text class="t s" x="585" y="210" text-anchor="middle">:8080</text>
+      <rect class="box" x="700" y="170" width="170" height="60"/>
+      <text class="t b" x="785" y="192" text-anchor="middle">MSSQL</text>
+      <text class="t s" x="785" y="210" text-anchor="middle">external, conn. string</text>
+      <line class="edge" x1="470" y1="100" x2="498" y2="100" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="484" y="94" text-anchor="middle">/api/</text>
+      <path class="edge" d="M385,80 V68 H785 V78" fill="none" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="640" y="64" text-anchor="middle">/</text>
+      <path class="edge" d="M385,140 V200 H498" fill="none" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="440" y="194" text-anchor="middle">/mcp/</text>
+      <path class="edge" d="M670,125 H685 V200 H698" fill="none" marker-end="url(#ah-provisioning-4)"/>
+
+      <rect class="zone" x="280" y="280" width="660" height="180"/>
+      <text class="t z" x="292" y="298">jenkins[-env].orbit.corp.entsec.com</text>
+      <rect class="box" x="300" y="320" width="170" height="60"/>
+      <text class="t b" x="385" y="342" text-anchor="middle">orbit-reverse-proxy</text>
+      <text class="t s" x="385" y="360" text-anchor="middle">OpenResty :80 :443 :9999</text>
+      <rect class="box" x="520" y="320" width="170" height="60"/>
+      <text class="t b" x="605" y="342" text-anchor="middle">memcached</text>
+      <text class="t s" x="605" y="360" text-anchor="middle">product → IP, 4 h</text>
+      <rect class="box" x="720" y="320" width="200" height="60"/>
+      <text class="t b" x="820" y="342" text-anchor="middle">github-runner</text>
+      <text class="t s" x="820" y="360" text-anchor="middle">relays GitHub events (3815)</text>
+      <line class="edge" x1="470" y1="350" x2="518" y2="350" marker-end="url(#ah-provisioning-4)"/>
+      <path class="edge" d="M385,320 V265 H485 V125 H498" fill="none" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="435" y="276" text-anchor="middle">IP lookup</text>
+      <path class="edge" d="M920,380 V420 H385 V382" fill="none" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="650" y="414" text-anchor="middle">POST /webhook</text>
+
+      <line class="edge hot" x1="220" y1="95" x2="278" y2="95" marker-end="url(#ah-provisioning-4)"/>
+      <text class="t s" x="249" y="88" text-anchor="middle">SSH</text>
+      <path class="edge hot" d="M220,115 H250 V370 H278" fill="none" marker-end="url(#ah-provisioning-4)"/>
+    </svg>
+    <figcaption>One Jenkins job decrypts the per-environment Ansible Vault and configures both hosts of an environment over SSH; on the Radar host nginx fronts the backend, client and MCP containers, and on the proxy host OpenResty looks up controller IPs from Radar and caches them in memcached.</figcaption>
+  </figure>
+  <h4>Plays and roles (origin/HEAD)</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Play</th><th>Hosts</th><th>Roles, in order</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>all</td><td><code>system</code> (hostname, <code>/home/orbit/.ssh/orbit.key</code>), <code>docker</code> (docker-ce, Docker SDK, loopback TCP <code>127.0.0.1:2375</code>, Artifactory login, <code>orbit_network</code> bridge), <code>ssl</code> (<code>bundle.crt</code>, <code>key.pem</code> into <code>/etc/ssl/certs/</code>)</td></tr>
+      <tr><td>2</td><td><code>radar_servers</code></td><td><code>agent</code> (Google Cloud Ops Agent), <code>provisioner</code> (now only removes RabbitMQ and provisioner units), <code>radar</code> (backend, client, MCP images from <code>orbit-docker-local/radar/{backend,client,mcp}</code>; SAML cert; Kubernetes certs; env files; units; DB migration), <code>radar-proxy</code> (nginx)</td></tr>
+      <tr><td>3</td><td><code>orbit_proxies</code></td><td><code>agent</code>, <code>orbit-proxy</code> (OpenResty + memcached), <code>github-runner</code> (PDSBUIL-3815: GitHub Actions runners that relay GitHub events to the proxy's <code>/webhook</code>. Since PDSBUIL-3994 (2026-12-10) there are runners for four orgs, <code>trellix-sharedservices</code>, <code>trellix-product</code>, <code>trellix-research</code> and <code>saasprotection</code>, with the count per org set by <code>github_runners_per_org</code>)</td></tr>
+      <tr><td>4</td><td>all</td><td><code>cleanup</code> (<code>docker system prune</code>, including all unused images)</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>radar-backend container:</strong> <code>--memory=6g</code>, runs as the <code>orbit</code> uid. Mounts: <code>/etc/saml/certs</code>, <code>/home/orbit/.ssh</code> (ro, provisioning SSH key), <code>kubernetes.crt</code>, <code>kubernetes-gke.crt</code>, <code>kubernetes-eks.crt</code> (ro). JSON-file logging, 100 MB × 3, non-blocking.</li>
+    <li><strong>DB migration:</strong> after starting the backend, Ansible runs a one-off container <code>migrations-&lt;version&gt;</code> from the same image with command <code>migrate</code> and an admin connection string.</li>
+    <li><strong>Pipeline:</strong> declarative Jenkinsfile with <code>disableConcurrentBuilds()</code>. It overrides <code>node</code> so pipeline-common stays out of the way, writes <code>.ansible-vault-pass</code> from <code>local_admin</code>, runs <code>ansible-galaxy install -r requirements.yml</code>, then <code>ansible-playbook playbook.yml -i inventory.ini --private-key=$SSH_KEY --limit '&lt;Limit&gt;' --vault-password-file .ansible-vault-pass</code> using <code>radar_ssh</code> and <code>artifactory_trellix_cred</code>. Example limits: <code>dev</code>, <code>dev:qa:&amp;radar_servers</code>, <code>prod:&amp;orbit_proxies</code>, <code>all</code>.</li>
+    <li><strong>Per-environment versioning</strong> is plain YAML: <code>backend_version</code> and <code>client_version</code> in <span class="path">group_vars/&lt;env&gt;/radar.yml</span> (the MCP image reuses <code>backend_version</code>), and <code>orbit_reverse_proxy_version</code> in <span class="path">orbit_proxy.yml</span>. A release is a commit that bumps these, followed by a run with the right <code>Limit</code>.</li>
+    <li><strong>No rollback.</strong> To roll back, commit the old version numbers and redeploy. Because <code>cleanup</code> prunes unused images, the old image has to be pulled again from Artifactory.</li>
+  </ul>
+  <aside class="note warn"><strong>Ansible runs without a proxy.</strong> <span class="path">group_vars/all/main.yml</span> sets <code>HTTP_PROXY</code>/<code>HTTPS_PROXY</code> to empty for every play. Image pulls go straight to <code>artifactory.trellix.com</code> (<code>orbit-docker-local</code> and the <code>orbit-dockerhub-remote</code> mirror). A role that downloads from the public internet (for example the GitHub runner release) depends on the GCP VM having direct egress.</aside>
+
+  <h3 id="provisioning-networking">Networking, DNS, proxies and ports</h3>
+  <h4>How a request reaches a controller</h4>
+  <ol class="steps">
+    <li><strong>DNS.</strong> <code>jenkins[-env].orbit.corp.entsec.com</code> resolves to the environment's proxy VM. All product controllers share that hostname and are told apart by path (<code>/product/&lt;name&gt;/</code>).</li>
+    <li><strong>OpenResty on :443</strong> (Sectigo certificate whose SAN covers all six hosts; :80 redirects with 301). <code>proxy.lua</code> takes the first path segment after <code>/product/</code>. If it contains upper-case letters or <code>%20</code>, the proxy redirects to the lower-case, underscored form.</li>
+    <li><strong>Cache.</strong> Look up the product in <code>memcached.service:11211</code>. On a miss, a Lua subrequest calls <code>${RADAR_URL}/api/product/getProductByShortName?shortName=&lt;name&gt;</code> (underscores sent as <code>%20</code>) with <code>RADAR_TOKEN</code>, reads <code>.Ip</code>, and caches it for 14,400 s (4 hours). DNS for this subrequest uses the corporate resolvers in <code>DNS_RESOLVER</code>.</li>
+    <li><strong>Upstream.</strong> <code>proxy_pass http://&lt;controller-ip&gt;:8080</code> over plain HTTP (no TLS inside GCP), with <code>Host</code>, <code>X-Real-IP</code>, <code>X-Forwarded-For</code>, <code>X-Forwarded-Proto</code>, HTTP/1.1, no request buffering.</li>
+    <li><strong>Errors.</strong> Custom pages: <code>no_product</code> (404), <code>no_server</code> (404, product has no IP yet, for example during provisioning), <code>radar_error</code> (500), <code>memcached_error</code> (500).</li>
+  </ol>
+  <h4>Ports</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Host</th><th>Port</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td>proxy VM</td><td>80 / 443</td><td>Jenkins traffic (redirect / TLS proxy)</td></tr>
+      <tr><td>proxy VM</td><td>9999 (TLS)</td><td>Cache API: <code>GET /all</code> flushes everything, <code>GET /product/&lt;name&gt;</code> evicts one product. Header <code>Authorization: &lt;FLUSH_TOKEN&gt;</code>. Radar calls this on destroy and rename (<code>Integrations__JenkinsReverseProxy</code>/<code>…Auth</code>).</td></tr>
+      <tr><td>Radar VM</td><td>80 / 443</td><td>nginx: <code>/</code> → client, <code>POST /</code> → backend (SSO callback), <code>/api/</code> → backend, <code>/mcp/</code> → radar-mcp</td></tr>
+      <tr><td>Radar VM</td><td>8080 (TLS)</td><td>Legacy <code>/v1/api/</code> → backend. This is the URL pipeline-common and the Okta SSO callback use (<code>https://radar.orbit.corp.entsec.com:8080/v1/api/Membership/SSOCallback</code>).</td></tr>
+      <tr><td>Controller VM</td><td>8080</td><td>Jenkins HTTP (from the proxy only)</td></tr>
+      <tr><td>Controller VM</td><td>22</td><td>Radar provisioning SSH (root)</td></tr>
+      <tr><td>kubeadm master</td><td>6443, 2379-2380, 10250-10252</td><td>Kubernetes API, etcd, kubelet and controllers</td></tr>
+      <tr><td>kubeadm workers</td><td>10250, 30000-32767, 8285/udp, 8472/udp</td><td>kubelet, NodePorts, overlay</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Corporate network constraints</h4>
+  <ul>
+    <li><strong>Outbound HTTP proxy</strong> <code>proxy.ess.gslb.entsec.com:9090</code> with <code>NO_PROXY=.corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1</code>. The same list appears in the provisioner and reverse-proxy Jenkinsfiles, the kickstart files, the kubeadm <code>setup.sh</code> and the pod templates. Internal names (GHE, Artifactory, Radar, CDA, vCenter) must bypass the proxy.</li>
+    <li><strong>Private addressing only.</strong> Controllers get no external IP (access configs are stripped). Packer builds use IAP and internal IPs. Users and Jenkins agents reach controllers only through the proxy VM or from inside the corporate network.</li>
+    <li><strong>Cross-site paths.</strong> Controllers in GCP have to reach the vSphere-hosted Kubernetes API, ePortal/CDA and NPS VMs on-prem, and the EC2 ARM workers in AWS have to reach the on-prem kubeadm master. These hybrid paths explain why the managed GKE/EKS move exists. The interconnect itself (VPN or Interconnect, firewall rules) is not documented in any repo we have.</li>
+    <li><strong>GitHub webhooks</strong> now arrive via the GitHub runner on the proxy VM, which relays events to <code>/webhook</code>. This removes the need for inbound reachability from GitHub.</li>
+  </ul>
+
+  <h3 id="provisioning-migration">GCP migration map</h3>
+  <p>The Confluence "Orbit Migration to GCP" page (snapshot 2025-10-28, recorded in <span class="path">orbit-architecture.md</span>) plus what the repos show today:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Service</th><th>Planned home (Confluence)</th><th>What the code shows (Dec 2026)</th></tr></thead>
+    <tbody>
+      <tr><td>Radar backend + client + DB</td><td>GCP</td><td>GCP VMs in <code>svc-orbit-{dev,prod}-11</code>. MSSQL reached by connection string. Its hosting is not documented in these repos.</td></tr>
+      <tr><td>Jenkins controllers</td><td>GCP (4.19.0, orbit-provisioner 2.0.0)</td><td>GCP, created by Radar's built-in provisioner since 4.21.0. Multi-zone; multi-region code exists (PDSBUIL-3872).</td></tr>
+      <tr><td>Kubernetes clusters</td><td>GCP / AWS (Terraform + Ansible)</td><td>PROD: kubeadm on vSphere + EC2 ARM. DEV/QA: managed GKE/EKS defined on the unmerged <code>GCP</code> branch.</td></tr>
+      <tr><td>Build nodes, Windows</td><td>GCP via NPS</td><td>NPS via ePortal/CDA. Some <code>*-orbit</code> Windows machines (for example <code>w2k22-csi-orbit</code>) are registered in QA/STAGE CDA.</td></tr>
+      <tr><td>Build nodes, Linux</td><td>GCP via NPS + AWS Graviton</td><td>Mostly Kubernetes pods. Docker images gained GCP RHEL 9 PAYG licensing (PDSBUIL-3844).</td></tr>
+      <tr><td>Build nodes, macOS</td><td>On-prem / GCP (TBD)</td><td>On-prem (Mac Minis for ARM), via NPS.</td></tr>
+      <tr><td>Signing, AVScan, whitelisting, Secrets Manager</td><td>AWS</td><td>AWS (AVScan is an AWS Batch job queue per environment, configured in <span class="path">group_vars/&lt;env&gt;/radar.yml</span>).</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Where to look when something breaks.</strong> A Jenkins controller stuck in Provisioning, Configuring or Error: Radar's provisioning log in the UI, then radar-backend logs in GCP Cloud Logging, then <code>/tmp/configure.log</code> on the VM. A build pod Pending: the controller's <code>gke</code>/<code>eks</code> cloud config and the cluster's node labels. A Windows or macOS node not arriving: NPS and CDA (Chapter 6). An old note that mentions RabbitMQ or the <code>provisioner</code> container describes the system before 4.21.0.</aside>
+</section>

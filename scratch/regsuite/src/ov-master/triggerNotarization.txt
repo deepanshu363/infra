@@ -1,0 +1,99 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "triggerNotarization"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Helper Node Label',
+                        name: 'helperNodeLabel'
+                ),
+                string(
+                        defaultValue: '4',
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: "Trigger Trellix Notarization",
+                        name: "trellixNotarization"
+                ),
+                booleanParam(
+                        defaultValue: true,
+                        description: "Trigger sky high Notarization",
+                        name: "skyhighNotarization"
+                ),
+
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.helperNodeLabel) {
+
+    prebuild() {
+        log.info("INFO: Testing from inside of prebuild().")
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+
+        //This will kick off the build.
+
+        String jobPath = env.JOB_NAME
+        List jobNameList = jobPath.split("/")
+        String jobName = jobNameList[jobNameList.size() - 1]
+        String basePath = jobPath.minus(jobName)
+        String SkyHigh_Notarization_Job = basePath + 'SkyHigh_Notarization_Job'
+        String Trellix_Notarization_job = basePath + 'Trellix_Notarization_job'
+       
+        
+
+        String SkyHigh_Notarization_Job_status = ""
+        String Trellix_Notarization_job_status = ""
+   
+        
+
+        try {            
+		        parallel(
+                        'Trellix_Notarization_job': {
+                            if (params.trellixNotarization) {
+                                def buildDetails = build job: Trellix_Notarization_job, wait: true
+                                Trellix_Notarization_job_status = buildDetails.displayName
+                            }
+                        },
+                        'SkyHigh_Notarization_Job': {
+                            if (params.skyhighNotarization) {
+                                def buildDetails = build job: SkyHigh_Notarization_Job, wait: true
+                                 SkyHigh_Notarization_Job_status = buildDetails.displayName
+                            }
+                        },                                               
+                        failFast: false)
+				
+				if (params.trellixNotarization) {
+					if (utils.isNullOrEmptyString(Trellix_Notarization_job_status)) {
+						error "ERROR : Trellix_Notarization_job failed to compile."
+					}
+				}
+				
+				if (params.skyhighNotarization) {
+					if (utils.isNullOrEmptyString(SkyHigh_Notarization_Job_status)) {
+						error "ERROR : SkyHigh_Notarization_Job failed to compile."
+					}		
+				}
+				
+            } catch (err) {
+            error("Load Testing Failed : " + err.properties)
+        }
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

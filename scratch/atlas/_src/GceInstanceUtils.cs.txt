@@ -1,0 +1,217 @@
+using System.Text.RegularExpressions;
+using Google.Cloud.Compute.V1;
+using Grpc.Core;
+using RadarBackend.Configuration;
+using RadarBackend.Models.Entities;
+
+namespace RadarBackend.Provisioner.Libraries.Gce.impl
+{
+    public class GceInstanceUtils(InstancesClient client, IProvisionerConfiguration settings, ILogger<IGceInstanceUtils> logger)
+        : IGceInstanceUtils
+    {
+        public Instance GetInstance(string instanceName, string zone)
+        {
+            logger.LogDebug("Getting instance.");
+            GetInstanceRequest request = new()
+            {
+                Project = settings.GcpProjectId,
+                Zone = zone,
+                Instance = instanceName,
+            };
+            var instance = client.Get(request);
+            logger.LogDebug("Received instance template.");
+            return instance;
+        }
+
+        public async Task DeleteInstance(string instanceName, string zone)
+        {
+            logger.LogDebug("Deleting instance.");
+            try
+            {
+                DeleteInstanceRequest request = new()
+                {
+                    Project = settings.GcpProjectId,
+                    Zone = zone,
+                    Instance = instanceName,
+                };
+                var operation = client.Delete(request);
+                var response = await operation.PollUntilCompletedAsync(Polling.TEN_MINUTES);
+                if (response.IsFaulted)
+                {
+                    throw new ApplicationException("Failed to delete instance.", response.Exception);
+                }
+                logger.LogDebug("Deleted instance.");
+            }
+            catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+            {
+                logger.LogWarning("Failed to delete instance, it was not found.");
+            }
+        }
+
+        public string GetIpAddress(string instanceName, string zone)
+        {
+            logger.LogDebug("Getting instance ip address.");
+            GetInstanceRequest request = new()
+            {
+                Project = settings.GcpProjectId,
+                Zone = zone,
+                Instance = instanceName,
+            };
+            var instance = client.Get(request);
+            var networkInterface = instance.NetworkInterfaces.FirstOrDefault();
+            if (networkInterface != null && !string.IsNullOrEmpty(networkInterface.NetworkIP))
+            {
+                return networkInterface.NetworkIP;
+            }
+            else
+            {
+                throw new ApplicationException("Failed to retrieve ip address from instance.");
+            }
+        }
+
+        public async Task CreateInstance(Instance instance, string zone)
+        {
+            logger.LogDebug("Creating instance.");
+            InsertInstanceRequest request = new()
+            {
+                Project = settings.GcpProjectId,
+                Zone = zone,
+                InstanceResource = instance,
+            };
+            var operation = client.Insert(request);
+            var response = await operation.PollUntilCompletedAsync(Polling.TEN_MINUTES);
+            if (response.IsFaulted)
+            {
+                throw new ApplicationException("Failed to create instance.", response.Exception);
+            }
+            logger.LogDebug("Created instance.");
+        }
+
+        public async Task ResetInstance(string instanceName, string zone)
+        {
+            logger.LogDebug("Resetting instance.");
+            ResetInstanceRequest request = new()
+            {
+                Project = settings.GcpProjectId,
+                Zone = zone,
+                Instance = instanceName,
+            };
+            var operation = client.Reset(request);
+            var response = await operation.PollUntilCompletedAsync(Polling.TEN_MINUTES);
+            if (response.IsFaulted)
+            {
+                throw new ApplicationException("Failed to reset instance.", response.Exception);
+            }
+            logger.LogDebug("Reset instance.");
+        }
+
+        public Instance CreateInstanceResource(InstanceTemplate instanceTemplate, Product product, string name, string zone, string size)
+        {
+            var vmConfiguration = VmConfiguration.Get(size);
+            var rmTags = instanceTemplate.Properties.ResourceManagerTags;
+            var instanceResource = new Instance
+            {
+                Name = name,
+                MachineType = $"projects/{settings.GcpProjectId}/zones/{zone}/machineTypes/{vmConfiguration.MachineType}",
+            };
+            if (rmTags != null)
+            {
+                instanceResource.Params = new InstanceParams { ResourceManagerTags = { rmTags } };
+            }
+            var disks = instanceTemplate.Properties.Disks;
+            var disk = disks.First();
+            if (disk != null)
+            {
+                var initializeParams = disk.InitializeParams;
+                initializeParams.DiskSizeGb = vmConfiguration.HddGB;
+                if (initializeParams.HasDiskType)
+                {
+                    initializeParams.DiskType =
+                        $"projects/{settings.GcpProjectId}/zones/{zone}/diskTypes/"
+                        + instanceTemplate.Properties.Disks[0].InitializeParams.DiskType;
+                }
+                initializeParams.SourceImage = instanceTemplate.Properties.Disks[0].InitializeParams.SourceImage;
+                disk.InitializeParams = initializeParams;
+                instanceResource.Disks.Insert(0, disk);
+            }
+            var networkInterfaces = instanceTemplate.Properties.NetworkInterfaces;
+            if (networkInterfaces != null)
+            {
+                var networkInterface = networkInterfaces.FirstOrDefault();
+                if (networkInterface != null)
+                {
+                    networkInterface.AccessConfigs.Clear();
+                    instanceResource.NetworkInterfaces.Insert(0, networkInterface);
+                }
+            }
+            // Add the orbit environment label
+            instanceResource.Labels["pds_environment"] = settings.OrbitEnvironment;
+            // Copy the labels from the instance template
+            if (instanceTemplate.Properties.Labels != null)
+            {
+                foreach (var label in instanceTemplate.Properties.Labels)
+                {
+                    instanceResource.Labels.Add(label.Key, label.Value);
+                }
+            }
+            // Add the pds labels
+            AddSanitizedLabel(instanceResource, "pds_service", "orbit");
+            AddSanitizedLabel(instanceResource, "pds_productname", product.ProductShortName);
+            AddSanitizedLabel(instanceResource, "pds_user_costcenter", product.CostCenter);
+            AddSanitizedLabel(instanceResource, "pds_user_businessgroup", product.BusinessGroup);
+            AddSanitizedLabel(instanceResource, "pds_user_businessunit", product.BusinessUnit);
+            // Add the service account
+            instanceResource.ServiceAccounts.Clear();
+            instanceResource.ServiceAccounts.Add(
+                new ServiceAccount { Email = settings.ServiceAccountEmail, Scopes = { "https://www.googleapis.com/auth/cloud-platform" } }
+            );
+            return instanceResource;
+        }
+
+        /// <summary>
+        /// Sanitizes a string to match the GCP resource label constraints.
+        /// Converts to lowercase, removes invalid characters and enforces the 63-character limit.
+        /// </summary>
+        /// <param name="value">The label string value to sanitize.</param>
+        /// <returns>The sanitized label string.</returns>
+        private static string SanitizeLabelValue(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value;
+            var sanitized = value.ToLowerInvariant();
+            sanitized = sanitized.Replace(" ", "_");
+            sanitized = Regex.Replace(sanitized, @"[^a-z0-9_\-]", "");
+            if (sanitized.Length > 63)
+            {
+                sanitized = sanitized[..63];
+            }
+            return sanitized;
+        }
+
+        /// <summary>
+        /// Validates, sanitizes, and adds a label to the dictionary.
+        /// Sanitization enforces GCP constraints: lowercase, valid characters only, and 63-character max length.
+        /// </summary>
+        /// <param name="instance">The instance to add the labels to.</param>
+        /// <param name="key">The label key.</param>
+        /// <param name="value">The label value to sanitize and add.</param>
+        private static void AddSanitizedLabel(Instance instance, string key, string? value)
+        {
+            string sanitized = string.Empty;
+            if (!string.IsNullOrEmpty(value))
+            {
+                sanitized = value.ToLowerInvariant();
+                sanitized = sanitized.Replace(" ", "_");
+                sanitized = Regex.Replace(sanitized, @"[^a-z0-9_\-]", "");
+                if (sanitized.Length > 63)
+                {
+                    sanitized = sanitized[..63];
+                }
+            }
+            if (!string.IsNullOrEmpty(sanitized))
+            {
+                instance.Labels.Add(key, sanitized);
+            }
+        }
+    }
+}

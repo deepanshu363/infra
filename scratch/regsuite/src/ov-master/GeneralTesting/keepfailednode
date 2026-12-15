@@ -1,0 +1,21 @@
+env.DEBUGLEVEL='4'
+env.BUILDVERSION='1.0.0'
+
+properties([
+    parameters([
+        booleanParam(defaultValue: false, description: 'Keep node?', name: 'keepNode'),
+        booleanParam(defaultValue: false, description: 'Pass Build?', name: 'passBuild')
+    ])
+])
+
+env.KeepFailedNode = params.keepNode
+
+node('w2k16-orbit') {
+    prebuild() {
+        // Check if passBuild is false, then fail the build
+        if (!params.passBuild) {
+            error "Build failed because 'Pass Build' parameter is set to false."
+        }
+        bat "echo Hello"
+    }
+}

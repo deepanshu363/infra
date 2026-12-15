@@ -1,0 +1,62 @@
+
+/** Runs sign(xmlFiles); masign must write <name>.sig for every <name>.xml. Archives the .sig files. */
+void requireSigFiles(def reg, List<String> xmlFiles, Closure sign) {
+    sign(xmlFiles)
+    List<String> sigs = []
+    for (String f in xmlFiles) {
+        String sig = f.substring(0, f.lastIndexOf('.')) + '.sig'
+        reg.require(fileExists(sig), "${sig} was not created for ${f}")
+        sigs << sig
+    }
+    archiveArtifacts(artifacts: sigs.join(','), fingerprint: false)
+}
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+final String TEST_FILES_ROOT = 'isecg-test-appbuild-local/sign_testfiles/masign/'
+final List<String> TEST_FILES = ['ma_msgbus_auth.xml']
+
+buildnode(params.buildNodeLabel ?: 'rhel81_latest') {
+    def reg = loadRegressionLib()
+    reg.init(
+        component: 'Signing',
+        job: 'Windows_Masign',
+        purpose: "signing(type: 'masign') creates a .sig for each MA XML file with the current, previous and next certificates.",
+        checks: [
+            ['SIGN-050', 'masign creates a .sig with the current certificate'],
+            ['SIGN-051', 'masign creates a .sig with the previous certificate'],
+            ['SIGN-052', 'masign creates a .sig with the next certificate'],
+            ['SIGN-053', 'deprecated MASigning shim creates a .sig with the current certificate'],
+        ],
+    )
+
+    prebuild() {
+        buildProfile.addArtifactory([files: TEST_FILES, root: TEST_FILES_ROOT])
+    }
+
+    reg.check('SIGN-050', 'masign creates a .sig with the current certificate') {
+        requireSigFiles(reg, freshCopies(TEST_FILES, 'masign_current', 2)) { f ->
+            signing(type: 'masign', configuration: 'current', files: f)
+        }
+    }
+
+    reg.check('SIGN-051', 'masign creates a .sig with the previous certificate') {
+        requireSigFiles(reg, freshCopies(TEST_FILES, 'masign_previous', 2)) { f ->
+            signing(type: 'masign', configuration: 'previous', files: f)
+        }
+    }
+
+    reg.check('SIGN-052', 'masign creates a .sig with the next certificate') {
+        requireSigFiles(reg, freshCopies(TEST_FILES, 'masign_next', 2)) { f ->
+            signing(type: 'masign', configuration: 'next', files: f)
+        }
+    }
+
+    reg.check('SIGN-053', 'deprecated MASigning shim creates a .sig with the current certificate') {
+        requireSigFiles(reg, freshCopies(TEST_FILES, 'shim_current', 2)) { f ->
+            signing.MASigning(files: f)
+        }
+    }
+
+    reg.finish()
+}

@@ -1,0 +1,325 @@
+
+  <h3 id="kubernetes-objects">Kubernetes objects: namespace, service account, token, RBAC, pull secret</h3>
+  <p>Orbit uses very few Kubernetes objects. Everything lives in the <code>default</code> namespace: the Jenkins clouds set <code>namespace: "default"</code>, and both generations create their objects there.</p>
+  <h4>Code: jenkins-service-account.yaml</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/jenkins/files/jenkins-service-account.yaml</span> · origin/master (same content in <span class="path">k8s/jenkins-service-account.yaml</span> on origin/GCP)</p>
+  <pre class="code"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-token
+  annotations:
+    kubernetes.io/service-account.name: "jenkins"
+type: kubernetes.io/service-account-token
+---
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: jenkins-role
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["create","delete","get","list","patch","update","watch"]
+- apiGroups: [""]
+  resources: ["pods/exec"]
+  verbs: ["create","delete","get","list","patch","update","watch"]
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get","list","watch"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get"]
+---
+kind: RoleBinding
+# … roleRef Role jenkins-role, subject ServiceAccount jenkins, namespace default</code></pre>
+  <p>Since Kubernetes 1.24 a service account no longer gets a token Secret automatically. The <code>kubernetes.io/service-account-token</code> Secret with the <code>service-account.name</code> annotation asks the token controller to mint a long-lived, non-expiring JWT for <code>jenkins</code> and store it in <code>jenkins-token</code>. That JWT is what Jenkins holds as <code>kubernetes_token_gke</code> or <code>kubernetes_token_eks</code>. The Role is namespaced, so the token can only manage pods in <code>default</code>. <code>pods/exec</code> is required because every <code>sh</code> step inside <code>container('build-container')</code> is an exec call over the API. <code>pods/log</code> lets the plugin stream container logs on failure. <code>secrets: get</code> covers secret lookups such as the pull secret.</p>
+  <p>The Kubernetes plugin's own documentation also lists <code>events</code> (get, list, watch) and <code>pods/log</code> for diagnostics; without events, a pod stuck in Pending shows less detail in the Jenkins console. That is general plugin guidance, not an Orbit change.</p>
+  <h4>Code: create-jenkins-service.yml and label-nodes.yml</h4>
+  <p class="code-cap"><span class="path">orbit-k8s-clusters-terraform/ansible/jenkins/</span> · origin/master</p>
+  <pre class="code"><code>- name: Create service account for Jenkins
+  shell: kubectl create serviceaccount jenkins
+- name: Create service account token for Jenkins
+  shell: kubectl apply -f jenkins-service-account.yaml
+- name: Create a Kubernetes secret for Artifactory
+  shell: kubectl create secret docker-registry artifactorycred --docker-server=artifactory.trellix.com --docker-username={{ docker_login_username }} --docker-password="{{ docker_login_password }}" --docker-email={{ docker_login_email }}
+
+# label-nodes.yml
+- name: Label nodes
+  shell: "kubectl label --overwrite nodes {{item.name}} {{item.label}}"
+  with_items: "{{ label_nodes }}"</code></pre>
+  <p><code>kubectl create</code> is not idempotent. Run a second time, the service account and the secret already exist, the task returns non-zero, and the play fails. The secret is created with the password on the command line, so it lands in the master's shell history and process list during the run. <code>artifactorycred</code> is a <code>kubernetes.io/dockerconfigjson</code> Secret that the pod templates name under <code>imagePullSecrets</code>; kubelet uses it to pull from <code>artifactory.trellix.com</code>. If that Artifactory credential rotates, every pull fails with <code>ErrImagePull</code> until someone recreates the secret by hand.</p>
+  <p>The label list comes from <code>jenkins_ansible_env.tpl</code>: CentOS VMs get <code>nodeType=centos</code>, RHEL VMs <code>nodeType=rhel</code>, RHEL ARM instances <code>nodeType=arm-rh</code> and Amazon Linux ARM instances <code>nodeType=arm-al</code>. No taints are applied anywhere, and the pod templates define no tolerations, so placement is by <code>nodeSelector</code> alone.</p>
+
+  <h3 id="kubernetes-jenkins-link">How a controller reaches the API server</h3>
+  <p>The Jenkins Kubernetes plugin needs three things per cloud: the API server URL, the CA certificate that signed the API server's TLS certificate, and a bearer token. They reach the controller by three different routes.</p>
+  <ol class="steps">
+    <li><strong>CA certificates are files on the Radar host.</strong> <code>orbit-delivery</code>'s <code>radar</code> role copies <code>files/&lt;env&gt;/kubernetes-gke.crt</code> and <code>kubernetes-eks.crt</code> to <code>/home/orbit/</code> and mounts them read-only into the <code>radar-backend</code> container (<span class="path">orbit-delivery/roles/radar/tasks/main.yml</span>, <span class="path">radar-backend.service.j2</span>). A third, older <code>kubernetes.crt</code> is still mounted.</li>
+    <li><strong>Tokens are environment variables.</strong> <span class="path">radar-backend.env.j2</span> sets <code>Provisioner__KubernetesTokenGke</code> and <code>Provisioner__KubernetesTokenEks</code> from Ansible Vault values (plus a legacy <code>Provisioner__KubernetesToken</code>). How the token is copied out of the cluster's <code>jenkins-token</code> Secret into the vault is not documented.</li>
+    <li><strong>Radar writes both into payload.json.</strong> When the in-process GcpProvisioner configures a controller, <code>Ssh.cs</code> builds <code>ConfigurationSecretsPayload</code> and uploads it over SFTP to <code>/home/orbit/payload.json</code>. <code>configure.py</code> then replaces <code>%KUBERNETES_TOKEN_GKE%</code> and friends in the JCasC files (see <a href="#jenkins-configure">Boot-time configuration</a>).</li>
+    <li><strong>The URL and limits come from Radar config.</strong> <code>configureJenkins()</code> fetches group <code>JENKINS_CONFIG</code> and substitutes <code>KUBERNETES_API_URL_GKE</code>, <code>KUBERNETES_API_URL_EKS</code>, <code>KUBERNETES_CONTAINER_CAP</code> and <code>KUBERNETES_MAX_REQUESTS_PER_HOST</code> into <code>kubernetes.yaml</code>.</li>
+  </ol>
+  <h4>Code: reading and indenting the CA file</h4>
+  <p class="code-cap"><span class="path">radar-backend/RadarBackend/Provisioner/Libraries/impl/Kubernetes.cs</span> · origin/development</p>
+  <pre class="code"><code>public string GetCertificate(int id, string productName, string cluster)
+{
+    string filePath = cluster.ToLowerInvariant() switch
+    {
+        "gke" =&gt; "/home/orbit/kubernetes-gke.crt",
+        "eks" =&gt; "/home/orbit/kubernetes-eks.crt",
+        _ =&gt; throw new ArgumentException($"Unknown cluster '{cluster}'; expected 'gke' or 'eks'.", nameof(cluster)),
+    };
+    if (!File.Exists(filePath))
+    {
+        throw new FileNotFoundException($"Failed to read the kubernetes certificate for cluster '{cluster}'", filePath);
+    }
+    string content = File.ReadAllText(filePath);
+    var lines = content.Split('\n');
+    for (int i = 1; i &lt; lines.Length; i++)
+    {
+        if (lines[i].Length &gt; 0)
+        {
+            lines[i] = "        " + lines[i];
+        }
+    }
+    return string.Join("\n", lines);
+}</code></pre>
+  <p>The method indents every PEM line after the first by eight spaces. That is not cosmetic: the certificate is pasted under <code>serverCertificate: |</code> in YAML, where the block scalar's indentation is eight spaces, and an unindented second line would end the block and break JCasC parsing. If either file is missing on the Radar host, <code>GetCertificate</code> throws and the whole controller provision or reconfigure fails, even for a product that never uses ARM. <code>Ssh.cs</code> calls it twice, once with <code>"gke"</code> and once with <code>"eks"</code>.</p>
+  <h4>Code: JCasC credentials the token lands in</h4>
+  <p class="code-cap"><span class="path">orbit-jenkins-master-legacy/roles/orbit/files/jcasc/string-credentials.yaml</span> · origin/master</p>
+  <pre class="code"><code>credentials:
+  system:
+    domainCredentials:
+      - credentials:
+        - string:
+            scope: SYSTEM
+            id: "kubernetes_token_gke"
+            secret: "%KUBERNETES_TOKEN_GKE%"
+            description: "Token for the GKE cluster's Kubernetes API"
+        - string:
+            scope: SYSTEM
+            id: "kubernetes_token_eks"
+            secret: "%KUBERNETES_TOKEN_EKS%"
+            description: "Token for the EKS cluster's Kubernetes API"</code></pre>
+  <p><code>scope: SYSTEM</code> means only Jenkins itself (here the cloud) can use the credential; pipelines cannot bind it with <code>withCredentials</code>. Each cloud references its credential by ID.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 330" role="img" aria-label="orbit-delivery places CA files and token variables on the Radar host; Radar writes them into payload.json; configure.py renders JCasC; the Jenkins kubernetes plugin calls the API server with the token and verifies it with the CA; the agent connects back over WebSocket through the proxy">
+      <defs><marker id="ah-kubernetes-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="30" width="190" height="64" rx="6"/>
+      <text class="t b" x="115" y="54" text-anchor="middle">orbit-delivery</text>
+      <text class="t s" x="115" y="72" text-anchor="middle">kubernetes-gke/eks.crt</text>
+      <text class="t s" x="115" y="86" text-anchor="middle">vault: kubernetes_token_*</text>
+      <rect class="box" x="270" y="30" width="190" height="64" rx="6"/>
+      <text class="t b" x="365" y="54" text-anchor="middle">radar-backend</text>
+      <text class="t s" x="365" y="72" text-anchor="middle">Kubernetes.cs, Ssh.cs</text>
+      <text class="t s" x="365" y="86" text-anchor="middle">JENKINS_CONFIG group</text>
+      <rect class="box" x="520" y="30" width="190" height="64" rx="6"/>
+      <text class="t b" x="615" y="54" text-anchor="middle">controller VM</text>
+      <text class="t s" x="615" y="72" text-anchor="middle">payload.json</text>
+      <text class="t s" x="615" y="86" text-anchor="middle">configure.py, jcasc.py</text>
+      <rect class="box hot" x="520" y="150" width="190" height="64" rx="6"/>
+      <text class="t b" x="615" y="174" text-anchor="middle">kubernetes plugin</text>
+      <text class="t s" x="615" y="192" text-anchor="middle">clouds gke, eks</text>
+      <text class="t s" x="615" y="206" text-anchor="middle">containerCap</text>
+      <rect class="box" x="770" y="150" width="170" height="64" rx="6"/>
+      <text class="t b" x="855" y="174" text-anchor="middle">API server</text>
+      <text class="t s" x="855" y="192" text-anchor="middle">:6443 or GKE/EKS</text>
+      <text class="t s" x="855" y="206" text-anchor="middle">RBAC jenkins-role</text>
+      <rect class="box" x="770" y="256" width="170" height="54" rx="6"/>
+      <text class="t b" x="855" y="278" text-anchor="middle">agent pod</text>
+      <text class="t s" x="855" y="296" text-anchor="middle">jnlp + build-container</text>
+      <rect class="box" x="270" y="256" width="250" height="54" rx="6"/>
+      <text class="t b" x="395" y="278" text-anchor="middle">orbit reverse proxy</text>
+      <text class="t s" x="395" y="296" text-anchor="middle">/product/&lt;slug&gt;/wsagents</text>
+      <line class="edge" x1="210" y1="62" x2="268" y2="62" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="239" y="120" text-anchor="middle">mount, env</text>
+      <line class="edge" x1="460" y1="62" x2="518" y2="62" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="489" y="120" text-anchor="middle">SFTP</text>
+      <line class="edge" x1="615" y1="94" x2="615" y2="148" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="660" y="126" text-anchor="middle">JCasC</text>
+      <line class="edge hot" x1="710" y1="182" x2="768" y2="182" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="740" y="140" text-anchor="middle">create pod</text>
+      <line class="edge" x1="855" y1="214" x2="855" y2="254" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="900" y="240" text-anchor="middle">schedule</text>
+      <line class="edge dash" x1="770" y1="283" x2="522" y2="283" marker-end="url(#ah-kubernetes-3)"/>
+      <text class="t s" x="646" y="276" text-anchor="middle">WebSocket</text>
+      <line class="edge dash" x1="395" y1="256" x2="560" y2="216" marker-end="url(#ah-kubernetes-3)"/>
+    </svg>
+    <figcaption>CA files and tokens travel from orbit-delivery through Radar's payload into JCasC; the plugin calls the API server, and the agent dials back to the controller over WebSocket through the proxy.</figcaption>
+  </figure>
+  <p>The return path changed in October 2026: commit <code>8d5c59d</code> "enable websockets for gke and eks communication" added <code>webSocket: true</code> to both clouds. With WebSocket the <code>jnlp</code> container connects to the controller's public URL over HTTPS (via the proxy path <code>/product/&lt;slug&gt;/wsagents</code>) instead of opening raw TCP to inbound port 50000. That matters for GKE private nodes and for EKS nodes in another cloud, which can reach the HTTPS proxy but not an arbitrary TCP port on a controller.</p>
+
+  <h3 id="kubernetes-pod-spec">The pod Jenkins creates: kubernetes.j2 and jcasc.py</h3>
+  <h4>Code: classifying Radar image rows into clouds</h4>
+  <p class="code-cap"><span class="path">orbit-jenkins-master-legacy/roles/orbit/files/scripts/jcasc.py</span> · origin/master</p>
+  <pre class="code"><code>EKS_NODE_KEYS = {"arm-rh", "arm-al", "linux-arm64"}
+GKE_NODE_KEYS = {"centos", "rhel", "linux-amd64"}
+
+def _classify(nodekey):
+  if nodekey in EKS_NODE_KEYS:
+    return "eks", "linux-arm64"
+  if nodekey in GKE_NODE_KEYS:
+    return "gke", "linux-amd64"
+  print(f"WARN: unknown NodeKey {nodekey!r} — routing to GKE (amd64) by default.")
+  return "gke", "linux-amd64"
+
+def map_image(image):
+  if image["Image"] == 'orbit-slave/pypeline:latest':
+    version = getConfigurationValue("ORBIT_PYPELINE_VERSION")
+    image["Image"] = f'orbit-slave/pypeline:{version}'
+  cluster, selector = _classify(image['NodeKey'])
+  return {
+    "image": image['Image'],
+    "label": image['Labels'],
+    "node": selector,
+    "cluster": cluster,
+  }</code></pre>
+  <p><code>getDockerImages()</code> calls Radar <code>GET api/dockerImage/images?productName=&lt;product&gt;</code>. Each row has <code>Image</code> (path under <code>orbit-docker-local</code>), <code>Labels</code> and <code>NodeKey</code>, the key of a Radar <code>DockerNode</code>. <code>_classify</code> collapses all legacy keys into two selector values. The consequence: an image whose NodeKey is <code>centos</code> now gets <code>nodeSelector: nodeType=linux-amd64</code>, not <code>nodeType=centos</code>. On a generation 1 cluster, where workers carry <code>centos</code>/<code>rhel</code>/<code>arm-rh</code>/<code>arm-al</code>, no node matches and every pod stays Pending unless the nodes were relabelled. On the generation 2 clusters, Terraform labels every node <code>linux-amd64</code> or <code>linux-arm64</code>, which matches. The pypeline image row is rewritten to the exact <code>ORBIT_PYPELINE_VERSION</code> tag, so the helper pod is pinned even though Radar stores <code>:latest</code>.</p>
+  <h4>Code: one rendered pod template (gke cloud)</h4>
+  <p class="code-cap"><span class="path">orbit-jenkins-master-legacy/roles/orbit/files/jcasc/kubernetes.j2</span> · origin/master</p>
+  <pre class="code"><code>  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        nodeSelector: "nodeType={{ template.node }}"
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools:latest
+              command: [sh, -c, cp -rp /usr/local/orbit/pypeline/. /shared-pypeline/]  # (flow form here; block list in file)
+              resources:
+                requests: { cpu: "50m", memory: "64Mi" }
+            containers:
+            - name: jnlp
+              resources:
+                requests: { cpu: "200m", memory: "256Mi", ephemeral-storage: "1Gi" }
+            - name: build-container
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /usr/local/orbit/pypeline }
+              resources:
+                requests: { cpu: "1", memory: "2Gi", ephemeral-storage: "5Gi" }
+            volumes:
+            - name: shared-pypeline
+              emptyDir: {}
+        yamlMergeStrategy: "override"
+{% endfor %}</code></pre>
+  <p>Field by field:</p>
+  <ul>
+    <li><strong>Two containers.</strong> <code>build-container</code> runs the product image with <code>sleep 9999999</code>, a placeholder process that keeps it alive while Jenkins execs build steps into it. <code>jnlp</code> is the agent container the plugin injects automatically (image <code>jenkins/inbound-agent</code> unless overridden; Orbit does not override it); the YAML names it only to set requests. Both share the workspace volume the plugin adds at <code>/home/jenkins/agent</code>.</li>
+    <li><strong>init-tools.</strong> Before either starts, <code>init-tools</code> copies orbit-pypeline from the <code>k8-init-tools</code> image (or <code>k8-init-tools-arm</code> in the <code>eks</code> cloud) into an <code>emptyDir</code>, which <code>build-container</code> mounts at <code>/usr/local/orbit/pypeline</code>. This replaced host-path mounts and works on managed nodes you cannot SSH into.</li>
+    <li><strong>Requests, no limits.</strong> Requests are 1 CPU, 2 Gi and 5 Gi ephemeral storage for the build container, 200m and 256 Mi for jnlp. Limits (<code>500m</code>/<code>500Mi</code>) were removed in May 2026 by PDSBUIL-3631. The pods are Burstable QoS: the scheduler reserves 1.2 CPU and 2.25 Gi, but a compile can use the whole node.</li>
+    <li><strong>privileged and UID 1000.</strong> The build container is privileged (full device access, all capabilities) and runs as UID 1000, the <code>orbit</code> user baked into orbit-docker images.</li>
+    <li><strong>alwaysPullImage.</strong> Every pod start contacts Artifactory to check the digest, even when the layer cache is warm. An Artifactory outage blocks every new pod.</li>
+    <li><strong>activeDeadlineSeconds: 172800.</strong> Kubernetes kills the pod after 48 hours. Pipeline-common's <code>node()</code> wraps its body in <code>timeout([time: 1, unit: 'DAYS'])</code>, so the 24-hour ceiling normally fires first and the 48-hour deadline is a backstop for orphans.</li>
+    <li><strong>label.</strong> <code>kubernetes_agent &lt;Labels&gt;</code> gives every template two labels: a common one and the build label such as <code>rhel81_latest</code>.</li>
+    <li><strong>No <code>instanceCap</code></strong> per template, so a single label can take the whole cloud's <code>containerCap</code>.</li>
+    <li><strong>no_proxy</strong> env vars (<code>.corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1</code>) make internal calls such as Radar and Artifactory bypass the proxy baked into the images (PDSBUIL-3532).</li>
+  </ul>
+  <p>The template changed shape with PDSBUIL-3451 (June 2026, in 4.21.0 and later). Before it, a single cloud named <code>kubernetes</code> used credential <code>kubernetes_token</code>, set <code>hostNetwork: true</code>, used the raw NodeKey as the selector, and mounted host paths <code>/opt/apps/uvscan/&lt;bits&gt;</code>, <code>/opt/apps/coverity</code>, <code>/opt/apps/gradle</code> and <code>/opt/apps/orbit-pypeline</code> from the worker. Those mounts are why generation 1 installs tools on workers with Ansible. Images that still expect <code>/opt/apps/uvscan</code> or Gradle from the host will not find them in today's pods.</p>
+
+  <h3 id="kubernetes-pod-lifecycle">Pod lifecycle from node() to cleanup</h3>
+  <h4>Code: the routing decision in node()</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/utils.groovy</span> and <span class="path">vars/node.groovy</span> · origin/development</p>
+  <pre class="code"><code>def getCloudTemplateDetails(String labelName) {
+    def template = Jenkins.getInstance().clouds
+            .findAll { it instanceof org.csanchez.jenkins.plugins.kubernetes.KubernetesCloud }
+            .collectMany { it.templates }
+            .find { it.label.split(' ').contains(labelName) }
+    return (template ?
+            [ "NodeSelector": template.nodeSelector.replace('nodeType=','').toUpperCase(),
+              "Image": template.image ] : null)
+}
+
+// node.groovy
+Map cloudTemplateDetails = utils.getCloudTemplateDetails(guestLabel)
+timeout([time: 1, unit: 'DAYS']) {
+    if (!cloudTemplateDetails || (cloudTemplateDetails &amp;&amp; runOnDockerhost )) {
+        // Label is not configured in kubernetes, use NPS for provisioning
+        steps.node('pypeline') {
+            container('build-container') {
+                // … provisionNode / CreateNode / connectNode
+            }
+        }
+    }
+    steps.node(nps ? nps.NodeName : label) {
+        // …
+        if (agent.isKubernetes(env.NODE_NAME)) {
+            container('build-container') {
+                decorator(insideNode)
+            }
+        }
+        // …</code></pre>
+  <p>A label that matches a pod template in any Kubernetes cloud goes straight to <code>steps.node(label)</code>. Jenkins puts the task in the queue; the Kubernetes plugin's cloud says it can provision that label, creates a pod, and the agent registers when <code>jnlp</code> connects. Inside, <code>container('build-container')</code> redirects every <code>sh</code> step to an exec in the build container. A label without a template first borrows a <code>pypeline</code> pod for the NPS calls, then runs on the VM. For <code>runOnDockerhost</code>, the NodeSelector value (for example <code>LINUX-AMD64</code>) picks a Radar key <code>DOCKERHOST_LINUX-AMD64</code> naming a VM label, and the template image is started there with <code>docker.image(...).withRun</code>.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 400" role="img" aria-label="Sequence: node label lookup finds a pod template, the queue asks the kubernetes plugin, the plugin creates a pod, the scheduler binds it, kubelet pulls images and runs init-tools, jnlp connects over WebSocket, build steps exec into build-container, and the plugin deletes the pod at the end">
+      <defs><marker id="ah-kubernetes-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="20" width="150" height="40" rx="6"/>
+      <text class="t b" x="95" y="45" text-anchor="middle">node.groovy</text>
+      <rect class="box hot" x="210" y="20" width="170" height="40" rx="6"/>
+      <text class="t b" x="295" y="45" text-anchor="middle">kubernetes plugin</text>
+      <rect class="box" x="420" y="20" width="150" height="40" rx="6"/>
+      <text class="t b" x="495" y="45" text-anchor="middle">API server</text>
+      <rect class="box" x="610" y="20" width="150" height="40" rx="6"/>
+      <text class="t b" x="685" y="45" text-anchor="middle">kubelet</text>
+      <rect class="box" x="800" y="20" width="140" height="40" rx="6"/>
+      <text class="t b" x="870" y="45" text-anchor="middle">Artifactory</text>
+      <line class="edge dash" x1="95" y1="60" x2="95" y2="390"/>
+      <line class="edge dash" x1="295" y1="60" x2="295" y2="390"/>
+      <line class="edge dash" x1="495" y1="60" x2="495" y2="390"/>
+      <line class="edge dash" x1="685" y1="60" x2="685" y2="390"/>
+      <line class="edge dash" x1="870" y1="60" x2="870" y2="390"/>
+      <line class="edge hot" x1="95" y1="86" x2="293" y2="86" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="194" y="80" text-anchor="middle">queue: rhel81_latest</text>
+      <line class="edge hot" x1="295" y1="116" x2="493" y2="116" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="394" y="110" text-anchor="middle">POST pod (if under cap)</text>
+      <line class="edge" x1="495" y1="146" x2="683" y2="146" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="590" y="140" text-anchor="middle">bind (nodeSelector fits)</text>
+      <line class="edge" x1="685" y1="176" x2="868" y2="176" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="776" y="170" text-anchor="middle">pull artifactorycred</text>
+      <line class="edge" x1="685" y1="206" x2="685" y2="206"/>
+      <text class="t s" x="700" y="210">init-tools copies pypeline</text>
+      <line class="edge dash" x1="685" y1="240" x2="297" y2="240" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="490" y="234" text-anchor="middle">jnlp connects (WebSocket)</text>
+      <line class="edge" x1="295" y1="270" x2="97" y2="270" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="194" y="264" text-anchor="middle">agent online</text>
+      <line class="edge hot" x1="95" y1="300" x2="493" y2="300" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="300" y="294" text-anchor="middle">sh steps = pods/exec build-container</text>
+      <line class="edge" x1="295" y1="340" x2="493" y2="340" marker-end="url(#ah-kubernetes-4)"/>
+      <text class="t s" x="394" y="334" text-anchor="middle">DELETE pod</text>
+      <text class="t s" x="95" y="360" text-anchor="middle">node block ends</text>
+      <line class="edge" x1="95" y1="346" x2="293" y2="346" marker-end="url(#ah-kubernetes-4)"/>
+    </svg>
+    <figcaption>One pod-template build: the plugin creates the pod, kubelet pulls from Artifactory and runs init-tools, the agent connects back, steps run as exec calls, and the plugin deletes the pod when the node block ends.</figcaption>
+  </figure>
+  <p>Cleanup is done by the plugin, not by Orbit code. The templates set no <code>podRetention</code>, so the plugin default (delete when the agent is done) applies: when the <code>node</code> block exits, the agent is terminated and the pod is deleted. There is no lease, no <code>freeLease</code> call and no Radar VM record, which is why pod builds do not appear among the lease-leak paths in <a href="#nodes-leaks">Lease-leak paths</a>. If the controller restarts mid-build, the plugin's orphan cleanup (or the 48-hour <code>activeDeadlineSeconds</code>) removes the pod. Pod builds also have no warm pool: NPS keeps HotSpare VMs pre-booted, while a pod pays its image pull on every start (made worse by <code>alwaysPullImage</code>).</p>

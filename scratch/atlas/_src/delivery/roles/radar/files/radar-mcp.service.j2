@@ -1,0 +1,27 @@
+[Unit]
+Description=Radar MCP server
+Requires=docker.service
+Requires=radar-backend.service
+
+[Service]
+Restart=always
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --memory=512m \
+    --memory-swap=512m \
+    --network orbit_network \
+    --env-file /etc/systemd/system/radar-mcp.env \
+    --label app=radar-mcp \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    {{ docker_local_repository }}/radar/mcp:{{ backend_version }}
+
+[Install]
+WantedBy=default.target

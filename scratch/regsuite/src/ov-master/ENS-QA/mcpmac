@@ -1,0 +1,930 @@
+#!Groovy
+/**
+ * This is a sample Hello World project (Mac)
+ * --------------------------------------------
+ * - Builds a simple Object-C based program with xcode
+ * - Produces a binary file called "HelloWorld.App" which displays a window with "Hello, world!"
+ * - Runs Bullseye and Coverity analysis (WIP)
+ * - Packages artifacts in a zip file format(WIP)
+ * - Performs AV scan of build files pre-delivery (WIP)
+ * - Uploads executable file into Artifactory and publishes URL into Radar
+ * - Radar results are published here:
+ *   https://radar.qa.corp.mcafee.com/Solutions/Engineering%20Services%20Tools/1.0.0/Orbit/1.0/hello_world_mac/1.0.0
+ */
+ import java.io.File;
+  
+// Create an Orbit build object
+buildProfile = new org.mcafee.orbitbuild()
+
+// Log debug level (in decresing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+env.DEBUGLEVEL = "4"
+
+// Job notifications email address (comma seperated)
+// Send notification email only when Job fails
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+//env.BUILDVERSION="4.3.2"  // We will select/define in orbit form
+
+
+
+// Optional: Pass node label as parameter to use for this project
+properties(
+    [
+        //buildDiscarder(
+        //logRotator(
+        //artifactDaysToKeepStr: '2',
+        //artifactNumToKeepStr: '1',
+        //daysToKeepStr: '5',
+        //numToKeepStr: '2'
+        //)
+        //),
+        //disableConcurrentBuilds(),
+
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobRestrictionProperty'],
+                
+        parameters(
+            [
+                //TODO: Remove SkipUnitTests param.
+                
+                // Platform on which job has to run
+                string(
+                    defaultValue: "osx11p65-x12-skyhigh-orbit",
+                    description: "Project Build Node Label",
+                    name: "projNodeLabel"
+                ),
+                // Build version
+                choice(
+                    choices: ['4.9.3', '4.9.2', '4.9.1','4.9.0','4.8.1','4.8.0','4.7.0','4.6.1', '4.6.0','4.5.0','4.4.2','4.4.1','4.4.0', '4.3.2', '4.3.1','4.3.0', '4.2.0', '4.1.4', '4.1.5'].join("\n"),
+                    description: 'Version ?', name: 'MCP_VERSION'
+                ),
+                // Job Type
+                choice(
+                    choices: ['BuildAndPackage', 'Package'].join("\n"),
+                    description: 'Job Type ?',
+                    name: 'JOB_TYPE'
+                ),
+                // Notarize the build?
+                booleanParam(
+                    defaultValue: true,
+                    description: "Notarize the packages",
+                    name:"NotarizePkg"
+                ),
+                // Which build you want to re-package
+                string(
+                    defaultValue: "",
+                    description: "Build Number to be packaged/re-packaged",
+                    name: "BUILD_TO_PACKAGE"
+                ),
+                // Notarization number from notarization server
+                string(
+                    defaultValue: "",
+                    description: "Notarized Build Numbers",
+                    name: "notarizationNumbers"
+                ),
+                // Github repo branch
+                string(
+                    defaultValue: "release/v4.9.3",
+                    description: "Branch to build (Default:release/v4.9.3)",
+                    name: "branchOverride"
+                ),
+                //string(defaultValue: "all", description: "Maven project specific profile", name:"MavenProfile"),
+                // Run Coverity?
+                booleanParam(
+                  defaultValue: false,
+                  description: "Check this if you want this build to run the Coverity Software Analysis Tool and upload results to CIM server.",
+                  name: "COVERITY_BUILD"
+                ),
+                // ENSM FMP version which will packages along with SCP
+                string(
+                    defaultValue:'10.7.10.1288.2',
+                    description: "Specify an alternate with version, build and package in this format: A.B.C.D.E, e.g. 10.5.5.123.3", name: "FMP_Entr_build_Override"
+                ),
+                //EPC version which will packages along with MCP
+                string(
+                    defaultValue:'4.9.3.7.6',
+                    description: "Specify format: A.B.C.D.E. A.B.C is version, D is build, E is Notarized Build Number", name: "Skyhigh_Security_EPC_Package_Override"
+                ),
+                // Run API Scaner ?
+                booleanParam(
+                    defaultValue: false,
+                    description: "Run API Scaner",
+                    name:"ApiScanner"
+                ),
+                // MA_SDK verision
+                string(
+                    defaultValue:'5.7.9.123.2',
+                    description: "MA_SDK Overrride",
+                    name: "MA_SDKOverrride"
+                ),
+                // Run Code coverage
+                booleanParam(
+                    defaultValue: false,
+                    description: "check this box if you want to run bullseye coverage tool", name:"InstrumentedBuild"
+                ),
+                // UIFrameworkEntrbuild number
+                string(
+                    defaultValue:'10.7.10.532.2',
+                    description: "Specify an alternate with version, build and package in this format: A.B.C.D.E, e.g. 10.5.5.123.3",
+                    name: "UIFrameworkEntrbuildOverride"
+                ),
+                // Generate Email Notofications?
+                booleanParam(
+                    defaultValue: false,
+                    description: "Generate Email Notofications",
+                    name:"E-SendEmail"
+                ),
+                // Email Address where to send build notifications
+                string(
+                    defaultValue:'arihant.jharari@skyhighsecurity.com',
+                    description: "Email Address (comma seperated)",
+                    name: "EmailAddress"
+                )
+            ]
+        )
+    ]
+)
+
+String jobType = params.JOB_TYPE
+env.BUILDVERSION = params.MCP_VERSION
+env.ORBIT_JOB_TYPE = jobType
+_BUILDNUMBER_ = ""
+_PKGNUMBER_ = ""
+_RESTOREPKGNUMBER_ = ""
+String notarizedFilesLocation = ""
+
+if (env.ORBIT_JOB_TYPE == "Package")
+{
+    if(utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE))
+    {
+        log.info("Re-packaging: no build number defined, repackaing will be done for last successful build")
+        // if build number is not specified then take the last successful build
+        env.buildMileStoneOfBuildToPackage = "Build Passed"
+        //env.buildToPackage =  env.buildMileStoneOfBuildToPackage
+        _BUILDNUMBER_ = env.buildToPackage
+        _PKGNUMBER_ = env.ORBIT_PACKAGE_NUMBER
+        _RESTOREPKGNUMBER_ = env.ORBIT_PACKAGE_NUMBER
+    }
+    else
+    {
+        log.info("Re-packaging: ${params.BUILD_TO_PACKAGE}")
+        List _BUILDNUMBERSLIST_ = params.BUILD_TO_PACKAGE.split("\\.")
+        _BUILDNUMBER_ = _BUILDNUMBERSLIST_[0]
+        _RESTOREPKGNUMBER_ = _BUILDNUMBERSLIST_[1]
+        env.buildToPackage = _BUILDNUMBER_
+    }
+    log.info("Re-packaging will be done for build: ${_BUILDNUMBER_}.${_PKGNUMBER_}")
+}
+
+// Set the distribution name in the build description
+env.SWIDFILE = env.WORKSPACE + "com.mcafee_apis.swidtag"
+
+if (params.SendEmail)
+{
+    env.EMAIL_DL = params.EmailAddress
+} else {
+    env.EMAIL_DL = ""
+}
+
+
+buildnode(params.projNodeLabel) {
+
+    // Make Orbit global variables available
+    global()
+    // Job variables
+    def job = [:]
+    List notarizedBuildNumbers
+
+    // Split build version numbers
+    def version = env.BUILDVERSION.split("\\.")
+    def buildRoot = env.WORKSPACE
+    
+    // Job Version: Major.Minor.Patch
+    _PROJECT_MAJORVERSION_ = version[0]
+    _PROJECT_MINORVERSION_ = version[1]
+    _PROJECT_PATCHVERSION_ = version[2]
+    
+    def BUILDFILES = buildRoot + "/buildFiles"
+
+    println "Starting Job for Environment: " +  env.ORBIT_BUILD_ENV + ", JobType: " + params.JOB_TYPE + ", Build Version: " + env.BUILDVERSION + "." + env.buildToPackage + "." + env.ORBIT_PACKAGE_NUMBER + ", Build Loc: " + buildRoot
+
+    /*
+    * **********************************************************************************************
+         PREBUILD STAGE
+         1. Add this job's build artifacts to consume if Job Type == "Package"
+         2. Add eCM and other dependencies
+         3. Add git dependencies
+         4. Unzip dependencies
+       *********************************************************************************************
+    */
+    prebuild()
+    {
+        println "prebuild(): Inside Prebuild....."
+
+        // env.ORBIT_BUILD_NUMBER is defined by orbit in prebuild stage
+        List _BUILDNUMBERSLIST_ =  env.ORBIT_BUILD_NUMBER.tokenize(".")
+        _BUILDNUMBER_ = _BUILDNUMBERSLIST_[0]
+        _PKGNUMBER_ = _BUILDNUMBERSLIST_[1]
+
+        if (env.ORBIT_JOB_TYPE != "BuildAndPackage" && env.ORBIT_JOB_TYPE != "Build") // no need to compile
+        {
+            println "prebuild(): Job triggered for Packaing only for old pkg: ${_RESTOREPKGNUMBER_}"
+            println "prebuild(): Re-packaging the build to: ${_BUILDNUMBER_}.${_PKGNUMBER_}"
+            
+            if(params.notarizationNumbers != "")
+            {
+                notarizedBuildNumbers = params.notarizationNumbers.split(',')
+                notarizedBuildNumbers.each
+                {
+                    println "prebuild(): Notarized build number: " + it
+                }
+            }
+            else
+            {
+                println "prebuild(): No Notarization number define"
+            }
+        }
+        else // fresh compile
+        {
+            // Read build and package number, eg: 10.1
+            //List _BUILDNUMBERSLIST_ =  env.ORBIT_BUILD_NUMBER.tokenize(".")
+            //_BUILDNUMBER_ = _BUILDNUMBERSLIST_[0]
+            //_PKGNUMBER_ = _BUILDNUMBERSLIST_[1]
+            //log.info("prebuild(): Fresh compile will be done for build: ${env.ORBIT_BUILD_NUMBER}")
+            log.info("prebuild(): Fresh compile will be done for build: ${_BUILDNUMBER_}.${_PKGNUMBER_}")
+    
+            String FMP_PARAMS = params.FMP_Entr_build_Override
+            List fmpParamsList = FMP_PARAMS.tokenize(".")
+            _FMP_FULL_VER_ = fmpParamsList[0] + "." + fmpParamsList[1] + "." + fmpParamsList[2] + "." + fmpParamsList[3] + "." + fmpParamsList[4]
+            _FMP_VER_ = fmpParamsList[0] + "." + fmpParamsList[1] + "." + fmpParamsList[2]
+            _FMP_BLD_ = fmpParamsList[3]
+            _FMP_PKG_ = fmpParamsList[4]
+
+            String EPC_PARAMS = params.Skyhigh_Security_EPC_Package_Override
+            List epcParamsList = EPC_PARAMS.tokenize(".")
+            _EPC_FULL_VER_ = epcParamsList[0] + "." + epcParamsList[1] + "." + epcParamsList[2] + "." + epcParamsList[3]
+            _EPC_VER_ = epcParamsList[0] + "." + epcParamsList[1] + "." + epcParamsList[2]
+            _EPC_BLD_ = epcParamsList[3]
+            _EPC_NOTARISED_PKG_ = epcParamsList[4]
+         
+            String UI_PARAMS = params.UIFrameworkEntrbuildOverride
+            List uiParamsList = UI_PARAMS.tokenize(".")
+            _UIFRAMEWORKENTR_FULL_VER_ = uiParamsList[0] + "." + uiParamsList[1] + "." + uiParamsList[2] + "." + uiParamsList[3] + "." + uiParamsList[4]
+            _UIFRAMEWORKENTR_VER_ = uiParamsList[0] + "." + uiParamsList[1] + "." + uiParamsList[2]
+            _UIFRAMEWORKENTR_BLD_ = uiParamsList[3]
+            _UIFRAMEWORKENTR_PKG_ = uiParamsList[4]
+
+
+            String MASDK_PARAMS = params.MA_SDKOverrride
+            List maParamsList = MASDK_PARAMS.tokenize(".")
+            _MA_FULL_VER_ = maParamsList[0] + "." + maParamsList[1] + "." + maParamsList[2] + "." + maParamsList[3] + "." + maParamsList[4]
+            _MAVER_ = maParamsList[0] + "." + maParamsList[1] + "." + maParamsList[2]
+            _MABLD_ = maParamsList[3]
+            _MAPKG_ = maParamsList[4]
+            
+        
+            println "prebuild(): Adding Git repository"
+            buildProfile.addGIT(
+                [
+                    project: "/trellix-skyhigh/mcp-mac",
+                    branch: params.branchOverride,
+                    server: "ssh://git@github.trellix.com",
+                    instance: "trellix"
+                ]
+            )
+            
+            println "prebuild(): Git repository added successfully"
+            println "prebuild(): Adding dependencies..."
+        
+            /*
+            FileTreeBuilder treeBuilder = new FileTreeBuilder(new File(BUILDFILES))
+            if(treeBuilder.dir(BUILDFILES))
+                println "prebuild(): Created BUILDFILES directory successfully"
+            */
+
+            sh "mkdir ${buildRoot}/buildFiles"
+        
+            String fmpfiles = BUILDFILES + "/FMPFiles"
+            sh "mkdir ${fmpfiles}"
+
+//            // treeBuilder = new FileTreeBuilder(new File(fmpfiles))
+            //if(treeBuilder.dir(fmpfiles))
+                println "prebuild(): Created fmpfiles directory successfully"
+
+            _FMPMACPKGFILE_ = "FMP-${_FMP_VER_}-${_FMP_BLD_}.pkg.tar.gz"
+            _FMP_FILE_ = "FMP.pkg"
+        
+            //File Path Example -> https://artifactory-lvs.corpzone.internalzone.com/artifactory/FMP-ENTR-local/FMP-Entr_10.7.8/b125.1/Package/
+            fmpFilePath = "FMP-ENTR-local/FMP-Entr_" + _FMP_VER_ + "/b" + _FMP_BLD_ + "." + _FMP_PKG_ + "/Package/"
+            buildProfile.addArtifactory([
+                     files : [_FMPMACPKGFILE_],
+                     root  : fmpFilePath,
+                     target : fmpfiles
+            ])
+         
+            sh "cd ${BUILDFILES}/FMPFiles && tar -zxvf ${_FMPMACPKGFILE_} ${_FMP_FILE_}"
+            println "prebuild(): Added FMP files from ecm: " + _FMPMACPKGFILE_
+            
+        
+            String epcfiles = BUILDFILES + "/EPCFiles"
+            sh "mkdir ${epcfiles}"
+            println "prebuild(): Created epcfiles directory successfully"
+    
+//             _EPCMACPKGFILE_ = "EPC-${_EPC_VER_}-${_EPC_BLD_}.pkg.tar.gz"
+            _EPC_FILE_ = "EpcRaw.pkg"
+        
+            //File Path Example of (1.0.0.145.9138) -> https://artifactory.trellix.com/ui/native/EPC-local/EPC_1.0.0/b145/notarizedFiles-b9138/
+            epcFilePath = "EPC-local/EPC_" + _EPC_VER_ + "/b" + _EPC_BLD_ + "/notarizedFiles-b" + _EPC_NOTARISED_PKG_+ "/"
+            buildProfile.addArtifactory([
+                     files : [_EPC_FILE_],
+                     root  : epcFilePath,
+                     target : epcfiles
+            ])
+         
+//             sh "cd ${BUILDFILES}/EPCFiles && tar -zxvf ${_EPCMACPKGFILE_} ${_EPC_FILE_}"
+            println "prebuild(): Added EPC files from artifactory: " + _EPC_FILE_
+         
+         
+            // Add UIFrameworkFiles dependency
+            String UIFrameworkFiles = BUILDFILES + "/UIFrameworkFiles"
+            sh "mkdir ${UIFrameworkFiles}"
+            
+            //treeBuilder = new FileTreeBuilder(new File(UIFrameworkFiles))
+            //if(treeBuilder.dir(UIFrameworkFiles))
+                println "prebuild(): Created UIFrameworkFiles directory successfully"
+        
+            _UIFRAMEWORKENTR_PKGFILE_ = "MSCUI-${_UIFRAMEWORKENTR_VER_}-${_UIFRAMEWORKENTR_BLD_}.pkg.tar.gz"
+            _MSCUI_FILE_ = "MSCUI.pkg"
+        
+            //add and download UIFramework dependency
+//             buildProfile.addECM (
+//                 [
+//                     project         : 'UIFramework-Entr',
+//                     version         : _UIFRAMEWORKENTR_VER_,
+//                     buildNumber     : _UIFRAMEWORKENTR_BLD_,
+//                     packageNumber   :  _UIFRAMEWORKENTR_PKG_,
+//                     language        : 'English',
+//                     //buildState    : 'Released to Web (RTW)',
+//                     files           : [
+//                                         ('/'+_UIFRAMEWORKENTR_PKGFILE_) : UIFrameworkFiles
+//                                     ]
+//                 ]
+//             )
+            uiFilePath = "UIFRAMEWORK-ENTR-local/UIFramework-Entr_" + _UIFRAMEWORKENTR_VER_ + "/b" + _UIFRAMEWORKENTR_BLD_ + "." + _UIFRAMEWORKENTR_PKG_ + "/Package/" 
+         
+            buildProfile.addArtifactory([
+                     files : [_UIFRAMEWORKENTR_PKGFILE_],
+                     root  : uiFilePath,
+                     target : UIFrameworkFiles
+            ])
+            sh "cd ${BUILDFILES}/UIFrameworkFiles && tar -zxvf ${_UIFRAMEWORKENTR_PKGFILE_} ${_MSCUI_FILE_}"
+            println "prebuild(): Added UIFramework files from ecm"
+        
+//             mafiles =  BUILDFILES + "/MA_Package"
+//             sh "mkdir ${mafiles}"
+            //treeBuilder = new FileTreeBuilder(new File(mafiles))
+            //if(treeBuilder.dir(mafiles))
+//                 println "prebuild(): Created mafiles directory successfully"
+         
+        
+//             buildProfile.addECM (
+//                 [
+//                      project         : 'ma',
+//                      version         : _MAVER_,
+//                      buildNumber     : _MABLD_,
+//                      packageNumber  : _MAPKG_,
+//                      language        : 'English',
+//                      //buildState      : 'Released to Web (RTW)',
+//                      files           : [
+//                         ("cma_raw.pkg") : mafiles
+//                      ]
+//                 ]
+//             )
+         
+            //File Path Example -> https://artifactory-lvs.corpzone.internalzone.com/artifactory/MA-local/MA_5.7.6/b251.2/
+//             maFilePath = "MA-local/MA_" + _MAVER_ + "/b" + _MABLD_ + "." + _MAPKG_ + "/"
+//             buildProfile.addArtifactory([
+//                      files : ["cma_raw.pkg"],
+//                      root  : maFilePath,
+//                      target : mafiles
+//             ])
+         
+         
+            println "prebuild(): Adding Boost Library, Xerces, and OpenSSL libs to $env.WORKSPACE"
+        
+            def orbitBuild =  buildProfile.addArtifactory([
+                            files : ["boost.zip", "openssl-3.0.8.zip", "xercesc.zip", "libxerces-c-3.1.dylib"],
+                            root  : "MCP-MAC-local/MCP-MAC-M1-Native/",
+            ])
+        
+        
+            ziputils.unzipFile([
+                files:
+                [
+                    [
+                        fileName: "boost.zip",
+                    ],
+                    [
+                        fileName: "openssl-3.0.8.zip",
+                    ],
+                    [
+                        fileName: "xercesc.zip",
+                    ],
+                ]
+            ])
+          
+            sh "sudo cp -R ${buildRoot}/boost /usr/local"
+            sh "sudo cp -R ${buildRoot}/openssl /usr/local/include"
+            sh "sudo cp -R ${buildRoot}/xercesc /usr/local/include"
+            //sh "sudo cp -R ${buildRoot}/MacOSX.sdk /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs"
+            sh "sudo cp ${buildRoot}/libxerces-c-3.1.dylib /usr/local/lib"
+        
+            //********************** To DO - Add libssl from CORRECT location
+            sh "sudo cp ${buildRoot}/MCP/Build/lib/libssl.3.dylib /usr/local/lib"
+            sh "sudo cp ${buildRoot}/MCP/Build/lib/libdra.dylib /usr/local/lib"
+        
+            sh "sudo cp ${buildRoot}/MCP/Build/lib/libcrypto.3.dylib /usr/local/lib"
+            sh "sudo cp ${buildRoot}/MCP/Build/lib/libcurl.4.dylib /usr/local/lib"
+            sh "sudo cp ${buildRoot}/MCP/Build/lib/libsh_uds.dylib /usr/local/lib"
+       
+            println "prebuild: Libraries added successfully"
+    
+            println "prebuild: Creating softlinks"
+        
+            sh "sudo cd /usr/local/lib"
+            sh "sudo ln -s /usr/local/lib/libxerces-c-3.1.dylib xerces-c-3.1"
+            sh "sudo ln -s /usr/lib/libcrypto.0.9.8.dylib libcrypto.dylib"
+        
+            //sh "sudo cd /usr/local/lib && ln -s /usr/local/lib/libxerces-c-3.1.dylib xerces-c-3.1"
+            //sh "sudo ln -s /usr/local/lib/libxerces-c-3.1.dylib xerces-c-3.1"
+            //sh "sudo cd /usr/local/lib && ln -s /usr/lib/libcrypto.0.9.8.dylib libcrypto.dylib"
+            //sh "sudo ln -s MacOSX.sdk MacOSX10.13.sdk"
+        
+            dir('/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib'){
+                sh "sudo ln -s  /usr/lib/libcrypto.0.9.8.dylib libcrypto.dylib"
+            }
+          
+            println "prebuild(): Prebuild stage completed"
+            
+        }
+        
+        // MCP build number. eg: 4.3.0.10
+        _MCPBUILDPARAMS_ = env.BUILDVERSION + "." + _BUILDNUMBER_
+    }
+        
+    /*
+     * **********************************************************************************************
+         COMPILE STAGE
+         Run the following if the Job Type == "BuildAndPackage"
+         1. Update version.ver
+         2. Run Standard/Coverity/Bullseye builds in parallel
+       *********************************************************************************************
+    */
+    compile()
+    {
+        if (env.ORBIT_JOB_TYPE == "BuildAndPackage")
+        {
+            println "compile(): In Compile stage..."
+            COMPILED_MAC_LOG = "${buildRoot}\\Compiled-MAR.Log"
+            ZIP_LOG = "${buildRoot}\\Zip-MAC.Log"
+            println "compile(): Build Number: " + _BUILDNUMBER_
+
+            _CFGTYP_ = "CONFIG=release"
+            _VERSION_ = env.BUILDVERSION
+            BULLSEYE = "0"
+            
+            //bullseye to be done
+            /*
+            if (_BULLSEYE_ON_)
+            {
+                bullseye([
+                    sourceDir: buildRoot,
+                    buildCmd: "npm run build",
+                    filesToBackup: "*.cpp",
+                    covFile: env.WORKSPACE + "\\bullseye.cov"
+                ])
+            
+                _BULLPATH_ = "/Applications/BullseyeCoverage/bin"
+                _SETCOVFILE_ = "export COVFILE=$_MACLOCATION_/BullseyeMAC.cov; $_BULLPATH_/cov01 -1 -v;"
+                syscmd .= "export PATH=${_BULLPATH_}:\$PATH; "
+                BULLSEYE = "COV"
+            }
+            */
+
+            println "compile(): Build MCP project for " + _MCPBUILDPARAMS_
+            dir("${buildRoot}/MCP/Build/")
+            {
+                //sh "./build.sh 4.3.2.10"
+                sh "./build.sh ${_MCPBUILDPARAMS_}"
+
+                //New signing MCP-6264 start
+                //Create Tar file with all binaries
+                sh "./build_2a_Create_Tar_For_BinarySign.sh ${_MCPBUILDPARAMS_}"
+
+                //Sign Tar file created by above bash
+                def filepath
+                filepath=["scp.tar.gz"]
+                //pypeline.signing("fireeye", "mac_osx_bin_sign", filepath)
+                signing(
+                    type: 'mac_osx_bin_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: filepath,
+                )
+
+                sh "./build_2b_After_Binary_Sign.sh ${_MCPBUILDPARAMS_}"
+                //New signing MCP-6264 end
+            }
+            println "compile(): MCP build done for " + _MCPBUILDPARAMS_
+
+            dir("${buildRoot}/MCP/Build/build/Release"){
+                println "compile(): zipping Release folder"
+                ziputils.createZip([
+                    fileName: "Release.zip",
+                    input: "."
+                ])
+
+                println "compile(): stashing release folder to Object/ in Artifactory";
+                buildProfile.stashForUpload([
+                    includes: "*.zip",
+                    //target: "Object/Release/build/Release/"
+                    target: "Object/"
+                ])
+                
+                println "compile(): going for MA Signing..."
+                signing.MASigning([
+                    files: ["ma_msgbus_auth.xml"]
+                ])
+
+            }
+            println "compile(): Completed compile()"
+        }
+        else
+        {
+            // Skip the stage as no packaging tasks are necessary in this stage
+            println "compile(): Nothing to do in compile()"
+        }
+    }
+
+    /*
+    * **********************************************************************************************
+         PREPACKAGE STAGE
+         Run the following if the Job Type == "BuildAndPackage"
+         1. Prepackaing will be done only post Notarization and notarization numbers are defined
+         1. Run VerDir & Signing
+         2. Zip necessary files into BUILD.zip
+         3. Stash the build zip file for upload to Artifactory
+       *********************************************************************************************
+    */
+    prepackage() {
+        println "prepackage(): In prepackage Stage"
+        // Consume Notarized packages to local folder
+        if (params.notarizationNumbers != "" && env.ORBIT_JOB_TYPE == "Package")
+        {
+            notarizedFilesLocation = "${buildRoot}/notarizedFiles"
+            println "prepackage(): Stashing Notarized Builds from Artifactory at: " + notarizedFilesLocation
+            sh "sudo mkdir -p ${notarizedFilesLocation}"
+            sh "sudo chmod 777 ${notarizedFilesLocation}"
+            
+            dir(notarizedFilesLocation)
+            {
+                notarizedBuildNumbers.each
+                {
+                    println "prepackage(): Consuming Notarized package: " + it
+                    String buildNumber = "${it}"
+                    //def String notarizedPkgPath = "MAC_NOTARIZATION-local/MAC_Notarization_${env.BUILDVERSION}/b${it}/"
+                    def String notarizedPkgPath = "MCP-MAC-local/MCP-MAC_${env.BUILDVERSION}/b${params.BUILD_TO_PACKAGE}/notarizedFiles-b${it}/"
+                    
+                    println "prepackage(): Adding notarized file from path: " + notarizedPkgPath
+                    notarizedPkgPath = notarizedPkgPath.replaceAll("\\s","")
+                    buildProfile.addArtifactory([
+                        root  : notarizedPkgPath,
+                        recursive : false,
+                        target : "${notarizedFilesLocation}"
+                    ])
+                }
+                println "prepackage(): Contents of: " + notarizedFilesLocation
+                sh "ls"
+                buildProfile.stashForUpload([includes: "*"])
+            }
+            
+            //artifactsBuild =  BUILDFILES + "/artifactsBuild"
+            artifactsBuild =  "${buildRoot}/artifactsBuild"
+            sh "sudo mkdir -p ${artifactsBuild}"
+            sh "sudo chmod 777 ${artifactsBuild}"
+            
+            def String downloadBuildZipPath = "MCP-MAC-local/MCP-MAC_${env.BUILDVERSION}/b${params.BUILD_TO_PACKAGE}/Output/"
+                
+            downloadBuildZipPath = downloadBuildZipPath.replaceAll("\\s","")
+            buildProfile.addArtifactory([
+                root  : downloadBuildZipPath,
+                recursive : false,
+                target : "${artifactsBuild}"
+            ])
+                
+            dir("${artifactsBuild}") {
+                println "prepackage(): Contents of: ${artifactsBuild}"
+                sh "ls -ltr"
+                println "prepackage(): unziping Build.zip"
+
+                ziputils.unzipFile([
+                    files:
+                    [
+                        [
+                            fileName: "Build.zip",
+                            targetDir: "${artifactsBuild}/Build"
+                        ]
+                    ],
+                ])
+            }
+            // Restore Build folder at /MCP/Build/build/
+            sh "sudo mkdir -p ${buildRoot}/MCP/Build"
+            //sh "sudo mkdir -p ${buildRoot}/MCP/Build/Output"
+            sh "sudo chmod -R 755 ${buildRoot}/MCP/Build"
+            sh "sudo cp -R ${artifactsBuild}/Build/ ${buildRoot}/MCP/Build/"
+            dir("${artifactsBuild}/Build") {
+                println "prepackage(): Contents of: ${artifactsBuild}/Build"
+                sh "ls -ltr"
+                sh "ls -ltr Output/"
+            }
+            // Restore/Replace notarize packages in Output folder
+            println "prepackage(): Restoring Release folder at: ${buildRoot}/MCP/Build/ from Build: " + _BUILDNUMBER_
+ 
+            //println "prepackage(): deleting old packages in MCP/Build/Output"
+            //sh "sudo rm -rf ${buildRoot}/MCP/Build/Output/McpDistribution.pkg ${buildRoot}/MCP/Build/Output/McpDistribution.dmg${buildRoot}/MCP/Build/Output/McpDistribution.zip"
+                
+            //sh "sudo mkdir -p ${buildRoot}/MCP/Build/Output"
+            //sh "sudo chmod 755 ${buildRoot}/MCP/Build/Output"
+            println "prepackage(): copying.. new packages from ${notarizedFilesLocation} to ${buildRoot}/MCP/Build/Output"
+            sh "sudo cp -R ${notarizedFilesLocation}/ ${buildRoot}/MCP/Build/Output/"
+            println "prepackage(): Contents of: ${buildRoot}/MCP/Build/Output/"
+            sh "ls -ltr ${buildRoot}/MCP/Build/Output/"
+
+                        
+            //sh "sudo cp /usr/local/boost/lib/libboost_log.dylib /usr/local/lib"
+            //sh "sudo cp /usr/local/boost/lib/libboost_signals.dylib /usr/local/lib"
+            //sh "sudo cp /usr/local/boost/lib/libboost_log_setup.dylib /usr/local/lib"
+
+            println "prepackage(): Downloaded Orbit Artifacts from previous run required for Packaging"
+        }
+        else if (env.ORBIT_JOB_TYPE == "Package")
+        {
+            // get the require output of build/compile from defined 'BUILD_TO_PACKAGE'
+            println "prepackage(): packaging called without defining notarization number. Do we need to repackage from previous compile?"
+        }
+        else
+        {
+            println "prepackage(): Not doing anything in prepackage"
+        }
+    }
+
+
+    /*
+    * **********************************************************************************************
+         PACKAGING STAGE
+         1. Zip notional packageable files into PKG.zip
+         2. Stash the package zip file for upload to Artifactory
+       *********************************************************************************************
+    */
+    packaging()
+    {
+        println "packaging(): In Packaging Stage..."
+        if(env.ORBIT_JOB_TYPE == "BuildAndPackage")// || env.ORBIT_JOB_TYPE == "Package")
+        {
+            // since no checkout was done create the MCP build folders
+            String BuildRel = buildRoot + "/MCP/Build/build/"
+            sh "sudo mkdir -p ${BuildRel}"
+            println "packaging(): Packaging will be done at location: " + BuildRel
+           
+            // 4.3.2.10
+            String buildOverride = env.BUILDVERSION + "," + _BUILDNUMBER_ + "," + _RESTOREPKGNUMBER_
+          
+            println "packaging(): Build Number: " + _BUILDNUMBER_
+            println "packaging(): Build parameters for packaging: " + _MCPBUILDPARAMS_
+           
+            //*********TODO : set values for $_BUILDOBJDESTCOMMON_ and $_CONFIGURATIONTYPE_
+            //  println "*********************FILES IN BR*******************************"
+            // sh "sudo cd ${buildRoot}/MCP/Build/"
+            //sh "sudo ls"
+
+            println "packaging(): Copying FMP, MA and MSCUI packahes to location: ${buildRoot}/MCP/Build/Package/"
+            sh "sudo cp ${BUILDFILES}/EPCFiles/EpcRaw.pkg ${buildRoot}/MCP/Build/Package/"
+            sh "sudo cp ${BUILDFILES}/FMPFiles/Fmp.pkg ${buildRoot}/MCP/Build/Package/"
+//             sh "sudo cp ${BUILDFILES}/MA_Package/cma_raw.pkg ${buildRoot}/MCP/Build/Package/"
+            sh "sudo cp ${BUILDFILES}/UIFrameworkFiles/MSCUI.pkg ${buildRoot}/MCP/Build/Package/"
+
+            // Update the scripts with correct FMP version
+            tokenReplacement = [ "_FMP_VERSION_" : "${_FMP_FULL_VER_}" ]
+            utils.searchAndReplace(
+                [
+                    fileToReplace: buildRoot + "/MCP/Build/Package/FMPInstallCheck",
+                    input: tokenReplacement
+                ]
+            )
+            // Update the scripts with correct MA version
+            tokenReplacement = [ "_MA_VERSION_" : "${_MA_FULL_VER_}" ]
+            utils.searchAndReplace(
+                [
+                    fileToReplace: buildRoot + "/MCP/Build/Package/MAUnmanagedinstallcheck.sh",
+                    input: tokenReplacement
+                ]
+            )
+            // Update the scripts with correct MSCUI version
+            tokenReplacement = [ "_MSCUI_VERSION_" : "${_UIFRAMEWORKENTR_FULL_VER_}" ]
+            utils.searchAndReplace(
+                [
+                    fileToReplace: buildRoot + "/MCP/Build/Package/UIInstallCheck",
+                    input: tokenReplacement
+                ]
+            )
+            
+            dir("${buildRoot}/MCP/Build/"){
+                println "packaging(): calling MCP package.sh for " + _MCPBUILDPARAMS_
+                sh "chmod a+x package.sh"
+                // run package.sh script to generate the ScpDistribution.* (pkg, dmg) packages
+                sh "./package.sh ${_MCPBUILDPARAMS_}" // eg. _MCPBUILDPARAMS_ = 4.3.2.10
+                
+                //New signing MCP-6264 start
+                def filepath
+                filepath=["Output/ScpDistribution.pkg"]
+                //pypeline.signing("fireeye", "mac_osx_pkg_sign", filepath)
+                signing(
+                    type: 'mac_osx_pkg_sign',
+                    configuration: 'CURRENT',
+                    customCert: 'fireeye',
+                    files: filepath,
+                )
+
+                // create dmg and kgCatalogXml
+                sh "chmod a+x build_3b_After_CreatePkg.sh"
+                sh "./build_3b_After_CreatePkg.sh ${_MCPBUILDPARAMS_}"
+                //New signing MCP-6264 end
+            }
+            
+            // stash BUILD folder for future repackaing
+            println "packaging(): zipping and uploading 'Build' in artifactory"
+            dir("${buildRoot}/MCP/Build")
+            {
+                ziputils.createZip([
+                    fileName: "Build.zip",
+                    input: "."
+                ])
+                
+                buildProfile.stashForUpload([
+                    includes: "*.zip",
+                    target: "Output/",
+                    artifactType: "Package"
+                ])
+            }
+        }
+        println "packaging(): Starting ePO Signing"
+        sh "mkdir -p ${BUILDFILES}/tempforsign"
+        sh "cp -av ${buildRoot}/MCP/Build/pkg-setup.sh ${BUILDFILES}/tempforsign/"
+        sh "cp -av ${buildRoot}/MCP/Build/PkgCatalog.xml ${BUILDFILES}/tempforsign/"
+        sh "cp -av ${buildRoot}/MCP/Build/Det.McS ${BUILDFILES}/tempforsign/"
+        sh "cp -av ${buildRoot}/MCP/Build/Output/ScpDistribution.pkg ${BUILDFILES}/tempforsign/"
+        sh "cksum  ${buildRoot}/MCP/Build/Output/ScpDistribution.pkg"
+            
+        sh "sudo chmod -R 755 ${BUILDFILES}/tempforsign"
+        sh "ls -al ${BUILDFILES}/tempforsign/"
+
+        String tempsigndir =  "${BUILDFILES}/tempforsign"
+
+        dir(tempsigndir){
+            println "packaging(): createPackageZFile ePOSign46 encrypt"
+            sh "ls -ltr"
+            signing.epoSign46([
+                signType: "autopackage"
+            ])
+        }
+        println "packaging(): Epo Signing Is Done"
+        //sh "sudo cp -R ${BUILDFILES}/tempforsign ${buildRoot}/MCP/Build/Output/PkgCatalogXmlfiles"
+        sh "ls -altr ${BUILDFILES}/tempforsign/"
+        sh "sudo cp -R ${BUILDFILES}/tempforsign/ ${buildRoot}/MCP/Build/PkgCatalogXmlfiles"
+        sh "sudo cp -R ${BUILDFILES}/tempforsign/PkgCatalog.z ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/"
+        sh "ls -altr ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/"
+
+        // Create ScpDistribution.zip
+        sh "sudo chmod -R a+x ${buildRoot}/MCP"
+
+        //dir("${buildRoot}/MCP/Build/") {
+        sh "ls -ltr ${buildRoot}/MCP/Build/createPkgafterepo.sh"
+        sh "sudo chmod a+x ${buildRoot}/MCP/Build/createPkgafterepo.sh"
+        sh "ls -ltr ${buildRoot}/MCP/Build/PkgCatalogXmlfiles"
+        sh "sudo chmod 755 ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/PkgCatalog.z"
+        sh "sudo chmod 755 ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/ScpDistribution.pkg"
+        sh "sudo chmod 755 ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/pkg-setup.sh"
+        sh "sudo chmod 755 ${buildRoot}/MCP/Build/PkgCatalogXmlfiles/Det.McS"
+        //sh "sudo chmod 755 $\{buildRoot\}/MCP/Build/PkgCatalogXmlfiles/PkgCatalog.xml"
+            
+        // WORKAROUND: copy required folders/files in buildroot folder   -> To be deleted
+        if (false == fileExists("${buildRoot}PkgCatalogXmlfiles"))
+        {
+            println "packaging(): Workaround copy PkgCatalogXmlfiles/ in buildroot"
+            sh "sudo cp -R ${buildRoot}/MCP/Build/PkgCatalogXmlfiles ${buildRoot}/"
+        }
+        if (false == fileExists("${buildRoot}/Output"))
+        {
+            println "packaging(): Workaround copy Output/ in buildroot"
+            sh "sudo cp -R ${buildRoot}/MCP/Build/Output ."
+        }
+        println "packaging(): Calling ${buildRoot}/MCP/Build/createPkgafterepo.sh to create ScpDistribution.zip"
+        sh "sudo ${buildRoot}/MCP/Build/createPkgafterepo.sh"
+        //}
+        println "packaging(): done with createPkgafterepo.sh"
+        sh "ls -ltr"
+        sh "sudo cp Output/ScpDistribution.zip ${buildRoot}/MCP/Build/Output/"
+            
+        //sh "sudo cp Output/McpDistribution.zip ${buildRoot}/MCP/Build/Output/"
+            
+        String pkgCatFiles = "${buildRoot}/MCP/Build/PkgCatalogXmlfiles"
+
+        dir(pkgCatFiles) {
+            buildProfile.stashForUpload([includes: "*"])
+        }
+
+        println "packaging(): Creating versioned deliverable files"
+        //dir("${buildRoot}/MCP/Build/") {
+            println "packaging(): Contents of: ${buildRoot}/MCP/Build/Output/"
+            sh "ls -ltr ${buildRoot}/MCP/Build/Output/"
+            sh "sudo chmod -R 755 ${buildRoot}/MCP/Build/Output"
+            if (fileExists("${buildRoot}/MCP/Build/Output/ScpDistribution.dmg")) {
+                sh "sudo cp ${buildRoot}/MCP/Build/Output/ScpDistribution.dmg ${buildRoot}/MCP/Build/Output/Scp_Mac_Distribution\\ ${env.BUILDVERSION}\\ Build\\ ${_BUILDNUMBER_}\\ Package\\ #${_PKGNUMBER_}.dmg"
+            }
+            if (fileExists("${buildRoot}/MCP/Build/Output/ScpDistribution.pkg")) {
+                sh "sudo cp ${buildRoot}/MCP/Build/Output/ScpDistribution.pkg ${buildRoot}/MCP/Build/Output/Scp_Mac_Distribution\\ ${env.BUILDVERSION}\\ Build\\ ${_BUILDNUMBER_}\\ Package\\ #${_PKGNUMBER_}.pkg"
+            }
+            if (fileExists("${buildRoot}/MCP/Build/Output/ScpDistribution.zip")) {
+                sh "sudo cp ${buildRoot}/MCP/Build/Output/ScpDistribution.zip ${buildRoot}/MCP/Build/Output/Scp_Mac_Distribution\\ ${env.BUILDVERSION}\\ Build\\ ${_BUILDNUMBER_}\\ Package\\ #${_PKGNUMBER_}.zip"
+            }
+        //}
+        stashDst = "PackageForNotarization/"
+        if (params.notarizationNumbers != "" && env.ORBIT_JOB_TYPE == "Package")
+        {
+            stashDst = "NotarizedRTQAPkg/"
+        }
+
+        dir("${buildRoot}/MCP/Build/Output")
+        {
+            //String pkgOutputFiles = "${buildRoot}/MCP/Build/Output"
+            buildProfile.stashForUpload([
+                includes: "*",
+                target: stashDst,
+                artifactType: "Package"
+            ])
+            //buildProfile.uploadToArtifactoryByType([type: "Package"])
+            //buildProfile.publishBuildInfo()
+        }
+        
+        println "packaging(): Completed Packaging..."
+    }
+
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+    delivery() {
+        println "delivery(): In Delivery Stage.."
+        // Upload stashed artifacts to Artifactory
+        println "delivery(): Uploading stashed artifacts to Artifactory...."
+        buildProfile.uploadToArtifactoryByType([type: "Package"])
+        
+        if (true == params.NotarizePkg)// && utils.isNullOrEmptyString(params.notarizationNumbers))
+        {
+           dir("artifactory_upload_${env.ORBIT_BUILD_NUMBER}_Package"){
+	           parallel(
+	                    'Notarize the pkg' : {
+	                        signing.notarizeFiles([
+	                            files           : "PackageForNotarization/ScpDistribution.pkg",
+	                         mailDL          : params.EmailAddress,
+	                        ], true)
+	                    },
+	                    'Notarize the DMG' : {
+	                        signing.notarizeFiles([
+	                            files           : "PackageForNotarization/ScpDistribution.dmg",
+	                            mailDL          : params.EmailAddress,
+	                        ], true)
+	                    }
+	                )
+	       }
+        }
+        else
+        {
+            println "delivery(): Skipping notarization"
+        }
+        
+        // Publish job info in Artifactory & update Radar
+        println "delivery(): Publishing job info in Artifactory & updating Radar..."
+        buildProfile.publishBuildInfo()
+    }
+}

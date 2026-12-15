@@ -1,0 +1,109 @@
+// ---------------------------------------------------------------------------
+// EPO Artifactory download-workaround PROBE
+// ---------------------------------------------------------------------------
+// Purpose: verify ONLY the temporary EPO download workaround (Artifactory
+// timeout mitigation) in isolation — download -> land at ePO\Object.zip ->
+// unzip -> ePO\Object\release -> ePO\Release -> assert expected files.
+//
+// Dev/QA ONLY. Not for production. Pinned to whatever build is staged on
+// files.orbit.corp.entsec.com (currently EPO 5.10.0 b4972).
+//
+// Do NOT add @Library — pipeline-common is pre-mounted as the implicit
+// global library `orbit` on every Orbit Jenkins master.
+// ---------------------------------------------------------------------------
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION       = '26.8.0'   // REQUIRED — ComponentVersion in Radar BuildRecord
+env.EMAILONLYONFAILURE = 'true'     // suppress success emails for a probe run
+env.ORBIT_TEST_JOB     = 'true'     // route to test paths
+env.skipECM            = 'true'     // no eCM milestone for a probe
+env.DEBUGLEVEL         = '4'        // DEBUG-level logs
+env.ORBIT_JOB_TYPE     = 'Build'
+
+properties([
+    parameters([
+        // w2k16_latest is RETIRED in QA (maps to w2k16-latest-orbit-obsolete -> CDA 404).
+        // Healthy Windows options: w2k22-docker-orbit (confirmed), w2k16_stable (->w2k16-orbit),
+        // w2k16-ens-orbit (ENS overlay). See .claude/knowledge/build-node-labels.md.
+        string(name: 'buildNodeLabel', defaultValue: 'w2k22-docker-orbit',
+               description: 'Windows node — workaround uses PowerShell / the real ENS build targets Windows'),
+        string(name: 'epoVersion', defaultValue: '5.10.0', description: 'EPO version staged on files.orbit'),
+        string(name: 'epoBuild',   defaultValue: '4972',   description: 'EPO build number staged on files.orbit'),
+    ]),
+    buildDiscarder(logRotator(daysToKeepStr: '5', numToKeepStr: '5'))
+])
+
+buildnode("w2k22-DXL-orbit") {
+
+    prebuild() {
+
+        // The direct-download workaround is ONLY staged for EPO 5.10.0 b4972 on files.orbit.
+        // Guard so a different requested EPO fails clearly instead of 404-ing mid-build.
+        String epoVer = params.epoVersion
+        String buildNo = params.epoBuild
+        if (epoVer != '5.10.0' || buildNo != '4972') {
+            error("EPO download workaround is only staged for 5.10.0 b4972 on files.orbit (requested ${epoVer} b${buildNo}).")
+        }
+        String epoUrl = "https://files.orbit.corp.entsec.com/EPO/${epoVer}/b${buildNo}/Object.zip"
+
+        log.info("*** EPO download-workaround probe: ${epoUrl}")
+
+        // --- THE WORKAROUND (fixed) -----------------------------------------
+        // Land the file at ePO\Object.zip so it mirrors addOrbitBuild(targetLocation:'ePO').
+        // Create the ePO dir first (Invoke-WebRequest -OutFile fails if the dir is absent) —
+        // this replaces the buggy $targetDir/CreateDirectory lines, which Groovy tried to
+        // interpolate as a GString variable.
+        if (isUnix()) {
+            sh "mkdir -p ePO && curl -fSL -o ePO/Object.zip '${epoUrl}'"
+        } else {
+            bat "if not exist ePO mkdir ePO"
+            powershell """
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                # Stream to disk with WebClient. Invoke-WebRequest buffers the entire response in
+                # memory and corrupts/truncates large binaries on WS2016 / PS 5.1 -> 7z Data Error.
+                (New-Object System.Net.WebClient).DownloadFile('${epoUrl}', '${env.WORKSPACE}\\ePO\\Object.zip')
+            """
+        }
+
+        // --- verify the download actually landed where the unzip expects it --
+        if (isUnix()) {
+            sh "test -s ePO/Object.zip && echo \"Downloaded: \$(stat -c%s ePO/Object.zip) bytes\""
+        } else {
+            powershell """
+                if (-not (Test-Path 'ePO\\Object.zip')) { Write-Error 'DOWNLOAD FAILED: ePO\\Object.zip missing'; exit 1 }
+                Write-Host ('Downloaded: ' + (Get-Item 'ePO\\Object.zip').Length + ' bytes')
+            """
+            // Integrity test BEFORE the real unzip so download corruption is obvious and isn't
+            // mistaken for a build-logic bug. 7z 't' exits non-zero on any CRC/data error.
+            bat """
+                @echo off
+                "C:\\Tools\\7-Zip\\7z.exe" t "ePO\\Object.zip"
+                if errorlevel 1 ( echo ARCHIVE CORRUPT: ePO\\Object.zip failed 7-Zip integrity test ^(staged file bad or download truncated^) & exit /b 1 )
+            """
+        }
+
+        // --- unzip + remap EXACTLY like the real ENS build ------------------
+        utils.unzipFile([
+            files: [[
+                fileName  : "ePO\\Object.zip",
+                targetDir : "ePO"
+            ]]
+        ])
+        bat "move ePO\\Object\\release ePO\\Release"
+
+        // --- assert the layout the real build depends on --------------------
+        powershell """
+            \$missing = @()
+            foreach (\$f in @('ePO\\Release\\naepodal.dll',
+                              'ePO\\Release\\extensions\\core\\EPOCore.zip',
+                              'ePO\\Release\\server\\lib')) {
+                if (-not (Test-Path \$f)) { \$missing += \$f }
+            }
+            if (\$missing.Count -gt 0) {
+                Write-Error ('LAYOUT FAILED, missing: ' + (\$missing -join ', ')); exit 1
+            }
+            Write-Host '*** EPO download-workaround probe PASSED ***'
+        """
+    }
+}

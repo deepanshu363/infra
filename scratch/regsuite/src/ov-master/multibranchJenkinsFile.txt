@@ -1,0 +1,36 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+properties([
+    parameters([
+        string(
+            defaultValue: "w2k8_latest",
+            description: "Build Node Label",
+            name: "buildNodeLabel"
+        ),
+        booleanParam(
+            name: 'DEBUG_BUILD',
+            defaultValue: true,
+            description: ''
+        ),
+        choice(
+            name: 'Fruit',
+            choices: ['apple', 'pear', 'grape', 'ðŸ‘'],
+            description: 'This very long description, while not providing any useful information should definitely wrap if diplayed on screen'
+        )
+    ])
+])
+
+buildnode('w2k8_latest') {
+    prebuild() {
+        println 'prebuild'
+    }
+    compile() {
+        println 'compile'
+    }
+    delivery() {
+        println 'delivery'
+    }
+
+}

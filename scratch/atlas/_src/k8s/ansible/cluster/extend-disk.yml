@@ -1,0 +1,42 @@
+---
+- hosts: kubernetes_worker_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+    - name: Get partition information
+      parted:
+        device: "{{dev}}"
+      register: partinfo
+    - debug: var=partinfo.partitions[-1].end
+
+    - name: "Create a new partition after {{partinfo.partitions[-1].end}}KiB"
+      parted:
+        part_start: "{{partinfo.partitions[-1].end + 1}}KiB"
+        device: "{{dev}}"
+        number: "{{partinfo.partitions[-1].num + 1}}"
+        label: "{{partinfo.disk.table}}"
+        flags: [ lvm ]
+        state: present
+
+    - name: Probe kernel about partition table changes
+      command: partprobe
+
+    - name: Add the partition to the volume group
+      lvg:
+        vg: "{{ rhel_vg_name if ansible_distribution == 'RedHat' else centos_vg_name }}"
+        pvs: "{{dev}}{{partinfo.partitions[-1].num}},{{dev}}{{partinfo.partitions[-1].num + 1}}"
+
+    - name: Extend LVM to the whole volume group
+      lvol:
+        vg: "{{ rhel_vg_name if ansible_distribution == 'RedHat' else centos_vg_name }}"
+        lv: "{{lv_name}}"
+        size: +100%FREE
+      become: yes
+
+    - name: Extend the filesystem
+      filesystem:
+        fstype: xfs
+        dev: "/dev/mapper/{{ rhel_vg_name if ansible_distribution == 'RedHat' else centos_vg_name }}-{{lv_name}}"
+        resizefs: yes
+      become: yes

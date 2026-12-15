@@ -1,0 +1,55 @@
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+final String KO_ROOT = 'isecg-test-appbuild-local/sign_testfiles/linuxkernelsign/'
+final String KO = 'mfe_aac_1007141206.ko'
+final String MARKER = '~Module signature appended~'
+
+/** Copies the module to tempFolder/folder<i>/subfolder<i>/, signs it by a path relative to folder<i>, checks the marker. */
+void signNested(def reg, String ko, String marker, int i) {
+    String folder = "tempFolder/folder${i}"
+    String rel = "subfolder${i}/${ko}"
+    sh "mkdir -p '${folder}/subfolder${i}' && cp -f '${ko}' '${folder}/${rel}'"
+    dir(folder) {
+        signing(type: 'linux_kernel_sign', configuration: 'current', files: [rel])
+        reg.require(fileExists(rel), "${folder}/${rel} is missing after signing")
+        int rc = sh(script: "tail -c ${marker.length()} '${rel}' | grep -qF '${marker}'", returnStatus: true)
+        reg.require(rc == 0, "${folder}/${rel} has no '${marker}' trailer: module was not signed")
+    }
+}
+
+buildnode(params.buildNodeLabel ?: 'rhel81_latest') {
+    def reg = loadRegressionLib()
+    reg.init(
+        component: 'Signing',
+        job: 'Linux_Kernel',
+        purpose: "signing(type: 'linux_kernel_sign') appends a module signature to kernel modules in nested folders, repeatedly.",
+        checks: [
+            ['SIGN-071', 'kernel module in a nested folder is signed with the current certificate'],
+            ['SIGN-072', 'repeated kernel module signing requests all succeed'],
+        ],
+    )
+
+    int repeats = (params.signingRepeats ?: '20') as int
+
+    prebuild() {
+        buildProfile.addArtifactory([files: [KO], root: KO_ROOT])
+    }
+
+    reg.check('SIGN-071', 'kernel module in a nested folder is signed with the current certificate') {
+        signNested(reg, KO, MARKER, 0)
+        archiveArtifacts(artifacts: "tempFolder/folder0/subfolder0/${KO}", fingerprint: false)
+    }
+
+    reg.check('SIGN-072', 'repeated kernel module signing requests all succeed') {
+        if (repeats < 2) {
+            return reg.skipped("signingRepeats=${repeats}: no repeated requests")
+        }
+        for (int i = 1; i < repeats; i++) {
+            signNested(reg, KO, MARKER, i)
+        }
+        echo "${repeats - 1} repeated linux_kernel_sign requests succeeded."
+    }
+
+    reg.finish()
+}

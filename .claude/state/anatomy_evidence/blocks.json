@@ -1,0 +1,260 @@
+{
+  "stage_wrappers": [
+    {
+      "name": "prebuild",
+      "shape": "prebuild(timeLimit: [time: 5, unit: 'HOURS']) { /* body */ }   // timeLimit optional; body required",
+      "purpose": "REQUIRED stage wrapper for pre-build tasks (dep fetch, unzip). Docs explicitly say 'It must be included in all Jenkinsfiles in Orbit'. Delegates to stage('Prebuild', timeLimit, body) so it produces a Radar BuildStep named 'Prebuild' and the matching Jenkins stage. Default timeout 5h.",
+      "evidence": "repos/pipeline-common/vars/prebuild.groovy:6 (mandatory comment); :20-22 (delegates to stage('Prebuild', timeLimit, body))"
+    },
+    {
+      "name": "compile",
+      "shape": "compile(timeLimit: [time: 5, unit: 'HOURS']) { /* build commands */ }",
+      "purpose": "CONVENTIONAL stage wrapper for the build compilation stage. Same pattern as prebuild \u00e2\u20ac\u201d delegates to stage('Compile', ...). Produces Jenkins stage + Radar BuildStep 'Compile'. Default timeout 5h. Skippable via skipStage('Compile').",
+      "evidence": "repos/pipeline-common/vars/compile.groovy:20-22 (def call(...) { stage('Compile', timeLimit, body) })"
+    },
+    {
+      "name": "prepackage",
+      "shape": "prepackage(timeLimit: [time: 5, unit: 'HOURS']) { /* signing, analysis */ }",
+      "purpose": "CONVENTIONAL stage wrapper for post-compile / pre-packaging tasks: signing, static analysis, file restructuring. Delegates to stage('Prepackage', ...). The canonical home for signing(...) calls in signing-flavour Jenkinsfiles.",
+      "evidence": "repos/pipeline-common/vars/prepackage.groovy:5-7 (docstring lists signing/analysis); :21-23 (stage('Prepackage', timeLimit, body))"
+    },
+    {
+      "name": "packaging",
+      "shape": "packaging(timeLimit: [time: 5, unit: 'HOURS']) { /* copy + zip into deliverable */ }",
+      "purpose": "CONVENTIONAL stage wrapper for assembling the deliverable package (copy/zip into a consumable form ready for Artifactory upload). Delegates to stage('Package', ...) \u00e2\u20ac\u201d note the Radar/Jenkins stage name is 'Package' (singular), NOT 'Packaging'.",
+      "evidence": "repos/pipeline-common/vars/packaging.groovy:14-16 (def call(...) { stage('Package', timeLimit, body) })"
+    },
+    {
+      "name": "delivery",
+      "shape": "delivery(timeLimit: [time: 5, unit: 'HOURS']) { artifacts.upload(...) }",
+      "purpose": "CONVENTIONAL stage wrapper that hosts artifacts.upload() calls to push everything to Artifactory. Delegates to stage('Delivery', ...). Last canonical stage; uploads in here trigger artifacts.setArtifactoryUrlInRadar() + radar.postArtifacts() side-effects.",
+      "evidence": "repos/pipeline-common/vars/delivery.groovy:19-21 (def call(...) { stage('Delivery', timeLimit, body) })"
+    },
+    {
+      "name": "stage",
+      "shape": "stage('MyStage', timeLimit: [time: 5, unit: 'HOURS'], onError: 'ON_ERROR_ABORT') { /* body */ }   // overload: stage(name, onError, timeLimit, body)",
+      "purpose": "REQUIRED foundational primitive that overrides Jenkins' native stage step. Wraps body in timeout() + catchError(); writes Radar BuildStep IN_PROGRESS/SUCCESS/FAILED via radar.markBuildStep; logs Radar errors via radar.addBuildLog('Error', 'Generic_Stage', ...); sets env.current_stage. Skips Radar calls if orbit.buildRecordId() is unset. onError values: ON_ERROR_ABORT (default \u00e2\u20ac\u201d fail + stop), ON_ERROR_FAIL (fail + continue), ON_ERROR_CONTINUE (mark SUCCESS + continue). All five wrappers above (prebuild/compile/prepackage/packaging/delivery) reduce to one call of this.",
+      "evidence": "repos/pipeline-common/vars/stage.groovy:24-69 \u00e2\u20ac\u201d radar.markBuildStep at :39 and :53; catchError at :34; env.current_stage at :31; onError semantics at :34 and :66-68"
+    },
+    {
+      "name": "skipStage",
+      "shape": "skipStage('Compile', skipIt = true, body = {})   // or skipStage('Compile', body)",
+      "purpose": "CONVENTIONAL conditional stage wrapper. Allowed names (case-insensitive): Prebuild, Compile/Build, Prepackage, Package/Packaging, Predelivery, Delivery. When skipIt=true creates an empty Jenkins stage marked SKIPPED via Utils.markStageSkippedForConditional; when false, delegates to the real wrapper (prebuild/compile/...) with the supplied body. Asserts it is NOT already inside a stage. Errors on unknown stage names.",
+      "evidence": "repos/pipeline-common/vars/skipStage.groovy:38-88 (switch on stageName); :40 (asserts env.STAGE_NAME empty); :98-103 (mockStage uses Utils.markStageSkippedForConditional)"
+    },
+    {
+      "name": "predelivery",
+      "shape": "predelivery(timeLimit: [time: 5, unit: 'HOURS']) { /* body */ }",
+      "purpose": "DEPRECATED stage wrapper. Annotated @Deprecated(['stage()']) \u00e2\u20ac\u201d calls deprecated() to log a warning, then delegates to stage('Predelivery', ...). Use a custom stage() instead.",
+      "evidence": "repos/pipeline-common/vars/predelivery.groovy:6-10 (@Deprecated; deprecated(); stage('Predelivery', timeLimit, body))",
+      "deprecated": true
+    }
+  ],
+  "compile_helpers": [
+    {
+      "name": "buildKPIs",
+      "shape": "int status = buildKPIs([buildCommand: 'msbuild ...', enableBullseye: false, enableQwietAI: false, preCommand: '', buildDir: env.WORKSPACE, buildLog: 'x.log', buildTarget: 'release', errorString: '', vsBuild: false, bullseyeCovFile: '...', filesToBackup: '...', testFileToRun: '...', exclusionsFile: '...', coverageType: 'BuildKPIs_Bullseye', projName: env.BUILD_PARAM_COMPONENT, qwietAILanguage: '', qwietAIPathToCode: buildDir, qwietAIAppName: '...', qwietAIAppGroup: '...', sourceCodeId: ..., qwietAIBranch: '...', qwietAICustomOptions: '...', qwietAIAdditionalFlags: '...', qwietAIErrorString: '...', qwietAITimeout: '240m0s'], preBuildClosure)",
+      "purpose": "Core 'do a build' helper. Runs the standard build via execute on the current node and (in parallel via Jenkins parallel(... failFast: true)) optionally a Bullseye-instrumented build on a fresh node(utils.getNodeVar('REUSE_LABEL')), then sequentially runs QwietAI static analysis. Asserts arg.buildCommand and REUSE_LABEL are set (so MUST run inside node{}). Auto-disables KPIs via Radar config DISABLEQWIETAI / DISABLEBULLSEYE. Side-effects: artifacts.upload(buildLog), radar.addBuildLog('Error','buildKPIs_Standard'/'buildKPIs_Bullseye', env.current_stage, ...) on failure. Stashes the workspace into <component>_<rand>_buildKPIsStash before forking the bullseye node. Returns the QwietAI return status (0 = success).",
+      "evidence": "repos/pipeline-common/vars/buildKPIs.groovy:132 (def call(Map arg, Closure preBuildClosure = null)); :136-139 (assertions); :169-170 (DISABLEQWIETAI/DISABLEBULLSEYE config gates); :218-300 (parallel block); :230-237 + :285-292 (addBuildLog calls); :301-316 (qwietAI invocation)"
+    },
+    {
+      "name": "simpleworkflow",
+      "shape": "int status = simpleworkflow([buildCommand: 'npm run create-prod-build', enableBullseye: true, testFileToRun: 'tests\\\\unit_tests.exe', exclusionsFile: 'exclusions.txt', ...], preBuildClosure)",
+      "purpose": "Thin convenience wrapper. Asserts buildCommand + REUSE_LABEL, then forwards everything verbatim to buildKPIs(arg, preBuildClosure). Use when you want the buildKPIs feature set without remembering every option name. Same return semantics (0 = success). Same side-effects (no extras of its own).",
+      "evidence": "repos/pipeline-common/vars/simpleworkflow.groovy:68-85 (def call wraps buildKPIs); :71-74 (asserts on buildCommand + REUSE_LABEL)"
+    },
+    {
+      "name": "compile (wrapper)",
+      "shape": "compile { buildKPIs(buildCommand: 'msbuild ...') }   // or compile { execute 'npm run build' }",
+      "purpose": "Stage wrapper covered above \u00e2\u20ac\u201d listed here for completeness because real Jenkinsfiles put compile-helper invocations (buildKPIs / simpleworkflow / gradle / maven / visualstudio) INSIDE the compile { } block.",
+      "evidence": "repos/pipeline-common/vars/compile.groovy:20-22"
+    },
+    {
+      "name": "gradle",
+      "shape": "gradle(buildTask: 'clean build test', wrapperPath: 'gradle/wrapper/gradle-wrapper.properties', option: '--info')   // wrapperPath + option are OPTIONAL",
+      "purpose": "Gradle build helper. Asserts buildTask set. Internally: forces Trellix enterprise repo via libraryResource('org/mcafee/gradle/init.gradle') (replaces ArtifactoryURL token with config('ENTERPRISE_REPOSITORY_URL')); if no wrapper found, runs `gradle wrapper --gradle-distribution-url=$GRADLE_DISTRIBUTION_URL`; pulls artifactory_trellix_cred via withCredentials and assembles a gradlew command with -Dgradle.wrapper{User,Password}, proxy flags, -Part_dep_{username,password}, --init-script $WORKSPACE/initScript.gradle, then delegates to buildKPIs(buildCommand: gradleCmd, enableBullseye: false, buildLog: 'GradleBuild.log', errorString: ' FAILURE'). Sets env.current_task='gradle'. Does NOT add coverage; pass through buildKPIs for that.",
+      "evidence": "repos/pipeline-common/vars/gradle.groovy:37-40 (call); :42-119 (private gradle); :60 (libraryResource init.gradle); :92-118 (withCredentials artifactory_trellix_cred + buildKPIs delegation); :45-46 (buildLog + errorString defaults)"
+    },
+    {
+      "name": "maven (mavenMain)",
+      "shape": "maven.mavenMain(option: 'clean install', mavenDir: '/home/orbit/.m2', mavenHomePath: '/usr/local/apache-maven-3.5.4', parameter: 'Unit Tests')   // top-level `maven(...)` is NOT defined \u00e2\u20ac\u201d must call .mavenMain",
+      "purpose": "Maven build helper. Sets env.current_task='mvn'. Unix: composes mvn path as ${mavenHomePath}/bin/mvn -Dmaven.repo.local=\"${mavenDir}\". Runs `mvn --version` first as a sanity assert. If arg.option omits 'clean install', runs `mvn clean install` first, then `mvn $option $parameter`. Does NOT integrate with Bullseye/QwietAI/Radar (unlike buildKPIs). Defaults: Unix mvnHome=/usr/local/apache-maven-3.5.4, mvnRepo=/home/orbit/.m2; Windows defaults to 'mvn' on PATH.",
+      "evidence": "repos/pipeline-common/vars/maven.groovy:16-54 (mavenMain); :20-37 (path setup + version assert); :44-53 (clean install + mavenOption call); :56-69 (private mavenOption uses silentCmdWithStatus)"
+    },
+    {
+      "name": "visualstudio",
+      "shape": "int status = visualStudio(version: '17', solutionFile: 'src\\\\proj.sln', targets: 'Release|x64', vsEdition: 'Enterprise', x64: true, standardBuild: false, logName: 'vs.log', project: '...', projectConfig: '...', enableBullseye: false, errorString: '...', ...qwietAI args, ...)",
+      "purpose": "Visual Studio compile helper. Windows-only (returns 1 on Unix). Asserts version + solutionFile + targets + that solutionFile exists. Resolves devenv path by version (case maps 9..17 \u00e2\u2020\u2019 WIN_VS*_DIR or WIN_VS_BASE_DIR + '\\<year>\\<edition>'); composes precommand from vsvars32/vsvars64/vcvars32/vcvars64 batch files; builds final command precommand && devenv soln /rebuild|build 'target' [/project ...] [/projectconfig ...]; injects buildCommand+vsBuild=true+buildTarget+buildLog into the arg map; delegates everything to buildKPIs(arg, preBuildClosure). Also exposes visualstudio.updateVersionInfo(inputFile, tokenReplacement, outputFile, encoding, startCopyrightYear) for substituting _DATE_/_CURRENT_YEAR_/_COPYRIGHT_ into version files.",
+      "evidence": "repos/pipeline-common/vars/visualstudio.groovy:87-93 (call asserts version, delegates to private visualStudio); :114-218 (private visualStudio: case map at :135-163, precommand at :167-187, stdCommand at :188-202, buildKPIs delegation at :216); :260-286 (updateVersionInfo)"
+    }
+  ],
+  "packaging_blocks": [
+    {
+      "name": "orbitDocker",
+      "shape": "orbitDocker(image_tag: '...', distribution: 'mlos3', project: env.JOB_NAME, credId: 'artifactory_api_token', buildArgs: [KEY: 'value'], useDefaultRepo: true, dockerRegistries: ['https://docker.dev.webwasher.com/repository/csp/<PROJECT>:<IMAGE_TAG>'])",
+      "purpose": "Self-contained Docker pipeline template that fires THREE Jenkins stages of its own (DockerBuild / DockerTest / DockerPublish) \u00e2\u20ac\u201d DO NOT wrap this in a packaging{} block; call it at top level inside buildnode{}. Sets env.skipECM=true (Docker builds bypass eCM). Validates image_tag has no spaces / no 'stable'. Build: `docker build $buildArgs --build-arg credId=$cred -t $project/$distribution .` inside dir(distribution). Test: spins ephemeral $project_test_container_$rand, runs echo OK on Unix or cmd on Win. Publish: tags+pushes to dockerRegistries (placeholder substitution for <PROJECT> <DISTRIBUTION> <IMAGE_TAG>); on master branch + !SkipLatestTag also tags+pushes 'latest'; then `docker image prune -a -f` (failure tolerated). currentBuild.description gets Distribution + image_tag appended.",
+      "evidence": "repos/pipeline-common/vars/orbitDocker.groovy:37-159 (call); :41 (env.skipECM = true); :65-68 (image_tag/distribution validation); :96-110 (DockerBuild); :112-132 (DockerTest); :134-158 (DockerPublish, latest-tag logic at :141-144, prune at :149-157)"
+    },
+    {
+      "name": "epo.createEPO2048Pkg",
+      "shape": "epo.createEPO2048Pkg(epoPkgName: '/path/to/epo_pkg.zip', dirToPkg: '${packageRoot}', pkgCatalogXml: 'PkgCatalog.xml', licenseType: 'LICENSED')",
+      "purpose": "ePO package builder for packaging stage. Asserts epoPkgName. Resolves catalogAbsPath = <dirToPkg>/<pkgCatalogXml> (defaults to pwd()/PkgCatalog.xml, LICENSED license). Calls signing.epoSign46(signType:'autopackage', fileToEncrypt:'.mcs', xmlName: catalogAbsPath, licenseType:...) to produce the signed .z catalog, then ziputils.createZip on the directory to produce the deliverable. Errors hard if catalog xml is missing. No Radar tracking of its own \u00e2\u20ac\u201d relies on the wrapping stage().",
+      "evidence": "repos/pipeline-common/vars/epo.groovy:24-61 (only public method); :35-40 (epoSign46 autopackage call); :46-52 (createZip)"
+    },
+    {
+      "name": "swid",
+      "shape": "swid()   // configured purely via env.SWIDLOCATION / env.SWIDFILE / env.SWIDPRODUCTID / env.SWIDLANGUAGE \u00e2\u20ac\u201d no Map args",
+      "purpose": "Generates a SWID XML tag (ISO 19770-2) and uploads it to Artifactory. Reads Radar config keys SWIDTAG_REGID and SWIDTAG_SW_CREATOR; derives productId from env.SWIDPRODUCTID or splitJenkinsJobName(env.JOB_NAME).component; productVersion = env.BUILDVERSION + '.' + orbit.buildNumber(); writes filename into env.SWIDLOCATION ?: env.WORKSPACE; then artifacts.upload(files: filename). XML built via DOM (@NonCPS generate()).",
+      "evidence": "repos/pipeline-common/vars/swid.groovy:30-63 (call); :32 (config SWIDTAG_REGID); :46-61 (dir + writeFile + artifacts.upload); :70-97 (private generate)"
+    },
+    {
+      "name": "manifest.processManifestList / processManifestSource / processManifestMultidimensional",
+      "shape": "List files = manifest.processManifestList('BuildScripts\\\\signing_manifest.pl', env.WORKSPACE + ' Release')\nMap srcDest = manifest.processManifestSource(...)\nString[][] data = manifest.processManifestMultidimensional(...)",
+      "purpose": "Manifest-file parser. Drops resources/org/mcafee/manifest/manifestDriver.pl into $WORKSPACE/manifestJob/, runs it under WIN_PERL_EXE against the supplied requiredManifest + environmentVariables string, then parses <requiredManifest>_output.txt. List variant returns one trimmed line per row; Source returns key=col[0], value=col[1] map (one row per pair); Multidimensional returns String[lineCount][columnCount]. All three share the same runManifestDriver internal step. Note: only the requiredManifest path is asserted non-empty (it must exist in the workspace).",
+      "evidence": "repos/pipeline-common/vars/manifest.groovy:12-29 (processManifestList); :42-65 (processManifestSource); :79-113 (processManifestMultidimensional); :131-156 (private runManifestDriver uses libraryResource + bat)"
+    },
+    {
+      "name": "ziputils.createZip / unzipFile",
+      "shape": "ziputils.createZip(fileName: 'artifact.7z', input: '.', exclusions: 'a,b', password: 'secret', encryptFilenames: false, debug: false)\nziputils.unzipFile(fileName: 'pkg.zip', targetDir: env.WORKSPACE, password: 'secret', debug: false)",
+      "purpose": "7-Zip wrappers. createZip: runs `7z a` (Win C:\\Tools\\7-Zip\\7z.exe, Mac /usr/local/bin/7za, Linux 7za); supports -p<password> + -mhe+ when encryptFilenames=true AND fileName ends with .7z; -xr! for exclusions. unzipFile: `7z x` with -o<targetDir>; supports password decrypt; has a backward-compat overload that handles arg.files as a list of sub-maps. Both wrap in maskPasswords{} so the password never lands in console logs. All exceptions are caught + logged + rethrow(e).",
+      "evidence": "repos/pipeline-common/vars/ziputils.groovy:19-49 (createZip); :66-95 (unzipFile, files-list compat at :67-72); :101-111 (getBinary platform map); :119-142 (getFlags incl. -mhe+ at :127-131)"
+    }
+  ],
+  "signing_blocks": [
+    {
+      "name": "signing (canonical)",
+      "shape": "signing(files: ['path/to/f1', 'path/to/f2'], type: 'sha2', configuration: 'current', customCert: 'skyhigh', removeExistingSignatures: false)",
+      "purpose": "Canonical signing entry point. Resolves cert via radar.getSigningConfiguration(args.type, args.configuration, customCert) then delegates the actual sign to pypeline.signing(cert_name, type, files, removeExistingSignatures). type defaults 'sha2'; configuration is one of 'current'|'previous'|'next'|'test'; an undocumented args.certificate fallback exists for back-compat. customCert overrides the default cert family (e.g. 'skyhigh', 'platform', 'evsign', 'mea'). Should live INSIDE a prepackage{} block in most Jenkinsfiles.",
+      "evidence": "repos/pipeline-common/vars/signing.groovy:72-89 (call); :85 (radar.getSigningConfiguration); :88 (pypeline.signing dispatch)"
+    },
+    {
+      "name": "signing.epoSign46",
+      "shape": "signing.epoSign46(signType: 'autopackage', fileToEncrypt: '.mcs', xmlName: 'PkgCatalog.xml', licenseType: 'LICENSED', sha1Only: [])\n// signType: 'encrypt' | 'package' | 'autopackage'",
+      "purpose": "Active (NOT deprecated) ePO 2048-bit package signer used directly by epo.createEPO2048Pkg. signType='encrypt' just runs eposignse /encrypt against fileToEncrypt. package/autopackage: updates PkgCatalog.xml license type, creates .z, signs .z with RSA2048 + DSA1024 keystore zips, verifies. On Unix, stashes workspace then re-enters via node(config('EPO_SIGN_NODE_LABEL')) {} (Windows-only signing node). Posts radar.addBuildSigningInRadar(CertificateIdentity:'epoSign46', Tool:'eposignse', Status: Success|Failure, FileName: PkgCatalog.z) for both branches.",
+      "evidence": "repos/pipeline-common/vars/signing.groovy:334-543 (epoSign46); :386 (node(config('EPO_SIGN_NODE_LABEL'))); :449-463 (encrypt branch + Radar post); :463-543 (package branch with /sign + /verify, Radar post at :518-524 + :533-540)"
+    },
+    {
+      "name": "signing.notarizeFiles",
+      "shape": "signing.notarizeFiles([files: 'path/to/f1,path/to/f2', mailDL: 'team@trellix.com'], wait = false)",
+      "purpose": "Active OSX notarization step. Uploads files to Artifactory via artifacts.upload, then orbit.triggerBuild('Notarization', 'MAC_Notarization', 'Notarization_Job', 'master', [execute, orbitComponentName, orbitBuildOverrride, files, devEmailDL, artifactoryRepository], wait). Must be called AFTER buildProfile.uploadToArtifactory in delivery{} (per docstring). EMAIL_DL env or args.mailDL is required.",
+      "evidence": "repos/pipeline-common/vars/signing.groovy:737-792 (notarizeFiles); :757-761 (artifacts.upload); :764-778 (orbit.triggerBuild MAC_Notarization)"
+    },
+    {
+      "name": "signing.dualSigning / MASigning / serverSignFileMA / localMASign / epoFipsExtSignAFile / ePoExtSignAFile / localePoExtSignAFile / SignLssMcAfeeSHA2[_CS] / digitalSignSHA256 / PPLSigning / ePOFipsSigExtSignAFile / signRPM / signDeb / signElf / gpgSign / jarSign256 / SIAExtSign / XMLSign / EVSign / HLKSign / PlatformSign / FedRampXMLSign / PCLSign / SIACSRSign / androidSign",
+      "shape": "signing.<legacyName>(files: [...], certConfig: 'CURRENT')   // see deprecation notes",
+      "purpose": "DEPRECATED legacy signing shims. All are @Deprecated(['signing()']) \u00e2\u20ac\u201d they emit a deprecation warning, set type=<their type> (e.g. 'rpm_sign', 'deb_sign', 'sia_ext_sign', 'jar_sign_256', 'fed_xml_sign', 'sha2_cs', 'hlk_sign', 'android_sign', 'fips_ext_sign', 'epo_ext_sign', 'fips_sig_ext_sign', 'pcl_sign', 'sia_csr_sign', 'ppl_sign[_ph]', 'masign', etc.), then call(...) the canonical signing(). EVSign hardcodes certificate:'evsign'; PlatformSign hardcodes 'platform'. SIGNING.gpgSign / serverSignFiles / jarSigning / SignLssMcAfeeSHA1[_CS] / digitalSign throw error() \u00e2\u20ac\u201d fully removed.",
+      "evidence": "repos/pipeline-common/vars/signing.groovy:112-263 (dualSigning, MASigning, epoFipsExtSignAFile, ePoExtSignAFile, SignLssMcAfeeSHA2[_CS]); :646-1014 (digitalSignSHA256, PPLSigning, ePOFipsSigExtSignAFile, signRPM, signDeb, signElf, jarSign256, SIAExtSign, XMLSign, EVSign, HLKSign, PlatformSign, FedRampXMLSign, PCLSign, SIACSRSign, androidSign); :620 (gpgSign error); :1040-1073 (removed sha1/jar/serverSign methods)",
+      "deprecated": true
+    }
+  ],
+  "artifacts_blocks": [
+    {
+      "name": "artifacts.upload",
+      "shape": "artifacts.upload(files: ['file1', 'file2'], component: 'MYCOMP', flat: true, recursive: true, artifactType: 'Build', product: '...', jobName: '...', skipScan: false)",
+      "purpose": "Primary publish step \u00e2\u20ac\u201d lives in delivery{} (or any stage). Builds Artifactory upload spec for repo <COMPONENT>-local/<component>_<version>/b<buildNumber>/ (or env.ARTIFACTORY_REPOSITORY_OVERRIDE/b<buildNumber>/). Picks env.ARTIFACTORY_INSTANCE Artifactory server; tags artifacts with props orbit.build.type/artifact.type/number(/package.number). On first call, ArtifactoryState.isUrlSetInRadar guards a one-shot radar.setArtifactoryUrlInRadar(info). After upload, calls radar.postArtifacts(checksums) and on failure radar.addBuildLog('Error','Artifactory_upload', env.current_stage, env.ARTIFACTORY_INSTANCE, e.message) + rethrow. Uses utils.exponentialRetry(5, env.ARTIFACTORY_TIMEOUT). Respects DISABLEAVSCAN (Radar/env) \u00e2\u20ac\u201d passing skipScan:true is the documented escape hatch.",
+      "evidence": "repos/pipeline-common/vars/artifacts.groovy:44-142 (upload); :56-57 (setArtifactoryUrlInRadar); :74-79 (target path); :122-141 (radar.postArtifacts + addBuildLog on error); :124 (exponentialRetry); :419-430 (getRepositoryNameFromComponent)"
+    },
+    {
+      "name": "artifacts.download",
+      "shape": "artifacts.download(component: 'ESP', version: '11.0.0', buildNumber: '100', files: ['file1','file2'], artifactoryInstance: env.ARTIFACTORY_INSTANCE, target: env.WORKSPACE, flat: true, recursive: true, artifactType: 'Build')\n// OR root-based: artifacts.download(root: 'repo/path/', credentialsId: 'cred', url: 'https://...', files: [...])",
+      "purpose": "Fetches artifacts from Artifactory. Two modes \u00e2\u20ac\u201d standard (asserts component/version/buildNumber/artifactoryInstance) builds spec for repo + path; root mode (asserts root/credentialsId) instantiates Artifactory.newServer with bypassProxy=true and downloads from arbitrary repo. Wrapped in timeout(env.ARTIFACTORY_TIMEOUT) + retry(5). Records radar.addBuildLog('Error','Artifactory_download', ...) on failure.",
+      "evidence": "repos/pipeline-common/vars/artifacts.groovy:243-323 (download); :246-254 (mode assertions); :260-269 (root vs instance selection); :302-321 (timeout/retry + addBuildLog)"
+    },
+    {
+      "name": "symbols.uploadSymbols",
+      "shape": "def localSymbolLocations = ['Release Binaries': 'sdk\\\\release\\\\*', 'Debug Binaries': 'sdk\\\\debug\\\\*']\nsymbols.uploadSymbols(localSymbolLocations)",
+      "purpose": "Windows-only Microsoft symbol-store upload. SKIPS unless config('ORBIT_BUILD_ENV').toUpperCase()=='PROD' OR env.ORBIT_TEST_JOB=true. Maps a network drive via utils.mapNetworkFolder with CREDENTIAL_FOR_BUILDMASTER_DRIVE_MAPPING; for each (comment \u00e2\u2020\u2019 location) entry builds symstore.exe command (`add /compress /f <loc> /o /r /s D:\\<JOBNAME> /t <JOBNAME> /v $BUILDVERSION /c <comment>`); per command runs upload \u00e2\u2020\u2019 asserts log contains 'Number of errors = 0' \u00e2\u2020\u2019 radar.sendSymbolsTransactionID(symbolsUploadLogFile). Archives + stashes the cumulative orbitUploadSymbolsComplete.log. Fails fast on Unix (utils.getErrorMessage). Drive mapping torn down in finally.",
+      "evidence": "repos/pipeline-common/vars/symbols.groovy:19-113 (uploadSymbols); :49-54 (PROD/ORBIT_TEST_JOB gate); :57-60 (Unix not-supported); :64-77 (command construction); :85-92 (per-cmd upload + radar.sendSymbolsTransactionID); :104-111 (archiveArtifacts + stash + drive cleanup)"
+    },
+    {
+      "name": "bom (helper, INTERNAL only)",
+      "shape": "(N/A \u00e2\u20ac\u201d no public methods)",
+      "purpose": "Despite appearing in groovy-vars.md as a step, every method on bom.groovy is private (initBOM, scmBOM, eCMBOM, orbitBOM, avDatVersion, ecmMockedRecordID, lockBOM) and is only invoked by other vars/ files (git, ecm, antivirus, node/teardown). USER Jenkinsfiles should NOT call bom.* directly \u00e2\u20ac\u201d BOM updates happen automatically when you use git/ecm/artifacts/antivirus. This is a real footgun if you copy a snippet that touches bom from inside the lib.",
+      "evidence": "repos/pipeline-common/vars/bom.groovy:3-203 (every def is `private def ...` \u00e2\u20ac\u201d initBOM:4, scmBOM:43, eCMBOM:89, orbitBOM:121, avDatVersion:148, ecmMockedRecordID:175, lockBOM:195)"
+    },
+    {
+      "name": "ecm.getPackageJobDetails / getBuildJobDetails",
+      "shape": "def details = ecm.getPackageJobDetails(project: 'Syscore', version: '15.5.0', promotionStateNumber: '100', buildState: 'Package Passed', buildNumber: '...', packageNumber: '...', autoBVT: '1', releaseType: '...', configType: '...')\ndef details = ecm.getBuildJobDetails(project: 'Syscore', version: '15.5.0', promotionStateNumber: '100', buildState: 'Build Passed', buildNumber: '...', autoBVT: '1')",
+      "purpose": "Active eCM query helpers. Both delegate to private getBuildOrPackageJobDetails with buildType='1' (package) or '0' (build). Pulls CREDENTIAL_FOR_ECM_API_AUTHENTICATION via withCredentials, hits config('eCMAPIURL') with query params PS / ST / ReleaseType / configType / AutoBVT / BuildNumber / PackageNumber, then asserts the response contains PROJECT. Returns the raw response text (.text key of internal map). The private downloadDependencyFromBuildMaster / downloadDependencyFromPackageMaster cousins are NOT user-callable.",
+      "evidence": "repos/pipeline-common/vars/ecm.groovy:25-28 (getPackageJobDetails); :51-54 (getBuildJobDetails); :77-168 (private getBuildOrPackageJobDetails \u00e2\u20ac\u201d eCMAPIURL assembly :109-141, PROJECT assertion :164); :249-510 (downloadDependencyFrom* all private)"
+    }
+  ],
+  "qa_blocks": [
+    {
+      "name": "bullseye",
+      "shape": "bullseye(sourceDir: 'build_folder', buildCmd: 'npm run build', filesToBackup: '*.cpp', testFileToRun: 'tests\\\\unit_tests.exe', exclusionsFile: 'exclusions.txt', covFile: 'bullseye.cov', coverageType: 'Unit Tests', projName: env.BUILD_PARAM_COMPONENT, logfile: 'bullseyeLogs.log')",
+      "purpose": "Code-coverage gate. Inside dir(sourceDir), withEnv [COVFILE, OUTPUT=reportOut, COVBUILDZONE=$buildRecordId] runs `cov01 --on`, `covselect --deleteAll`, then the user buildCmd, then each testFileToRun, then optionally `covselect --import exclusionsFile`, then `cov01 --off`. Generates covxml then uploads covFile + covFile.xml + a <project>_<coverageType>_backup.zip via artifacts.upload. Posts radar.setBullseyeResults(percentFunctionsCovered, numberOfUncoveredFunctions, percentDecisionsCovered, numberOfUncoveredDecisions, version, coverageType). Cross-platform PATH injection (env.BULLSEYE_HOME overrides defaults under /Applications/, /opt/apps/, C:\\Tools\\). buildKPIs invokes this when enableBullseye:true so most teams don't call directly. Exposes public uploadToRadar(covFile, coverageType) for ad-hoc Radar-only posts.",
+      "evidence": "repos/pipeline-common/vars/bullseye.groovy:35-94 (call); :50 (withEnv COVFILE/COVBUILDZONE); :52-70 (cov01/covselect/build/test sequence); :72-83 (artifacts.upload of cov + xml + backup zip); :144-171 (uploadToRadar \u00e2\u2020\u2019 radar.setBullseyeResults); :102-117 (bullseyeCommand PATH injection)"
+    },
+    {
+      "name": "qwietAI",
+      "shape": "int rc = qwietAI(language: 'java', pathToCode: '.', appName: env.BUILD_PARAM_COMPONENT, appGroup: env.BUILD_PARAM_PRODUCT, sourceCodeId: 12345, branch: 'main', timeout: '240m0s', customOptions: '--team x', additionalFlags: '--exclude path1,path2', errorString: 'My Error')",
+      "purpose": "QwietAI / ShiftLeft SAST gate. Self-skips when config('DISABLEQWIETAI')=true. Auto-installs `sl` binary into /usr/local/bin/sl or C:\\Tools\\QwietAI\\sl.exe (downloads from cdn.shiftleft.io on Unix; from files.orbit.corp.entsec.com zip on Windows). Authenticates with shiftleft_token credential + SHIFTLEFT_ORG_ID config. Runs `sl analyze --verbose --app $appName --structured-output --structured-output-format JSON --structured-output-file-path ...`, with tag branch=$branch, --analysis-timeout, --cpg-generation-timeout, --strict, $pathToCode, optional ` -- $additionalFlags`. language='multi' sets QWIET_ENABLE_MULTI_LANGUAGE_ANALYSIS=true env. After scan: uploads log + JSON via artifacts.upload, runs verifyBuild for 'invalid, or incomplete access token found' / 'Command has exceeded timeout' / 'failed to determine language' / 'Incorrect Usage:' / user errorString, then radar.uploadShiftLeftScanDetails(timestamp, appId, scanId, location, sourceCodeId, branch). Warns when sourceCodeId not provided. Typically called via buildKPIs(enableQwietAI:true) \u00e2\u20ac\u201d direct call works too.",
+      "evidence": "repos/pipeline-common/vars/qwietAI.groovy:29-135 (call); :33-38 (DISABLEQWIETAI gate); :75-103 (analyze command assembly); :142-152 (auth via shiftleft_token); :160-184 (install per OS); :199-220 (uploadShiftLeftScanDetails \u00e2\u2020\u2019 radar.uploadShiftLeftScanDetails)"
+    },
+    {
+      "name": "antivirus",
+      "shape": "antivirus(['path/to/scan', 'path/to/other'], nodeID = null)\n// DEPRECATED single-string form: antivirus('path/**', nodeID)\nantivirus.scanWorkspace(nodeID, jobGuid = '')\n// DEPRECATED: antivirus.avScanLocation(location: env.WORKSPACE)",
+      "purpose": "AV-scan gate. Skips if env.DISABLEAVSCAN=true. Calls pypeline.runAvScan(locations, logLocation) \u00e2\u2020\u2019 artifacts.upload(skipScan:true) the log \u00e2\u2020\u2019 if exit=42, treats as positive-detection: sends emailext to config('ORBIT_CORE_TEAM_EMAIL'), radar.updateAvScanFlag(nodeID,'Positive'), radar.updateBuildMileStoneInRadar(buildMilestone:'BUILD IS A THROW-AWAY', svcacct-orbit-build, ...), sets currentBuild.result='FAILURE', then calls Jenkins.instance.doExit(null,null) (hard-kill the JVM). scanWorkspace is the standard node-lifecycle hook (wraps in 5h timeout, calls pypeline.runAVScanWorkspace with artifactoryURL). The String overload + avScanLocation are deprecated wrappers \u00e2\u20ac\u201d they call back into the List form via PathUtils.expandFileList.",
+      "evidence": "repos/pipeline-common/vars/antivirus.groovy:21-49 (List call); :71-82 (deprecated String call); :90-112 (scanWorkspace); :124-129 (deprecated avScanLocation); :167-197 (positiveResult \u00e2\u20ac\u201d note Jenkins.instance.doExit at :196)"
+    },
+    {
+      "name": "coverity",
+      "shape": "coverity()   // no-op",
+      "purpose": "Fully deprecated. groovy-vars.md describes as 'Deprecated method with no effect.' Keep aware of for legacy Jenkinsfile review only.",
+      "evidence": ".claude/knowledge/groovy-vars.md:28 (deprecated coverity()); listed in deprecated steps section :78",
+      "deprecated": true
+    },
+    {
+      "name": "globalyzer.runGlobalyzer",
+      "shape": "globalyzer.runGlobalyzer()",
+      "purpose": "Deprecated Globalyzer (i18n analysis) step \u00e2\u20ac\u201d no functional implementation. Treat as removed.",
+      "evidence": ".claude/knowledge/groovy-vars.md:36 (deprecated runGlobalyzer)",
+      "deprecated": true
+    }
+  ],
+  "cross_pipeline_blocks": [
+    {
+      "name": "orbit.triggerBuild",
+      "shape": "Map result = orbit.triggerBuild('ProductName', 'ComponentName', 'JobName', branch = null, parameters = [Key: 'Val', ...], wait = false, timeout = 3600)",
+      "purpose": "Cross-pipeline trigger. Internally: radar.getBuildSystemJobId(product, component, job) \u00e2\u2020\u2019 radar.triggerOrbitBuild(jobId, branch, parameters, wait, timeout). Returns a Map with JobUrl + orbitGUID keys. On failure, calls notify.NotifyOnTriggerFailure(product, component, job, branch?:'N/A', paramCount, errorMsg) which sends email, then rethrows. Used by signing.notarizeFiles to fire MAC_Notarization, by orchestrator Jenkinsfiles to fan out subordinate builds.",
+      "evidence": "repos/pipeline-common/vars/orbit.groovy:26-59 (triggerBuild \u00e2\u20ac\u201d radar lookup :39, dispatch :44, NotifyOnTriggerFailure :49-56)"
+    },
+    {
+      "name": "orbit.buildRecordId / buildSha / buildNumber / buildNumberOnly / packageNumber",
+      "shape": "int rid = orbit.buildRecordId()      // get\norbit.buildRecordId(12345)            // set once; throws if changed\nString sha = orbit.buildSha()\nString bn  = orbit.buildNumber()\nint bno    = orbit.buildNumberOnly()\nint pkg    = orbit.packageNumber()",
+      "purpose": "Immutable build-metadata accessors backed by orbit.Store (process-scoped). Each setter throws IllegalStateException(\"The value '$name' has already been set and cannot be modified.\") if reassigned to a different value. Setting also mirrors into env.BUILD_RECORD_ID / BUILD_SHA / ORBIT_BUILD_NUMBER / ORBIT_BUILD_NUMBER_ONLY / ORBIT_PACKAGE_NUMBER. Used throughout the lib (bom, artifacts, stage, signing) for Radar correlation. Note: buildRecordId/buildSha are technically `private def` but Groovy CPS lets vars/ peers call them \u00e2\u20ac\u201d user Jenkinsfiles also commonly call buildNumber() and packageNumber() (those are `def`, fully public).",
+      "evidence": "repos/pipeline-common/vars/orbit.groovy:65-163 (Store class with setBuildRecordId/setBuildSha/setBuildNumber/setBuildNumberOnly/setPackageNumber/addBuildNode + oops error at :158-162); :171-247 (buildRecordId/buildSha/buildNumber/buildNumberOnly/packageNumber/buildNode getters/setters)"
+    },
+    {
+      "name": "request / request.get / request.post / request.put",
+      "shape": "def body = request(url: 'http://example.com/api', method: 'POST', token: 'orbit_radar_cred', user: 'creds_id', headers: [Accept: 'application/json'], params: [k: 'v'], json: [foo: 'bar'], data: '...', fail: true, master: false, error: 'Failed to POST...')\ndef body = request.get(url: ...)\ndef body = request.post(url: ..., json: [...])\ndef body = request.put(url: ..., json: [...])",
+      "purpose": "Generic HTTP client. NOT a raw curl \u00e2\u20ac\u201d it writes the options to $WORKSPACE/.orbit/http-<rand>-request.json then invokes the pypeline `http` subcommand via pypeline.executeOnNode (or pypeline.executeOnJenkinsServer when master:true, which uses /tmp/...) and reads back the response JSON. Wrapped in withCredentials (token \u00e2\u2020\u2019 REQUEST_TOKEN; user \u00e2\u2020\u2019 REQUEST_USERNAME/PASSWORD), retry(3), timeout(3 min). Throws on data.status >= 400 unless fail:false. The shorthand get/post/put merge in method. Almost every other vars/ file (radar, bom, ecm, etc.) calls request.post internally \u00e2\u20ac\u201d but user Jenkinsfiles may call request() directly when integrating with a non-Radar HTTP API.",
+      "evidence": "repos/pipeline-common/vars/request.groovy:39-116 (call \u00e2\u20ac\u201d credentials :57-73, executeOnNode/Server dispatch :77-104, 400 handling :106-108); :121-137 (get/post/put shorthands)"
+    },
+    {
+      "name": "ecm.getPackageJobDetails / getBuildJobDetails (cross-pipeline use)",
+      "shape": "def deps = ecm.getPackageJobDetails(project: 'OtherProj', version: '15.5.0', promotionStateNumber: '100')",
+      "purpose": "Cross-pipeline dependency lookup against eCM \u00e2\u20ac\u201d Jenkinsfiles that wait on an eCM-produced build (legacy Buildmaster/Packagemaster topology) call this from prebuild{} to resolve the latest passing build/package before downloading. See packaging_blocks entry for full call signature.",
+      "evidence": "repos/pipeline-common/vars/ecm.groovy:25-28, :51-54 (see packaging_blocks for full)"
+    },
+    {
+      "name": "log.echo / log.debug / log.info / log.warn / log.error",
+      "shape": "log.info('message')\nlog.debug('message', { 'lazy detail string' })   // closure only evaluated if level passes\nlog.warn('msg')\nlog.error('msg')\nlog.echo('always-logged msg')",
+      "purpose": "Structured logger used by every step. Level gated by env.DEBUGLEVEL (1=ERROR..4=DEBUG, default INFO). Format: '[HH:mm:ss.SSS] LEVEL [file.method()] message' + optional closure().toString() appended. echo() bypasses the level check. Optional second-arg Closure is the canonical way to log expensive computations without paying for them when the level is suppressed. User Jenkinsfiles should always prefer log.* over println.",
+      "evidence": "repos/pipeline-common/vars/log.groovy:11-57 (echo/debug/info/warn/error); :63-69 (systemLevel from env.DEBUGLEVEL); :95-114 (trace extraction); :124-135 (formatMessage)"
+    },
+    {
+      "name": "execute",
+      "shape": "execute 'git --version'\nexecute('docker build .', 'Docker build failed')",
+      "purpose": "OS-agnostic shell dispatcher. isUnix() ? sh(cmd) : bat(cmd). The 2-arg overload wraps in try/catch, log.error(message) then rethrows. Used heavily by orbitDocker, ziputils, bullseye to avoid littering Jenkinsfiles with isUnix() checks. Does NOT silence stdout \u00e2\u20ac\u201d for that use utils.silentCmd / silentCmdWithStatus.",
+      "evidence": "repos/pipeline-common/vars/execute.groovy:9-15 (single-arg); :26-33 (two-arg with error message)"
+    },
+    {
+      "name": "utils.exponentialRetry / formatPathForOS / mapNetworkFolder / silentCmd / silentCmdWithStatus / getAnAvailableDriveLetter / disconnectDriveMapping / runRobocopy / searchAndReplace / deleteFiles / displayFile / mapReporter / csvStringToMap / emailBuilder / runCabArcOnFiles / getValidDriveLetterString / getCloudTemplateDetails / getBuildNodeID / isNullOrEmptyString / isNullOrEmptyInMap",
+      "shape": "utils.exponentialRetry(retries=3, time_out=30, sleep_time=2) { /* closure */ }\nString p = utils.formatPathForOS(path)\nutils.mapNetworkFolder(credentialName: 'CRED', remoteServer: 'host', folderName: 'share', driveLetter: 'D', remoteDomain: '', useScratchPadDrives: false)\nString out = utils.silentCmd(cmd)\nint rc   = utils.silentCmdWithStatus(cmd)\nutils.deleteFiles(['a','b'])\nutils.displayFile(path)\nutils.mapReporter(map)   // logs key=value\nutils.runRobocopy(src: '...', dest: '...', file: '...', flags: '/mt /R:60', replaceFlags: true)\nutils.searchAndReplace(fileToReplace: 'in.txt', input: [K:'V'], replacementFile: 'out.txt', encoding: 'UTF-8')",
+      "purpose": "Utility surface \u00e2\u20ac\u201d all the cross-cutting things real Jenkinsfiles call inside buildnode{}. mapNetworkFolder is the standard credentialed SMB mapping (used by symbols, ecm). exponentialRetry is the canonical retry harness used by artifacts. silentCmd / silentCmdWithStatus wrap bat/sh with stdout suppression + status capture. formatPathForOS swaps slashes per platform. mapReporter is a debug-friendly Map dumper. Many other utils methods are @Deprecated: postJSON (use request.post), createZip/unzipFile (use ziputils.*), checkFilesOsCall, encodeURL/decodeURL, printlnDebug/printDebug/log (use log.*), labelBusyCheck, stageError/stageFinal/uploadSDKDocs.",
+      "evidence": "repos/pipeline-common/vars/utils.groovy:25 (exponentialRetry); :504 (formatPathForOS); :674 (mapNetworkFolder); :737 (silentCmd); :790 (silentCmdWithStatus); :607 (getAnAvailableDriveLetter); :536 (disconnectDriveMapping); :951 (runRobocopy); :881 (searchAndReplace); :1350 (deleteFiles); :920 (displayFile); :454 (mapReporter); :359 (csvStringToMap); :394 (emailBuilder); :1159 (runCabArcOnFiles); :1334 (getBuildNodeID); :1320 (getCloudTemplateDetails); deprecated: :56 postJSON, :186/:193 createZip/unzipFile, :139 checkFilesOsCall, :238/:261 encodeURL/decodeURL, :465/:474 printlnDebug/printDebug, :523 log, :820 labelBusyCheck, :1468/:1484/:1489 stageError/stageFinal/uploadSDKDocs, :769 getNodeVar"
+    }
+  ]
+}

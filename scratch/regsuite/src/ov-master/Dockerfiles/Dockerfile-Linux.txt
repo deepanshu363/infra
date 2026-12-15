@@ -1,0 +1,20 @@
+FROM artifactory.trellix.com/orbit-dockerhub-remote/alpine:latest
+
+ENV http_proxy=http://proxy.ess.gslb.entsec.com:9090
+ENV HTTP_PROXY=${http_proxy} \
+    https_proxy=${http_proxy} \
+    HTTPS_PROXY=${http_proxy}
+
+RUN apk update
+RUN apk add py-pip
+RUN apk add --no-cache python3-dev 
+RUN pip install --upgrade pip --break-system-packages --index-url https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+ENV OSTYPE=Linux
+
+WORKDIR /app
+
+RUN mkdir /app/workspace
+RUN mkdir /app/signed
+
+ENTRYPOINT ["python3"]
+CMD ["--version"]

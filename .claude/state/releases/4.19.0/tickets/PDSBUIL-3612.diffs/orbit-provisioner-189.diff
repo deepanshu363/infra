@@ -1,0 +1,1502 @@
+diff --git a/Jenkinsfile b/Jenkinsfile
+index 3833a95d..0e30326b 100644
+--- a/Jenkinsfile
++++ b/Jenkinsfile
+@@ -1,17 +1,7 @@
+ def buildProfile = new org.mcafee.orbitbuild()
+-
+-env.dockerProvisionerAPI = "orbit-docker-local/orbit-provisioner/provisioner-api"
+-env.dockerProvisionService = "orbit-docker-local/orbit-provisioner/provision-service"
+-env.dockerConfigureService = "orbit-docker-local/orbit-provisioner/configure-service"
+-env.dockerDestroyService = "orbit-docker-local/orbit-provisioner/destroy-service"
+-env.dockerRestartService = "orbit-docker-local/orbit-provisioner/restart-service"
+-env.dockerProvisionerNginx = "orbit-docker-local/orbit-provisioner/provisioner-nginx"
+-
+-env.BUILDVERSION='1.18.0'
+-env.DEBUGLEVEL='4'
++env.BUILDVERSION = '2.0.0'
++env.DEBUGLEVEL = '4'
+ env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/ORBIT-PROVISIONER-' + env.BUILDVERSION
+-env.dockerRegistry = 'https://artifactory.trellix.com'
+-
+ 
+ node('orbit-image-builder') {
+     withEnv([
+@@ -23,48 +13,12 @@ node('orbit-image-builder') {
+             buildProfile.checkoutBuildSHA(".")
+         }
+         compile {
+-            // Build and deploy images
+-            buildAndDeployDockerImage(
+-                "API",
+-                dockerProvisionerAPI,
+-                ["^api/(.*)", "^lib/(.*)", "^Jenkinsfile", "^Dockerfile_api"],
+-                "-f Dockerfile_api ."
+-            )
+-            buildAndDeployDockerImage(
+-                "Provision service",
+-                dockerProvisionService,
+-                ["^provision/(.*)", "^lib/(.*)", "^Jenkinsfile", "^Dockerfile_service"],
+-                "-f Dockerfile_service . --build-arg serviceName=provision"
+-            )
+-            buildAndDeployDockerImage(
+-                "Destroy service",
+-                dockerDestroyService,
+-                ["^destroy/(.*)", "^lib/(.*)", "^Jenkinsfile", "^Dockerfile_service"],
+-                "-f Dockerfile_service . --build-arg serviceName=destroy"
+-            )
+-            buildAndDeployDockerImage(
+-                "Configure service",
+-                dockerConfigureService,
+-                ["^configure/(.*)", "^lib/(.*)", "^Jenkinsfile", "^Dockerfile_service"],
+-                "-f Dockerfile_service . --build-arg serviceName=configure"
+-            )
+-            buildAndDeployDockerImage(
+-                "Restart service",
+-                dockerRestartService,
+-                ["^restart/(.*)", "^lib/(.*)", "^Jenkinsfile", "^Dockerfile_service"],
+-                "-f Dockerfile_service . --build-arg serviceName=restart"
++            dockerImage = docker.build(
++                "orbit-docker-local/orbit-provisioner/provisioner:" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER
+             )
++            docker.withRegistry('https://artifactory.trellix.com', 'artifactory_trellix_cred') {
++                dockerImage.push()
++            }
+         }
+     }
+ }
+-
+-def buildAndDeployDockerImage(def name, def dockerImageName, def patterns, def command) {
+-        if (command == "") {
+-            dockerImage = docker.build(dockerImageName + ":" + buildVersion + ".$env.ORBIT_BUILD_NUMBER")
+-        } else {
+-            dockerImage = docker.build(dockerImageName + ":" + buildVersion + ".$env.ORBIT_BUILD_NUMBER", command)
+-        }
+-        docker.withRegistry(env.dockerRegistry, 'artifactory_trellix_cred') {
+-            dockerImage.push()
+-        }
+-}
+diff --git a/Provisioner/Api/ProvisionerController.cs b/Provisioner/Api/ProvisionerController.cs
+index 1a6b574b..7bffd9bd 100644
+--- a/Provisioner/Api/ProvisionerController.cs
++++ b/Provisioner/Api/ProvisionerController.cs
+@@ -1,120 +1,95 @@
+ using Microsoft.AspNetCore.Mvc;
+-using Provisioner.GCP;
++using Provisioner.Config;
++using Provisioner.Gcp;
+ using Provisioner.Models;
+-using Provisioner.RabbitMQ;
+-using Provisioner.Utils;
++using Provisioner.Libraries;
++using Provisioner.Libraries.Gce;
++using System.Text.Json;
+ 
+ namespace Provisioner.Api
+ {
+     [ApiController]
+-    public class ProvisionerController(IAmqpWrapper amqp, IGceUtils gceUtils) : ControllerBase
++    public class ProvisionerController(IAmqpWrapper amqp, IGceTemplateUtils gceTemplateUtils, IValidator validator, ILogger<ProvisionerController> logger) : ControllerBase
+     {
+-        private readonly IAmqpWrapper _amqp = amqp;
+-        private readonly IGceUtils _gceUtils = gceUtils;
+-
+         [HttpGet("/")]
+         public IActionResult HomeLink()
+         {
+-            ProvisionerLogging.LogInfo("HomeLink called");
++            logger.LogInformation("HomeLink called");
+             return Ok("Welcome to the Provisioner API!");
+         }
+ 
+         [HttpPost("/image/provision")]
+         public IActionResult ProvisionVM([FromBody] TemplateProvision template)
+         {
+-            ProvisionerLogging.LogInfo("Provision API invoked...");
+-
+-            var err = ValidatorUtils.ValidateTemplate(template);
++            var err = validator.ValidateProvision(template);
+             if (err != null)
+             {
+-                ProvisionerLogging.LogError("Validation failed for ProvisionVM: " + err);
++                logger.LogInformation("Validation failed for ProvisionVM: " + err);
+                 return HttpRequestError(err, 400);
+             }
+-
+-            // Send the object to the provision service
+-            var msg = Message.SerializeTemplateProvision(template);
+-
+-            ProvisionerLogging.LogInfo(
+-                $"Publishing the message to PROVISION with message: {System.Text.Encoding.UTF8.GetString(msg)} and returning OK."
+-            );
+-            _amqp.SendMessage(Constants.PROVISION, msg);
+-
++            var msg = JsonSerializer.SerializeToUtf8Bytes(template);
++            logger.LogInformation("Publishing message to the provision queue.");
++            amqp.SendMessage(Queues.PROVISION, msg);
+             return Ok();
+         }
+ 
+         [HttpPost("/image/destroy")]
+         public IActionResult DestroyVM([FromBody] VMDestroy vm)
+         {
+-            ProvisionerLogging.LogInfo("DestroyVM API invoked...");
+-
+-            var err = ValidatorUtils.ValidateVM(vm);
++            var err = validator.ValidateDestroy(vm);
+             if (err != null)
+             {
+-                ProvisionerLogging.LogError("Validation failed for DestroyVM: " + err);
++                logger.LogInformation("Validation failed for DestroyVM: " + err);
+                 return HttpRequestError(err, 400);
+             }
+-
+-            // Send the object to the destroy service
+-            var msg = Message.SerializeVMDestroy(vm);
+-
+-            ProvisionerLogging.LogInfo("Calling destroy service and returning OK.");
+-            _amqp.SendMessage(Constants.DESTROY, msg);
++            var msg = JsonSerializer.SerializeToUtf8Bytes(vm);
++            logger.LogInformation("Publishing message to the destroy queue.");
++            amqp.SendMessage(Queues.DESTROY, msg);
+             return Ok();
+         }
+ 
+         [HttpPost("/image/configure")]
+         public IActionResult ConfigureVM([FromBody] TemplateProvision template)
+         {
+-            ProvisionerLogging.LogInfo("ConfigureVM API invoked...");
+-
+-            var err = ValidatorUtils.ValidateConfiguration(template);
++            var err = validator.ValidateConfigure(template);
+             if (err != null)
+             {
+-                ProvisionerLogging.LogError("Validation failed for ConfigureVM: " + err);
++                logger.LogInformation("Validation failed for ConfigureVM: " + err);
+                 return HttpRequestError(err, 400);
+             }
+-
+-            // Send the object to the configure service
+-            var msg = Message.SerializeTemplateProvision(template);
+-
+-            ProvisionerLogging.LogInfo("Calling configure service and returning OK.");
+-            _amqp.SendMessage(Constants.CONFIGURE, msg);
++            var msg = JsonSerializer.SerializeToUtf8Bytes(template);
++            logger.LogInformation("Publishing message to the configure queue.");
++            amqp.SendMessage(Queues.CONFIGURE, msg);
+             return Ok();
+         }
+ 
+         [HttpPost("/image/reboot")]
+         public IActionResult RebootVM([FromBody] TemplateProvision template)
+         {
+-            ProvisionerLogging.LogInfo("RebootVM API invoked...");
+-
+-            var err = ValidatorUtils.ValidateRestart(template);
++            var err = validator.ValidateRestart(template);
+             if (err != null)
+             {
+-                ProvisionerLogging.LogError("Validation failed for RebootVM: " + err);
++                logger.LogInformation("Validation failed for RebootVM: " + err);
+                 return HttpRequestError(err, 400);
+             }
+-
+-            // Send the object to the restart service
+-            var msg = Message.SerializeTemplateProvision(template);
+-
+-            ProvisionerLogging.LogInfo("Calling restart service and returning OK.");
+-            _amqp.SendMessage(Constants.RESTART, msg);
++            var msg = JsonSerializer.SerializeToUtf8Bytes(template);
++            logger.LogInformation("Publishing message to the restart queue.");
++            amqp.SendMessage(Queues.RESTART, msg);
+             return Ok();
+         }
+ 
+         [HttpGet("/image/all")]
+         public IActionResult vmTemplates()
+         {
+-            ProvisionerLogging.LogInfo("image/all API invoked...");
+             try
+             {
+-                List<OrbitManagedTemplate> templates = _gceUtils.GetOrbitManagedTemplate();
++                var templates = gceTemplateUtils.GetOrbitTemplate();
+                 return Ok(templates);
+             }
+             catch (Exception ex)
+             {
+-                ProvisionerLogging.LogError($"Error listing VMs: {ex}");
+-                return HttpRequestError($"An error occurred while listing VMs: {ex.Message}", 500);
++                logger.LogError(ex, "An error occurred while listing the orbit templates.");
++                return HttpRequestError("An error occurred while listing the orbit templates.", 500);
+             }
+         }
+ 
+diff --git a/Provisioner/Config/PollSettings.cs b/Provisioner/Config/PollSettings.cs
+new file mode 100644
+index 00000000..9a541ecf
+--- /dev/null
++++ b/Provisioner/Config/PollSettings.cs
+@@ -0,0 +1,12 @@
++
++using Google.Api.Gax;
++using Google.Cloud.Compute.V1;
++using Grpc.Core;
++using Provisioner.Models;
++
++namespace Provisioner.Config
++{
++    public class Polling {
++        public static PollSettings TEN_MINUTES = new(Expiration.FromTimeout(TimeSpan.FromSeconds(600)), TimeSpan.FromSeconds(10));
++    }
++}
+diff --git a/Provisioner/Config/Queues.cs b/Provisioner/Config/Queues.cs
+new file mode 100644
+index 00000000..5f0f5c9f
+--- /dev/null
++++ b/Provisioner/Config/Queues.cs
+@@ -0,0 +1,10 @@
++namespace Provisioner.Config
++{
++    public static class Queues
++    {
++        public const string PROVISION = "provision";
++        public const string DESTROY = "destroy";
++        public const string CONFIGURE = "configure";
++        public const string RESTART = "restart";
++    }
++}
+diff --git a/Provisioner/Config/VmConfiguration.cs b/Provisioner/Config/VmConfiguration.cs
+new file mode 100644
+index 00000000..dd3f968e
+--- /dev/null
++++ b/Provisioner/Config/VmConfiguration.cs
+@@ -0,0 +1,37 @@
++namespace Provisioner.Config
++{
++    public class VmConfiguration
++    {
++        public required string Size { get; set; }
++        public int HddGB { get; set; }
++        public required string MachineType { get; set; }
++
++        public override string ToString()
++        {
++            return $"Size: {Size}, HDD: {HddGB} GB, Machine Type: {MachineType}";
++        }
++
++        public static VmConfiguration Get(string vmSize) => vmSize.ToLowerInvariant() switch
++        {
++            "small" => new VmConfiguration
++            {
++                Size = "Small",
++                HddGB = 200,
++                MachineType = "n2-standard-2",
++            },
++            "medium" => new VmConfiguration
++            {
++                Size = "Medium",
++                HddGB = 400,
++                MachineType = "n2-standard-4",
++            },
++            "large" => new VmConfiguration
++            {
++                Size = "Large",
++                HddGB = 600,
++                MachineType = "n2-standard-8",
++            },
++            _ => throw new ArgumentException("virtual machine size"),
++        };
++    }
++}
+diff --git a/Provisioner/Configure/Configure.cs b/Provisioner/Configure/Configure.cs
+deleted file mode 100644
+index ef56ff31..00000000
+--- a/Provisioner/Configure/Configure.cs
++++ /dev/null
+@@ -1,64 +0,0 @@
+-using Provisioner.Models;
+-using Provisioner.Utils;
+-
+-namespace Provisioner.Configure
+-{
+-    public class Configure
+-    {
+-        public static async Task ConfigureVM(TemplateProvision vm)
+-        {
+-            try
+-            {
+-                if (vm is null)
+-                    throw new ArgumentNullException(nameof(vm));
+-
+-                ProvisionerLogging.LogInfo(
+-                    $"Beginning configuration of VM for product name: {vm.ProductName}, product id: {vm.ProductId}, IP: {vm.IP}",
+-                    vm.Id,
+-                    vm.ProductName
+-                );
+-
+-                await Radar.RadarSuccess(vm.Id, "Configuring", vm.VMName, "", "configuring");
+-
+-                using var client = VmSshScp.SshToVm(vm.Id, vm.ProductName, vm.IP);
+-                if (client is null)
+-                    throw new ArgumentNullException(nameof(client));
+-
+-                // For unit tests, we can mock ISshClient.IsConnected to return true.
+-                if (!client.IsConnected)
+-                    throw new InvalidOperationException(
+-                        "SSH client must be connected before calling UploadPayload."
+-                    );
+-
+-                VmSshScp.UploadPayload(client, vm);
+-
+-                string command = "cd /home/orbit && ./configure.py";
+-                VmSshScp.RunCommand(client, vm, command);
+-
+-                ProvisionerLogging.LogInfo(
+-                    $"Completed the VM configuration for product {vm.ProductName} with IP {vm.IP}",
+-                    vm.Id,
+-                    vm.ProductName
+-                );
+-
+-                await Radar.RadarSuccess(vm.Id, "Ready", vm.VMName, vm.IP, "configuring");
+-            }
+-            catch (Exception err)
+-            {
+-                ProvisionerLogging.LogError(err.Message, vm?.Id ?? 0, vm?.ProductName ?? "");
+-                try
+-                {
+-                    await Radar.RadarError(vm?.Id ?? 0, err.Message, "configuring");
+-                }
+-                catch (Exception radarErr)
+-                {
+-                    ProvisionerLogging.LogError(
+-                        "Failed to push to Radar. " + radarErr.Message,
+-                        vm?.Id ?? 0,
+-                        vm?.ProductName ?? ""
+-                    );
+-                }
+-            }
+-        }
+-    }
+-}
+diff --git a/Provisioner/Configure/ConfigureConsumer.cs b/Provisioner/Configure/ConfigureConsumer.cs
+deleted file mode 100644
+index fed7212c..00000000
+--- a/Provisioner/Configure/ConfigureConsumer.cs
++++ /dev/null
+@@ -1,22 +0,0 @@
+-using Provisioner.Models;
+-using Provisioner.Queue;
+-using Provisioner.RabbitMQ;
+-
+-namespace Provisioner.Configure
+-{
+-    public class ConfigureConsumer(IProvisioner provisioner, IAmqpWrapper amqp)
+-        : MessageConsumer<TemplateProvision>(amqp)
+-    {
+-        protected override string QueueName => Utils.Constants.CONFIGURE;
+-
+-        public override async Task Action(TemplateProvision vm)
+-        {
+-            ProvisionerLogging.LogInfo(
+-                $"ConfigureConsumer: Configuring {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await provisioner.ConfigureVM(vm);
+-        }
+-    }
+-}
+diff --git a/Provisioner/Configure/README.md b/Provisioner/Configure/README.md
+deleted file mode 100644
+index 5d92d9e1..00000000
+--- a/Provisioner/Configure/README.md
++++ /dev/null
+@@ -1,4 +0,0 @@
+-# Destroy service
+-The configure service configures a Jenkins Master VM.
+-
+-##configures a Jenkins Master VM.
+diff --git a/Provisioner/Destroy/Destroy.cs b/Provisioner/Destroy/Destroy.cs
+deleted file mode 100644
+index e45823ea..00000000
+--- a/Provisioner/Destroy/Destroy.cs
++++ /dev/null
+@@ -1,50 +0,0 @@
+-using Provisioner.GCP;
+-using Provisioner.Models;
+-using Provisioner.Utils;
+-
+-namespace Provisioner.Destroy
+-{
+-    public class Destroy
+-    {
+-        /// <summary>
+-        /// Destroys a VM instance.
+-        /// </summary>
+-        /// <param name="vm">The VM destroy model containing details of the VM to be destroyed.</param>
+-        public static async Task DestroyVM(VMDestroy vm)
+-        {
+-            try
+-            {
+-                var projectId = Constants.GetEnv("GCP_PROJECT_ID");
+-                var zone = Constants.GetEnv("GCP_ZONE");
+-
+-                GceUtils.DeleteInstance(vm.VMName);
+-
+-                // Assuming we remove IP from server after destroy, similar to typical flow
+-                await Radar.RemoveIPFromServer(vm.Id);
+-
+-                ProvisionerLogging.LogInfo(
+-                    vm.ProductName,
+-                    vm.Id,
+-                    $"Completed the VM deletion for VM: {vm.ProductName}"
+-                );
+-            }
+-            catch (Exception err)
+-            {
+-                ProvisionerLogging.LogError(vm.ProductName, vm.Id, err.Message);
+-                ProvisionerLogging.LogError(err.StackTrace);
+-                try
+-                {
+-                    await Radar.RadarError(vm.Id, err.Message, "destroying");
+-                }
+-                catch (Exception radarErr)
+-                {
+-                    ProvisionerLogging.LogError(
+-                        vm.ProductName,
+-                        vm.Id,
+-                        "Failed to push to Radar. " + radarErr.Message
+-                    );
+-                }
+-            }
+-        }
+-    }
+-}
+diff --git a/Provisioner/Destroy/DestroyConsumer.cs b/Provisioner/Destroy/DestroyConsumer.cs
+deleted file mode 100644
+index 06694cbc..00000000
+--- a/Provisioner/Destroy/DestroyConsumer.cs
++++ /dev/null
+@@ -1,22 +0,0 @@
+-using Provisioner.Models;
+-using Provisioner.Queue;
+-using Provisioner.RabbitMQ;
+-
+-namespace Provisioner.Destroy
+-{
+-    public class DestroyConsumer(IProvisioner provisioner, IAmqpWrapper amqp)
+-        : MessageConsumer<VMDestroy>(amqp)
+-    {
+-        protected override string QueueName => Utils.Constants.DESTROY;
+-
+-        public override async Task Action(VMDestroy vm)
+-        {
+-            ProvisionerLogging.LogInfo(
+-                $"DestroyConsumer: Destroying {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await provisioner.DestroyVM(vm);
+-        }
+-    }
+-}
+diff --git a/Provisioner/Destroy/README.md b/Provisioner/Destroy/README.md
+deleted file mode 100644
+index 7f875258..00000000
+--- a/Provisioner/Destroy/README.md
++++ /dev/null
+@@ -1,2 +0,0 @@
+-# Destroy service
+-The destroy service removes a Jenkins VM.
+diff --git a/Provisioner/GCP/GceUtils.cs b/Provisioner/GCP/GceUtils.cs
+deleted file mode 100644
+index ba568bc6..00000000
+--- a/Provisioner/GCP/GceUtils.cs
++++ /dev/null
+@@ -1,653 +0,0 @@
+-using System.Text.Json;
+-using Google.Api.Gax;
+-using Google.Cloud.Compute.V1;
+-using Grpc.Core;
+-using Provisioner.Models;
+-using Provisioner.Utils;
+-
+-namespace Provisioner.GCP
+-{
+-    public interface IGceUtils
+-    {
+-        InstanceTemplate GetInstanceTemplate(string templateName);
+-        Google.Cloud.Compute.V1.Instance GetInstance(string instanceName);
+-        void DeleteInstance(string instanceName);
+-        void DeleteAddress(string addressName);
+-        Google.Cloud.Compute.V1.Instance? GetInstanceByName(string vmName);
+-        Google.Cloud.Compute.V1.Address? GetAddressDetails(string vmName);
+-        Google.Cloud.Compute.V1.Address InsertAddressDetails(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate
+-        );
+-        string CreateInstanceFromTemplate(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address
+-        );
+-        void StopInstance(string instanceName);
+-        void StartInstance(string instanceName);
+-        List<OrbitManagedTemplate> GetOrbitManagedTemplate();
+-    }
+-
+-    public class GceUtils : IGceUtils
+-    {
+-        public static IGceUtils Instance { get; set; } = new GceUtils();
+-
+-        public static InstanceTemplate GetInstanceTemplate(string templateName) =>
+-            Instance.GetInstanceTemplate(templateName);
+-
+-        public static Google.Cloud.Compute.V1.Instance GetInstance(string instanceName) =>
+-            Instance.GetInstance(instanceName);
+-
+-        public static void DeleteInstance(string instanceName) =>
+-            Instance.DeleteInstance(instanceName);
+-
+-        public static void DeleteAddress(string addressName) => Instance.DeleteAddress(addressName);
+-
+-        public static Google.Cloud.Compute.V1.Instance? GetInstanceByName(string vmName) =>
+-            Instance.GetInstanceByName(vmName);
+-
+-        public static Google.Cloud.Compute.V1.Address? GetAddressDetails(string vmName) =>
+-            Instance.GetAddressDetails(vmName);
+-
+-        public static Google.Cloud.Compute.V1.Address InsertAddressDetails(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate
+-        ) => Instance.InsertAddressDetails(vm, instanceTemplate);
+-
+-        public static string CreateInstanceFromTemplate(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address
+-        ) => Instance.CreateInstanceFromTemplate(vm, instanceTemplate, address);
+-
+-        public static void StopInstance(string instanceName) => Instance.StopInstance(instanceName);
+-
+-        public static void StartInstance(string instanceName) =>
+-            Instance.StartInstance(instanceName);
+-
+-        public static List<OrbitManagedTemplate> GetOrbitManagedTemplate() =>
+-            Instance.GetOrbitManagedTemplate();
+-
+-        InstanceTemplate IGceUtils.GetInstanceTemplate(string templateName)
+-        {
+-            var (projectId, region) = Constants.GetProjectAndRegion();
+-            ProvisionerLogging.LogInfo(
+-                $"GetInstanceTemplate is invoked to fetch Instance Template with templateName: {templateName} for the project: {projectId} and region: {region}"
+-            );
+-            RegionInstanceTemplatesClient client = RegionInstanceTemplatesClient.Create();
+-            try
+-            {
+-                GetRegionInstanceTemplateRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Region = region,
+-                    InstanceTemplate = templateName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Get Instance Template Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                InstanceTemplate template = client.Get(request);
+-                ProvisionerLogging.LogInfo($"Get Instance Template Name: {template.Name}");
+-                return template;
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Get Instance Template Error Response: {ex.Message}");
+-                throw new Exception(
+-                    $"The Instance Template: '{templateName}' was not found in project: '{projectId}' and region: '{region}').",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError(
+-                    $"Get Instance Template failed with Error: {ex.Message}"
+-                );
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Get Instance Template failed for the Instance Template: '{templateName}' in project: '{projectId}' and region: '{region}').",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        Google.Cloud.Compute.V1.Instance IGceUtils.GetInstance(string instanceName)
+-        {
+-            var (projectId, zone) = Constants.GetProjectAndZone();
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                GetInstanceRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Zone = zone,
+-                    Instance = instanceName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Get Instance Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                Google.Cloud.Compute.V1.Instance instance = client.Get(request);
+-                ProvisionerLogging.LogInfo(
+-                    $"Get Instance Response: {JsonSerializer.Serialize(instance)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Get Instance Name: {instance.Name}");
+-                return instance;
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Get Instance Error Response: {ex.Message}");
+-                throw new Exception(
+-                    $"Instance '{instanceName}' not found in zone '{zone}' for project '{projectId}'.",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Get Instance failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Get Instance failed for the Instance: '{instanceName}' in zone '{zone}' for project '{projectId}'.",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        void IGceUtils.DeleteInstance(string instanceName)
+-        {
+-            var (projectId, zone) = Constants.GetProjectAndZone();
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                DeleteInstanceRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Zone = zone,
+-                    Instance = instanceName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Delete Instance Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Deleting Instance: {instanceName}....");
+-                var operation = client.Delete(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    ProvisionerLogging.LogDebug(
+-                        $"Delete Instance Response: {JsonSerializer.Serialize(completedResponse)}"
+-                    );
+-                    ProvisionerLogging.LogInfo(
+-                        $"Delete Instance Successful for instance: {instanceName}"
+-                    );
+-                    return;
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Delete Instance failed with Error: {completedResponse.Error} for instance: {instanceName}"
+-                    );
+-                    throw new Exception(
+-                        $"Delete Instance failed with Error: {completedResponse.Error} for instance: {instanceName}"
+-                    );
+-                }
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Delete Instance Error Response: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"The instance '{instanceName}' was not found and could not be deleted.",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Delete Instance failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Delete Instance failed during deleting the instance: {ex.Message}",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        void IGceUtils.DeleteAddress(string addressName)
+-        {
+-            var (projectId, region) = Constants.GetProjectAndRegion();
+-            AddressesClient client = AddressesClient.Create();
+-            try
+-            {
+-                DeleteAddressRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Region = region,
+-                    Address = addressName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Delete Address Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Deleting Address: {addressName}....");
+-                var operation = client.Delete(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    ProvisionerLogging.LogDebug(
+-                        $"Delete Address Response: {JsonSerializer.Serialize(completedResponse)}"
+-                    );
+-                    ProvisionerLogging.LogInfo(
+-                        $"Delete Address Successful for address: {addressName}"
+-                    );
+-                    return;
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Delete Address failed with Error: {completedResponse.Error} for address: {addressName}"
+-                    );
+-                    throw new Exception(
+-                        $"Delete Address failed with Error: {completedResponse.Error} for address: {addressName}"
+-                    );
+-                }
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Delete Address Error Response: {ex.Message}");
+-                throw new Exception(
+-                    $"The address '{addressName}' was not found and could not be deleted.",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Delete Address failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Delete Address failed during deletion of the address: {ex.Message}",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        Google.Cloud.Compute.V1.Instance? IGceUtils.GetInstanceByName(string vmName)
+-        {
+-            var projectId = Constants.GetEnv("GCP_PROJECT_ID");
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                AggregatedListInstancesRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Filter = $"name = \"{vmName}\"",
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Get Instance By Name Aggregated List Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                var result = client.AggregatedList(request);
+-                ProvisionerLogging.LogInfo($"Get Instance By Name Search Result Obtained.");
+-                foreach (var pair in result)
+-                {
+-                    var instance = pair.Value.Instances.FirstOrDefault();
+-                    if (instance != null)
+-                    {
+-                        ProvisionerLogging.LogInfo(
+-                            $"The Instance Name: {JsonSerializer.Serialize(instance)}"
+-                        );
+-                        return instance;
+-                    }
+-                }
+-                ProvisionerLogging.LogInfo(
+-                    $"Instance '{vmName}' not found in project '{projectId}'."
+-                );
+-                return null;
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError(
+-                    $"Get Instance By Name failed with Error: {ex.Message}"
+-                );
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Get Instance By Name failed with Error for instance '{vmName}': {ex.Message}",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        Google.Cloud.Compute.V1.Address? IGceUtils.GetAddressDetails(string vmName)
+-        {
+-            var (projectId, region) = Constants.GetProjectAndRegion();
+-            AddressesClient client = AddressesClient.Create();
+-            try
+-            {
+-                GetAddressRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Region = region,
+-                    Address = $"ipv4-{vmName}",
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Get Address Details Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                Google.Cloud.Compute.V1.Address address = client.Get(request);
+-                ProvisionerLogging.LogInfo($"Get Address Details Name: {address.Name}");
+-                return address;
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Get Address Details Error Response: {ex.Message}");
+-                ProvisionerLogging.LogInfo("Returning null as address not found.");
+-                return null;
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Get Address Details failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Get Address failed Details for the VM with Name: '{vmName}' in project: '{projectId}' and region: '{region}').",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        Google.Cloud.Compute.V1.Address IGceUtils.InsertAddressDetails(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate
+-        )
+-        {
+-            var (projectId, region) = Constants.GetProjectAndRegion();
+-            AddressesClient client = AddressesClient.Create();
+-            try
+-            {
+-                var subNet = instanceTemplate.Properties.NetworkInterfaces[0].Subnetwork;
+-                Google.Cloud.Compute.V1.Address addressResource = new()
+-                {
+-                    Name = "ipv4-" + vm.VMName,
+-                    Subnetwork = subNet.Substring(subNet.IndexOf("projects")),
+-                    IpVersion = "IPV4",
+-                    Address_ = vm.IP,
+-                    Purpose = "GCE_ENDPOINT",
+-                    AddressType = "INTERNAL",
+-                };
+-                InsertAddressRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Region = region,
+-                    AddressResource = addressResource,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Reserve Address Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Reserving Address: {vm.IP} for vm: {vm.VMName}....");
+-                var operation = client.Insert(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    ProvisionerLogging.LogInfo($"Reserve Address Successful for VM: {vm.VMName}");
+-                    ProvisionerLogging.LogInfo($"Reserve Address Successful for VM: {vm.VMName}");
+-                    ProvisionerLogging.LogInfo($"Calling Get Address Details by name: {vm.VMName}");
+-                    return GetAddressDetails(vm.VMName);
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Reserve Address failed with Error: {completedResponse.Error} for VM: {vm.VMName}"
+-                    );
+-                    throw new Exception(
+-                        $"Reserve Address failed with Error: {completedResponse.Error} for VM: {vm.VMName}"
+-                    );
+-                }
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError(
+-                    $"Reserve Address failed with Error: {ex.Message} for VM: {vm.VMName}"
+-                );
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Reserve Address failed for the IP Address: '{vm.IP}' in project: '{projectId}' and region: '{region}').",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        string IGceUtils.CreateInstanceFromTemplate(
+-            TemplateProvision vm,
+-            InstanceTemplate instanceTemplate,
+-            Google.Cloud.Compute.V1.Address address
+-        )
+-        {
+-            var (projectId, zone) = Constants.GetProjectAndZone();
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                var instanceResource = TemplateUtils.ConfigureInstanceResource(
+-                    vm.VMSize,
+-                    vm.VMName,
+-                    instanceTemplate,
+-                    address
+-                );
+-                ProvisionerLogging.LogInfo(
+-                    $"Creating Instance: {vm.VMName} from Instance Template: {instanceTemplate.Name}...."
+-                );
+-                InsertInstanceRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Zone = zone,
+-                    InstanceResource = instanceResource,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Create Instance Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                var operation = client.Insert(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    return completedResponse.Status.ToString();
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Create Instance failed with Error: {completedResponse.Error} for VM: {vm.VMName}"
+-                    );
+-                    throw new Exception(
+-                        $"Create Instance failed with Error: {completedResponse.Error} for VM: {vm.VMName}"
+-                    );
+-                }
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError(
+-                    $"Create Instance from template failed with Error: {ex.Message}"
+-                );
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception(
+-                    $"Create Instance from template: {vm.VMName} failed with Error: {ex.Message}",
+-                    ex
+-                );
+-            }
+-        }
+-
+-        void IGceUtils.StopInstance(string instanceName)
+-        {
+-            var (projectId, zone) = Constants.GetProjectAndZone();
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                StopInstanceRequest request = new()
+-                {
+-                    Project = projectId,
+-                    Zone = zone,
+-                    Instance = instanceName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Stop Instance Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Stopping Instance: {instanceName}....");
+-                var operation = client.Stop(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    ProvisionerLogging.LogInfo($"Successfully stopped instance: {instanceName}");
+-                    return;
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Stop Instance failed with Error: {completedResponse.Error}"
+-                    );
+-                    throw new Exception(
+-                        $"Stop Instance failed with Error: {completedResponse.Error}"
+-                    );
+-                }
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Stop Instance Error Response: {ex.Message}");
+-                throw new Exception(
+-                    $"Stop Instance failed for the instance '{instanceName}' in zone '{zone}'.",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Stop Instance failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception($"Stop Instance failed with Error: {ex.Message}", ex);
+-            }
+-        }
+-
+-        void IGceUtils.StartInstance(string instanceName)
+-        {
+-            var (projectId, zone) = Constants.GetProjectAndZone();
+-            InstancesClient client = GcpAuth.GetInstancesClient();
+-            try
+-            {
+-                StartInstanceRequest request = new StartInstanceRequest
+-                {
+-                    Project = projectId,
+-                    Zone = zone,
+-                    Instance = instanceName,
+-                };
+-                ProvisionerLogging.LogInfo(
+-                    $"Start Instance Request: {JsonSerializer.Serialize(request)}"
+-                );
+-                ProvisionerLogging.LogInfo($"Starting Instance: {instanceName}....");
+-                var operation = client.Start(request);
+-                var completedResponse = operation.PollUntilCompleted(GetPollSettings()).Result;
+-                if (completedResponse.Error == null)
+-                {
+-                    ProvisionerLogging.LogInfo($"Successfully started instance: {instanceName}");
+-                    ProvisionerLogging.LogInfo($"Successfully started instance: {instanceName}");
+-                    return;
+-                }
+-                else
+-                {
+-                    ProvisionerLogging.LogError(
+-                        $"Start Instance failed with Error: {completedResponse.Error}"
+-                    );
+-                    throw new Exception(
+-                        $"Start Instance failed with Error: {completedResponse.Error}"
+-                    );
+-                }
+-            }
+-            catch (RpcException ex) when (ex.Status.StatusCode == StatusCode.NotFound)
+-            {
+-                ProvisionerLogging.LogError($"Start Instance failed with Error: {ex.Message}");
+-                throw new Exception(
+-                    $"Start Instance failed for the instance '{instanceName}' was not found in zone '{zone}'.",
+-                    ex
+-                );
+-            }
+-            catch (Exception ex)
+-            {
+-                ProvisionerLogging.LogError($"Start Instance failed with Error: {ex.Message}");
+-                ProvisionerLogging.LogError(ex.StackTrace);
+-                throw new Exception($"Start Instance failed with Error: {ex.Message}", ex);
+-            }
+-        }
+-
+-        List<OrbitManagedTemplate> IGceUtils.GetOrbitManagedTemplate()
+-        {
+-            var (projectId, region) = Constants.GetProjectAndRegion();
+-            RegionInstanceTemplatesClient client = RegionInstanceTemplatesClient.Create();
+-            ListRegionInstanceTemplatesRequest request = new()
+-            {
+-                Project = projectId,
+-                Region = region,
+-            };
+-            ProvisionerLogging.LogInfo(
+-                $"Calling the Get Orbit Managed template for projectId: {projectId}"
+-            );
+-            var allTemplates = client.List(request);
+-            var result = ConvertToOrbitManagedTemplatesWithLabelsAndKey(allTemplates);
+-            ProvisionerLogging.LogInfo($"Get Orbit Managed template Count: {result.Count}");
+-            return result;
+-        }
+-
+-        private static List<OrbitManagedTemplate> ConvertToOrbitManagedTemplates(
+-            IEnumerable<InstanceTemplate> templates
+-        )
+-        {
+-            return templates
+-                .Select(t => new OrbitManagedTemplate
+-                {
+-                    Name = t.Name,
+-                    Released = new List<string>(),
+-                    Snapshots = new List<string>(),
+-                })
+-                .ToList();
+-        }
+-
+-        private static List<OrbitManagedTemplate> ConvertToOrbitManagedTemplatesWithLabelsAndKey(
+-            IEnumerable<InstanceTemplate> templates
+-        )
+-        {
+-            /*
+-            As discussed with Daragh the below is not needed
+-            var released = orbitTemplates
+-                .Where(t => t.Properties.Labels.GetValueOrDefault("released") == "true")
+-                .Select(t => ExtractVersion(t.Properties.Labels.GetValueOrDefault("version")))
+-                .OrderByDescending(v => v)
+-                .ToList()
+-            */
+-            var snapshots = templates
+-                .Where(t =>
+-                    t.Properties?.Labels != null && t.Properties.Labels.ContainsKey("version")
+-                )
+-                .Select(t => t.Properties.Labels["version"])
+-                .OrderByDescending(v => v)
+-                .ToList();
+-
+-            var noTagsTemplates = templates
+-                .Where(t => t.Properties?.Labels == null || t.Properties.Labels.Count == 0)
+-                .Select(t => ExtractVersion(t.Name))
+-                .OrderByDescending(v => v)
+-                .ToList();
+-
+-            snapshots.AddRange(noTagsTemplates.Where(t => !snapshots.Contains(t)));
+-
+-            return new List<OrbitManagedTemplate>
+-            {
+-                new OrbitManagedTemplate
+-                {
+-                    Name = "orbit-jenkins",
+-                    Snapshots = snapshots,
+-                    Released = new List<string>(), // TODO Trellix to provide information on populating the list
+-                },
+-            };
+-        }
+-
+-        private PollSettings GetPollSettings()
+-        {
+-            return new(Expiration.FromTimeout(TimeSpan.FromSeconds(600)), TimeSpan.FromSeconds(10));
+-        }
+-
+-        private static string ExtractVersion(string input)
+-        {
+-            if (string.IsNullOrEmpty(input))
+-                return input;
+-            var index = input.IndexOfAny("0123456789".ToCharArray());
+-            return index >= 0 ? input.Substring(index) : input;
+-        }
+-    }
+-}
+diff --git a/Provisioner/GCP/GcpAuth.cs b/Provisioner/GCP/GcpAuth.cs
+deleted file mode 100644
+index 60435a47..00000000
+--- a/Provisioner/GCP/GcpAuth.cs
++++ /dev/null
+@@ -1,22 +0,0 @@
+-using Google.Cloud.Compute.V1;
+-using Provisioner.Utils;
+-
+-namespace Provisioner.GCP
+-{
+-    public interface IGcpAuth
+-    {
+-        InstancesClient GetInstancesClient();
+-    }
+-
+-    public class GcpAuth : IGcpAuth
+-    {
+-        public static IGcpAuth Instance { get; set; } = new GcpAuth();
+-
+-        public static InstancesClient GetInstancesClient() => Instance.GetInstancesClient();
+-
+-        InstancesClient IGcpAuth.GetInstancesClient()
+-        {
+-            return InstancesClient.Create();
+-        }
+-    }
+-}
+diff --git a/Provisioner/GCP/GcpProvisioner.cs b/Provisioner/GCP/GcpProvisioner.cs
+index 21d992c1..baf98cd9 100644
+--- a/Provisioner/GCP/GcpProvisioner.cs
++++ b/Provisioner/GCP/GcpProvisioner.cs
+@@ -1,47 +1,111 @@
++using Provisioner.Config;
+ using Provisioner.Models;
++using Provisioner.Libraries;
++using Provisioner.Libraries.Gce;
++using System.Text.Json;
+ 
+-namespace Provisioner.GCP
++namespace Provisioner.Gcp
+ {
+-    public class GcpProvisioner : IProvisioner
++    public class GcpProvisioner(IAmqpWrapper amqp, IGceTemplateUtils gceTemplateUtils, IGceInstanceUtils gceInstanceUtils, IGceAddressUtils gceAddressUtils, ISsh ssh, IRadar radar, ISettings settings, ILogger<GcpProvisioner> logger) : IProvisioner
+     {
+         public async Task ProvisionVM(TemplateProvision vm)
+         {
+-            ProvisionerLogging.LogInfo(
+-                $"GcpProvisioner: Provisioning {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await Provisioner.Provision.Provision.ProvisionVM(vm);
++            try
++            {
++                logger.LogDebug("Started virtual machine provisioning.");
++                await radar.ReportSuccessAsync(vm.Id, "Provisioning", "", "", "provisioning");
++                var instanceTemplate = gceTemplateUtils.GetInstanceTemplate(vm.Name + "-" + vm.Version);
++                var vmName = (
++                    settings.VmNamePrefix + vm.ProductName + "-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss")
++                ).ToLower();
++                var address = gceAddressUtils.GetAddressDetails(vmName);
++                if (address != null && address.Status == "IN_USE")
++                {
++                    throw new ApplicationException("Either the IP is not found or it is in use.");
++                }
++                vm.VMName = vmName;
++                if (address == null)
++                {
++                    address = await gceAddressUtils.InsertAddressDetails(vm, instanceTemplate);
++                }
++                await gceInstanceUtils.CreateInstanceFromTemplate(vm, instanceTemplate, address);
++                await radar.ReportSuccessAsync(vm.Id, "Provisioning", vm.VMName, vm.IP, "provisioning");
++                var msg = JsonSerializer.SerializeToUtf8Bytes(vm);
++                Thread.Sleep(10000); // FIXME: Are we really doing it this way?
++                var instance = gceInstanceUtils.GetInstance(vm.VMName);
++                if (instance != null && string.Equals(instance.Status, "RUNNING", StringComparison.OrdinalIgnoreCase))
++                {
++                    logger.LogDebug("Done provisioning, calling configure service.");
++                    amqp.SendMessage(Queues.CONFIGURE, msg);
++                }
++                else
++                {
++                    // We shouldn't be getting into this state. Could we perhaps poll above?
++                    logger.LogDebug("Done provisioning. Server status setting to inactive");
++                    await radar.ReportSuccessAsync(vm.Id, "StandBy", vm.VMName, vm.IP, "provisioning");
++                }
++            }
++            catch (Exception err)
++            {
++                logger.LogError(err, "Failed to provision virtual machine.");
++                await radar.ReportErrorAsync(vm.Id, "Failed to provision virtual machine.", "provisioning");
++            }
+         }
+ 
+         public async Task DestroyVM(VMDestroy vm)
+         {
+-            ProvisionerLogging.LogInfo(
+-                $"GcpProvisioner: Destroying {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await Provisioner.Destroy.Destroy.DestroyVM(vm);
++            try
++            {
++                logger.LogDebug("Started virtual machine destruction.");
++                await gceInstanceUtils.DeleteInstance(vm.VMName);
++                await radar.RemoveIpFromServerAsync(vm.Id);
++                logger.LogDebug("Completed virtual machine destruction.");
++            }
++            catch (Exception err)
++            {
++                logger.LogError(err, "Failed to destroy virtual machine.");
++                await radar.ReportErrorAsync(vm.Id, "Failed to destroy virtual machine.", "destroying");
++            }
+         }
+ 
+         public async Task ConfigureVM(TemplateProvision vm)
+         {
+-            ProvisionerLogging.LogInfo(
+-                $"GcpProvisioner: Configuring {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await Provisioner.Configure.Configure.ConfigureVM(vm);
++            try
++            {
++                logger.LogDebug("Started virtual machine configuration.");
++                await radar.ReportSuccessAsync(vm.Id, "Configuring", vm.VMName, "", "configuring");
++                using var client = ssh.Connect(vm.Id, vm.ProductName, vm.IP);
++                if (!client.IsConnected) {
++                    throw new InvalidOperationException("SSH client must be connected.");
++                }
++                await ssh.UploadAsync(client, vm);
++                ssh.Execute(client, vm, "cd /home/orbit && ./configure.py");
++                await radar.ReportSuccessAsync(vm.Id, "Ready", vm.VMName, vm.IP, "configuring");
++                logger.LogDebug("Completed virtual machine configuration.");
++            }
++            catch (Exception err)
++            {
++                logger.LogError(err, "Failed to configure virtual machine.");
++                await radar.ReportErrorAsync(vm.Id, "Failed to destroy virtual machine.", "configuring");
++            }
+         }
+ 
+         public async Task RebootVM(TemplateProvision vm)
+         {
+-            ProvisionerLogging.LogInfo(
+-                $"GcpProvisioner: Rebooting {vm.VMName}",
+-                vm.Id,
+-                vm.ProductName
+-            );
+-            await Provisioner.Restart.Restart.RestartVM(vm);
++            try
++            {
++                logger.LogDebug("Started virtual machine restart.");
++                await radar.ReportSuccessAsync(vm.Id, "Restarting", vm.VMName, vm.IP, "restarting");
++                await gceInstanceUtils.StopInstance(vm.VMName);
++                await gceInstanceUtils.StartInstance(vm.VMName);
++                await radar.ReportSuccessAsync(vm.Id, "Ready", vm.VMName, vm.IP, "restarting");
++                logger.LogDebug("Completed virtual machine restart.");
++            }
++            catch (Exception err)
++            {
++                logger.LogError(err, "Failed to restart virtual machine.");
++                await radar.ReportErrorAsync(vm.Id, "Failed to restart virtual machine.", "restarting");
++            }
+         }
+     }
+ }
+diff --git a/Provisioner/Helpers/GcpLogFormatter.cs b/Provisioner/Helpers/GcpLogFormatter.cs
+new file mode 100644
+index 00000000..1b45c606
+--- /dev/null
++++ b/Provisioner/Helpers/GcpLogFormatter.cs
+@@ -0,0 +1,140 @@
++using System.Text.Json;
++using Serilog.Events;
++using Serilog.Formatting;
++using Serilog.Formatting.Json;
++
++namespace Provisioner.Helpers;
++
++/// <summary>
++/// Formats Serilog log events into GCP structured JSON.
++/// Flattens custom scopes, enforces camel case keys, and formats HTTP request summaries.
++/// </summary>
++public class GcpLogFormatter : ITextFormatter
++{
++    private readonly JsonValueFormatter valueFormatter = new JsonValueFormatter();
++
++    /// <summary>
++    /// Formats the log event into a single-line JSON object and writes it to the output stream.
++    /// </summary>
++    /// <param name="logEvent">The log event to format.</param>
++    /// <param name="output">The output stream.</param>
++    public void Format(LogEvent logEvent, TextWriter output)
++    {
++        output.Write("{");
++        WriteJsonProperty(output, "message", logEvent.RenderMessage());
++        output.Write(",");
++        WriteJsonProperty(output, "severity", GetGcpSeverity(logEvent.Level));
++        output.Write(",");
++        WriteJsonProperty(output, "timestamp", logEvent.Timestamp.ToString("o"));
++        if (logEvent.Exception != null)
++        {
++            output.Write(",");
++            WriteJsonProperty(output, "exception", logEvent.Exception.ToString());
++        }
++        bool isRequestSummaryLog =
++            logEvent.Properties.ContainsKey("RequestMethod")
++            && logEvent.Properties.ContainsKey("StatusCode")
++            && logEvent.Properties.ContainsKey("Elapsed");
++        foreach (var property in logEvent.Properties)
++        {
++            if (
++                isRequestSummaryLog
++                && (
++                    property.Key == "RequestMethod"
++                    || property.Key == "RequestPath"
++                    || property.Key == "StatusCode"
++                    || property.Key == "Elapsed"
++                )
++            )
++            {
++                continue;
++            }
++            output.Write(",");
++            var camelCaseKey = ToCamelCase(property.Key);
++            output.Write($"\"{camelCaseKey}\":");
++            valueFormatter.Format(property.Value, output);
++        }
++        if (isRequestSummaryLog)
++        {
++            var method = GetScalarString(logEvent, "RequestMethod");
++            var path = GetScalarString(logEvent, "RequestPath");
++            var statusCode = GetScalarString(logEvent, "StatusCode");
++            var elapsedMs = GetScalarDouble(logEvent, "Elapsed");
++            var latency = (elapsedMs / 1000.0).ToString("0.0000") + "s";
++            output.Write($",\"httpRequest\":{{");
++            output.Write($"\"requestMethod\":{JsonSerializer.Serialize(method)},");
++            output.Write($"\"requestUrl\":{JsonSerializer.Serialize(path)},");
++            output.Write($"\"status\":{statusCode},");
++            output.Write($"\"latency\":{JsonSerializer.Serialize(latency)}");
++            output.Write("}");
++        }
++        output.WriteLine("}");
++    }
++
++    /// <summary>
++    /// Safely extracts a string value from a log event property.
++    /// </summary>
++    /// <param name="logEvent">The log event.</param>
++    /// <param name="key">The property key to extract.</param>
++    /// <returns>The string value or an empty string if not found.</returns>
++    private static string GetScalarString(LogEvent logEvent, string key)
++    {
++        if (logEvent.Properties.TryGetValue(key, out var value) && value is ScalarValue scalar)
++            return scalar.Value?.ToString() ?? "";
++        return "";
++    }
++
++    /// <summary>
++    /// Safely extracts a string value from a log event property.
++    /// </summary>
++    /// <param name="logEvent">The log event.</param>
++    /// <param name="key">The property key to extract.</param>
++    /// <returns>The string value or an empty string if not found.</returns>
++    private static double GetScalarDouble(LogEvent logEvent, string key)
++    {
++        if (logEvent.Properties.TryGetValue(key, out var value) && value is ScalarValue scalar && scalar.Value is double d)
++            return d;
++        return 0;
++    }
++
++    /// <summary>
++    /// Maps a log event level to a GCP severity string.
++    /// </summary>
++    /// <param name="level">The log level.</param>
++    /// <returns>A GCP severity string</returns>
++    private static string GetGcpSeverity(LogEventLevel level) =>
++        level switch
++        {
++            LogEventLevel.Information => "INFO",
++            LogEventLevel.Warning => "WARNING",
++            LogEventLevel.Error => "ERROR",
++            LogEventLevel.Fatal => "CRITICAL",
++            _ => "DEBUG",
++        };
++
++    /// <summary>
++    /// Writes a safely serialized JSON key-value pair to the output stream.
++    /// </summary>
++    /// <param name="output">The output stream.</param>
++    /// <param name="key">The JSON property key.</param>
++    /// <param name="value">The string value to serialize.</param>
++    private static void WriteJsonProperty(TextWriter output, string key, string value)
++    {
++        output.Write($"\"{key}\":");
++        output.Write(JsonSerializer.Serialize(value));
++    }
++
++    /// <summary>
++    /// Converts a string to camelCase format.
++    /// </summary>
++    /// <param name="key">The string to convert.</param>
++    /// <returns>The formatted camelCase string.</returns>
++    private static string ToCamelCase(string key)
++    {
++        if (string.IsNullOrEmpty(key))
++            return key;
++        if (key.Length == 1)
++            return key.ToLowerInvariant();
++        return char.ToLowerInvariant(key[0]) + key.Substring(1);
++    }
++}
+diff --git a/Provisioner/GCP/IProvisioner.cs b/Provisioner/IProvisioner.cs
+similarity index 100%
+rename from Provisioner/GCP/IProvisioner.cs
+rename to Provisioner/IProvisioner.cs
+diff --git a/Provisioner/Libraries/Gce/IGceAddressUtils.cs b/Provisioner/Libraries/Gce/IGceAddressUtils.cs
+new file mode 100644
+index 00000000..d3cb3bc1
+--- /dev/null
++++ b/Provisioner/Libraries/Gce/IGceAddressUtils.cs
+@@ -0,0 +1,19 @@
++using System.Text.Json;
++using Google.Api.Gax;
++using Google.Cloud.Compute.V1;
++using Grpc.Core;
++using Provisioner.Models;
+
+--- TRUNCATED: 8471 total lines, showing first 1500 ---

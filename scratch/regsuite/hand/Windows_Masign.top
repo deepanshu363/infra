@@ -1,0 +1,16 @@
+/*
+ * Signing/Windows_Masign - signing(type: 'masign') creates a .sig for each MA XML file with the current,
+ * previous and next certificates.
+ *
+ * Checks: catalog/Signing.yaml (SIGN-050..SIGN-053).
+ * Ported from: orbit-validation@master:All signings/masign
+ * Port notes:
+ *   - The old job only used the deprecated signing.MASigning shim; it now calls signing(type: 'masign')
+ *     (what the shim dispatches to). The shim keeps SIGN-053.
+ *   - The old fetch list had a trailing space ("ma_msgbus_auth.xml "), fixed.
+ *   - Node label mlos3_latest (broken on QA) -> rhel81_latest; signing is service-side. The unused
+ *     payload/debuglevel params are dropped.
+ *   - masign writes <name>.sig next to <name>.xml (orbit-pypeline get_signed_file); the old job only
+ *     archived the .sig files, so each check now requires every .sig to exist and archives it.
+ *   - println debug lines dropped; deprecated archive -> archiveArtifacts; empty stages dropped.
+ */

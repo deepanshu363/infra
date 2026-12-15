@@ -1,0 +1,43 @@
+- name: Download 64-bit AV scanner
+  get_url:
+    url: https://files.orbit.corp.entsec.com/cls/7.0.2/cls-l64-702-l.tar.gz
+    dest: /tmp/cls-64.tar.gz
+    mode: '0644'
+
+- name: Download 32-bit AV scanner
+  get_url:
+    url: https://files.orbit.corp.entsec.com/cls/7.0.2/cls-l32-702-l.tar.gz
+    dest: /tmp/cls-32.tar.gz
+    mode: '0644'
+
+- name: Init target folder for 64-bit AV scanner
+  file:
+    path: /opt/apps/uvscan/64
+    state: directory
+
+- name: Init target folder for 32-bit AV scanner
+  file:
+    path: /opt/apps/uvscan/32
+    state: directory
+
+- name: Extract 64-bit AV scanner
+  unarchive:
+    src: /tmp/cls-64.tar.gz
+    dest: /opt/apps/uvscan/64
+    remote_src: yes
+
+- name: Extract 32-bit AV scanner
+  unarchive:
+    src: /tmp/cls-32.tar.gz
+    dest: /opt/apps/uvscan/32
+    remote_src: yes
+
+- name: Clean up 64-bit download
+  file:
+    state: absent
+    path: /tmp/cls-64.tar.gz
+
+- name: Clean up 32-bit download
+  file:
+    state: absent
+    path: /tmp/cls-32.tar.gz

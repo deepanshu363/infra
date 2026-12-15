@@ -1,0 +1,62 @@
+{
+ "summary": {
+  "jobs": 2,
+  "jobs_failed": 2,
+  "checks": 4,
+  "checks_failed": 2
+ },
+ "records": [
+  {
+   "TestType": "Orbit Release 0.0.95",
+   "Platform": "linux",
+   "Architecture": "x64",
+   "URL": "http://suite/1/",
+   "Result": "Failed",
+   "Suites": [
+    {
+     "TestSuiteName": "SymbolServer",
+     "TotalNumberOfTests": 2,
+     "TestCases": [
+      {
+       "TestCaseName": "SYM-001 Upload > uploadSymbols publishes x86 + x64 symbol folders",
+       "TestCaseResult": "Passed"
+      },
+      {
+       "TestCaseName": "SYM-003 Upload > cumulative log records every transaction with 0 errors - expected 4, found 2",
+       "TestCaseResult": "Failed"
+      }
+     ]
+    },
+    {
+     "TestSuiteName": "Signing",
+     "TotalNumberOfTests": 1,
+     "TestCases": [
+      {
+       "TestCaseName": "Signing/Xml did not report - NOT_STARTED No item named ../Signing/Xml",
+       "TestCaseResult": "Failed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "TestType": "Orbit Release 0.0.95 - New features",
+   "Platform": "linux",
+   "Architecture": "x64",
+   "URL": "http://suite/1/",
+   "Result": "Passed",
+   "Suites": [
+    {
+     "TestSuiteName": "SymbolServer",
+     "TotalNumberOfTests": 1,
+     "TestCases": [
+      {
+       "TestCaseName": "SYM-004 Upload > per-transaction log is cleared after upload - log absent",
+       "TestCaseResult": "Skipped"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

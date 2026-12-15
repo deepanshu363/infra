@@ -1,0 +1,65 @@
+import java.net.HttpURLConnection
+import java.net.URL
+env.BUILDVERSION="0.0.1"
+def urlString = "https://docs.orbit.corp.entsec.com/orbit/prod"
+node("mlos3_latest"){
+prebuild(){
+            def targetUrl = 'https://docs.orbit.corp.entsec.com/orbit/prod'
+            def expectedPattern = ~/<title>\s*Pipeline-common documentation\s*<\/title>/
+            verifyUrl(targetUrl, expectedPattern, "Pipeline-common Docs Title")
+
+            targetUrl = 'https://docs.orbit.corp.entsec.com/radar/prod/'
+            // This regex checks for the h2 tag with class "title" and the text "RadarBackend"
+            expectedPattern = ~/<title>\s*Radar API documentation\s*<\/title>/
+            verifyUrl(targetUrl, expectedPattern, "Radar Docs H2 Title")
+    
+            }
+}
+def verifyUrl(String targetUrl, def expectedPattern, String description) {
+    echo "--- Verifying: ${description} ---"
+    echo "Attempting to connect to URL: ${targetUrl}"
+
+    HttpURLConnection connection = null
+    try {
+        // 1. Create URL object and open a connection
+        URL url = new URL(targetUrl)
+        connection = (HttpURLConnection) url.openConnection()
+
+        // 2. Set request properties
+        connection.setRequestMethod("GET")
+        connection.setConnectTimeout(15000) // 15 seconds to connect
+        connection.setReadTimeout(15000)    // 15 seconds to read data
+
+        // Set a User-Agent to mimic a real browser
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+
+        // 3. Get the response code
+        int responseCode = connection.responseCode
+        echo "Received HTTP Response Code: ${responseCode}"
+
+        // 4. Check if the response code is 200 (OK)
+        if (responseCode == HttpURLConnection.HTTP_OK) {
+            String content = connection.inputStream.getText("UTF-8")
+
+            // 5. Verify the content of the response using the regex pattern.
+            if (content =~ expectedPattern) {
+                echo "SUCCESS: The response body for '${description}' contains the expected pattern."
+            } else {
+                echo "FAILURE: The response body for '${description}' did not contain the expected pattern."
+                echo "Response content (first 1000 chars): ${content.take(1000)}"
+                error("FAILURE: Content verification for '${description}' failed.")
+            }
+        } else {
+            error("FAILURE: Received non-200 HTTP response code: ${responseCode} for '${description}'")
+        }
+    } catch (Exception e) {
+        echo "FAILURE: An exception occurred during the HTTP request for '${description}'."
+        error("Failed to verify URL '${targetUrl}'. Error: ${e.message}")
+    } finally {
+        // 6. VERY IMPORTANT: Always disconnect to release resources
+        if (connection != null) {
+            connection.disconnect()
+            echo "Connection disconnected for '${description}'."
+        }
+    }
+}

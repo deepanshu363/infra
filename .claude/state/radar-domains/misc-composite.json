@@ -1,0 +1,1100 @@
+﻿{
+    "domain":  "Miscellaneous Controllers + Dependent-Chain Composite Tools",
+    "summary":  "Beyond the headline Auth/Product/Component/Build/BOM/Job controllers that are already documented in `radar-api.md`, Radar exposes ~14 smaller controllers that are essential glue for a QA-grade MCP: `Index`, `Navigation`, `Query`, `Validation`, `User`, `CostCenter`, `Proxy`, `Version`, `BuildConfiguration`, `JobTriggerConfig`, `Server`, `Provisioning`, `Notification`, `BuildSystemMappings`, `ArtifactoryInstance`, `GithubInstance`, plus the per-tool scan controllers (`Coverity`, `QwietAi`, `VerDir`, `Protex`, `CodeCoverage`, `BuildSigning`, `Signing`, `DockerImage`, `Test`, `InterOp`, `Artifacts`). These exist because **Radar is the system-of-record join point**: a Jenkins URL, a Git commit, a PR number, a service-account login, or an external build system\u0027s project name all need a translation step into Radar\u0027s `(ProductId, ComponentConfigId, BuildSystemJobId, BuildRecordId)` 4-tuple before any deeper action becomes possible. The real value of a Radar MCP is **NOT wrapping these endpoints 1:1** — that just shifts the n+1-lookup problem onto Claude. It\u0027s exposing ~12 composite operations that chain these lookups internally (e.g., \"from Jenkins URL → BuildRecord\", \"from PR commit → every affected build\", \"from BuildRecordId → full RTQA-readiness report\", \"create product/component/job in one shot\", \"promote build through gated milestones + notify\"). Each composite encodes the cross-controller orchestration that QA scripts repeatedly stitch together by hand today. Most chains terminate at `BuildRecordId`, the universal key.",
+    "entities":  [
+                     {
+                         "name":  "Server",
+                         "purpose":  "Per-product Jenkins controller VM record - status string is the gate for almost every mutating endpoint (must be \u0027ready\u0027). One Server per active Product.",
+                         "key_fields":  [
+                                            "ServerId",
+                                            "VMName",
+                                            "TemplateName",
+                                            "TemplateVersion",
+                                            "VMSize",
+                                            "CreatedOn"
+                                        ],
+                         "foreign_keys":  [
+                                              "Product.ProductId"
+                                          ],
+                         "enums_or_statuses":  [
+                                                   "none (never provisioned)",
+                                                   "provisioning",
+                                                   "configuring",
+                                                   "ready",
+                                                   "error",
+                                                   "destroying",
+                                                   "terminating",
+                                                   "renaming"
+                                               ],
+                         "lifecycle":  "Created via /Provisioning/Provision -\u003e RabbitMQ -\u003e orbit-provisioner -\u003e /Provisioning/Success or /Provisioning/Error callbacks. Destroyed via /Destroy. Renamed via /Update flow on Product.",
+                         "source_file":  "RadarBackend/Services/impl/ProvisioningService.cs:59-78"
+                     },
+                     {
+                         "name":  "BuildConfigurationValue",
+                         "purpose":  "Key-value config served to pypeline and Jenkins controllers at every build start. Grouped by topic (e.g. ORBIT_PYPELINE).",
+                         "key_fields":  [
+                                            "Id",
+                                            "Key",
+                                            "Value",
+                                            "Description"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildConfigurationGroup.Id"
+                                          ],
+                         "lifecycle":  "CRUD via /BuildConfiguration/Create|Update|Delete|AddValueToGroup. Read on every pipeline start.",
+                         "source_file":  "RadarBackend/Controllers/BuildConfigurationController.cs:22-272"
+                     },
+                     {
+                         "name":  "JobTriggerConfig",
+                         "purpose":  "Cascading downstream-job trigger (e.g. Build job -\u003e QA job -\u003e Release job). One source-job emits, one target-job is triggered with optional branch/params.",
+                         "key_fields":  [
+                                            "Id",
+                                            "Name",
+                                            "SourceConfigId",
+                                            "TargetJobId",
+                                            "TargetBranch"
+                                        ],
+                         "foreign_keys":  [
+                                              "BuildSystemJob.Id (source via SourceConfigId)",
+                                              "BuildSystemJob.Id (target via TargetJobId)"
+                                          ],
+                         "lifecycle":  "Created via /JobTriggerConfig POST. Deleted automatically when parent BuildSystemJob is deleted (see BuildSystemJobController:407-412).",
+                         "source_file":  "RadarBackend/Controllers/JobTriggerConfigController.cs:24-190"
+                     },
+                     {
+                         "name":  "Subscription",
+                         "purpose":  "Product-level notification subscription - binds a (ProductId, NotificationId, Email) for events like \u0027Product Name Change\u0027, \u0027Docker Config Change\u0027, \u0027Component Name Change\u0027, milestone advances.",
+                         "key_fields":  [
+                                            "ProductId",
+                                            "NotificationId",
+                                            "Email"
+                                        ],
+                         "foreign_keys":  [
+                                              "Product.ProductId",
+                                              "Notification.Id"
+                                          ],
+                         "lifecycle":  "Managed via /Notification/Subscription POST (upsert). Fired by INotificationService.Notify from many controllers.",
+                         "source_file":  "RadarBackend/Controllers/NotificationController.cs:22-46"
+                     },
+                     {
+                         "name":  "ArtifactoryInstance",
+                         "purpose":  "Registry of Artifactory hosts (Trellix prod, Skyhigh, etc.). Referenced by BuildRecord.ArtifactoryUrl, CodeExport.LfsArtifactoryInstance, ArtifactoryDependency.",
+                         "key_fields":  [
+                                            "Id",
+                                            "Name",
+                                            "Domain",
+                                            "Active"
+                                        ],
+                         "lifecycle":  "Read-only via API (/GetAll, /GetByName). Managed in DB directly.",
+                         "source_file":  "RadarBackend/Controllers/ArtifactoryInstanceController.cs:14-44"
+                     },
+                     {
+                         "name":  "GithubInstance",
+                         "purpose":  "Registered GHE hosts. Provides CloneUrl format string + Domain + UseProxy flag. Drives Proxy bypass list (Proxy/Settings) and is required for any job creation.",
+                         "key_fields":  [
+                                            "Id",
+                                            "Domain",
+                                            "CloneUrl",
+                                            "UseProxy",
+                                            "Active"
+                                        ],
+                         "lifecycle":  "Read-only via /GithubInstance/GetAll. Used internally by BomService.SplitScmUrl to resolve commits.",
+                         "source_file":  "RadarBackend/Controllers/GithubInstanceController.cs:14-23"
+                     },
+                     {
+                         "name":  "BuildSystemMapping",
+                         "purpose":  "External-build-system project-name -\u003e Radar product/component lookup. Used by /Build/Create for non-Jenkins builders.",
+                         "key_fields":  [
+                                            "ProductName",
+                                            "ComponentName"
+                                        ],
+                         "lifecycle":  "Read-only via /GetBuildSystemMapping. Maintained in DB directly.",
+                         "source_file":  "RadarBackend/Controllers/BuildSystemMappingsController.cs:18-50"
+                     },
+                     {
+                         "name":  "CostCenter (DTO)",
+                         "purpose":  "Per-user/per-product cost-center info (Cost_Center, Business_Group, Business_Unit). Pulled into Product on create from logged-in admin (ProductController.cs:87-89).",
+                         "key_fields":  [
+                                            "Cost_Center",
+                                            "Business_Group",
+                                            "Business_Unit"
+                                        ],
+                         "lifecycle":  "Read-only computed. Called by pypeline before every node provision (per radar-api.md).",
+                         "source_file":  "RadarBackend/Controllers/CostCenterController.cs:11-26"
+                     },
+                     {
+                         "name":  "VMTemplate",
+                         "purpose":  "Catalog of available VM templates for Jenkins server provisioning (e.g. \u0027OrbitJenkins\u0027). Versioned, drives /Version/PipelineCommon lookup.",
+                         "key_fields":  [
+                                            "Name",
+                                            "Version"
+                                        ],
+                         "lifecycle":  "Read-only via /Provisioning/Templates.",
+                         "source_file":  "RadarBackend/Controllers/ProvisioningController.cs:84-85"
+                     },
+                     {
+                         "name":  "BuildRecord (cross-ref)",
+                         "purpose":  "The universal join key (BuildRecordId). Most miscellaneous controllers ultimately read/write keyed by this. Has BuildUrl (Jenkins URL), Guid (correlation), AvScanStatus, WhitelistingStatus, BuildMilestone.",
+                         "key_fields":  [
+                                            "BuildRecordId",
+                                            "Guid",
+                                            "BuildNumber",
+                                            "PackageNumber",
+                                            "BuildUrl",
+                                            "ProductId",
+                                            "ComponentId",
+                                            "BuildMilestone"
+                                        ],
+                         "lifecycle":  "Created via POST /Build/BuildRecord; promoted via /BuildMilestone; cleaned via /CleanUp.",
+                         "source_file":  "RadarBackend/Controllers/BuildController.cs:112-223"
+                     }
+                 ],
+    "endpoints":  [
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Navigation/Navigation",
+                          "purpose":  "Build the product-\u003ecomponent-\u003eversion tree for the UI sidebar in one call. Single-shot taxonomy enumeration.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cProductNodeDto\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Radar UI sidebar on first page load.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/Products",
+                          "purpose":  "List active products + their components. Heavier sibling to Product/GetAllProducts.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cProductDto\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "UI dashboards, MCP discovery.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/Components",
+                          "purpose":  "Flat list of all active components across all products.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cComponentDto\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Cross-product search.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/ProductID",
+                          "purpose":  "Short-name -\u003e integer ProductId. Returns -1 when not found (does NOT 404).",
+                          "request_shape":  "?productName=\u003cstring\u003e",
+                          "response_shape":  "{Result: int}",
+                          "auth":  "JWT",
+                          "common_callers":  "Every pypeline/Jenkins script that has a product short-name and needs the int FK.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/ComponentID",
+                          "purpose":  "componentName+version -\u003e ComponentId. Returns -1 when not found.",
+                          "request_shape":  "?componentName=\u0026componentVersion=[\u0026productName=]",
+                          "response_shape":  "{Result: int}",
+                          "auth":  "JWT",
+                          "common_callers":  "pypeline before BuildRecord create.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/ComponentShortName | /ComponentLongName | /ComponentVersionAsString | /ProductLongName | /ProductShortName",
+                          "purpose":  "Reverse-lookup family. Returns \u0027Not Found\u0027 string (not 404) when missing.",
+                          "request_shape":  "?componentId= OR ?productId=",
+                          "response_shape":  "{Result: string}",
+                          "auth":  "JWT",
+                          "common_callers":  "Email/notification templates, dashboards.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Query/ComponentVersions",
+                          "purpose":  "All known versions for a given component name (across config rows).",
+                          "request_shape":  "?componentName=",
+                          "response_shape":  "IEnumerable\u003cstring\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Build picker dropdowns.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Validation/ProductNameValidation | /ComponentNameValidation | /ComponentVersionValidation",
+                          "purpose":  "Pre-flight existence check before attempting to Create. Returns {IsValid: bool}.",
+                          "request_shape":  "?productName= [\u0026componentName= [\u0026componentVersion=]]",
+                          "response_shape":  "ValidationResult{IsValid:bool}",
+                          "auth":  "JWT",
+                          "common_callers":  "UI form validation.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/User/GetUsername | /GetId",
+                          "purpose":  "Echo current JWT user. Reads ClaimTypes.NameIdentifier and ClaimTypes.Name from the token.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "{Username:string} or {UserId:int}",
+                          "auth":  "JWT",
+                          "common_callers":  "UI greeting; MCP whoami.",
+                          "prerequisite_calls":  [
+                                                     "Membership/Authenticate or AuthenticateService"
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/CostCenter/Get",
+                          "purpose":  "Resolve cost-center triple for a product (and optional buildSystemLogin). Cited as called on EVERY provision by pypeline.",
+                          "request_shape":  "?productShortName=X[\u0026buildSystemLogin=Y]",
+                          "response_shape":  "CostCenterDto{Cost_Center, Business_Group, Business_Unit}",
+                          "auth":  "JWT",
+                          "common_callers":  "orbit-pypeline before node createPod.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Proxy/Settings",
+                          "purpose":  "Returns ProxyHost+Port+ bypass list (domains of GithubInstances with UseProxy=false + active ArtifactoryInstances). Single-call network config for pipeline scripts.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "ProxySettingsDto",
+                          "auth":  "JWT",
+                          "common_callers":  "pypeline at init; build-node scripts.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Version/Version",
+                          "purpose":  "Radar backend assembly version. Used for compatibility checks.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "string (e.g. \u00271.42.0.123\u0027)",
+                          "auth":  "JWT",
+                          "common_callers":  "Health/version probes.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Version/PipelineCommon",
+                          "purpose":  "Deduces deployed pipeline-common Groovy library version by reading the latest OrbitJenkins server template, looking up that template\u0027s Build record, and extracting the PIPELINE_COMMON_VERSION build parameter. THREE-CALL CHAIN encoded in one endpoint.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "string (semver)",
+                          "auth":  "JWT",
+                          "common_callers":  "Release-validation; CI drift checks.",
+                          "prerequisite_calls":  [
+                                                     "productService.GetServers (TemplateName==\u0027OrbitJenkins\u0027)",
+                                                     "buildService.GetBuildRecord(\u0027jenkins-templates\u0027, ...)",
+                                                     "buildService.GetBuildParameters"
+                                                 ]
+                      },
+                      {
+                          "method":  "GET/POST",
+                          "path":  "/v1/api/BuildConfiguration/{GetGroups,GetValues,GetValuesForGroup,GetValue,CreateGroup,UpdateGroup,DeleteGroup,CreateValue,UpdateValue,DeleteValue,AddValueToGroup,RemoveValueFromGroup}",
+                          "purpose":  "Full CRUD on key-value config used by pypeline + Jenkins server scripts. GetValuesForGroup is the hot path - pypeline reads ORBIT_PYPELINE group every build.",
+                          "request_shape":  "Group/Value model objects",
+                          "response_shape":  "BuildConfigurationGroupDto / dict\u003cstring,string\u003e / 204",
+                          "auth":  "JWT (no [ProductAction] - global config)",
+                          "common_callers":  "pypeline init; Radar UI Admin/Configuration page.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/JobTriggerConfig/Triggers",
+                          "purpose":  "One-shot bundle: all job-trigger configs for a product + all available parameter-config types. UI uses this to draw the triggers page.",
+                          "request_shape":  "?productId=",
+                          "response_shape":  "TriggersDto{Triggers, Configs}",
+                          "auth":  "JWT",
+                          "common_callers":  "UI Triggers page.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/JobTriggerConfig/GetJobBranches",
+                          "purpose":  "Live discovered branches for an mb-pipeline job. Proxies to Jenkins at request time - branch list is NOT cached in Radar. Requires server \u0027ready\u0027.",
+                          "request_shape":  "?id=\u003cbuildSystemJobId\u003e",
+                          "response_shape":  "IEnumerable\u003cstring\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Trigger UI dropdown.",
+                          "prerequisite_calls":  [
+                                                     "BuildSystemJob/GetBuildSystemJobByJobId",
+                                                     "Provisioning server ready"
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/JobTriggerConfig/GetJobParameters",
+                          "purpose":  "Live job parameters from Jenkins for a (job, branch). Proxies to Jenkins.",
+                          "request_shape":  "?id=\u0026branch=",
+                          "response_shape":  "JenkinsJobUrlAndParamsDto",
+                          "auth":  "JWT",
+                          "common_callers":  "Trigger UI param builder.",
+                          "prerequisite_calls":  [
+                                                     "BuildSystemJob lookup",
+                                                     "server ready"
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/JobTriggerConfig/JobTriggerConfig | /EditJobTriggerConfig | /DeleteJobTriggerConfig",
+                          "purpose":  "CRUD on cascading build-triggers (source job emits -\u003e target job runs).",
+                          "request_shape":  "CreateTriggerModel / EditTriggerModel / DeleteByIdModel",
+                          "response_shape":  "TriggerDto or 204",
+                          "auth":  "JWT + [ProductAction(BuildSystemJobIdInModel,\u0027TargetJobId\u0027)] or (JobTriggerConfigIdInModel,\u0027Id\u0027)",
+                          "common_callers":  "UI Triggers page.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Server/RunScript",
+                          "purpose":  "Execute one of the catalog\u0027d Groovy scripts on a product\u0027s Jenkins controller (read-eval, no arbitrary code - script names are whitelisted by ServerService).",
+                          "request_shape":  "ServerScriptModel{ScriptName, Parameters, ProductId}",
+                          "response_shape":  "JenkinsResponse{output, error}",
+                          "auth":  "JWT",
+                          "common_callers":  "Admin tooling; QA scripts.",
+                          "prerequisite_calls":  [
+                                                     "Provisioning server ready"
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Server/BulkRunScript",
+                          "purpose":  "Same script across up to 16 product Jenkins instances in PARALLEL. Each spawn gets its own DI scope (EF Core is not thread-safe). Catches per-product exceptions and surfaces them per-row.",
+                          "request_shape":  "ServersScriptModel{ProductIds[], ScriptName, Parameters}",
+                          "response_shape":  "IEnumerable\u003cJenkinsResponse\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Fleet-wide ops (apply same script everywhere).",
+                          "prerequisite_calls":  [
+                                                     "Each product\u0027s server must be ready"
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Server/GetScripts",
+                          "purpose":  "Discover catalog of available scripts + their declared parameters (parsed from script source).",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cJenkinsScriptDto\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "UI script picker; MCP discovery.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Provisioning/Server",
+                          "purpose":  "Single server by id.",
+                          "request_shape":  "?serverId=",
+                          "response_shape":  "ServerDto",
+                          "auth":  "JWT",
+                          "common_callers":  "UI Server panel.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Provisioning/Provision | /BulkProvision",
+                          "purpose":  "Provision (or fleet-provision) Jenkins server VMs. Async via IMessageQueue -\u003e orbit-provisioner. Bulk uses IBackgroundWorker to fire-and-forget per id.",
+                          "request_shape":  "ProvisionProductModel{ProductId,TemplateName,TemplateVersion,VMSize,Active}",
+                          "response_shape":  "ServerDto (single) or 204 (bulk)",
+                          "auth":  "JWT + ProductAction",
+                          "common_callers":  "UI Servers page; product onboarding flow.",
+                          "prerequisite_calls":  [
+                                                     "Product/Create",
+                                                     "Provisioning/Templates"
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Provisioning/Destroy | /BulkDestroy | /Reboot | /BulkReboot | /Reconfigure | /BulkReconfigure",
+                          "purpose":  "Lifecycle ops on servers. All async via RabbitMQ. Bulk variants enqueue per-id.",
+                          "request_shape":  "ActionByServerId{ServerId} or ActionByServerIds{ServerIds[]}",
+                          "response_shape":  "204",
+                          "auth":  "JWT + ProductAction",
+                          "common_callers":  "UI Servers page; cleanup scripts.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Provisioning/Success | /Error",
+                          "purpose":  "INBOUND CALLBACKS from orbit-provisioner. /Error logs + flips status to Error; /Success accepts {Id, Operation, Status[, Ip]}.",
+                          "request_shape":  "ProvisioningStatusModel or ProvisioningLogModel",
+                          "response_shape":  "204",
+                          "auth":  "JWT (provisioner has a long-lived service token)",
+                          "common_callers":  "orbit-provisioner ONLY.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Provisioning/Templates",
+                          "purpose":  "Catalog of VM templates available for /Provision.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cVMTemplate\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Provisioning UI.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/Provisioning/GetActiveVMs",
+                          "purpose":  "All VM names currently registered. Sanity-check vs cloud-side reality.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cstring\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "Admin tooling.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST/GET",
+                          "path":  "/v1/api/Notification/Subscription | /Subscriptions",
+                          "purpose":  "Per-product event subscription. POST upserts (ProductId, NotificationId, Email) - NOT additive. GET lists for a product. Fired internally by Product/Update, Component/Update, DockerImage/Update etc.",
+                          "request_shape":  "SubscriptionModel{ProductId, NotificationId, Email}",
+                          "response_shape":  "SubscriptionDto",
+                          "auth":  "JWT + [ProductAction(ProductIdInModel,\u0027ProductId\u0027)]",
+                          "common_callers":  "UI Notifications tab.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/BuildSystemMappings/GetBuildSystemMapping",
+                          "purpose":  "External-system project-name -\u003e Radar (product, component). Required as the FIRST step for /Build/Create from non-Jenkins builders.",
+                          "request_shape":  "?value=\u0026buildSystemName=",
+                          "response_shape":  "BuildSystemMappingDto{ProductName, ComponentName}",
+                          "auth":  "JWT",
+                          "common_callers":  "External CI integrations (radar-uploader, etc.).",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/ArtifactoryInstance/GetAll | /GetByName",
+                          "purpose":  "List active Artifactory hosts; resolve one by name (needed for /Build/ArtifactoryUrl and /Bom/CodeExport with LFS).",
+                          "request_shape":  "(none) or ?name=",
+                          "response_shape":  "IEnumerable\u003cArtifactoryInstanceDto\u003e or ArtifactoryInstanceDto",
+                          "auth":  "JWT",
+                          "common_callers":  "pypeline; UI artifact UI.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/v1/api/GithubInstance/GetAll",
+                          "purpose":  "All registered GHE hosts with CloneUrl+Domain+UseProxy+Active. Called at every pipeline start (per radar-api.md).",
+                          "request_shape":  "(none)",
+                          "response_shape":  "IEnumerable\u003cGithubInstanceDto\u003e",
+                          "auth":  "JWT",
+                          "common_callers":  "pypeline; BuildSystemJob/Create as prereq for GithubInstanceId.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/",
+                          "purpose":  "Anonymous health/info page returning a string identifier. The ONLY unauthenticated endpoint in the surface.",
+                          "request_shape":  "(none)",
+                          "response_shape":  "string",
+                          "auth":  "NONE",
+                          "common_callers":  "Health monitors, load balancers.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Build/CleanUp",
+                          "purpose":  "Mark a set of BuildRecordIds as cleaned-up (artifact retention sweep). Takes the JWT user as cleanup-by.",
+                          "request_shape":  "int[] (BuildRecordIds)",
+                          "response_shape":  "204",
+                          "auth":  "JWT",
+                          "common_callers":  "Retention/cleanup jobs.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/v1/api/Build/SetS3Copied | /Note | /RescheduleAvScan | /RetainBuildPermanently",
+                          "purpose":  "Operational toggles on a single BuildRecord. Retain-permanently is the manual override of the milestone-based retention policy.",
+                          "request_shape":  "BuildRecordId-keyed models",
+                          "response_shape":  "204",
+                          "auth":  "JWT + [ProductAction(BuildRecordIdInModel,...)]",
+                          "common_callers":  "Admin scripts.",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      }
+                  ],
+    "flows":  [
+                  {
+                      "name":  "Jenkins URL -\u003e Radar BuildRecord",
+                      "trigger":  "QA pastes a Jenkins build URL (e.g. https://jenkins.../job/Foo/job/main/123/) and needs the matching BuildRecord",
+                      "steps":  [
+                                    "Parse URL -\u003e extract productShortName (root folder), componentShortName (subfolder), jobName, branch, buildNumber (per orbit-pypeline conventions documented in radar-api.md UI-\u003ebackend mapping)",
+                                    "GET /Product/GetProductByShortName?shortName=\u003cproductShortName\u003e -\u003e Product{ProductId}",
+                                    "GET /BuildSystemJob/GetBuildSystemJobIdByName?productName=\u0026componentName=\u0026jobName= -\u003e {BuildSystemJobId}  (BuildSystemJobController.cs:457-475)",
+                                    "GET /Build/BuildRecord?componentName=\u0026componentVersion=\u0026buildNumber=\u0026type=Build -\u003e BuildRecordDto  (BuildController.cs:86-105)",
+                                    "Alternative: if the Jenkins build emitted an orbitGUID, prefer GET /Build/GetBuildByGuid?guid=\u003cguid\u003e  (BuildController.cs:951-957) - O(1) by Guid index"
+                                ],
+                      "outputs":  "BuildRecordDto including BuildRecordId, BuildUrl, BuildMilestone, AvScanStatus",
+                      "failure_modes":  [
+                                            "Product short name \u0027Not Found\u0027 (404)",
+                                            "Job exists in Jenkins but NOT in Radar (created out-of-band) - BuildSystemJobRepository.GetJobs filters by Active flags",
+                                            "BuildNumber \u003e 1 but no BuildRecord (build was triggered manually in Jenkins UI without radar.call())"
+                                        ]
+                  },
+                  {
+                      "name":  "PR# / commit SHA -\u003e every Radar BuildRecord that included that PR",
+                      "trigger":  "Investigating a regression - \u0027which builds shipped commit abc1234?\u0027",
+                      "steps":  [
+                                    "GH API: resolve PR# -\u003e head commit SHA (out-of-band, via gh CLI/REST)",
+                                    "Iterate active Products: GET /Product/GetAllProducts -\u003e filter to relevant org/repo",
+                                    "For candidate components: POST /Build/GetBuildsForComponent (BuildController.cs:833-857) with date filter",
+                                    "For each candidate BuildRecord: GET /Bom/ExternalBom?buildRecordId= -\u003e inspect CodeExports[].ScmCommit  (BomController.cs:322-333) and OrbitDependencies[].DependencyBuildRecordId",
+                                    "Recurse into OrbitDependency build records (BomService.GetDependencyGraph - BomController.cs:341-345) to catch transitive inclusions",
+                                    "Filter results where any CodeExport.SourceCode.ScmCommit == target SHA"
+                                ],
+                      "outputs":  "List[{BuildRecordId, Product, Component, Version, BuildNumber, BuildMilestone, MatchType (direct|transitive)}]",
+                      "failure_modes":  [
+                                            "Commit not yet in any BOM (build still in progress) - poll later",
+                                            "Squash-merged PRs change the SHA - must search by merge-commit AND PR-head",
+                                            "BOM not yet posted - DoesBomExist returns false (BomController.cs:64-67)",
+                                            "Transitive depth unbounded - cap recursion at depth=N via BuildDependencyGraph?depth=N"
+                                        ]
+                  },
+                  {
+                      "name":  "Create Product + Component + Job end-to-end",
+                      "trigger":  "Onboarding a new component to Orbit",
+                      "steps":  [
+                                    "POST /Product/Create body={ShortName,LongName} -\u003e {Id:productId}  (ProductController.cs:52-95). [AllowEveryone] - any authed user. Auto-adds current user via membershipService.AddUsersToProduct.",
+                                    "POST /Provisioning/Provision body={ProductId,TemplateName:\u0027OrbitJenkins\u0027,TemplateVersion,VMSize:\u0027small\u0027,Active:true} -\u003e ServerDto (async; goes to RabbitMQ -\u003e orbit-provisioner)",
+                                    "POLL: GET /Product/Server?productId= until ServerStatus == \u0027ready\u0027  (productService.GetServerStatus)",
+                                    "POST /Component/CreateConfig body={productId,shortName,longName,whitelistingPromotionState,whitelistingExclusions[]} -\u003e {Id:componentConfigId}  (ComponentController.cs:42-90)",
+                                    "GET /GithubInstance/GetAll -\u003e pick GithubInstanceId",
+                                    "POST /BuildSystemJob/Create body={Name,ComponentConfigId,Type:\u0027mb pipeline\u0027|\u0027pipeline\u0027,ScmProvider:\u0027github\u0027,ScmScriptPath:\u0027.orbit/standard.groovy\u0027,RepoOwner,RepoName,GithubInstanceId,...} -\u003e {JenkinsUrl,Id:jobId}  (BuildSystemJobController.cs:99-210). Validates GHE repo exists via backendHelper.SearchForRepoForOwner.",
+                                    "(optional) POST /JobTriggerConfig/JobTriggerConfig body={Name,SourceConfigId,TargetJobId:\u003cjobId\u003e,TargetBranch} to chain a downstream job"
+                                ],
+                      "outputs":  "Full product onboarded: ProductId, ServerId (ready), ComponentConfigId, BuildSystemJobId, JenkinsUrl",
+                      "failure_modes":  [
+                                            "Short name regex violation (BackendHelper.validateAgainstTaxonomyNameRegEx; underscores in product name banned ProductController.cs:270-273)",
+                                            "Server provision timeout (no callback within N min - check /Provisioning/Server status=\u0027error\u0027)",
+                                            "RepoOwner does not own RepoName on the GithubInstance",
+                                            "Job creation requires status==\u0027ready\u0027 (BuildSystemJobController.cs:113-117) - fails if server still configuring"
+                                        ]
+                  },
+                  {
+                      "name":  "Trigger build -\u003e wait -\u003e get BOM + console + results",
+                      "trigger":  "QA wants to trigger a job, see its outcome, pull every artifact",
+                      "steps":  [
+                                    "POST /BuildSystemJob/Trigger body={Id:jobId,Branch,Parameters{}} -\u003e {JobUrl,orbitGUID}  (BuildSystemJobController.cs:427-442). Auto-injects orbitGUID for correlation.",
+                                    "POLL: GET /Build/GetBuildByGuid?guid=\u003corbitGUID\u003e every Ns - returns 404 until pipeline-common\u0027s radar.call() posts the BuildRecord. Then returns BuildRecordDto with BuildRecordId.",
+                                    "POLL: GET /Build/BuildMilestone?... or GET /Build/BuildMilestoneHistory?buildRecordId= - watch for terminal milestone (BUILD PASSED=20, BUILD FAILED=15, RTQA=100)",
+                                    "GET /Build/ConsoleLog?buildRecordId=\u0026start=0 (BuildController.cs:898-930) - PROXIES to Jenkins cleanLogText/progressiveText. Stream by advancing start.",
+                                    "GET /Bom/Bom?buildRecordId= -\u003e BomDto",
+                                    "GET /Bom/BuildDependencyTable?buildRecordId= -\u003e all OrbitDependencies, EcmDependencies, ArtifactoryDependencies, CodeExports",
+                                    "GET /Test/TestResults?buildRecordId= + /InterOp/InterOpTestResults + /CodeCoverage/CodeCoverageResults + /Coverity/CoverityResults + /QwietAi/Scans + /VerDir/VerDirResults + /Protex/ProtexResults + /Artifacts/Artifacts"
+                                ],
+                      "outputs":  "Full end-to-end build observation: status, console, BOM, all scan results, artifacts",
+                      "failure_modes":  [
+                                            "Server status != \u0027ready\u0027 at trigger time -\u003e InvalidServerStatusException 400",
+                                            "Multibranch pipeline triggered without Branch -\u003e BranchMissingException 400 (BuildSystemJobController.cs:562-565)",
+                                            "orbitGUID never appears because radar.call() crashed before BuildRecord POST",
+                                            "ConsoleLog rejects if build\u0027s CreatedOn predates server re-provision (BuildController.cs:915-918)",
+                                            "RescheduleAvScan needed if AV is stuck (POST /Build/RescheduleAvScan)"
+                                        ]
+                  },
+                  {
+                      "name":  "Promote build through gated milestones with auto-actions + notifications",
+                      "trigger":  "Manual RTQA promotion after validation passes",
+                      "steps":  [
+                                    "GET /Build/BuildMilestoneProgressions?buildRecordId= -\u003e list of valid next milestones (BuildController.cs:396-403)",
+                                    "POST /Bom/LockBom body={BuildRecordId} - REQUIRED before promoting past gating milestones (BomController.cs:269-289)",
+                                    "POST /Build/BuildMilestone body={BuildRecordID, BuildMilestone:\u0027RTQA\u0027, Comment, TagGithub:true|false, CustomTag} -\u003e IEnumerable\u003cBuildMilestoneRecordDto\u003e  (BuildController.cs:252-375). Internally: runs MileStoneChangeValidation chain; runs MileStoneChangeAction chain (SetRetainPermanentlyFlag, TriggerJob, Notify) keyed by promotion state; updates ECM master records; appends history.",
+                                    "GET /Build/BuildMilestoneHistory?buildRecordId= -\u003e confirm advance",
+                                    "(side-effect happens automatically) Notification chain fires via INotificationService.Notify for subscribers"
+                                ],
+                      "outputs":  "Build advanced; ECM mocked records updated; subscribers emailed; optional downstream jobs triggered",
+                      "failure_modes":  [
+                                            "Validation chain rejects (e.g. test results missing) -\u003e 400 BadRequest with validator response (BuildController.cs:289-300)",
+                                            "Locked-BOM requirements not met",
+                                            "Trying to skip states - milestone progression enforces graph",
+                                            "ECM master record lookup empty -\u003e only logs info, does not fail (BuildController.cs:322-327)"
+                                        ]
+                  },
+                  {
+                      "name":  "Add user to product (Jenkins-synced)",
+                      "trigger":  "Adding a contributor to a product",
+                      "steps":  [
+                                    "GET /Membership/Users -\u003e resolve target username(s) to userIds",
+                                    "POST /Membership/AddUsersToProduct body={userIds[],productId}  (MembershipController.cs:540-566). Requires server.Status==\u0027ready\u0027. Pulls LDAP entries for each user (membershipService.GetLdapUsers), then jenkinsService.UpdateUserRoles(productShortName, users, \u0027product_user\u0027, true) - SYNCS TO JENKINS - then writes ProductGroupUser rows.",
+                                    "(optional) POST /Membership/UpdateProductGroupUser body={userId,productId,groupId} to put user in a non-default product group  (MembershipController.cs:619-650). Enforces AdminWillExistAfterUpdate."
+                                ],
+                      "outputs":  "User now appears in Jenkins folder ACL AND Radar product permission table",
+                      "failure_modes":  [
+                                            "Server not ready -\u003e 400 InvalidServerStatusException",
+                                            "User id not in LDAP -\u003e 400 \u0027invalid user\u0027",
+                                            "Last admin removal blocked: AdminWillExistAfterRemoval check (MembershipController.cs:586-590)"
+                                        ]
+                  },
+                  {
+                      "name":  "Service-account login + product enumeration + permission audit",
+                      "trigger":  "MCP boot - need to know what this service token can do",
+                      "steps":  [
+                                    "POST /Membership/AuthenticateService body={username,password} -\u003e {Token,Expiry}. (OR use the long-lived token from Vault as orbit_radar_cred.)",
+                                    "GET /Membership/LoggedInUserPermissions Auth: Bearer -\u003e {isRoot, global:[perms], productGroups:[{name,permissions,productIds}]}  (MembershipController.cs:694-734)",
+                                    "GET /Membership/Permissions -\u003e universe of permission strings to compare against (MembershipController.cs:458-481)",
+                                    "GET /Product/GetAllProducts -\u003e intersect with permissions to know what\u0027s actionable"
+                                ],
+                      "outputs":  "Capability matrix: which products this token can mutate, which it can only read",
+                      "failure_modes":  [
+                                            "Bad service-account password -\u003e 401",
+                                            "Token has expired (interactive token issued 24h ago via /Authenticate path) - call /Membership/RefreshToken"
+                                        ]
+                  },
+                  {
+                      "name":  "Fleet-wide Groovy script execution + result aggregation",
+                      "trigger":  "\u0027Apply this Groovy script to every Jenkins controller\u0027",
+                      "steps":  [
+                                    "GET /Server/GetScripts -\u003e verify ScriptName is in the whitelist (ServerController.cs:42-46)",
+                                    "GET /Product/Servers -\u003e all servers (productService.GetServers)",
+                                    "Filter to status==\u0027ready\u0027 productIds",
+                                    "POST /Server/BulkRunScript body={ProductIds[], ScriptName, Parameters} -\u003e IEnumerable\u003cJenkinsResponse\u003e  (ServerController.cs:60-83). Runs up to 16 in parallel with per-thread DI scope. Catches per-product exceptions into {productId, error} entries.",
+                                    "Aggregate: bucket responses by success/error; surface error rows for retry"
+                                ],
+                      "outputs":  "Per-product script output; failure ledger",
+                      "failure_modes":  [
+                                            "Some products have status != \u0027ready\u0027 - script throws InvalidServerStatusException for those, captured per-row",
+                                            "Script name not in catalog -\u003e 404 ScriptNotFound",
+                                            "Parallelism cap 16 - very large fleets serialize"
+                                        ]
+                  },
+                  {
+                      "name":  "RTQA-readiness gate report for a build",
+                      "trigger":  "Before promoting a build, want a single \u0027is this build safe to ship to QA?\u0027 verdict",
+                      "steps":  [
+                                    "GET /Build/BuildRecord?buildRecordId= -\u003e base record (BuildMilestone, AvScanStatus, WhitelistingStatus)",
+                                    "GET /Build/HighLevelBuildReport?productName=\u0026componentName=\u0026componentVersion=\u0026buildNumber=\u0026branch= -\u003e KPI summary  (BuildController.cs:429-)",
+                                    "GET /Bom/Bom + /Bom/BuildDependencyTable -\u003e verify BOM exists + locked (BomService.IsBomLocked)",
+                                    "GET /Test/TestResults + /InterOp/InterOpTestResults -\u003e any Failed? any Pending?",
+                                    "GET /CodeCoverage/CodeCoverageResults -\u003e threshold check",
+                                    "GET /Coverity/CoverityResults -\u003e NewDefectsFound count",
+                                    "GET /QwietAi/Scans + /VerDir/VerDirResults + /Protex/ProtexResults -\u003e security/compliance status",
+                                    "GET /Build/BuildMilestoneProgressions -\u003e is RTQA in the allowed list? (if not, gates are unmet)",
+                                    "GET /Artifacts/Artifacts -\u003e artifacts present + AV-scanned"
+                                ],
+                      "outputs":  "Composite report {ready:bool, blockers:[...], warnings:[...]}",
+                      "failure_modes":  [
+                                            "Some scan controllers return empty array when no data submitted - distinguish \u0027absent\u0027 (gate failure) from \u0027present and clean\u0027",
+                                            "BuildMilestoneProgressions requires the build to exist + BomLockable - throws BuildNotFoundException for stale BRIs"
+                                        ]
+                  },
+                  {
+                      "name":  "External (non-Jenkins) build ingest in one shot",
+                      "trigger":  "External CI (e.g. radar-uploader, an internal team\u0027s Bamboo) wants to post a whole completed build",
+                      "steps":  [
+                                    "GET /BuildSystemMappings/GetBuildSystemMapping?value=\u003cexternal-project\u003e\u0026buildSystemName=\u003csys\u003e -\u003e {ProductName, ComponentName} (BuildSystemMappingsController.cs:33-49). Required FIRST step - external project names don\u0027t match Radar taxonomy.",
+                                    "POST /Build/Create body={ProductName, ComponentName, BuildSystemName, ComponentVersion, BuildNumber, Type, BuildResult, Artifacts:[], Boms:[], Milestones:[], ...} -\u003e {BuildRecordId, BuildNumber, PackageNumber}  (BuildController.cs:983-1252; per radar-api.md /Create is \u0027everything-at-once\u0027 for external integrators). Uses ITaxonomyConfiguration.Mappers to load a per-build-system mapper class.",
+                                    "(automatic inside /Create) Milestone history walked - actions fire as if the build progressed naturally"
+                                ],
+                      "outputs":  "Fully-formed BuildRecord with BOM + milestones + artifacts",
+                      "failure_modes":  [
+                                            "Mapping not registered for this BuildSystemName -\u003e 404",
+                                            "Mapper finds nothing for project -\u003e NotFoundException \u0027Found taxonomy mapper but could not find product/component\u0027  (BuildController.cs:1012-1016)",
+                                            "Build/Package conflicts (already exists)"
+                                        ]
+                  },
+                  {
+                      "name":  "Rename product with full propagation (Jenkins folder + reverse-proxy cache + ECM)",
+                      "trigger":  "Product needs a renamed short name",
+                      "steps":  [
+                                    "GET /Product/Server?productId= -\u003e verify Server.Status in (\u0027none\u0027,\u0027ready\u0027)",
+                                    "POST /Product/Update body={Id,ShortName,LongName,User_warned:true}  (ProductController.cs:136-252). Internally: Jenkins folder rename via jenkinsService.RenameFolder; reverseProxyService.EvictProductFromCache; provisioningService.LogInfo+UpdateServerStatus(\u0027renaming\u0027,\u0027Configuring\u0027); messageQueue.ReconfigureServerAsync(\u0027RENAME\u0027) with a freshly-minted service-account token for the product; notificationService.Notify subscribers of \u0027Product Name Change\u0027",
+                                    "POLL: GET /Provisioning/Server until back to \u0027ready\u0027"
+                                ],
+                      "outputs":  "Renamed product everywhere with reload semantics",
+                      "failure_modes":  [
+                                            "User_warned!=true and name actually changed -\u003e ConflictException 409",
+                                            "Server status not in (none,ready) -\u003e InvalidServerStatusException",
+                                            "Notify failure does NOT roll back the rename"
+                                        ]
+                  },
+                  {
+                      "name":  "Set up cascading build chain (Build -\u003e QA -\u003e Release)",
+                      "trigger":  "Wiring up downstream automation after a job exists",
+                      "steps":  [
+                                    "GET /JobTriggerConfig/JobTriggerParameterConfigs -\u003e list of available parameter-config strategy names",
+                                    "GET /BuildSystemJob/GetBuildSystemJobsByProductId?productId= -\u003e resolve source + target jobs to ids",
+                                    "GET /JobTriggerConfig/GetJobParameters?id=\u003ctargetJobId\u003e\u0026branch= -\u003e learn target\u0027s parameter shape",
+                                    "POST /JobTriggerConfig/JobTriggerConfig body={Name,SourceConfigId,TargetJobId,TargetBranch,Parameters[]} -\u003e TriggerDto  (JobTriggerConfigController.cs:128-140). Enforces uniqueness per product (ExistsInProduct).",
+                                    "(optional) Repeat for additional Source-\u003eTarget edges"
+                                ],
+                      "outputs":  "Trigger graph saved",
+                      "failure_modes":  [
+                                            "Target is mb-pipeline but TargetBranch omitted -\u003e BranchMissingException 400",
+                                            "Duplicate trigger name within product -\u003e AlreadyExistsException"
+                                        ]
+                  }
+              ],
+    "composite_tool_suggestions":  [
+                                       {
+                                           "name":  "radar_resolve_build_from_jenkins_url",
+                                           "purpose":  "Single MCP call: Jenkins URL -\u003e full BuildRecordDto (+ associated Job, Server, Component, Product). Solves the n+1 lookup that EVERY \u0027why did this Jenkins build fail?\u0027 workflow starts with.",
+                                           "inputs":  "{jenkinsUrl: string}",
+                                           "internal_steps":  [
+                                                                  "Parse URL into (root,product,component,job,branch,buildNo)",
+                                                                  "Product/GetProductByShortName",
+                                                                  "BuildSystemJob/GetBuildSystemJobIdByName",
+                                                                  "Build/BuildRecord lookup with fallback to Build/GetBuildByGuid"
+                                                              ],
+                                           "outputs":  "{Product, Component, BuildSystemJob, Server, BuildRecord, normalized:{productId,componentConfigId,jobId,buildRecordId}}"
+                                       },
+                                       {
+                                           "name":  "radar_find_builds_containing_commit",
+                                           "purpose":  "Given a commit SHA (or PR# resolved externally), enumerate every BuildRecord (direct + transitive via OrbitDependency) that shipped that commit. The \u0027blame radius\u0027 tool.",
+                                           "inputs":  "{commitSha: string, products?: string[], sinceDate?: string, maxTransitiveDepth?: int=3}",
+                                           "internal_steps":  [
+                                                                  "Product/GetAllProducts (cached)",
+                                                                  "for each product, GetBuildsForComponent with date filter",
+                                                                  "for each candidate BR, Bom/ExternalBom -\u003e match SourceCode.ScmCommit",
+                                                                  "Bom/BuildDependencyGraph?depth=N to walk OrbitDependencies"
+                                                              ],
+                                           "outputs":  "[{buildRecordId, product, component, version, buildNumber, milestone, matchType:\u0027direct|transitive\u0027, depth}]"
+                                       },
+                                       {
+                                           "name":  "radar_onboard_product_component_job",
+                                           "purpose":  "Idempotent provisioning: create Product (if missing) + provision Server (if missing) + create ComponentConfig (if missing) + create BuildSystemJob (if missing). Waits for server-ready with timeout.",
+                                           "inputs":  "{productShortName, productLongName, componentShortName, componentLongName, jobName, jobType:\u0027pipeline\u0027|\u0027mb pipeline\u0027, scmProvider, repoOwner, repoName, scmScriptPath, githubInstanceDomain, vmTemplate?:\u0027OrbitJenkins\u0027, vmSize?:\u0027small\u0027}",
+                                           "internal_steps":  [
+                                                                  "Validation/* checks",
+                                                                  "Product/Create or Product/GetProductByShortName",
+                                                                  "Provisioning/Provision if Server missing; poll until \u0027ready\u0027",
+                                                                  "Component/CreateConfig",
+                                                                  "GithubInstance/GetAll -\u003e match by domain",
+                                                                  "BuildSystemJob/Create"
+                                                              ],
+                                           "outputs":  "{productId, serverId, componentConfigId, buildSystemJobId, jenkinsUrl}"
+                                       },
+                                       {
+                                           "name":  "radar_trigger_and_wait",
+                                           "purpose":  "Trigger a build and BLOCK until it reaches a terminal milestone (or timeout). Returns BuildRecord plus full results bundle (BOM + tests + scans + console tail).",
+                                           "inputs":  "{buildSystemJobId, branch?, parameters?, waitForMilestone?:\u0027BUILD PASSED\u0027|\u0027RTQA\u0027|\u0027BUILD FAILED\u0027, timeoutSec?:3600, consoleTailKb?:64}",
+                                           "internal_steps":  [
+                                                                  "BuildSystemJob/Trigger -\u003e orbitGUID",
+                                                                  "poll Build/GetBuildByGuid until BuildRecord appears",
+                                                                  "poll Build/BuildMilestoneHistory until terminal",
+                                                                  "Build/ConsoleLog (tail)",
+                                                                  "Bom/Bom + Bom/BuildDependencyTable",
+                                                                  "Test|InterOp|CodeCoverage|Coverity|QwietAi|VerDir|Protex results in parallel"
+                                                              ],
+                                           "outputs":  "{buildRecord, milestoneHistory, bom, dependencies, results:{test,interop,coverage,coverity,qwiet,verdir,protex}, consoleTail, status}"
+                                       },
+                                       {
+                                           "name":  "radar_promote_build",
+                                           "purpose":  "Promote a build through gated milestones with auto-lock-BOM + tag-github + downstream notifications. Returns the new milestone history.",
+                                           "inputs":  "{buildRecordId, targetMilestone, comment, autoLockBom?:true, tagGithub?:false, customTag?, force?:false}",
+                                           "internal_steps":  [
+                                                                  "Build/BuildMilestoneProgressions verify target is allowed",
+                                                                  "Bom/LockBom if not locked AND autoLockBom",
+                                                                  "Build/BuildMilestone POST",
+                                                                  "Build/BuildMilestoneHistory return"
+                                                              ],
+                                           "outputs":  "{previousMilestone, newMilestone, milestoneHistory, actionsTaken[], notificationsFired[]}"
+                                       },
+                                       {
+                                           "name":  "radar_get_rtqa_readiness",
+                                           "purpose":  "Single-call \u0027is this build ready for RTQA?\u0027 verdict with structured blockers. The killer review tool for QA.",
+                                           "inputs":  "{buildRecordId, requiredCoveragePct?:80, allowOpenCoverity?:false}",
+                                           "internal_steps":  [
+                                                                  "Build/BuildRecord",
+                                                                  "Build/HighLevelBuildReport",
+                                                                  "Bom/Bom check exists+locked",
+                                                                  "Test+InterOp results",
+                                                                  "CodeCoverage threshold check",
+                                                                  "Coverity+QwietAi+VerDir+Protex",
+                                                                  "Build/BuildMilestoneProgressions includes \u0027RTQA\u0027?",
+                                                                  "Artifacts/Artifacts present + AV-clean"
+                                                              ],
+                                           "outputs":  "{ready:bool, score, blockers:[{check,reason}], warnings:[], details}"
+                                       },
+                                       {
+                                           "name":  "radar_get_full_build_picture",
+                                           "purpose":  "Aggregate every Radar fact about a single BuildRecord in one MCP call. The \u0027tell me everything\u0027 debugger tool.",
+                                           "inputs":  "{buildRecordId}",
+                                           "internal_steps":  [
+                                                                  "Build/BuildRecord",
+                                                                  "Build/GetParameters",
+                                                                  "Build/BuildMilestoneHistory",
+                                                                  "Bom/Bom + Bom/BuildDependencyTable + Bom/ExternalBom + Bom/ArtifactoryDependencies",
+                                                                  "Artifacts/Artifacts",
+                                                                  "Test/TestResults + InterOp/InterOpTestResults",
+                                                                  "CodeCoverage|Coverity|QwietAi|VerDir|Protex results"
+                                                              ],
+                                           "outputs":  "{buildRecord, parameters, milestones, bom, dependencies, codeExports, artifacts, allScans, allTests}"
+                                       },
+                                       {
+                                           "name":  "radar_fleet_run_script",
+                                           "purpose":  "Whitelisted Groovy script across the entire (filtered) Jenkins fleet with per-product success/failure bucketing.",
+                                           "inputs":  "{scriptName, parameters?, productFilter?:\u0027all\u0027|\u0027ready\u0027|productIds[]}",
+                                           "internal_steps":  [
+                                                                  "Server/GetScripts validate",
+                                                                  "Product/Servers list + filter to ready",
+                                                                  "Server/BulkRunScript",
+                                                                  "Aggregate ConcurrentBag\u003cJenkinsResponse\u003e into {succeeded:[], failed:[{productId,error}]}"
+                                                              ],
+                                           "outputs":  "{succeeded:[{productId,output}], failed:[{productId,error}], skipped:[{productId,reason}]}"
+                                       },
+                                       {
+                                           "name":  "radar_ingest_external_build",
+                                           "purpose":  "External CI one-shot: BuildSystemMapping lookup + Build/Create + verify. The single entrypoint for non-Jenkins builders.",
+                                           "inputs":  "{buildSystemName, projectName, buildNumber, componentVersion, type, milestones[], artifacts[], boms[], buildResult}",
+                                           "internal_steps":  [
+                                                                  "BuildSystemMappings/GetBuildSystemMapping",
+                                                                  "Build/Create with mapped product/component",
+                                                                  "verify Build/BuildRecord by returned id"
+                                                              ],
+                                           "outputs":  "{buildRecordId, buildNumber, packageNumber, mappedProduct, mappedComponent}"
+                                       },
+                                       {
+                                           "name":  "radar_rename_product_safely",
+                                           "purpose":  "Coordinated product rename: validates server state, warns user, performs rename, polls until Jenkins reconfigure completes.",
+                                           "inputs":  "{productId, newShortName, newLongName, timeoutSec?:900}",
+                                           "internal_steps":  [
+                                                                  "Product/Server status check",
+                                                                  "Product/Update with User_warned:true",
+                                                                  "poll Provisioning/Server until back to \u0027ready\u0027"
+                                                              ],
+                                           "outputs":  "{productId, oldShortName, newShortName, jenkinsFolderRenamed:bool, serverStatus}"
+                                       },
+                                       {
+                                           "name":  "radar_setup_trigger_chain",
+                                           "purpose":  "Create a multi-edge cascading trigger graph in one call (Build -\u003e QA -\u003e Release). Validates each edge.",
+                                           "inputs":  "{edges:[{sourceJobId, targetJobId, targetBranch?, parameters?, name}]}",
+                                           "internal_steps":  [
+                                                                  "JobTriggerConfig/JobTriggerParameterConfigs",
+                                                                  "for each edge: GetJobParameters validate; JobTriggerConfig POST",
+                                                                  "rollback on failure"
+                                                              ],
+                                           "outputs":  "[{triggerConfigId, edge}], any failures"
+                                       },
+                                       {
+                                           "name":  "radar_add_user_to_product",
+                                           "purpose":  "LDAP user(s) -\u003e Radar+Jenkins permission sync with admin-preservation guard.",
+                                           "inputs":  "{productId, usernames:[], productGroupName?}",
+                                           "internal_steps":  [
+                                                                  "Membership/Users resolve usernames-\u003euserIds",
+                                                                  "Provisioning/Server status check",
+                                                                  "Membership/AddUsersToProduct (syncs to Jenkins under the hood)",
+                                                                  "optional Membership/UpdateProductGroupUser to set group"
+                                                              ],
+                                           "outputs":  "{added:[], skipped:[{username,reason}], jenkinsSynced:bool}"
+                                       },
+                                       {
+                                           "name":  "radar_whoami_and_capabilities",
+                                           "purpose":  "MCP-boot self-check: authenticate, list permissions, list addressable products. Cache for the session.",
+                                           "inputs":  "{token?}  // falls back to env RADAR_TOKEN",
+                                           "internal_steps":  [
+                                                                  "Membership/RefreshToken or AuthenticateService",
+                                                                  "User/GetUsername+GetId",
+                                                                  "Membership/LoggedInUserPermissions",
+                                                                  "Membership/Permissions universe",
+                                                                  "Product/GetAllProducts filtered by permissions"
+                                                              ],
+                                           "outputs":  "{user, isRoot, globalPerms[], productAccess:[{productId,name,perms[]}], tokenExpiry}"
+                                       },
+                                       {
+                                           "name":  "radar_locate_taxonomy",
+                                           "purpose":  "Fuzzy taxonomy resolver: accepts any of (productShortName | productId | productLongName | componentName+version | jenkinsUrl | buildRecordId | guid) and normalizes to the full (product, component, version) 3-tuple. Avoids Claude having to learn which of the 7 Query endpoints to call.",
+                                           "inputs":  "{any: string}  // sniffed",
+                                           "internal_steps":  [
+                                                                  "sniff input shape (URL? int? string?)",
+                                                                  "fallback chain: Query/ProductID -\u003e Query/ComponentID -\u003e Build/GetBuildByGuid -\u003e Build/BuildRecord -\u003e Product/GetProductByShortName"
+                                                              ],
+                                           "outputs":  "{productId, productShortName, productLongName, componentId?, componentShortName?, componentVersion?, buildRecordId?, source}"
+                                       },
+                                       {
+                                           "name":  "radar_diff_builds",
+                                           "purpose":  "Compare BOMs of two builds (e.g. last RTW vs candidate) - what code-exports + orbit deps + artifactory deps changed.",
+                                           "inputs":  "{buildRecordIdA, buildRecordIdB}",
+                                           "internal_steps":  [
+                                                                  "Bom/ExternalBom for both",
+                                                                  "Bom/BuildDependencyTable for both",
+                                                                  "diff CodeExports by SourceCode.ScmCommit",
+                                                                  "diff OrbitDependencies",
+                                                                  "diff ArtifactoryDependencies"
+                                                              ],
+                                           "outputs":  "{commitDelta:[{repo,from,to}], orbitDepDelta:[], artifactoryDepDelta:[]}"
+                                       }
+                                   ],
+    "key_files":  [
+                      {
+                          "path":  "RadarBackend/Controllers/NavigationController.cs",
+                          "role":  "One-call product-\u003ecomponent-\u003eversion tree for UI sidebar",
+                          "key_lines":  "14-22 - delegates to IComponentService.GetComponentsForNavigation()"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/QueryController.cs",
+                          "role":  "ID\u003c-\u003ename lookup utilities; returns Result:-1 instead of 404 on miss",
+                          "key_lines":  "44-46 ProductID, 56-67 ComponentID, 76-85 ComponentShortName, 161-166 ComponentVersions"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ValidationController.cs",
+                          "role":  "Pre-flight existence checks before Create flows",
+                          "key_lines":  "25-26, 36-54, 65-84"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/UserController.cs",
+                          "role":  "JWT whoami; reads Claims via IClaimHandler",
+                          "key_lines":  "18-32"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/CostCenterController.cs",
+                          "role":  "Cost-center triple resolver - called by pypeline on every node provision",
+                          "key_lines":  "22-25"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ProxyController.cs",
+                          "role":  "Computed proxy settings + bypass list (GH instances UseProxy=false + active Artifactory domains)",
+                          "key_lines":  "25-35"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/VersionController.cs",
+                          "role":  "Radar assembly version + pipeline-common version via 3-step latest-template-build chain",
+                          "key_lines":  "22-30 Version, 36-60 PipelineCommon (the in-built composite)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildConfigurationController.cs",
+                          "role":  "Global key-value config CRUD; GetValuesForGroup is pypeline hot path",
+                          "key_lines":  "44-54 GetValuesForGroup, 78-95 CreateGroup, 148-165 CreateValue, 218-241 AddValueToGroup"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/JobTriggerConfigController.cs",
+                          "role":  "Cascading trigger CRUD + live branch/parameter proxies to Jenkins",
+                          "key_lines":  "38-43 Triggers (bundle), 77-94 GetJobBranches, 105-115 GetJobParameters, 128-140 Create"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ServerController.cs",
+                          "role":  "Jenkins script execution including 16-way parallel BulkRunScript with per-thread DI scope",
+                          "key_lines":  "35-36 RunScript, 60-83 BulkRunScript (note Parallel.ForEach with per-thread scope.ServiceProvider.CreateScope())"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ProvisioningController.cs",
+                          "role":  "Jenkins SERVER lifecycle (not build nodes); async via RabbitMQ; receives provisioner callbacks",
+                          "key_lines":  "39-42 Server, 53-56 Success callback, 67-78 Error callback, 97-99 Destroy, 128-131 Provision, 140-155 BulkProvision (uses IBackgroundWorker)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/NotificationController.cs",
+                          "role":  "Per-product event subscription management",
+                          "key_lines":  "28-36 Subscription, 42-45 Subscriptions"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildSystemMappingsController.cs",
+                          "role":  "External-build-system project-name to Radar taxonomy translator",
+                          "key_lines":  "33-49"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ArtifactoryInstanceController.cs",
+                          "role":  "Artifactory host registry read API",
+                          "key_lines":  "23-24 GetAll, 34-42 GetByName"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/GithubInstanceController.cs",
+                          "role":  "GHE host registry read API (single endpoint)",
+                          "key_lines":  "20-21 GetAll"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/IndexController.cs",
+                          "role":  "Only unauthenticated endpoint",
+                          "key_lines":  "16-18"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildController.cs",
+                          "role":  "Universal BuildRecord controller - composite chains start/end here",
+                          "key_lines":  "112-223 BuildRecord POST, 252-375 BuildMilestone POST (validators+actions+ECM+notify chain), 396-403 BuildMilestoneProgressions, 627-681 BuildSearch/BuildSearchByType, 898-930 ConsoleLog (Jenkins proxy), 951-957 GetBuildByGuid, 963-974 CleanUp, 983-1252 Create (external one-shot)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BomController.cs",
+                          "role":  "BOM aggregate - feeds dependency-graph composites and lock-before-promote",
+                          "key_lines":  "39-50 Bom GET, 56-78 Bom POST (one-time), 133-192 CodeExport, 269-289 LockBom, 322-333 ExternalBom, 341-345 BuildDependencyGraph"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildSystemJobController.cs",
+                          "role":  "Job CRUD; Trigger and WebhookJobTrigger; the chain anchor",
+                          "key_lines":  "99-210 Create (also creates Jenkins folders + path via CreatePath), 213-377 Update, 427-442 Trigger, 457-475 GetBuildSystemJobIdByName, 491-520 WebhookJobTrigger (no-auth)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ProductController.cs",
+                          "role":  "Product CRUD with full propagation to Jenkins+ReverseProxy+MessageQueue+Notifications on rename",
+                          "key_lines":  "52-95 Create ([AllowEveryone]), 136-252 Update (rename chain), 315-331 CreateJobsForProduct, 360-371 UpdateActiveFlag (destroys all servers), 377-388 Disable"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ComponentController.cs",
+                          "role":  "ComponentConfig + Component CRUD; Jenkins folder rename/delete coupling",
+                          "key_lines":  "42-90 CreateConfig, 146-257 UpdateConfig, 276-313 ManageComponentVersion"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/MembershipController.cs",
+                          "role":  "Auth + group/permission + per-product user mgmt with Jenkins ACL sync",
+                          "key_lines":  "48-70 Authenticate (LDAP), 77-103 AuthenticateService (SHA1 salted), 108-126 RefreshToken, 458-481 Permissions (reflection-based universe), 540-566 AddUsersToProduct (Jenkins-synced), 694-734 LoggedInUserPermissions"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/BomService.cs",
+                          "role":  "BOM service - powers dependency-graph composite + commit lookups",
+                          "key_lines":  "31 DoesBomExist, 41 IsBomLocked, 143 LockBom, 386 GetDependencyGraph, 399 CreateSourceCode(commitSha)"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/ProvisioningService.cs",
+                          "role":  "Server lifecycle + message-queue publishing + callback handling",
+                          "key_lines":  "59-78 GetServer/GetServerStatus/UpdateServerStatus, 119 GetVmTemplates, 177 CreateServer, 288 GetActiveVMs, 454 GetServerCreationTime"
+                      }
+                  ],
+    "open_questions":  [
+                           "Is /v1/api/Build/CleanUp protected by any authorization filter other than [Authorize]? It can mark large batches as cleaned up - check if it should require ROOT.",
+                           "BuildSystemJob/WebhookJobTrigger is [AllowEveryone] - confirm whether it uses RemoteAuthToken stored on git-pipeline jobs to gate, or whether anyone with the URL can trigger any job by id.",
+                           "/Provisioning/Success and /Error don\u0027t have a [ProductAction] - the provisioner\u0027s service-account JWT is enough? Or is there an IP allowlist at the reverse proxy?",
+                           "Bom/BuildDependencyGraph - what\u0027s the default depth? Controller signature shows depth=1 default (BomController.cs:342) - confirm this is what UI uses.",
+                           "Composite \u0027Find builds containing commit\u0027 - is there a faster path? GetBuildsForComponent date-filter + ExternalBom scan is O(N). Consider whether the DB has a direct CodeExports.ScmCommit index that could be exposed.",
+                           "Does pipeline-common emit a structured \u0027all stages complete\u0027 event we can subscribe to, or must MCP composites poll BuildMilestoneHistory?",
+                           "/Server/BulkRunScript parallelism is capped at 16 (ServerController.cs:65) - is this configurable? Composite would need awareness for very large fleets (\u003e50 products).",
+                           "Are there Reports/Search/RadarLogs/Configuration/Integrations/Ldap/Roles/Masks/Retention/RadarVersion controllers mentioned in the task brief? Inventory of Controllers/ shows none of them exist - confirm they aren\u0027t elsewhere (e.g. plugged in by reflection or a separate project).",
+                           "/Build/Create signature (BuildController.cs:983-1252) returns BuildNumberDto\u003cint\u003e while POST /BuildRecord returns BuildNumberDto\u003cstring\u003e - what is the int form? Need to confirm the difference matters for composite design."
+                       ]
+}

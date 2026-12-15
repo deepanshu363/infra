@@ -1,0 +1,21 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true   //should be false so remove it while executing.
+env.DEBUGLEVEL = '4' 
+nodesList = ["mlos3_latest","osx11p65-x12-trellix-orbit","osx10p15-x12-orbit","osx10p15-x12-skyhigh-orbit","osx10p15-x12-trellix-orbit","osx10p15-x10-orbit","osx10p145-ma-orbit","osx10p14-x10-orbit","osx10p14-x10-ens-orbit","osx10p13-x10-orbit","osx10p11-mar-orbit","osx10p9-ma-orbit"                                  
+]
+try {
+    for (nodeLabel in nodesList){
+        println "Debugging:: will spawn a node with label: "+nodeLabel
+        buildnode(nodeLabel) { 
+            println "Debugging:: Inside: "+nodeLabel
+            
+       
+            prebuild() {
+            println "Debugging:: Inside: "+nodeLabel
+            utils.silentCmdWithStatus("java -version")
+           }
+        }
+    }
+} catch (error) {
+    continue
+}

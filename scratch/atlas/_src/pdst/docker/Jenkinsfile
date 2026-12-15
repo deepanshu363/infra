@@ -1,0 +1,31 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '0.0.0'
+env.DEBUGLEVEL = 3
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/pds-templates-docker'
+
+properties([
+  parameters([
+    string(
+      defaultValue: '',
+      description: 'tag name for image (optional), defaults to branch_name.build_number',
+      name: 'image_tag'
+    ),
+  ])
+])
+
+node('orbit_image_builder') {
+  prebuild {
+    buildProfile.addGIT(
+      project: 'trellix-utilities/pds-templates',
+      branch : env.BRANCH_NAME,
+      instance: 'trellix',
+    )
+  }
+  dir('docker') {
+    orbitDocker(
+      project: 'pds-templates',
+      distribution: 'ubuntu2204',
+      image_tag: params.image_tag
+    )
+  }
+}

@@ -1,0 +1,71 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+def downloadSpecFedXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/fedrampsign/RedirectXML.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecFedXml, buildInfo)
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+     /*
+    FedRamp XML signing
+    */	
+    sh 'cp RedirectXML.xml fedramp_xml_current_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_current_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_current_1.xml","fedramp_xml_current_2.xml"]])
+	archive 'fedramp_xml_current_1.xml'
+    archive 'fedramp_xml_current_2.xml'	
+	
+	sh 'cp RedirectXML.xml fedramp_xml_previous_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_previous_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_previous_1.xml","fedramp_xml_previous_2.xml"],certConfig: "PREVIOUS"])
+	archive 'fedramp_xml_previous_1.xml'
+    archive 'fedramp_xml_previous_2.xml'	
+	
+	sh 'cp RedirectXML.xml fedramp_xml_next_1.xml'
+    sh 'cp RedirectXML.xml fedramp_xml_next_2.xml'
+	signing.FedRampXMLSign([files:["fedramp_xml_next_1.xml","fedramp_xml_next_2.xml"],certConfig: "NEXT"])
+	archive 'fedramp_xml_next_1.xml'
+    archive 'fedramp_xml_next_2.xml'	
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

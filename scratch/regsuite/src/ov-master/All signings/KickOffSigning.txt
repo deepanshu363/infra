@@ -1,0 +1,178 @@
+// Define buildProfile at the top level
+def buildProfile
+
+// Define signingJobs at the top level
+def signingJobs = [
+    windowsSigning: ['Sha2_CS_Signing', 'Sha2_CSPH_Signing', 'Sha2_PH', 'Sha2_Signing', 'PlatformSign','gpg_signing_all','masign'],
+    jarSigning: ['AndroidSign', 'Jar256Signing', 'SiaExtensionSigning', 'EpoextensionSigning', 'FipsExtensionSigning'],
+    customSigning: ['XmlSigning', 'HlkSigning', 'Ev-Signing', 'EpoFipsExtensionSigning', 'PPL_PH_Signing', 'PPLsigning', 'PCLSigning'],
+    ovfSigning: ['Ovf-signing'],
+    macOsxSigning: ['mac_osx_signing'],
+    linuxKernalSigning: ['LinuxKernalSign']
+]
+
+properties([
+    buildDiscarder(logRotator(numToKeepStr: '10')),
+    disableConcurrentBuilds(),
+    parameters([
+        string(name: 'helperNodeLabel', defaultValue: 'mlos3_latest', description: 'Helper Node Label'),
+        choice(name: 'debugLevel', choices: ['1', '2', '3', '4', '5'], description: 'Debug Level'),
+        booleanParam(name: 'windowsSigning', defaultValue: true, description: 'Trigger Windows signing'),
+        booleanParam(name: 'jarSigning', defaultValue: true, description: 'Trigger JAR signing'),
+        booleanParam(name: 'customSigning', defaultValue: true, description: 'Trigger custom signing'),
+        booleanParam(name: 'ovfSigning', defaultValue: true, description: 'Trigger OVF signing'),
+        booleanParam(name: 'macOsxSigning', defaultValue: true, description: 'Trigger Mac OSX signing'),
+        booleanParam(name: 'linuxKernalSigning', defaultValue: true, description: 'Trigger Linux kernal signing')
+    ])
+])
+
+// Environment variables
+env.BUILDVERSION = "AllSigningMasterJob"
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+pipeline {
+    agent { label params.helperNodeLabel }
+
+    stages {
+        stage('Prebuild') {
+            steps {
+                script {
+                    prebuild()
+                }
+            }
+        }
+
+        stage('Compile and Sign') {
+            steps {
+                script {
+                    compileAndSign(signingJobs)
+                }
+            }
+        }
+
+        stage('Delivery') {
+            steps {
+                script {
+                    delivery()
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                logFailure(currentBuild.result)
+            }
+        }
+        always {
+            cleanWs()
+        }
+    }
+}
+
+def prebuild() {
+    println "Starting prebuild stage"
+    buildProfile = new org.mcafee.orbitbuild()
+    // Add any prebuild steps here
+}
+
+def compileAndSign(def signingJobs) {
+    println "Starting compile and sign stage"
+    
+    def basePath = env.JOB_NAME.split('/')[0..-2].join('/') + '/'
+    def parallelJobs = [:]
+    def failedJobs = [:]
+
+    signingJobs.each { signingType, jobs ->
+        if (params[signingType]) {
+            jobs.each { job ->
+                parallelJobs[job] = {
+                    def jobStatus = runSigningJob("${basePath}${job}")
+                    if (!jobStatus.success) {
+                        failedJobs[job] = jobStatus.message
+                        error("Job ${job} failed: ${jobStatus.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    try {
+        parallel parallelJobs
+    } catch (Exception e) {
+        println "Failed to execute parallel jobs"
+        failedJobs.each { job, errorMessage ->
+            println "Job '${job}' failed with error: ${errorMessage}"
+        }
+        currentBuild.description = "Failed jobs: ${failedJobs.keySet().join(', ')}"
+        error("One or more signing jobs failed")
+    }
+}
+
+def runSigningJob(String jobPath) {
+    println "Running signing job: ${jobPath}"
+    def status = [success: false, message: ""]
+    
+    try {
+        def buildDetails = build job: jobPath, wait: true, propagate: false
+        
+        // Fetch the actual build object
+        def build = Jenkins.instance.getItemByFullName(jobPath).getBuildByNumber(buildDetails.number)
+        
+        // Check build result
+        if (build.result == Result.SUCCESS) {
+            status.success = true
+            status.message = "Job completed successfully"
+        } else {
+            status.message = "Job failed with result: ${build.result}"
+        }
+
+        // Log job details
+        println "Completed signing job: ${jobPath}"
+        println "Build number: ${buildDetails.number}"
+        println "Build result: ${build.result}"
+        println "Status: ${status.success ? 'Success' : 'Failure'}"
+        println "Message: ${status.message}"
+        
+    } catch (Exception e) {
+        status.success = false
+        status.message = "Exception occurred: ${e.message}"
+        println "Failed to run job ${jobPath}: ${e.message}"
+    }
+
+    return status
+}
+
+def delivery() {
+    println "Starting delivery stage"
+    try {
+        if (buildProfile) {
+            buildProfile.uploadToArtifactory()
+            buildProfile.publishBuildInfo()
+            println "Delivery stage completed successfully"
+        } else {
+            println "ERROR: buildProfile is not initialized"
+            error("buildProfile is not initialized")
+        }
+    } catch (Exception e) {
+        println "Delivery stage failed: ${e.message}"
+        throw e
+    }
+}
+
+def logFailure(String result) {
+    def buildUrl = "${env.BUILD_URL}"
+    def failedStage = currentBuild.description ?: "Unknown stage"
+
+    println """
+    Build failed
+    Result: ${result}
+    Failure reason: ${failedStage}
+    Build URL: ${buildUrl}
+    
+    Last 10 lines of build log:
+    ${currentBuild.rawBuild.getLog(10).join('\n')}
+    """
+}

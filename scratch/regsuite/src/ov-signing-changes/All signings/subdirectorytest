@@ -1,0 +1,105 @@
+// FIX: Added 'def' to prevent memory leak warnings
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.COMPONENT_VERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+properties([
+    parameters([
+        string(defaultValue: 'osx11p52-x11-orbit', description: 'Build Node Label', name: 'buildNodeLabel'),
+        choice(choices: ['4', '3', '2', '1', '0'].join("\n"), description: 'Debug Level', name: 'debuglevel'),
+        string(defaultValue: '', description: 'GitHub JSON payload', name: 'payload')
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+def nodesList = ['osx11p52-x11-orbit']
+
+/**
+ * Helper to sign files and track their paths.
+ * In the faulty client, the 'files' returned will not exist at the expected paths.
+ */
+def copyAndSignFiles(String signType, String certType, List files, String targetDir) {
+    def copiedFiles = []
+    files.each { file ->
+        def baseName = file.tokenize('/').last()
+        def newName = "${targetDir}/${certType}_${baseName}"
+        
+        // Ensure destination is clean
+        sh "rm -rf '${newName}'"
+        
+        // Copy the unsigned file into the subdirectory
+        sh "cp ${file} ${newName}"
+        copiedFiles.add(newName)
+    }
+
+    // TRIGGER THE ISSUE: The client ignores the 'targetDir' prefix in the path
+    // It will write the signed file to the workspace root instead of the subdirectory
+    signing(type: signType, configuration: 'CURRENT', customCert: certType, files: copiedFiles)
+    
+    return copiedFiles
+}
+
+for (nodeLabel in nodesList) {
+    buildnode(nodeLabel) { 
+        prebuild() {
+            sh "uname -a"
+            
+            buildProfile.addGIT([
+                instance: "trellix",
+                project: "/trellix-utilities/daggarwa-test",
+                branch: "master"
+            ])
+            
+            // --- Phase 1: Binary Signing (Contextual Setup) ---
+            dir("${env.WORKSPACE}/trellix_osx_sign/codesign") {
+                sh "tar -xvf SensorApp.app.tar SensorApp.app"
+                def binFiles = ["SensorApp.app/Contents/MacOS/Sensorapp_controller"]
+                copyAndSignFiles('mac_osx_bin_sign', 'fireeye', binFiles, ".")
+            }
+            
+            // --- Phase 2: REPLICATION OF NOTARIZATION FAILURE ---
+            dir("${env.WORKSPACE}/trellix_osx_sign/packagesign") {
+                
+                // 1. Create a subdirectory to trigger the path-stripping bug
+                def subDir = "notarization_prep"
+                sh "mkdir -p ${subDir}"
+                
+                def pkgFiles = ["MSM.pkg", "ScpDistribution.pkg"]
+                
+                // 2. Perform signing within the subdirectory
+                def skyhighPkgs = copyAndSignFiles('mac_osx_pkg_sign', 'skyhigh', pkgFiles, subDir)
+                def fireeyePkgs = copyAndSignFiles('mac_osx_pkg_sign', 'fireeye', pkgFiles, subDir)
+
+                // 3. LOG EVIDENCE FOR MANAGEMENT
+                println "--- REPLICATION LOG: Checking Root Directory ---"
+                sh "ls -lh ." // The SIGNED files will erroneously appear here
+                
+                println "--- REPLICATION LOG: Checking Subdirectory (${subDir}) ---"
+                sh "ls -lh ${subDir}" // The files here remain the ORIGINAL UNSIGNED COPIES
+
+                // 4. Notarization Call
+                // This call uses the paths in 'skyhighPkgs' (which include the subDir prefix).
+                // It will fail because the files in subDir are unsigned.
+                def allPkgs = (skyhighPkgs + fireeyePkgs).join(',')
+                log.info("Starting notarization for: ${allPkgs}")
+                
+                try {
+                    signing.notarizeFiles([
+                        files: allPkgs,
+                        mailDL: "deepanshu.aggarwal@trellix.com"
+                    ], true) 
+                } catch (Exception e) {
+                    println "ISSUE REPLICATED: Notarization failed because the signed files were 'leaked' to the root"
+                    error "Notarization failed: Files at ${subDir} are not signed."
+                }
+            }
+        }
+
+        delivery() {
+            println "Artifactory upload"
+        }
+    }
+}

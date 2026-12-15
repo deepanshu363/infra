@@ -1,0 +1,488 @@
+﻿<h2 id="ssh-keys">SSH keys â€” the padlock and the key, from zero to GitHub</h2>
+
+<div class="story">
+<strong>THE STORY.</strong> Imagine you own a beach house. You want your family to visit whenever they like, but you do not want to be there to unlock the door for them. So you buy a special padlock and hang it on the door. Then you hand each family member a physical key that fits it. Anyone with the key opens the door. Anyone without the key stares at a padlock they cannot budge.
+<br><br>
+Now imagine the padlock is <em>weird</em>: it does not just accept a key that matches â€” it tests the key. It flashes a random pattern of pins, and only a key with the correct interior can push back the exact matching pattern. The padlock <em>never sees the key itself</em>. It only ever sees "yes, whoever is holding this thing outside knows the right shape."
+<br><br>
+That is public-key cryptography. The <strong>padlock</strong> is your <strong>public key</strong> â€” you can bolt copies of it on every door (every server) you want to visit. The <strong>physical key</strong> is your <strong>private key</strong> â€” it lives on your laptop and never leaves. When you SSH in, the server flashes a challenge, your laptop signs it with the private key, and the server verifies the signature using its copy of the public key. The private key never crosses the network. Not once.
+</div>
+
+<h3>1. What is SSH?</h3>
+
+<p>SSH stands for <strong>Secure Shell</strong>. It is a protocol (and a program, <code>ssh</code>) that lets you open an encrypted terminal session to a remote machine. You type on your laptop, keystrokes travel over an encrypted tunnel to a server across the world, and its shell output travels back the same way. It replaced the old <code>telnet</code> program, which sent everything (including your password) in plain text â€” anyone on the wire could read it. SSH is what you use every time you run <code>ssh user@host</code>, and it is also what Git uses under the hood when you push to <code>git@github.com:owner/repo.git</code>.</p>
+
+<h3>2. Password login vs key login â€” the fundamental difference</h3>
+
+<p>SSH supports several ways to prove who you are. The two you will meet are <strong>password auth</strong> and <strong>public-key auth</strong>.</p>
+
+<div class="diagram">
+<span class="b">PASSWORD LOGIN</span>
+
+  You                                    Server
+   |                                       |
+   |  1. ssh deepanshu@build-01            |
+   |-------------------------------------->|
+   |                                       |
+   |  2. "Password:"                       |
+   |&lt;--------------------------------------|
+   |                                       |
+   |  3. You type "hunter2"                |
+   |     (encrypted inside the tunnel)     |
+   |-------------------------------------->|
+   |                                       |
+   |  4. Server hashes it, compares        |
+   |     to /etc/shadow, lets you in       |
+   |&lt;--------------------------------------|
+
+<span class="g">The password itself crosses the wire (inside encryption).
+The server has to know a hash of it to verify.</span>
+</div>
+
+<div class="diagram">
+<span class="b">KEY LOGIN</span>
+
+  You (holds private key)                 Server (holds public key)
+   |                                       |
+   |  1. ssh deepanshu@build-01            |
+   |-------------------------------------->|
+   |                                       |
+   |  2. "Prove you own key XYZ.           |
+   |      Here is a random challenge."     |
+   |&lt;--------------------------------------|
+   |                                       |
+   |  3. Sign challenge with private key.  |
+   |     Send back only the signature.     |
+   |-------------------------------------->|
+   |                                       |
+   |  4. Verify signature with the         |
+   |     public key already on file.       |
+   |     Match -> let you in.              |
+   |&lt;--------------------------------------|
+
+<span class="g">Nothing sensitive crosses the wire â€” ever.
+The server never sees your private key. You never type a password.</span>
+</div>
+
+<h3>3. Why key auth is safer AND more convenient</h3>
+
+<table>
+<tr><th>Property</th><th>Password</th><th>SSH key</th></tr>
+<tr><td>What crosses the wire</td><td>Password (encrypted)</td><td>Only a signature</td></tr>
+<tr><td>Brute-force resistance</td><td>Guessable (dictionaries, leaks)</td><td>2^256 for ed25519 â€” infeasible</td></tr>
+<tr><td>Rotation</td><td>Change on server, tell every user</td><td>Add new public key, drop old line</td></tr>
+<tr><td>Script-friendly</td><td>No â€” password prompts break automation</td><td>Yes â€” non-interactive by design</td></tr>
+<tr><td>GitHub push</td><td>Requires PAT + possibly MFA prompt</td><td>Zero prompts once configured</td></tr>
+<tr><td>Revocation</td><td>Force-change everyone's password</td><td>Delete one line from <code>authorized_keys</code></td></tr>
+<tr><td>Multiple identities</td><td>One password per account</td><td>Many keys, choose per-host</td></tr>
+</table>
+
+<div class="remember">
+Keys are BOTH safer <em>and</em> more convenient. That is rare in security â€” usually safety costs convenience. Keys win on both axes because the private key never leaves your machine.
+</div>
+
+<h3>4. Generating your first key with ssh-keygen</h3>
+
+<p>The tool that creates key pairs is <code>ssh-keygen</code>. It ships with Git for Windows, macOS, and every Linux distro. Run this command on your laptop:</p>
+
+<pre><code>ssh-keygen -t ed25519 -C "deepanshu@trellix" -f ~/.ssh/id_ed25519</code></pre>
+
+<p>Flag by flag:</p>
+<ul>
+<li><code>-t ed25519</code> â€” the algorithm. <strong>ed25519</strong> is the modern default: short keys (68 characters), fast, no known weaknesses. The old default was <code>rsa</code>; use ed25519 unless a legacy server rejects it.</li>
+<li><code>-C "deepanshu@trellix"</code> â€” a comment appended to the public key. Purely for humans reading <code>authorized_keys</code> later; use your email or "laptop-2026" or anything meaningful.</li>
+<li><code>-f ~/.ssh/id_ed25519</code> â€” the output filename. Default is already <code>~/.ssh/id_ed25519</code>, so you can omit it; specify it when creating a second key like <code>~/.ssh/id_ed25519_personal</code>.</li>
+</ul>
+
+<p>You will see interactive prompts:</p>
+
+<pre><code>Generating public/private ed25519 key pair.
+Enter passphrase (empty for no passphrase): ********
+Enter same passphrase again: ********
+Your identification has been saved in /home/deepanshu/.ssh/id_ed25519
+Your public key has been saved in /home/deepanshu/.ssh/id_ed25519.pub
+The key fingerprint is:
+SHA256:JJ9lS+PZmC0uFvR2sq1nP3xkGkQ4uW7Fhq8T8sZzWJs deepanshu@trellix
+The key's randomart image is:
++--[ED25519 256]--+
+|      .o+o.      |
+|     . o.o..     |
+|    . o + . .    |
+|   . o = = . .   |
+|    o = S o o    |
+|     o + = + .   |
+|    . + = = o    |
+|     . = = +     |
+|      .E+ +      |
++----[SHA256]-----+</code></pre>
+
+<p>Two files were written:</p>
+<ul>
+<li><code>~/.ssh/id_ed25519</code> â€” your <strong>private key</strong>. Guard this like a password. Never email it, never paste it in Slack, never commit it.</li>
+<li><code>~/.ssh/id_ed25519.pub</code> â€” your <strong>public key</strong>. This one is safe to share. Paste it anywhere: GitHub, servers, chat.</li>
+</ul>
+
+<p>The <code>.pub</code> file is a single line of text:</p>
+
+<pre><code>ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH+VgpQ8kZ7LmXpNq3F2yWv8RtBd6JxKcHnDeE4hUwZa deepanshu@trellix</code></pre>
+
+<p>Three parts separated by spaces: the algorithm (<code>ssh-ed25519</code>), the actual key data (base64), and the comment. You can <code>cat</code> it and paste it anywhere. RSA keys look similar but start with <code>ssh-rsa</code> and are much longer (usually 400+ characters).</p>
+
+<h3>5. Where SSH keys live and why permissions matter</h3>
+
+<p>Everything lives under one directory:</p>
+<ul>
+<li>Linux / macOS: <code>~/.ssh/</code></li>
+<li>Windows: <code>%USERPROFILE%\.ssh\</code> â€” for example <code>C:\Users\DeepanshuAggarwal\.ssh\</code></li>
+</ul>
+
+<p>Standard file layout inside:</p>
+
+<pre><code>~/.ssh/
+â”œâ”€â”€ id_ed25519          # your private key
+â”œâ”€â”€ id_ed25519.pub      # your public key
+â”œâ”€â”€ authorized_keys     # (on servers) who is allowed to log in as you
+â”œâ”€â”€ known_hosts         # servers you have previously connected to
+â””â”€â”€ config              # per-host settings and aliases</code></pre>
+
+<p>The SSH client and server both <strong>refuse to work</strong> if the permissions on these files are too open. Anyone else on the machine could read your private key otherwise. Set them like this on Linux/macOS:</p>
+
+<pre><code>chmod 700 ~/.ssh
+chmod 600 ~/.ssh/id_ed25519
+chmod 644 ~/.ssh/id_ed25519.pub
+chmod 600 ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/config</code></pre>
+
+<p>If you skip this, <code>ssh</code> spits out a very loud warning and refuses to use the key:</p>
+
+<pre><code>@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@         WARNING: UNPROTECTED PRIVATE KEY FILE!          @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+Permissions 0644 for '/home/deepanshu/.ssh/id_ed25519' are too open.
+It is required that your private key files are NOT accessible by others.</code></pre>
+
+<div class="warn">
+<strong>GOTCHA.</strong> On Windows, NTFS uses ACLs, not Unix bits. Git for Windows' bundled OpenSSH still respects them, and Windows creates <code>.ssh</code> with sensible defaults if you make the directory via <code>ssh-keygen</code>. If you hand-copy keys, you may need <code>icacls %USERPROFILE%\.ssh\id_ed25519 /inheritance:r /grant:r "%USERNAME%:F"</code> to lock the file down.
+</div>
+
+<h3>6. authorized_keys â€” the file on the SERVER</h3>
+
+<p>Your public key is useless until it is <em>installed</em> on the server you want to reach. That means appending it to the file <code>~/.ssh/authorized_keys</code> on the target machine, under the account you want to log in as.</p>
+
+<p>Manually:</p>
+
+<pre><code># On your laptop: print the public key
+cat ~/.ssh/id_ed25519.pub
+
+# On the server: append it
+mkdir -p ~/.ssh &amp;&amp; chmod 700 ~/.ssh
+echo "ssh-ed25519 AAAAC3Nz... deepanshu@trellix" >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys</code></pre>
+
+<p>There is a helper that does all of this in one line if you can still password-log-in once:</p>
+
+<pre><code>ssh-copy-id -i ~/.ssh/id_ed25519.pub deepanshu@build-01.corp.entsec.com</code></pre>
+
+<p>It prompts for your password once, appends the key, and future logins are passwordless. <code>authorized_keys</code> can hold many keys â€” one per line. Add your laptop, your desktop, and your work MacBook if you like; delete the line for the machine you lost.</p>
+
+<h3>7. Passphrase on the private key</h3>
+
+<p>When <code>ssh-keygen</code> asked "Enter passphrase," you could have pressed Enter and skipped it. Do not. A passphrase encrypts the private key <em>on disk</em>. Without it, anyone who steals your laptop (or reads a stolen backup) walks straight into every server you have.</p>
+
+<p>With a passphrase, the key file is unreadable until you type the phrase to decrypt it in memory. You would type it every single time you ran <code>ssh</code>, which is why <strong>ssh-agent</strong> exists â€” a background program that holds the decrypted key for the duration of your session so you only type once. More on that in Part 4.</p>
+
+<h3>8. Why GitHub wants an SSH key from your computer</h3>
+
+<div class="story">
+Before SSH keys, every <code>git push</code> to GitHub over HTTPS asked "Username?" and "Password?" â€” literally your GitHub login. Then GitHub disabled password auth for security and replaced it with a <strong>Personal Access Token (PAT)</strong> â€” a long random string you paste instead of a password. If your account had MFA on, HTTPS pushes prompted for a browser dance. Painful.
+<br><br>
+SSH sidesteps all of it. You register your public key with your GitHub account once. Every push, GitHub says "prove you own the key we have on file," your laptop signs the challenge, done. No username, no password, no PAT, no MFA prompt. GitHub trusts that any connection signed by that key IS you.
+</div>
+
+<h3>9. Step-by-step: set up SSH auth for GitHub</h3>
+
+<p><strong>(a)</strong> Generate a key locally (skip if you already have one from step 4):</p>
+
+<pre><code>ssh-keygen -t ed25519 -C "deepanshu.aggarwal@trellix.com"</code></pre>
+
+<p><strong>(b)</strong> Print the public key and copy the whole line to your clipboard:</p>
+
+<pre><code># macOS
+pbcopy &lt; ~/.ssh/id_ed25519.pub
+
+# Linux (Wayland)
+wl-copy &lt; ~/.ssh/id_ed25519.pub
+
+# Windows PowerShell
+Get-Content ~/.ssh/id_ed25519.pub | Set-Clipboard
+
+# Or just cat it and select
+cat ~/.ssh/id_ed25519.pub</code></pre>
+
+<p><strong>(c)</strong> In your browser: GitHub â†’ click your avatar â†’ <strong>Settings</strong> â†’ <strong>SSH and GPG keys</strong> â†’ <strong>New SSH key</strong>. Give it a title ("Work laptop 2026"), leave key type as "Authentication Key," paste, save.</p>
+
+<p><strong>(d)</strong> Switch your repo's remote from HTTPS to SSH. Look at what it is now:</p>
+
+<pre><code>git remote -v
+origin  https://github.com/trellix-utilities/orbit-validation.git (fetch)
+origin  https://github.com/trellix-utilities/orbit-validation.git (push)</code></pre>
+
+<p>Change it:</p>
+
+<pre><code>git remote set-url origin git@github.com:trellix-utilities/orbit-validation.git
+
+# For GitHub Enterprise it is the same pattern, just different host:
+git remote set-url origin git@github.trellix.com:trellix-utilities/orbit-validation.git</code></pre>
+
+<p><strong>(e)</strong> Test it:</p>
+
+<pre><code>ssh -T git@github.com
+# The authenticity of host 'github.com (140.82.112.4)' can't be established.
+# ED25519 key fingerprint is SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU.
+# Are you sure you want to continue connecting (yes/no)? yes
+# Warning: Permanently added 'github.com' (ED25519) to the list of known hosts.
+# Hi deepanshu-aggarwal! You've successfully authenticated, but GitHub does not provide shell access.</code></pre>
+
+<p>The "does not provide shell access" line is the success signal. GitHub deliberately refuses to give you a real shell â€” the whole SSH connection is only used for git protocol traffic. Push a commit; no prompt. That is the payoff.</p>
+
+<h3>10. Multiple GitHub accounts on one machine</h3>
+
+<div class="story">
+You have a personal <code>github.com</code> account for your side projects and a work <code>github.trellix.com</code> account for Orbit. Both hosts expect a key registered to different accounts. If you push a personal repo with your work key, GitHub says "sorry, that key belongs to <code>deepanshu-trellix</code>, not <code>deepanshu-personal</code>." You need to tell SSH which key to use for which host.
+</div>
+
+<p>The answer is <code>~/.ssh/config</code>. Create it and add host aliases:</p>
+
+<pre><code># ~/.ssh/config
+
+# Work: Trellix GHE
+Host github.trellix.com
+    HostName github.trellix.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_work
+    IdentitiesOnly yes
+
+# Personal: github.com â€” use a friendly alias
+Host github-personal
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_personal
+    IdentitiesOnly yes
+
+# Personal: github.com â€” default identity for other clones
+Host github.com
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_personal
+    IdentitiesOnly yes</code></pre>
+
+<p>Now clone a personal repo using the alias:</p>
+
+<pre><code>git clone git@github-personal:deepanshu-personal/dotfiles.git</code></pre>
+
+<p>Note the URL: <code>git@<strong>github-personal</strong>:...</code> â€” <code>github-personal</code> is not a real DNS name, it is your ssh config alias. SSH looks it up, sees <code>HostName github.com</code> and <code>IdentityFile ~/.ssh/id_ed25519_personal</code>, and connects with the correct key.</p>
+
+<h3>11. Deploy keys â€” read-only per-repo keys for CI/CD</h3>
+
+<p>A <strong>deploy key</strong> is a public key registered on a single repo (not a whole GitHub account). Only that one repo trusts it. Ideal for CI/CD: your Jenkins job needs to clone one repo, not act as a full user. On GitHub: repo â†’ <strong>Settings</strong> â†’ <strong>Deploy keys</strong> â†’ <strong>Add deploy key</strong>. Leave "Allow write access" unchecked unless the job pushes back (rare).</p>
+
+<table>
+<tr><th></th><th>Personal SSH key</th><th>Deploy key</th></tr>
+<tr><td>Scope</td><td>Every repo your user can access</td><td>Exactly one repo</td></tr>
+<tr><td>Registered on</td><td>User account settings</td><td>Repo settings</td></tr>
+<tr><td>Default write</td><td>Yes (as you)</td><td>No (read-only)</td></tr>
+<tr><td>Typical use</td><td>Human developer laptop</td><td>Jenkins, GitHub Actions, GitLab CI</td></tr>
+<tr><td>Revocation blast radius</td><td>You lose access everywhere</td><td>Only that CI job breaks</td></tr>
+</table>
+
+<h3>12. SSH URL vs HTTPS URL â€” how to tell</h3>
+
+<pre><code>git remote -v
+origin  git@github.com:trellix-utilities/orbit-validation.git   (fetch)   # SSH
+origin  https://github.com/trellix-utilities/orbit-validation.git (fetch) # HTTPS</code></pre>
+
+<p>SSH URLs start with <code>git@</code> and use a colon before the path (not a slash). HTTPS URLs start with <code>https://</code>. To flip: <code>git remote set-url origin &lt;new-url&gt;</code>.</p>
+
+<h3>13. Under the hood â€” the challenge/response protocol</h3>
+
+<div class="diagram">
+<span class="b">SSH PUBKEY AUTH â€” SIX STEPS</span>
+
+  Client (Jenkins pod, holds private key)     Server (Mac, has your key in authorized_keys)
+   |                                            |
+   |  1. TCP connect + KEX (Diffie-Hellman)     |
+   |&lt;------------------------------------------>|
+   |     shared session key established         |
+   |                                            |
+   |  2. "I want to log in as 'orbit'"          |
+   |-------------------------------------------->
+   |                                            |
+   |  3. "Which of your pubkeys shall I try?"   |
+   |     Client sends key fingerprint           |
+   |-------------------------------------------->
+   |                                            |
+   |  4. Server checks authorized_keys.         |
+   |     "Yes, I know that key. Prove it."      |
+   |     Sends a random challenge blob.         |
+   |&lt;-------------------------------------------|
+   |                                            |
+   |  5. Client signs challenge with            |
+   |     PRIVATE key. Sends signature.          |
+   |-------------------------------------------->
+   |                                            |
+   |  6. Server verifies signature using        |
+   |     PUBLIC key. Match -> shell opens.      |
+   |&lt;-------------------------------------------|
+
+<span class="g">The private key never leaves the client.
+The signature proves possession without revealing the key.</span>
+</div>
+
+<h3>14. ssh-agent â€” remember me for the day</h3>
+
+<p>Typing your passphrase every time you SSH is annoying. <strong>ssh-agent</strong> is a small program that runs in the background, holds decrypted private keys in memory, and answers SSH signing requests on your behalf. Type once at login, use all day.</p>
+
+<pre><code># Start agent (usually already running on macOS/Linux desktops)
+eval "$(ssh-agent -s)"
+# Agent pid 42871
+
+# Load a key (prompts for passphrase once)
+ssh-add ~/.ssh/id_ed25519
+# Enter passphrase for /home/deepanshu/.ssh/id_ed25519: ********
+# Identity added: /home/deepanshu/.ssh/id_ed25519 (deepanshu@trellix)
+
+# See what's loaded
+ssh-add -l
+# 256 SHA256:JJ9lS+PZmC0uFvR2sq1nP3xkGkQ4uW7Fhq8T8sZzWJs deepanshu@trellix (ED25519)
+
+# Remove all keys (e.g. when locking your laptop)
+ssh-add -D</code></pre>
+
+<p>On macOS, add <code>UseKeychain yes</code> and <code>AddKeysToAgent yes</code> under <code>Host *</code> in your ssh config to auto-load from the macOS keychain so you do not even <code>ssh-add</code> manually.</p>
+
+<p>In Jenkins pipelines, the <code>sshagent</code> step wraps the same mechanism â€” inside the block, an agent is running with the specified credential loaded, and any <code>git</code> or <code>ssh</code> command in the block finds it via the <code>SSH_AUTH_SOCK</code> environment variable:</p>
+
+<pre><code>sshagent(['github-deploy-key-orbit-validation']) {
+    sh 'git clone git@github.com:trellix-utilities/orbit-validation.git'
+}</code></pre>
+
+<h3>15. Agent forwarding (-A) â€” useful but dangerous</h3>
+
+<p>Sometimes you SSH from your laptop to a bastion host, and from the bastion you need to git-clone from GitHub. The bastion has no key. You could copy your key there (bad), or you could <strong>forward your agent</strong>:</p>
+
+<pre><code>ssh -A deepanshu@bastion.corp.entsec.com
+# Now on bastion, git clone works without a key on disk:
+git clone git@github.trellix.com:trellix-utilities/orbit-validation.git</code></pre>
+
+<div class="warn">
+<strong>GOTCHA.</strong> Agent forwarding creates a socket on the bastion that talks back to your laptop's agent. <strong>Any root user on the bastion</strong> can use that socket to sign challenges as you, for as long as you are connected. Never forward to a host you do not fully trust. Alternatives: use a deploy key on the bastion, or use <code>ProxyJump</code> (<code>ssh -J bastion target</code>) which tunnels without exposing the agent.
+</div>
+
+<h3>16. A realistic ~/.ssh/config</h3>
+
+<pre><code># ~/.ssh/config â€” Deepanshu's laptop
+
+# ---------- Global defaults ----------
+Host *
+    AddKeysToAgent yes
+    UseKeychain yes                 # macOS keychain integration
+    ServerAliveInterval 60          # keep NAT/idle timeouts alive
+    HashKnownHosts yes
+
+# ---------- GitHub (personal) ----------
+Host github.com
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_personal
+    IdentitiesOnly yes
+
+# ---------- Trellix GHE (work) ----------
+Host github.trellix.com
+    HostName github.trellix.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_trellix
+    IdentitiesOnly yes
+
+# ---------- Jenkins bastion (jumping into internal net) ----------
+Host jenkins-bastion
+    HostName bastion.corp.entsec.com
+    User deepanshu
+    Port 2222
+    IdentityFile ~/.ssh/id_ed25519_work
+    ForwardAgent no                 # never forward to shared bastion
+
+# ---------- Signing server (through the bastion) ----------
+Host signing-mac
+    HostName 10.25.131.26
+    User orbit
+    IdentityFile ~/.ssh/id_ed25519_signing
+    ProxyJump jenkins-bastion       # tunnel via bastion cleanly
+
+# ---------- Production DB (jump + strict host key) ----------
+Host prod-db
+    HostName db-01.prod.entsec.com
+    User dba-readonly
+    IdentityFile ~/.ssh/id_ed25519_dbops
+    ProxyJump jenkins-bastion
+    StrictHostKeyChecking yes       # never TOFU on prod</code></pre>
+
+<p>With this file, <code>ssh signing-mac</code> auto-picks the right key, jumps through the bastion, and lands you on the signing box as user <code>orbit</code>.</p>
+
+<h3>17. Real-world use cases across the industry</h3>
+
+<ul>
+<li><strong>GitHub Actions / GitLab CI / Jenkins deploy keys.</strong> Every automated build that clones a private repo uses SSH deploy keys or short-lived tokens. GitHub Actions has "deploy keys" AND "GitHub Apps" â€” pick deploy keys for the single-repo case.</li>
+<li><strong>Trellix Orbit â€” Jenkins to signing server.</strong> The mlos3 build pod SSH-es as user <code>orbit</code> to <code>10.25.131.26</code> to run <code>xcrun notarytool</code>. The key is loaded on the pod via a <code>sshagent</code> block; the public key is in <code>/Users/orbit/.ssh/authorized_keys</code> on the Mac. When the Mac's OS is reimaged, that one file has to be repopulated or all Mac notarization breaks.</li>
+<li><strong>Ansible.</strong> The default connection plugin is SSH. One control node loads a key, and it fans out playbooks to hundreds of managed hosts â€” all authenticated by that single key, all non-interactive.</li>
+<li><strong>rsync and borg backups.</strong> <code>rsync -av ~/documents/ backup@backup-01:/vol/deepanshu/</code> runs over SSH by default. Overnight cron jobs use a dedicated key with <code>command=</code> restrictions in <code>authorized_keys</code> that only allow the exact rsync command.</li>
+<li><strong>SSH tunnels.</strong> Three flavors, all useful:
+<pre><code># -L: local port forward. Reach an internal DB from your laptop.
+ssh -L 5432:db-01.prod.internal:5432 bastion.corp.entsec.com
+# Now `psql -h localhost -p 5432` on your laptop hits the prod DB.
+
+# -R: reverse forward. Expose your laptop's port to a remote host.
+ssh -R 8080:localhost:3000 dev-vm.corp.entsec.com
+# The dev VM can now curl localhost:8080 and hit your laptop's web app.
+
+# -D: SOCKS proxy. Route all your browser traffic through the remote.
+ssh -D 1080 bastion.corp.entsec.com
+# Configure browser SOCKS -> localhost:1080; now you appear to browse from the bastion.</code></pre>
+</li>
+</ul>
+
+<h3>18. Rotating a key</h3>
+
+<p>Say you suspect your key was leaked, or you are just being hygienic every year:</p>
+
+<ol>
+<li>Generate a new key: <code>ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_2026</code></li>
+<li>Add the new public key to every server's <code>authorized_keys</code> (or GitHub account).</li>
+<li>Confirm the new key works: <code>ssh -i ~/.ssh/id_ed25519_2026 user@host</code></li>
+<li>Delete the old line from <code>authorized_keys</code> on every server. On GitHub, delete the old entry under Settings.</li>
+<li>Shred the old private key locally: <code>shred -u ~/.ssh/id_ed25519_old</code></li>
+</ol>
+
+<div class="remember">
+Contrast with password rotation: with passwords, you have to coordinate with an identity server (LDAP, AD), invalidate sessions, and every consumer has to re-enter. With SSH keys, you can run two keys simultaneously during the transition, and rollback is deleting one line.
+</div>
+
+<h3>19. Gotchas</h3>
+
+<div class="warn">
+<strong>A private key with no passphrase is as sensitive as a plaintext password file.</strong> Leak it â€” via a stolen laptop backup, a misconfigured cloud snapshot, or an accidental <code>git commit</code> â€” and whoever finds it has full access to every server and every GitHub account until you revoke it everywhere. Always use a passphrase on laptop keys. CI keys are a controlled exception (no human to type the passphrase) â€” those live in Jenkins credentials / GitHub Actions secrets and never on disk in cleartext.
+</div>
+
+<div class="warn">
+<strong>"Too many authentication failures."</strong> If you have five keys loaded in ssh-agent, SSH offers each one in turn to every server. If the server's <code>MaxAuthTries</code> is 3, you hit the limit and get disconnected â€” before SSH even asks for a password. Fix: pin one key per host with <code>IdentitiesOnly yes</code> in <code>~/.ssh/config</code>. Diagnose with <code>ssh -v</code> and look for the "Offering public key" lines to see the order.
+</div>
+
+<div class="deep">
+<strong>known_hosts and host-key verification.</strong> The first time you SSH to a new host, you see: <em>"The authenticity of host 'X' can't be established. Are you sure you want to continue?"</em> That is <strong>trust on first use (TOFU)</strong>. You accept, and SSH records the server's public key fingerprint in <code>~/.ssh/known_hosts</code>. Next time, SSH compares â€” if the key differs, you get a <em>very</em> loud warning about a possible man-in-the-middle attack.
+<br><br>
+In CI, <code>StrictHostKeyChecking=no</code> is common because ephemeral runners have never seen the host before and there is no human to say yes. For human sessions on production, keep it on and pre-populate <code>known_hosts</code> via config-management. When you rotate a host's SSH key (rare â€” usually only on reimage), you have to remove the old fingerprint from every user's <code>known_hosts</code>: <code>ssh-keygen -R old-hostname</code>.
+</div>
+
+<div class="remember">
+The mental model: <strong>public key = padlock (share freely, install on every door), private key = physical key (never leaves you), signature = "I proved I have the key without showing it"</strong>. Everything else â€” agents, forwarding, deploy keys, config aliases â€” is just plumbing on top of those three ideas.
+</div>
+

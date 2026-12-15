@@ -1,0 +1,173 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true   //should be false so remove it while executing.
+env.DEBUGLEVEL = '4' //4 is set to analyze full details of the errors and exceptions
+properties(
+    [
+         parameters([
+        choice		(
+                choices: ["Build","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                ), 
+        string		(
+				defaultValue	: "", 
+				description	: "Build to package value", 
+				name		: "BUILD_TO_PACKAGE"
+				),
+		choice		(
+				choices		: ['MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX'].join("\n"),
+				description	: 'Choose appropiate release type for the build',
+				name		: 'releaseType'
+				),
+		string		(
+				defaultValue	: "6.7.0", 
+				description	: "Build Version", 
+				name		: "buildVersion"
+				),
+		booleanParam	(
+				defaultValue	: false, 
+				description	: 'Run Coverity', 
+				name		: "runCoverity"
+				),
+		string		(
+				defaultValue	: "master",
+				description 	: "Git Branch to pull",
+				name        	: "branch"
+				),
+		string	(
+				defaultValue	: "w2k16-latest",
+				description 	: "Orbit Build Node Label.",
+				name        	: "buildNodeLabel"
+               	),
+		string	(
+				defaultValue	: "",
+				description 	: "Orbit Build GUID.",
+				name        	: "orbitGUID"
+               	),
+        booleanParam(
+			    defaultValue    : true, 
+			    description     : 'Build on Linux', 
+			    name            : "BLD_LNX"
+		        )
+		 ])
+])
+env.BUILDVERSION=params.buildVersion
+cmdUsername=null
+cmdPassword=null
+buildnode(params.buildNodeLabel) {
+    	_VERSION_="670"
+    	_PRODUCTID_="AVEngine"
+	_TOOLSDIR_="E:\\Tools"
+	PLINK = "${_TOOLSDIR_}\\putty\\plink -ssh -l bserver "
+	PSCP = "${_TOOLSDIR_}\\putty\\pscp"
+	PSCP_SCP = "${_TOOLSDIR_}\\putty\\pscp -scp"
+	DOS2UNIX = "${_TOOLSDIR_}\\cygwin\\bin\\dos2unix"
+	CAT = "${_TOOLSDIR_}\\cygwin\\bin\\cat"
+	setPath="export PATH=/opt/setarch/bin:\$PATH"
+	BUILDFILES = "${env.WORKSPACE}\\${_PRODUCTID_}"
+	HELPER_LOCAL_FULLPATH = "${BUILDFILES}\\${_VERSION_}\\${params.releaseType}\\${env.BUILD_RECORD_ID}"
+	LNX_LOCAL_FULLPATH = "/home/bserver/Code/${_PRODUCTID_}/${_VERSION_}/${params.releaseType}/${env.BUILD_RECORD_ID}"
+	HOSTNAME="linux-suse10-avengine-orbit.beaeng.mfeeng.org"
+	buildExtension="perl build.pl -ball -r unix"
+
+	prebuild{
+		buildProfile.addGIT([
+			project: "/shared/AVEngine",
+			branch : params.branch,
+			target : "${HELPER_LOCAL_FULLPATH}"
+			])
+
+		cmdmkdir1="mkdir ${env.WORKSPACE}\\GitWork\\apilayer"
+		utils.silentCmdWithStatus(cmdmkdir1)
+        	cmdmkdir2="mkdir ${env.WORKSPACE}\\GitWork\\apilabel"
+		utils.silentCmdWithStatus(cmdmkdir2)
+
+		withCredentials([usernamePassword(credentialsId: 'ecmdb_local_cred', passwordVariable: 'pwd', usernameVariable: 'username')]) {
+						cmdUsername=username
+						cmdPassword=pwd
+						}
+
+		utils.runRobocopy([
+						src: "${HELPER_LOCAL_FULLPATH}\\source\\apilayer",
+						dest: "${env.WORKSPACE}\\GitWork\\apilayer",
+						file: "apilabel.h"
+						])
+		utils.runRobocopy([
+						src: "${HELPER_LOCAL_FULLPATH}",
+						dest: "${env.WORKSPACE}\\GitWork\\apilabel",
+						file: "apilabel.txt"
+						])
+
+		runSshCommand("rm -rf ${LNX_LOCAL_FULLPATH}")
+		runSshCommand("mkdir -p ${LNX_LOCAL_FULLPATH}")
+
+		syscmdSCP = "${PSCP_SCP} apilabel.h.unix bserver\\@${HOSTNAME}_:${LNX_LOCAL_FULLPATH}/source/apilayer/apilabel.h"
+		//utils.silentCmdWithStatus(syscmdSCP)
+	}
+    compile{
+        try{
+            buildKPIs([        
+				    buildCommand           : "${PLINK} ${HOSTNAME} \"cd ${LNX_LOCAL_FULLPATH} && ${setPath}\"",
+				    buildDir               : "${env.WORKSPACE}\\${_PRODUCTID_}",
+				    enableCoverity	   : params.runCoverity,
+				    buildLog               : "LNXbuild.log",
+				    errorString            : "BUILD FAIL"
+					])
+			}
+			catch(Exception e){
+				log.info("Some error in the BUILDKPI call please check")
+				sleep(20000)
+			}
+    }
+
+	prepackage(){
+        log.info("prepackage")
+		//Bring required files back from linux-suse10-avengine-orbit machine using PSCP or rsync
+		syscmdSCP2 = "${PSCP_SCP} apilabel.h.unix bserver\\@${HOSTNAME}_:${LNX_LOCAL_FULLPATH}/source/apilayer/apilabel.h"
+		//utils.silentCmdWithStatus(syscmdSCP2)
+
+
+		dir("${env.WORKSPACE}\\GitWork\\apilayer")
+			{
+			 buildProfile.stashForUpload([includes: "**", target:"Release"])
+			}
+		dir("${env.WORKSPACE}/Directory of the file with wildcards to be stashed")
+			{
+			 //buildProfile.stashForUpload([includes: "**.iso", target:"The directory structure to be reflected in the artifactory"])
+			 //buildProfile.stashForUpload([includes: "**.zip", target:"The directory structure to be reflected in the artifactory"])
+			}
+    }
+
+    packaging(){
+
+        log.info("packaging")
+    }
+
+    delivery(){
+        log.info("delivery")
+		buildProfile.uploadToArtifactory()
+		buildProfile.publishBuildInfo()
+
+		//remove the build directory after upload to artifactory
+		runSshCommand("rm -rf ${LNX_LOCAL_FULLPATH}")
+    }
+}
+
+def runSshCommand(executeCmd){
+	PLINK = "${_TOOLSDIR_}\\putty\\plink -ssh -l bserver "
+	PSCP = "${_TOOLSDIR_}\\putty\\pscp"
+	PSCP_SCP = "${_TOOLSDIR_}\\putty\\pscp -scp"
+	DOS2UNIX = "${_TOOLSDIR_}\\cygwin\\bin\\dos2unix"
+	CAT = "${_TOOLSDIR_}\\cygwin\\bin\\cat"
+	
+	sshExecute="${PLINK} -pw ${cmdPassword} ${HOSTNAME} ${executeCmd}"
+	retStatus=utils.silentCmdWithStatus(sshExecute)
+
+	if(retStatus==0){
+		log.info("Successfully executed the SSH command ${executeCmd}")
+	}
+	else{
+		log.info("Failed with error code ${retStatus}")
+		error("SSH Command failed to execute ${executeCmd}")
+	}
+}

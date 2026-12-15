@@ -1,0 +1,27 @@
+- name: Download Gradle
+  get_url:
+    url: https://files.orbit.corp.entsec.com/gradle/4.5.1/gradle-4.5.1-all.zip
+    dest: /tmp/gradle.zip
+    mode: '0644'
+
+- name: Init target folder for Gradle
+  file:
+    path: /opt/apps/gradle
+    state: directory
+
+- name: Extract gradle
+  unarchive:
+    src: /tmp/gradle.zip
+    dest: /opt/apps/gradle
+    remote_src: yes
+
+- name: Symlink gradle
+  file:
+    src: /opt/apps/gradle/gradle-4.5.1
+    dest: /opt/apps/gradle/current
+    state: link
+
+- name: Clean up download
+  file:
+    state: absent
+    path: /tmp/gradle.zip

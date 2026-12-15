@@ -1,0 +1,1502 @@
+diff --git a/RadarBackend/Controllers/ArtifactoryInstanceController.cs b/RadarBackend/Controllers/ArtifactoryInstanceController.cs
+index 60f2d6ea0..725cbe6cf 100644
+--- a/RadarBackend/Controllers/ArtifactoryInstanceController.cs
++++ b/RadarBackend/Controllers/ArtifactoryInstanceController.cs
+@@ -1,7 +1,7 @@
+ ?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Output;
+ using RadarBackend.Models.Output.Artifactory;
+ using RadarBackend.Services;
+diff --git a/RadarBackend/Controllers/BomController.cs b/RadarBackend/Controllers/BomController.cs
+index 41bef7f70..3ed3886fa 100644
+--- a/RadarBackend/Controllers/BomController.cs
++++ b/RadarBackend/Controllers/BomController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Bom;
+diff --git a/RadarBackend/Controllers/BuildConfigurationController.cs b/RadarBackend/Controllers/BuildConfigurationController.cs
+index fdde3f17a..101621927 100644
+--- a/RadarBackend/Controllers/BuildConfigurationController.cs
++++ b/RadarBackend/Controllers/BuildConfigurationController.cs
+@@ -1,7 +1,7 @@
+ ?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Local;
+ using RadarBackend.Models.Local.BuildConfiguration;
+diff --git a/RadarBackend/Controllers/BuildController.cs b/RadarBackend/Controllers/BuildController.cs
+index 3d0934a13..1be443578 100644
+--- a/RadarBackend/Controllers/BuildController.cs
++++ b/RadarBackend/Controllers/BuildController.cs
+@@ -4,7 +4,7 @@
+ using RadarBackend.Actions;
+ using RadarBackend.Attributes;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Helpers;
+ using RadarBackend.Libraries;
+diff --git a/RadarBackend/Controllers/BuildSigningController.cs b/RadarBackend/Controllers/BuildSigningController.cs
+index c82fb89b1..681cb5641 100644
+--- a/RadarBackend/Controllers/BuildSigningController.cs
++++ b/RadarBackend/Controllers/BuildSigningController.cs
+@@ -1,7 +1,7 @@
+ ?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Build;
+diff --git a/RadarBackend/Controllers/BuildSystemJobController.cs b/RadarBackend/Controllers/BuildSystemJobController.cs
+index 2016aa3c4..065f55a09 100644
+--- a/RadarBackend/Controllers/BuildSystemJobController.cs
++++ b/RadarBackend/Controllers/BuildSystemJobController.cs
+@@ -3,7 +3,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+@@ -13,7 +13,6 @@
+ using RadarBackend.Models.Local.Job;
+ using RadarBackend.Models.Local.Security;
+ using RadarBackend.Models.Output;
+-using RadarBackend.Models.Output.Build;
+ using RadarBackend.Models.Output.Job;
+ using RadarBackend.Security;
+ using RadarBackend.Services;
+diff --git a/RadarBackend/Controllers/BuildSystemMappingsController.cs b/RadarBackend/Controllers/BuildSystemMappingsController.cs
+index 5e036a3bd..3d44f206c 100644
+--- a/RadarBackend/Controllers/BuildSystemMappingsController.cs
++++ b/RadarBackend/Controllers/BuildSystemMappingsController.cs
+@@ -1,7 +1,7 @@
+ ?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Output;
+ using RadarBackend.Models.Output.Build;
+ using RadarBackend.Models.Output.Taxonomy;
+diff --git a/RadarBackend/Controllers/ComponentController.cs b/RadarBackend/Controllers/ComponentController.cs
+index 54c3b9b75..c0f37d801 100644
+--- a/RadarBackend/Controllers/ComponentController.cs
++++ b/RadarBackend/Controllers/ComponentController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+diff --git a/RadarBackend/Controllers/CoverityController.cs b/RadarBackend/Controllers/CoverityController.cs
+index c8840d6b9..53584303a 100644
+--- a/RadarBackend/Controllers/CoverityController.cs
++++ b/RadarBackend/Controllers/CoverityController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.KPI;
+diff --git a/RadarBackend/Controllers/CredentialController.cs b/RadarBackend/Controllers/CredentialController.cs
+index fbc8b15b5..d7293efae 100644
+--- a/RadarBackend/Controllers/CredentialController.cs
++++ b/RadarBackend/Controllers/CredentialController.cs
+@@ -3,7 +3,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Local.Credential;
+ using RadarBackend.Models.Local.Security;
+diff --git a/RadarBackend/Controllers/DockerImageController.cs b/RadarBackend/Controllers/DockerImageController.cs
+index 33cb20898..b419c93b6 100644
+--- a/RadarBackend/Controllers/DockerImageController.cs
++++ b/RadarBackend/Controllers/DockerImageController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local;
+diff --git a/RadarBackend/Controllers/InterOpController.cs b/RadarBackend/Controllers/InterOpController.cs
+index 2657fad7e..a74a944fe 100644
+--- a/RadarBackend/Controllers/InterOpController.cs
++++ b/RadarBackend/Controllers/InterOpController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.InterOp;
+diff --git a/RadarBackend/Controllers/JobTriggerConfigController.cs b/RadarBackend/Controllers/JobTriggerConfigController.cs
+index 909ef15b4..326ddc907 100644
+--- a/RadarBackend/Controllers/JobTriggerConfigController.cs
++++ b/RadarBackend/Controllers/JobTriggerConfigController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Local;
+ using RadarBackend.Models.Local.Security;
+diff --git a/RadarBackend/Controllers/MembershipController.cs b/RadarBackend/Controllers/MembershipController.cs
+index 33280d0ba..339c63f03 100644
+--- a/RadarBackend/Controllers/MembershipController.cs
++++ b/RadarBackend/Controllers/MembershipController.cs
+@@ -5,7 +5,7 @@
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+diff --git a/RadarBackend/Controllers/ProductController.cs b/RadarBackend/Controllers/ProductController.cs
+index bb1074989..9d2081bce 100644
+--- a/RadarBackend/Controllers/ProductController.cs
++++ b/RadarBackend/Controllers/ProductController.cs
+@@ -3,7 +3,7 @@
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Helpers;
+ using RadarBackend.Libraries;
+diff --git a/RadarBackend/Controllers/ProvisioningController.cs b/RadarBackend/Controllers/ProvisioningController.cs
+index cd8d39ceb..f44dcdac7 100644
+--- a/RadarBackend/Controllers/ProvisioningController.cs
++++ b/RadarBackend/Controllers/ProvisioningController.cs
+@@ -1,8 +1,8 @@
+-using System.ComponentModel.DataAnnotations;
++?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Local.Provision;
+diff --git a/RadarBackend/Controllers/SigningController.cs b/RadarBackend/Controllers/SigningController.cs
+index d3270c1f9..5e0f28f45 100644
+--- a/RadarBackend/Controllers/SigningController.cs
++++ b/RadarBackend/Controllers/SigningController.cs
+@@ -1,7 +1,7 @@
+ ?using System.ComponentModel.DataAnnotations;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local;
+diff --git a/RadarBackend/Controllers/TestController.cs b/RadarBackend/Controllers/TestController.cs
+index 8f9d16094..21fd0c763 100644
+--- a/RadarBackend/Controllers/TestController.cs
++++ b/RadarBackend/Controllers/TestController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Security;
+diff --git a/RadarBackend/Controllers/VerDirController.cs b/RadarBackend/Controllers/VerDirController.cs
+index 61872f6f4..0c6657cbc 100644
+--- a/RadarBackend/Controllers/VerDirController.cs
++++ b/RadarBackend/Controllers/VerDirController.cs
+@@ -2,7 +2,7 @@
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Filters;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.KPI;
+diff --git a/RadarBackend/Controllers/VersionController.cs b/RadarBackend/Controllers/VersionController.cs
+index 61410134c..c68a277f6 100644
+--- a/RadarBackend/Controllers/VersionController.cs
++++ b/RadarBackend/Controllers/VersionController.cs
+@@ -1,7 +1,7 @@
+-using System.Reflection;
++?using System.Reflection;
+ using Microsoft.AspNetCore.Authorization;
+ using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Services;
+ 
+ namespace RadarBackend.Controllers
+diff --git a/RadarBackend/Exceptions/BadRequestException.cs b/RadarBackend/Exceptions/BadRequestException.cs
+deleted file mode 100644
+index 05d169e4b..000000000
+--- a/RadarBackend/Exceptions/BadRequestException.cs
++++ /dev/null
+@@ -1,11 +0,0 @@
+-?namespace RadarBackend.Exceptions
+-{
+-    public class BadRequestException : Exception
+-    {
+-        public BadRequestException()
+-            : base("Bad request") { }
+-
+-        public BadRequestException(string message)
+-            : base(message) { }
+-    }
+-}
+diff --git a/RadarBackend/Exceptions/ConflictException.cs b/RadarBackend/Exceptions/ConflictException.cs
+deleted file mode 100644
+index a4af6b456..000000000
+--- a/RadarBackend/Exceptions/ConflictException.cs
++++ /dev/null
+@@ -1,11 +0,0 @@
+-?namespace RadarBackend.Exceptions
+-{
+-    public class ConflictException : Exception
+-    {
+-        public ConflictException(string message)
+-            : base(message) { }
+-
+-        public ConflictException(string message, Exception innerException)
+-            : base(message, innerException) { }
+-    }
+-}
+diff --git a/RadarBackend/Exceptions/ForbiddenException.cs b/RadarBackend/Exceptions/ForbiddenException.cs
+deleted file mode 100644
+index b8d4b1082..000000000
+--- a/RadarBackend/Exceptions/ForbiddenException.cs
++++ /dev/null
+@@ -1,11 +0,0 @@
+-?namespace RadarBackend.Exceptions
+-{
+-    public class ForbiddenException : Exception
+-    {
+-        public ForbiddenException()
+-            : base("Forbidden.") { }
+-
+-        public ForbiddenException(string message)
+-            : base(message) { }
+-    }
+-}
+diff --git a/RadarBackend/Exceptions/IRadarException.cs b/RadarBackend/Exceptions/IRadarException.cs
+new file mode 100644
+index 000000000..6d295d540
+--- /dev/null
++++ b/RadarBackend/Exceptions/IRadarException.cs
+@@ -0,0 +1,10 @@
++?using System.Net;
++
++namespace RadarBackend.Exceptions
++{
++    public interface IRadarException
++    {
++        LogLevel Severity { get; }
++        HttpStatusCode StatusCode { get; }
++    }
++}
+diff --git a/RadarBackend/Exceptions/PropertyInModelException.cs b/RadarBackend/Exceptions/PropertyInModelException.cs
+deleted file mode 100644
+index e1009df85..000000000
+--- a/RadarBackend/Exceptions/PropertyInModelException.cs
++++ /dev/null
+@@ -1,10 +0,0 @@
+-?namespace RadarBackend.Exceptions
+-{
+-    public class PropertyInModelException : Exception
+-    {
+-        public PropertyInModelException() { }
+-
+-        public PropertyInModelException(string message)
+-            : base(message) { }
+-    }
+-}
+diff --git a/RadarBackend/Exceptions/SecurityException.cs b/RadarBackend/Exceptions/SecurityException.cs
+deleted file mode 100644
+index 5440c2ef8..000000000
+--- a/RadarBackend/Exceptions/SecurityException.cs
++++ /dev/null
+@@ -1,13 +0,0 @@
+-?namespace RadarBackend.Exceptions
+-{
+-    public class SecurityException : Exception
+-    {
+-        public SecurityException() { }
+-
+-        public SecurityException(string message)
+-            : base(message) { }
+-
+-        public SecurityException(string message, Exception inner)
+-            : base(message, inner) { }
+-    }
+-}
+diff --git a/RadarBackend/Exceptions/AlreadyExistsException.cs b/RadarBackend/Exceptions/impl/AlreadyExistsException.cs
+similarity index 86%
+rename from RadarBackend/Exceptions/AlreadyExistsException.cs
+rename to RadarBackend/Exceptions/impl/AlreadyExistsException.cs
+index e79cb56a1..f9b60a074 100644
+--- a/RadarBackend/Exceptions/AlreadyExistsException.cs
++++ b/RadarBackend/Exceptions/impl/AlreadyExistsException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class AlreadyExistsException : BadRequestException
+     {
+diff --git a/RadarBackend/Exceptions/impl/BadRequestException.cs b/RadarBackend/Exceptions/impl/BadRequestException.cs
+new file mode 100644
+index 000000000..415596607
+--- /dev/null
++++ b/RadarBackend/Exceptions/impl/BadRequestException.cs
+@@ -0,0 +1,16 @@
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
++{
++    public class BadRequestException : Exception, IRadarException
++    {
++        public LogLevel Severity => LogLevel.Information;
++        public HttpStatusCode StatusCode => HttpStatusCode.BadRequest;
++
++        public BadRequestException()
++            : base("Bad request") { }
++
++        public BadRequestException(string message)
++            : base(message) { }
++    }
++}
+diff --git a/RadarBackend/Exceptions/BomIsLockedException.cs b/RadarBackend/Exceptions/impl/BomIsLockedException.cs
+similarity index 81%
+rename from RadarBackend/Exceptions/BomIsLockedException.cs
+rename to RadarBackend/Exceptions/impl/BomIsLockedException.cs
+index 0e472803b..e13a06c10 100644
+--- a/RadarBackend/Exceptions/BomIsLockedException.cs
++++ b/RadarBackend/Exceptions/impl/BomIsLockedException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class BomIsLockedException : BadRequestException
+     {
+diff --git a/RadarBackend/Exceptions/BomNotFound.cs b/RadarBackend/Exceptions/impl/BomNotFound.cs
+similarity index 81%
+rename from RadarBackend/Exceptions/BomNotFound.cs
+rename to RadarBackend/Exceptions/impl/BomNotFound.cs
+index 37f44bc22..b988cc10f 100644
+--- a/RadarBackend/Exceptions/BomNotFound.cs
++++ b/RadarBackend/Exceptions/impl/BomNotFound.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class BomNotFoundException : NotFoundException
+     {
+diff --git a/RadarBackend/Exceptions/BranchMissingException.cs b/RadarBackend/Exceptions/impl/BranchMissingException.cs
+similarity index 82%
+rename from RadarBackend/Exceptions/BranchMissingException.cs
+rename to RadarBackend/Exceptions/impl/BranchMissingException.cs
+index 27aee113a..90f01e37c 100644
+--- a/RadarBackend/Exceptions/BranchMissingException.cs
++++ b/RadarBackend/Exceptions/impl/BranchMissingException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class BranchMissingException : BadRequestException
+     {
+diff --git a/RadarBackend/Exceptions/BuildNotFoundException.cs b/RadarBackend/Exceptions/impl/BuildNotFoundException.cs
+similarity index 78%
+rename from RadarBackend/Exceptions/BuildNotFoundException.cs
+rename to RadarBackend/Exceptions/impl/BuildNotFoundException.cs
+index e5425fec5..7c894cd80 100644
+--- a/RadarBackend/Exceptions/BuildNotFoundException.cs
++++ b/RadarBackend/Exceptions/impl/BuildNotFoundException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class BuildNotFoundException : NotFoundException
+     {
+diff --git a/RadarBackend/Exceptions/impl/ConflictException.cs b/RadarBackend/Exceptions/impl/ConflictException.cs
+new file mode 100644
+index 000000000..75b012dfb
+--- /dev/null
++++ b/RadarBackend/Exceptions/impl/ConflictException.cs
+@@ -0,0 +1,16 @@
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
++{
++    public class ConflictException : Exception, IRadarException
++    {
++        public LogLevel Severity => LogLevel.Warning;
++        public HttpStatusCode StatusCode => HttpStatusCode.Conflict;
++
++        public ConflictException(string message)
++            : base(message) { }
++
++        public ConflictException(string message, Exception innerException)
++            : base(message, innerException) { }
++    }
++}
+diff --git a/RadarBackend/Exceptions/impl/ForbiddenException.cs b/RadarBackend/Exceptions/impl/ForbiddenException.cs
+new file mode 100644
+index 000000000..226114f8b
+--- /dev/null
++++ b/RadarBackend/Exceptions/impl/ForbiddenException.cs
+@@ -0,0 +1,16 @@
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
++{
++    public class ForbiddenException : Exception, IRadarException
++    {
++        public LogLevel Severity => LogLevel.Warning;
++        public HttpStatusCode StatusCode => HttpStatusCode.Forbidden;
++
++        public ForbiddenException()
++            : base("Forbidden.") { }
++
++        public ForbiddenException(string message)
++            : base(message) { }
++    }
++}
+diff --git a/RadarBackend/Exceptions/InvalidServerStatusException.cs b/RadarBackend/Exceptions/impl/InvalidServerStatusException.cs
+similarity index 88%
+rename from RadarBackend/Exceptions/InvalidServerStatusException.cs
+rename to RadarBackend/Exceptions/impl/InvalidServerStatusException.cs
+index 71079b2d8..5994ecfb2 100644
+--- a/RadarBackend/Exceptions/InvalidServerStatusException.cs
++++ b/RadarBackend/Exceptions/impl/InvalidServerStatusException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class InvalidServerStatusException : BadRequestException
+     {
+diff --git a/RadarBackend/Exceptions/NotFoundException.cs b/RadarBackend/Exceptions/impl/NotFoundException.cs
+similarity index 62%
+rename from RadarBackend/Exceptions/NotFoundException.cs
+rename to RadarBackend/Exceptions/impl/NotFoundException.cs
+index 861a370fc..5aec4f8b9 100644
+--- a/RadarBackend/Exceptions/NotFoundException.cs
++++ b/RadarBackend/Exceptions/impl/NotFoundException.cs
+@@ -1,7 +1,11 @@
+-?namespace RadarBackend.Exceptions
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
+ {
+-    public class NotFoundException : Exception
++    public class NotFoundException : Exception, IRadarException
+     {
++        public LogLevel Severity => LogLevel.Information;
++        public HttpStatusCode StatusCode => HttpStatusCode.NotFound;
+         public NotFoundException()
+             : base("Not found") { }
+ 
+diff --git a/RadarBackend/Exceptions/impl/PropertyInModelException.cs b/RadarBackend/Exceptions/impl/PropertyInModelException.cs
+new file mode 100644
+index 000000000..b1f3f2333
+--- /dev/null
++++ b/RadarBackend/Exceptions/impl/PropertyInModelException.cs
+@@ -0,0 +1,15 @@
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
++{
++    public class PropertyInModelException : Exception, IRadarException
++    {
++        public LogLevel Severity => LogLevel.Warning;
++        public HttpStatusCode StatusCode => HttpStatusCode.BadRequest;
++
++        public PropertyInModelException() { }
++
++        public PropertyInModelException(string message)
++            : base(message) { }
++    }
++}
+diff --git a/RadarBackend/Exceptions/RestrictedGroupException.cs b/RadarBackend/Exceptions/impl/RestrictedGroupException.cs
+similarity index 81%
+rename from RadarBackend/Exceptions/RestrictedGroupException.cs
+rename to RadarBackend/Exceptions/impl/RestrictedGroupException.cs
+index 1929f8e3b..51525bcd9 100644
+--- a/RadarBackend/Exceptions/RestrictedGroupException.cs
++++ b/RadarBackend/Exceptions/impl/RestrictedGroupException.cs
+@@ -1,4 +1,4 @@
+-?namespace RadarBackend.Exceptions
++?namespace RadarBackend.Exceptions.impl
+ {
+     public class RestrictedGroupException : BadRequestException
+     {
+diff --git a/RadarBackend/Exceptions/RetainedWithErrorsException.cs b/RadarBackend/Exceptions/impl/RetainedWithErrorsException.cs
+similarity index 51%
+rename from RadarBackend/Exceptions/RetainedWithErrorsException.cs
+rename to RadarBackend/Exceptions/impl/RetainedWithErrorsException.cs
+index 51541394a..f99877530 100644
+--- a/RadarBackend/Exceptions/RetainedWithErrorsException.cs
++++ b/RadarBackend/Exceptions/impl/RetainedWithErrorsException.cs
+@@ -1,11 +1,13 @@
+ ?using RadarBackend.Models.Output.Build;
++using System.Net;
+ 
+-namespace RadarBackend.Exceptions
++namespace RadarBackend.Exceptions.impl
+ {
+-    public class RetainedWithErrorsException : Exception
++    public class RetainedWithErrorsException : Exception, IRadarException
+     {
++        public LogLevel Severity => LogLevel.Warning;
++        public HttpStatusCode StatusCode => HttpStatusCode.BadRequest;
+         public IEnumerable<BuildMilestoneActionDto> Actions { get; set; }
+-
+         public RetainedWithErrorsException(IEnumerable<BuildMilestoneActionDto> actions)
+             : base()
+         {
+diff --git a/RadarBackend/Exceptions/UnauthorizedException.cs b/RadarBackend/Exceptions/impl/UnauthorizedException.cs
+similarity index 52%
+rename from RadarBackend/Exceptions/UnauthorizedException.cs
+rename to RadarBackend/Exceptions/impl/UnauthorizedException.cs
+index 6fa78966a..00586d101 100644
+--- a/RadarBackend/Exceptions/UnauthorizedException.cs
++++ b/RadarBackend/Exceptions/impl/UnauthorizedException.cs
+@@ -1,7 +1,11 @@
+-?namespace RadarBackend.Exceptions
++?using System.Net;
++
++namespace RadarBackend.Exceptions.impl
+ {
+-    public class UnauthorizedException : Exception
++    public class UnauthorizedException : Exception, IRadarException
+     {
++        public HttpStatusCode StatusCode => HttpStatusCode.Unauthorized;
++        public LogLevel Severity => LogLevel.Warning;
+         public UnauthorizedException(string? username = null)
+             : base(
+                 string.IsNullOrEmpty(username)
+diff --git a/RadarBackend/Filters/DuplicateFilter.cs b/RadarBackend/Filters/DuplicateFilter.cs
+index 61e00e36d..8256a8174 100644
+--- a/RadarBackend/Filters/DuplicateFilter.cs
++++ b/RadarBackend/Filters/DuplicateFilter.cs
+@@ -1,7 +1,7 @@
+ ?using Microsoft.AspNetCore.Mvc.Filters;
+ using Microsoft.Data.SqlClient;
+ using Microsoft.EntityFrameworkCore;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ 
+ namespace RadarBackend.Filters
+ {
+diff --git a/RadarBackend/Filters/LoggingAndExceptionFilter.cs b/RadarBackend/Filters/LoggingAndExceptionFilter.cs
+index e3e523d08..19391cd85 100644
+--- a/RadarBackend/Filters/LoggingAndExceptionFilter.cs
++++ b/RadarBackend/Filters/LoggingAndExceptionFilter.cs
+@@ -6,35 +6,38 @@
+ using RadarBackend.Attributes;
+ using RadarBackend.Configuration;
+ using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ 
+ namespace RadarBackend.Filters
+ {
+     public class LoggingAndExceptionFilter : ActionFilterAttribute, IExceptionFilter
+     {
+-        private static void Info(HttpContext context, string message, int? buildRecordId)
++        private static void Info(HttpContext context, string message, int buildRecordId)
+         {
+             var logger = context.RequestServices.GetRequiredService<ILoggerWrapper<LoggingAndExceptionFilter>>();
+-            if (buildRecordId is int value)
+-            {
+-                logger.Info(message, value);
+-            }
+-            else
+-            {
+-                logger.Info(message);
+-            }
++            logger.Info(message, buildRecordId);
+         }
+ 
+-        private static void Error(HttpContext context, string message, Exception error, int? buildRecordId)
++        private static void LogException(HttpContext context, string message, Exception error, int buildRecordId)
+         {
+             var logger = context.RequestServices.GetRequiredService<ILoggerWrapper<LoggingAndExceptionFilter>>();
+-            if (buildRecordId is int value)
++            var severity = LogLevel.Error;
++            if (error is IRadarException e)
++            {
++                severity = e.Severity;
++            }
++            if (severity == LogLevel.Information)
++            {
++                logger.Info(message, error, buildRecordId);
++            }
++            else if (severity == LogLevel.Warning)
+             {
+-                logger.Error(message, error, value);
++                logger.Warn(message, error, buildRecordId);
+             }
+             else
+             {
+-                logger.Error(message, error);
++                logger.Error(message, error, buildRecordId);
+             }
+         }
+ 
+@@ -56,23 +59,6 @@ public override void OnActionExecuting(ActionExecutingContext context)
+             base.OnActionExecuting(context);
+         }
+ 
+-        public override void OnActionExecuted(ActionExecutedContext context)
+-        {
+-            var controller = context.ActionDescriptor.RouteValues["controller"];
+-            if (controller == null)
+-            {
+-                throw new ArgumentNullException("controller");
+-            }
+-            var action = context.ActionDescriptor.RouteValues["action"];
+-            if (action == null)
+-            {
+-                throw new ArgumentNullException("action");
+-            }
+-            var buildRecordId = GetBuildRecordId(context);
+-            Info(context.HttpContext, string.Format("Finished - {0}.{1}", controller, action), buildRecordId);
+-            base.OnActionExecuted(context);
+-        }
+-
+         private static string GetParameters(ActionExecutingContext context)
+         {
+             try
+@@ -130,49 +116,16 @@ public void OnException(ExceptionContext context)
+                 message = new { Error = context.Exception.Message, Stack = context.Exception.StackTrace };
+             }
+             var code = HttpStatusCode.InternalServerError;
+-            if (context.Exception is BadRequestException)
++            if (context.Exception is RetainedWithErrorsException retainedWithErrorsException)
+             {
+-                Error(context.HttpContext, "Bad request.", context.Exception, buildRecordId);
++                LogException(context.HttpContext, "Retained with errors.", context.Exception, buildRecordId);
+                 context.ExceptionHandled = true;
+                 code = HttpStatusCode.BadRequest;
++                message = retainedWithErrorsException.Actions;
+             }
+-            else if (context.Exception is ForbiddenException)
+-            {
+-                Error(context.HttpContext, "Forbidden.", context.Exception, buildRecordId);
+-                context.ExceptionHandled = true;
+-                code = HttpStatusCode.Forbidden;
+-            }
+-            else if (context.Exception is UnauthorizedException)
+-            {
+-                Error(context.HttpContext, "Unauthorized.", context.Exception, buildRecordId);
+-                context.ExceptionHandled = true;
+-                code = HttpStatusCode.Unauthorized;
+-            }
+-            else if (context.Exception is NotFoundException)
+-            {
+-                Error(context.HttpContext, "Not found.", context.Exception, buildRecordId);
+-                context.ExceptionHandled = true;
+-                code = HttpStatusCode.NotFound;
+-            }
+-            else if (context.Exception is ConflictException)
+-            {
+-                Error(context.HttpContext, "Conflict.", context.Exception, buildRecordId);
+-                context.ExceptionHandled = true;
+-                code = HttpStatusCode.Conflict;
+-            }
+-            else if (context.Exception is RetainedWithErrorsException)
+-            {
+-                Error(context.HttpContext, "Retained with errors.", context.Exception, buildRecordId);
+-                context.ExceptionHandled = true;
+-                code = HttpStatusCode.BadRequest;
+-                // Special case where we will return the build milestone actions as payload instead of an error message
+-                message = ((RetainedWithErrorsException)context.Exception).Actions;
+-            }
+-            // Add the response of the failed web request to the payload being returned.
+-            // But only for DEV builds.
+             else if (!configuration.IsProd && context.Exception is WebException webException)
+             {
+-                Error(context.HttpContext, "Web exception.", webException, buildRecordId);
++                LogException(context.HttpContext, "Web exception.", webException, buildRecordId);
+                 context.ExceptionHandled = true;
+                 var exception = webException.Response;
+                 if (exception != null)
+@@ -186,12 +139,23 @@ public void OnException(ExceptionContext context)
+                     };
+                 }
+             }
++            else if (context.Exception is IRadarException radarException)
++            {
++                LogException(context.HttpContext, context.Exception.Message, context.Exception, buildRecordId);
++                context.ExceptionHandled = true;
++                code = radarException.StatusCode;
++            }
++            else
++            {
++                LogException(context.HttpContext, "Internal server error.", context.Exception, buildRecordId);
++                context.ExceptionHandled = true;
++            }
+             var response = context.HttpContext.Response;
+             response.StatusCode = (int)code;
+             response.WriteAsJsonAsync(message);
+         }
+ 
+-        private static int? GetBuildRecordId(FilterContext context)
++        private static int GetBuildRecordId(FilterContext context)
+         {
+             IDictionary<string, object?> arguments;
+             if (context is ActionExecutingContext actionContext)
+@@ -204,7 +168,7 @@ public void OnException(ExceptionContext context)
+             }
+             else
+             {
+-                return null;
++                return 0;
+             }
+             foreach (var argument in arguments)
+             {
+@@ -217,7 +181,7 @@ public void OnException(ExceptionContext context)
+                     }
+                     catch
+                     {
+-                        return null;
++                        return 0;
+                     }
+                 }
+                 else if (argument.Value != null)
+@@ -237,13 +201,13 @@ public void OnException(ExceptionContext context)
+                             }
+                             catch
+                             {
+-                                return null;
++                                return 0;
+                             }
+                         }
+                     }
+                 }
+             }
+-            return null;
++            return 0;
+         }
+     }
+ }
+diff --git a/RadarBackend/Helpers/GcpLogFormatter.cs b/RadarBackend/Helpers/GcpLogFormatter.cs
+new file mode 100644
+index 000000000..f7164246a
+--- /dev/null
++++ b/RadarBackend/Helpers/GcpLogFormatter.cs
+@@ -0,0 +1,140 @@
++?using System.Text.Json;
++using Serilog.Events;
++using Serilog.Formatting;
++using Serilog.Formatting.Json;
++
++namespace RadarBackend.Helpers;
++
++/// <summary>
++/// Formats Serilog log events into GCP structured JSON.
++/// Flattens custom scopes, enforces camel case keys, and formats HTTP request summaries.
++/// </summary>
++public class GcpLogFormatter : ITextFormatter
++{
++    private readonly JsonValueFormatter valueFormatter = new JsonValueFormatter();
++
++    /// <summary>
++    /// Formats the log event into a single-line JSON object and writes it to the output stream.
++    /// </summary>
++    /// <param name="logEvent">The log event to format.</param>
++    /// <param name="output">The output stream.</param>
++    public void Format(LogEvent logEvent, TextWriter output)
++    {
++        output.Write("{");
++        WriteJsonProperty(output, "message", logEvent.RenderMessage());
++        output.Write(",");
++        WriteJsonProperty(output, "severity", GetGcpSeverity(logEvent.Level));
++        output.Write(",");
++        WriteJsonProperty(output, "timestamp", logEvent.Timestamp.ToString("o"));
++        if (logEvent.Exception != null)
++        {
++            output.Write(",");
++            WriteJsonProperty(output, "exception", logEvent.Exception.ToString());
++        }
++        bool isRequestSummaryLog =
++            logEvent.Properties.ContainsKey("RequestMethod")
++            && logEvent.Properties.ContainsKey("StatusCode")
++            && logEvent.Properties.ContainsKey("Elapsed");
++        foreach (var property in logEvent.Properties)
++        {
++            if (
++                isRequestSummaryLog
++                && (
++                    property.Key == "RequestMethod"
++                    || property.Key == "RequestPath"
++                    || property.Key == "StatusCode"
++                    || property.Key == "Elapsed"
++                )
++            )
++            {
++                continue;
++            }
++            output.Write(",");
++            var camelCaseKey = ToCamelCase(property.Key);
++            output.Write($"\"{camelCaseKey}\":");
++            valueFormatter.Format(property.Value, output);
++        }
++        if (isRequestSummaryLog)
++        {
++            var method = GetScalarString(logEvent, "RequestMethod");
++            var path = GetScalarString(logEvent, "RequestPath");
++            var statusCode = GetScalarString(logEvent, "StatusCode");
++            var elapsedMs = GetScalarDouble(logEvent, "Elapsed");
++            var latency = (elapsedMs / 1000.0).ToString("0.0000") + "s";
++            output.Write($",\"httpRequest\":{{");
++            output.Write($"\"requestMethod\":{JsonSerializer.Serialize(method)},");
++            output.Write($"\"requestUrl\":{JsonSerializer.Serialize(path)},");
++            output.Write($"\"status\":{statusCode},");
++            output.Write($"\"latency\":{JsonSerializer.Serialize(latency)}");
++            output.Write("}");
++        }
++        output.WriteLine("}");
++    }
++
++    /// <summary>
++    /// Safely extracts a string value from a log event property.
++    /// </summary>
++    /// <param name="logEvent">The log event.</param>
++    /// <param name="key">The property key to extract.</param>
++    /// <returns>The string value or an empty string if not found.</returns>
++    private static string GetScalarString(LogEvent logEvent, string key)
++    {
++        if (logEvent.Properties.TryGetValue(key, out var value) && value is ScalarValue scalar)
++            return scalar.Value?.ToString() ?? "";
++        return "";
++    }
++
++    /// <summary>
++    /// Safely extracts a string value from a log event property.
++    /// </summary>
++    /// <param name="logEvent">The log event.</param>
++    /// <param name="key">The property key to extract.</param>
++    /// <returns>The string value or an empty string if not found.</returns>
++    private static double GetScalarDouble(LogEvent logEvent, string key)
++    {
++        if (logEvent.Properties.TryGetValue(key, out var value) && value is ScalarValue scalar && scalar.Value is double d)
++            return d;
++        return 0;
++    }
++
++    /// <summary>
++    /// Maps a log event level to a GCP severity string.
++    /// </summary>
++    /// <param name="level">The log level.</param>
++    /// <returns>A GCP severity string</returns>
++    private static string GetGcpSeverity(LogEventLevel level) =>
++        level switch
++        {
++            LogEventLevel.Information => "INFO",
++            LogEventLevel.Warning => "WARNING",
++            LogEventLevel.Error => "ERROR",
++            LogEventLevel.Fatal => "CRITICAL",
++            _ => "DEBUG",
++        };
++
++    /// <summary>
++    /// Writes a safely serialized JSON key-value pair to the output stream.
++    /// </summary>
++    /// <param name="output">The output stream.</param>
++    /// <param name="key">The JSON property key.</param>
++    /// <param name="value">The string value to serialize.</param>
++    private static void WriteJsonProperty(TextWriter output, string key, string value)
++    {
++        output.Write($"\"{key}\":");
++        output.Write(JsonSerializer.Serialize(value));
++    }
++
++    /// <summary>
++    /// Converts a string to camelCase format.
++    /// </summary>
++    /// <param name="key">The string to convert.</param>
++    /// <returns>The formatted camelCase string.</returns>
++    private static string ToCamelCase(string key)
++    {
++        if (string.IsNullOrEmpty(key))
++            return key;
++        if (key.Length == 1)
++            return key.ToLowerInvariant();
++        return char.ToLowerInvariant(key[0]) + key.Substring(1);
++    }
++}
+diff --git a/RadarBackend/Libraries/impl/AuthorizationHelper.cs b/RadarBackend/Libraries/impl/AuthorizationHelper.cs
+index c141f3c51..8becab86e 100644
+--- a/RadarBackend/Libraries/impl/AuthorizationHelper.cs
++++ b/RadarBackend/Libraries/impl/AuthorizationHelper.cs
+@@ -3,7 +3,7 @@
+ using Microsoft.AspNetCore.Mvc.Controllers;
+ using Microsoft.AspNetCore.Mvc.Filters;
+ using RadarBackend.Attributes;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Local.Security;
+ using RadarBackend.Repositories;
+ 
+diff --git a/RadarBackend/Libraries/impl/BackendHelper.cs b/RadarBackend/Libraries/impl/BackendHelper.cs
+index 202f3ca05..e4ee138c5 100644
+--- a/RadarBackend/Libraries/impl/BackendHelper.cs
++++ b/RadarBackend/Libraries/impl/BackendHelper.cs
+@@ -2,7 +2,7 @@
+ using System.Text.RegularExpressions;
+ using Microsoft.Extensions.Primitives;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Artifact;
+ using RadarBackend.Models.Local.Build;
+diff --git a/RadarBackend/Libraries/impl/JobConfig/Traits/DiscoveryTrait.cs b/RadarBackend/Libraries/impl/JobConfig/Traits/DiscoveryTrait.cs
+index f13e30c93..cc5a2448f 100644
+--- a/RadarBackend/Libraries/impl/JobConfig/Traits/DiscoveryTrait.cs
++++ b/RadarBackend/Libraries/impl/JobConfig/Traits/DiscoveryTrait.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Jenkins;
+ 
+diff --git a/RadarBackend/Libraries/impl/LoggerWrapper.cs b/RadarBackend/Libraries/impl/LoggerWrapper.cs
+index ba5e2dd19..475c1e25d 100644
+--- a/RadarBackend/Libraries/impl/LoggerWrapper.cs
++++ b/RadarBackend/Libraries/impl/LoggerWrapper.cs
+@@ -2,37 +2,34 @@
+ 
+ namespace RadarBackend.Libraries.impl
+ {
+-    public class LoggerWrapper<T>(ILogger<T> logger, IHttpContextAccessor context, IClaimHandler claimHandler, TimeProvider timeProvider)
+-        : ILoggerWrapper<T>
++    public class LoggerWrapper<T>(ILogger<T> logger, IHttpContextAccessor context, IClaimHandler claimHandler) : ILoggerWrapper<T>
+     {
+-        private object[] FormatLog(string message, int? buildRecordId)
++        private Dictionary<string, object> GetScope(int buildRecordId)
+         {
+-            string user;
+-            string id;
++            var scope = new Dictionary<string, object>();
+             try
+             {
+-                user = claimHandler.GetLoggedInUsername();
++                scope["userName"] = claimHandler.GetLoggedInUsername();
+             }
+             catch (Exception)
+             {
+-                user = string.Empty;
++                scope["userName"] = string.Empty;
+             }
+             try
+             {
+-                id = claimHandler.GetTokenId();
++                scope["tokenId"] = claimHandler.GetTokenId();
+             }
+             catch (Exception)
+             {
+-                id = string.Empty;
++                scope["tokenId"] = string.Empty;
+             }
+-
+             var ip = context.HttpContext?.Request?.Headers["X-Real-IP"].ToString();
+-            if (string.IsNullOrEmpty(ip))
++            scope["httpRequest"] = new Dictionary<string, object> { { "remoteIp", string.IsNullOrEmpty(ip) ? "unknown" : ip } };
++            if (buildRecordId > 0)
+             {
+-                ip = "unknown";
++                scope["buildRecordId"] = buildRecordId;
+             }
+-            var timestamp = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ");
+-            return new object[] { timestamp, id, ip, user, buildRecordId ?? 0, message };
++            return scope;
+         }
+ 
+         public void Info(string message)
+@@ -42,7 +39,10 @@ public void Info(string message)
+ 
+         public void Info(string message, int buildRecordId)
+         {
+-            logger.LogInformation("[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}", FormatLog(message, buildRecordId));
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogInformation(message);
++            }
+         }
+ 
+         public void Info(string message, Exception exception)
+@@ -52,11 +52,10 @@ public void Info(string message, Exception exception)
+ 
+         public void Info(string message, Exception exception, int buildRecordId)
+         {
+-            logger.LogInformation(
+-                exception,
+-                "[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}",
+-                FormatLog(message, buildRecordId)
+-            );
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogInformation(exception, message);
++            }
+         }
+ 
+         public void Warn(string message)
+@@ -66,7 +65,10 @@ public void Warn(string message)
+ 
+         public void Warn(string message, int buildRecordId)
+         {
+-            logger.LogWarning("[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}", FormatLog(message, buildRecordId));
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogWarning(message);
++            }
+         }
+ 
+         public void Warn(string message, Exception exception)
+@@ -76,11 +78,10 @@ public void Warn(string message, Exception exception)
+ 
+         public void Warn(string message, Exception exception, int buildRecordId)
+         {
+-            logger.LogWarning(
+-                exception,
+-                "[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}",
+-                FormatLog(message, buildRecordId)
+-            );
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogWarning(exception, message);
++            }
+         }
+ 
+         public void Error(string message)
+@@ -90,7 +91,10 @@ public void Error(string message)
+ 
+         public void Error(string message, int buildRecordId)
+         {
+-            logger.LogError("[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}", FormatLog(message, buildRecordId));
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogError(message);
++            }
+         }
+ 
+         public void Error(string message, Exception exception)
+@@ -100,11 +104,10 @@ public void Error(string message, Exception exception)
+ 
+         public void Error(string message, Exception exception, int buildRecordId)
+         {
+-            logger.LogError(
+-                exception,
+-                "[{timestamp}] [{ip}] [{id}] [{user}] [{buildRecordId}] {message}",
+-                FormatLog(message, buildRecordId)
+-            );
++            using (logger.BeginScope(GetScope(buildRecordId)))
++            {
++                logger.LogError(exception, message);
++            }
+         }
+     }
+ }
+diff --git a/RadarBackend/Program.cs b/RadarBackend/Program.cs
+index 46d2eea58..6673f33b0 100644
+--- a/RadarBackend/Program.cs
++++ b/RadarBackend/Program.cs
+@@ -5,10 +5,14 @@
+ using RadarBackend;
+ using RadarBackend.Configuration;
+ using RadarBackend.Filters;
++using RadarBackend.Helpers;
+ using RadarBackend.Libraries;
+ using RadarBackend.Libraries.impl;
+ using RadarBackend.Models.Output;
+ using RadarBackend.Services.impl;
++using Serilog;
++using Serilog.Events;
++using Serilog.Templates;
+ 
+ var builder = WebApplication.CreateBuilder(args);
+ 
+@@ -129,10 +133,20 @@
+ builder.Services.AddLogging(logging =>
+ {
+     logging.ClearProviders();
+-    logging.AddConsole();
+ });
+ 
++Log.Logger = new LoggerConfiguration()
++    .MinimumLevel.Information()
++    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
++    .MinimumLevel.Override("System", LogEventLevel.Warning)
++    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
++    .Enrich.FromLogContext()
++    .WriteTo.Async(a => a.Console(new GcpLogFormatter()))
++    .CreateLogger();
++builder.Host.UseSerilog();
++
+ var app = builder.Build();
++app.UseSerilogRequestLogging();
+ var radarConfiguration = app.Services.GetRequiredService<IRadarConfiguration>();
+ 
+ if (radarConfiguration.Environment == "dev")
+diff --git a/RadarBackend/RadarBackend.csproj b/RadarBackend/RadarBackend.csproj
+index 256e3fb4c..5ce8e3de5 100644
+--- a/RadarBackend/RadarBackend.csproj
++++ b/RadarBackend/RadarBackend.csproj
+@@ -79,6 +79,10 @@
+         <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.21.0" />
+         <PackageReference Include="MimeKit" Version="4.12.0" />
+         <PackageReference Include="RabbitMQ.Client" Version="7.2.0" />
++        <PackageReference Include="Serilog" Version="4.3.1" />
++        <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
++        <PackageReference Include="Serilog.Expressions" Version="5.0.0" />
++        <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+         <PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.0" />
+         <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.0" />
+         <PackageReference Include="Swashbuckle.AspNetCore.Swagger" Version="8.1.0" />
+diff --git a/RadarBackend/Repositories/impl/BuildRepository.cs b/RadarBackend/Repositories/impl/BuildRepository.cs
+index a90f7ec6d..5b22046d8 100644
+--- a/RadarBackend/Repositories/impl/BuildRepository.cs
++++ b/RadarBackend/Repositories/impl/BuildRepository.cs
+@@ -3,7 +3,7 @@
+ using Microsoft.EntityFrameworkCore;
+ using RadarBackend.Configuration;
+ using RadarBackend.Data;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Build;
+ 
+diff --git a/RadarBackend/Repositories/impl/ProductRepository.cs b/RadarBackend/Repositories/impl/ProductRepository.cs
+index abfa886ea..865d9898f 100644
+--- a/RadarBackend/Repositories/impl/ProductRepository.cs
++++ b/RadarBackend/Repositories/impl/ProductRepository.cs
+@@ -1,7 +1,7 @@
+ ?using System.Linq.Expressions;
+ using Microsoft.EntityFrameworkCore;
+ using RadarBackend.Data;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Helpers;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Servers;
+diff --git a/RadarBackend/Services/impl/ArtifactsService.cs b/RadarBackend/Services/impl/ArtifactsService.cs
+index 063d9f3db..648e79e18 100644
+--- a/RadarBackend/Services/impl/ArtifactsService.cs
++++ b/RadarBackend/Services/impl/ArtifactsService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Local.Artifact;
+ using RadarBackend.Models.Output.Artifactory;
+ using RadarBackend.Repositories;
+diff --git a/RadarBackend/Services/impl/AvScanService.cs b/RadarBackend/Services/impl/AvScanService.cs
+index e4a8527af..56777569e 100644
+--- a/RadarBackend/Services/impl/AvScanService.cs
++++ b/RadarBackend/Services/impl/AvScanService.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Aws;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ 
+ namespace RadarBackend.Services.impl
+ {
+diff --git a/RadarBackend/Services/impl/BomService.cs b/RadarBackend/Services/impl/BomService.cs
+index 5e53f8c66..c5f52fdc3 100644
+--- a/RadarBackend/Services/impl/BomService.cs
++++ b/RadarBackend/Services/impl/BomService.cs
+@@ -1,6 +1,6 @@
+ ?using System.Text.RegularExpressions;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Bom;
+diff --git a/RadarBackend/Services/impl/BuildService.cs b/RadarBackend/Services/impl/BuildService.cs
+index 6e094be94..ab2da9cc8 100644
+--- a/RadarBackend/Services/impl/BuildService.cs
++++ b/RadarBackend/Services/impl/BuildService.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Build;
+diff --git a/RadarBackend/Services/impl/BuildSystemJobService.cs b/RadarBackend/Services/impl/BuildSystemJobService.cs
+index dbf8c3803..0fcb4de12 100644
+--- a/RadarBackend/Services/impl/BuildSystemJobService.cs
++++ b/RadarBackend/Services/impl/BuildSystemJobService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Job;
+diff --git a/RadarBackend/Services/impl/CodeCoverageService.cs b/RadarBackend/Services/impl/CodeCoverageService.cs
+index f6c658124..faeceee72 100644
+--- a/RadarBackend/Services/impl/CodeCoverageService.cs
++++ b/RadarBackend/Services/impl/CodeCoverageService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Local.KPI;
+ using RadarBackend.Models.Output.Coverage;
+ using RadarBackend.Repositories;
+diff --git a/RadarBackend/Services/impl/CostCenterService.cs b/RadarBackend/Services/impl/CostCenterService.cs
+index 1cb497c41..23bce2697 100644
+--- a/RadarBackend/Services/impl/CostCenterService.cs
++++ b/RadarBackend/Services/impl/CostCenterService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Output.CostCenter;
+ using RadarBackend.Repositories;
+ 
+diff --git a/RadarBackend/Services/impl/CredentialConfigService.cs b/RadarBackend/Services/impl/CredentialConfigService.cs
+index 81babf395..72b5dab3a 100644
+--- a/RadarBackend/Services/impl/CredentialConfigService.cs
++++ b/RadarBackend/Services/impl/CredentialConfigService.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Aws;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Local.Credential;
+ using RadarBackend.Models.Output.Credential;
+ using RadarBackend.Repositories;
+diff --git a/RadarBackend/Services/impl/DockerImageService.cs b/RadarBackend/Services/impl/DockerImageService.cs
+index 81fe852c1..861045fe4 100644
+--- a/RadarBackend/Services/impl/DockerImageService.cs
++++ b/RadarBackend/Services/impl/DockerImageService.cs
+@@ -1,6 +1,6 @@
+ ?using System.Linq.Expressions;
+ using System.Text.RegularExpressions;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Docker;
+ using RadarBackend.Models.Output.Docker;
+diff --git a/RadarBackend/Services/impl/MembershipService.cs b/RadarBackend/Services/impl/MembershipService.cs
+index 41103862f..e73c138f7 100644
+--- a/RadarBackend/Services/impl/MembershipService.cs
++++ b/RadarBackend/Services/impl/MembershipService.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Output.Membership;
+ using RadarBackend.Repositories;
+diff --git a/RadarBackend/Services/impl/NotificationService.cs b/RadarBackend/Services/impl/NotificationService.cs
+index 236088a4d..4bb02c67e 100644
+--- a/RadarBackend/Services/impl/NotificationService.cs
++++ b/RadarBackend/Services/impl/NotificationService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Local.Notification;
+ using RadarBackend.Models.Output.Notification;
+diff --git a/RadarBackend/Services/impl/ProductService.cs b/RadarBackend/Services/impl/ProductService.cs
+index 502a153d7..f192680e8 100644
+--- a/RadarBackend/Services/impl/ProductService.cs
++++ b/RadarBackend/Services/impl/ProductService.cs
+@@ -1,6 +1,6 @@
+ ?using System.Linq.Expressions;
+ using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Jenkins;
+ using RadarBackend.Models.Local.Servers;
+diff --git a/RadarBackend/Services/impl/ProvisioningService.cs b/RadarBackend/Services/impl/ProvisioningService.cs
+index 5a50745e1..6e325163d 100644
+--- a/RadarBackend/Services/impl/ProvisioningService.cs
++++ b/RadarBackend/Services/impl/ProvisioningService.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Configuration;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Provision;
+diff --git a/RadarBackend/Services/impl/QwietAiService.cs b/RadarBackend/Services/impl/QwietAiService.cs
+index d6e7b7c79..ca407ac26 100644
+--- a/RadarBackend/Services/impl/QwietAiService.cs
++++ b/RadarBackend/Services/impl/QwietAiService.cs
+@@ -1,4 +1,4 @@
+-?using RadarBackend.Exceptions;
++?using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Bom;
+ using RadarBackend.Models.Local.QwietAi;
+diff --git a/RadarBackend/Services/impl/ServerService.cs b/RadarBackend/Services/impl/ServerService.cs
+index 8afe5ead1..db5f95dd6 100644
+--- a/RadarBackend/Services/impl/ServerService.cs
++++ b/RadarBackend/Services/impl/ServerService.cs
+@@ -1,6 +1,6 @@
+ ?using System.Text.Json;
+ using System.Text.RegularExpressions;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Jenkins;
+ using RadarBackend.Repositories;
+diff --git a/RadarTests/Controllers/ArtifactoryInstanceControllerTest.cs b/RadarTests/Controllers/ArtifactoryInstanceControllerTest.cs
+index bfb782f94..d3026230b 100644
+--- a/RadarTests/Controllers/ArtifactoryInstanceControllerTest.cs
++++ b/RadarTests/Controllers/ArtifactoryInstanceControllerTest.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Services;
+ 
+diff --git a/RadarTests/Controllers/BomControllerTest.cs b/RadarTests/Controllers/BomControllerTest.cs
+index 0402f57a5..6706d3749 100644
+--- a/RadarTests/Controllers/BomControllerTest.cs
++++ b/RadarTests/Controllers/BomControllerTest.cs
+@@ -1,6 +1,6 @@
+ ?using NSubstitute;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local.Bom;
+diff --git a/RadarTests/Controllers/BuildConfigurationControllerTest.cs b/RadarTests/Controllers/BuildConfigurationControllerTest.cs
+index 827c0ff14..4f807c8ad 100644
+--- a/RadarTests/Controllers/BuildConfigurationControllerTest.cs
++++ b/RadarTests/Controllers/BuildConfigurationControllerTest.cs
+@@ -1,6 +1,6 @@
+ ?using NSubstitute;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Models.Local;
+diff --git a/RadarTests/Controllers/BuildControllerTest.cs b/RadarTests/Controllers/BuildControllerTest.cs
+index c2c607e16..d4e9035c3 100644
+--- a/RadarTests/Controllers/BuildControllerTest.cs
++++ b/RadarTests/Controllers/BuildControllerTest.cs
+@@ -4,7 +4,7 @@
+ using RadarBackend.Actions;
+ using RadarBackend.Configuration;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Helpers;
+ using RadarBackend.Libraries;
+ using RadarBackend.Mappers;
+diff --git a/RadarTests/Controllers/BuildSigningControllerTest.cs b/RadarTests/Controllers/BuildSigningControllerTest.cs
+index dfa389f76..d4630ea1c 100644
+--- a/RadarTests/Controllers/BuildSigningControllerTest.cs
++++ b/RadarTests/Controllers/BuildSigningControllerTest.cs
+@@ -1,6 +1,6 @@
+ ?using NSubstitute;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Services;
+diff --git a/RadarTests/Controllers/BuildSystemJobControllerTest.cs b/RadarTests/Controllers/BuildSystemJobControllerTest.cs
+index ab8827985..3bc2769e3 100644
+--- a/RadarTests/Controllers/BuildSystemJobControllerTest.cs
++++ b/RadarTests/Controllers/BuildSystemJobControllerTest.cs
+@@ -2,7 +2,8 @@
+ using NSubstitute;
+ using NUnit.Framework.Internal;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+diff --git a/RadarTests/Controllers/BuildSystemMappingsControllerTest.cs b/RadarTests/Controllers/BuildSystemMappingsControllerTest.cs
+index 4af958b37..703f71faf 100644
+--- a/RadarTests/Controllers/BuildSystemMappingsControllerTest.cs
++++ b/RadarTests/Controllers/BuildSystemMappingsControllerTest.cs
+@@ -1,5 +1,5 @@
+ ?using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Services;
+diff --git a/RadarTests/Controllers/ComponentControllerTest.cs b/RadarTests/Controllers/ComponentControllerTest.cs
+index 93b3983f3..b141bb77b 100644
+--- a/RadarTests/Controllers/ComponentControllerTest.cs
++++ b/RadarTests/Controllers/ComponentControllerTest.cs
+@@ -3,7 +3,8 @@
+ using NSubstitute;
+ using NUnit.Framework;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Libraries;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+diff --git a/RadarTests/Controllers/CoverityControllerTest.cs b/RadarTests/Controllers/CoverityControllerTest.cs
+index ae0c5bc1c..25bee0ad2 100644
+--- a/RadarTests/Controllers/CoverityControllerTest.cs
++++ b/RadarTests/Controllers/CoverityControllerTest.cs
+@@ -1,6 +1,6 @@
+ ?using NSubstitute;
+ using RadarBackend.Controllers;
+-using RadarBackend.Exceptions;
++using RadarBackend.Exceptions.impl;
+ using RadarBackend.Mocks;
+ using RadarBackend.Models.Entities;
+ using RadarBackend.Services;
+diff --git a/RadarTests/Controllers/CredentialControllerTest.cs b/RadarTests/Controllers/CredentialControllerTest.cs
+index 4b237415a..e2ed5d417 100644
+
+--- TRUNCATED: 1847 total lines, showing first 1500 ---

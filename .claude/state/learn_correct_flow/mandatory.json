@@ -1,0 +1,86 @@
+{
+  "mandatory_envs": [
+    {
+      "env": "BUILDVERSION",
+      "why": "Used as ComponentVersion in the Radar BuildRecord POST. The BuildRecordModel marks ComponentVersion as [Required(AllowEmptyStrings=false)] with the C# required modifier \u2014 null/empty \u2192 400. Must be set at the TOP LEVEL of a scripted Jenkinsfile because radar()'s decorator reads env.BUILDVERSION BEFORE your user closure runs (declarative environment{} blocks apply AFTER the agent \u2014 too late).",
+      "evidence": "repos/pipeline-common/vars/radar.groovy:37 \u2014 `ComponentVersion: env.BUILDVERSION` in the BuildRecord payload built inside private def call(). Also lines 65, 73, 82 \u2014 currentBuild.description templating. Model side: repos/radar-backend/RadarBackend/Models/Local/Build/BuildRecordModel.cs:22-26 \u2014 `[Required(AllowEmptyStrings = false)] public required string ComponentVersion`."
+    },
+    {
+      "env": "JOB_NAME",
+      "why": "Split by '/' into [Product, Component, BuildSystemJobName] for the BuildRecord payload. A Multibranch leaf job inside Product/Component/JobName always yields 3+ parts so this works for ProTeTo/GeneralTesting/BasicAnyNodeTestGITHUB/sandbox%2Fdeepanshu%2Fnpsbuild-enhanced (the offending PROD trigger). Jenkins auto-injects this \u2014 but if it's missing/short the IndexOutOfBoundsException is thrown before the radar POST.",
+      "evidence": "repos/pipeline-common/vars/radar.groovy:30 \u2014 `def splitFullJobName = env.JOB_NAME.split('/')`; lines 34-36 \u2014 `BuildSystemJobName: splitFullJobName[2], Component: splitFullJobName[1], Product: splitFullJobName[0].replace(\"_\", \" \")`. Model side: BuildRecordModel.cs:13-20 \u2014 Product and Component are `required string` with [Required(AllowEmptyStrings=false)]."
+    },
+    {
+      "env": "BUILD_NUMBER",
+      "why": "Maps to BuildSystemNumber (C# required int \u2014 no `?`, so missing/zero is invalid per the model contract). Jenkins auto-injects per-build.",
+      "evidence": "repos/pipeline-common/vars/radar.groovy:35 \u2014 `BuildSystemNumber: env.BUILD_NUMBER`. Model: BuildRecordModel.cs:108-111 \u2014 `public required int BuildSystemNumber { get; set; }`."
+    },
+    {
+      "env": "BUILD_URL",
+      "why": "Required in BuildRecord. Model marks URL as required string with [Required(AllowEmptyStrings=false)].",
+      "evidence": "repos/pipeline-common/vars/radar.groovy:46 \u2014 `Url: env.BUILD_URL`. Model: BuildRecordModel.cs:44-48 \u2014 `[Required(AllowEmptyStrings = false)] public required string URL`."
+    },
+    {
+      "env": "RADAR_API",
+      "why": "Base URL for every Radar HTTP call. Read by global.groovy:83-84 and config.groovy:15,22. Without this set on the Jenkins controller, the very first action inside node()'s decorator (config.init() \u2192 GET RADAR_API/BuildConfiguration/GetValues) fails. Set at Jenkins instance level (this is part of the pre-embedded Orbit Jenkins template), not per-Jenkinsfile.",
+      "evidence": "repos/pipeline-common/vars/global.groovy:83-84 \u2014 `def getRadarPostURLBase() { env.RADAR_API }`; repos/pipeline-common/vars/config.groovy:15 \u2014 `url: \"${env.RADAR_API}/BuildConfiguration/GetValues\"` called from config.init() which fires on node.groovy:30 BEFORE any user code."
+    },
+    {
+      "env": "ORBIT_PYPELINE_VERSION",
+      "why": "node.groovy gates the build on pypeline version match. Mismatch \u2192 POST BuildResult: FAILED to Radar and hard `error()`. Set at Jenkins instance level (pre-embedded), not per-Jenkinsfile.",
+      "evidence": "repos/pipeline-common/vars/node.groovy:83-90 \u2014 `def versionCheck = extractVersion(pypeline.getVersion(false))` ... `if(versionCheck != env.ORBIT_PYPELINE_VERSION.trim()) { ... error(\"Unexpected version of orbit-pypeline installed on the build node.\") }`."
+    },
+    {
+      "env": "NODE_NAME",
+      "why": "Required for node.groovy's `radar.createNodeRecord(...)` and `orbit.buildNode(env.NODE_NAME, nodeId)` \u2014 both happen inside the node decorator before body.call(). Jenkins auto-injects on the agent.",
+      "evidence": "repos/pipeline-common/vars/node.groovy:93-94 \u2014 `def nodeId = radar.createNodeRecord(label, nps?.JobGuid, ...); orbit.buildNode(env.NODE_NAME, nodeId)`. radar.groovy:428 \u2014 `nodeName: env.NODE_NAME` in nodeRecord POST."
+    },
+    {
+      "env": "WORKSPACE",
+      "why": "request.groovy writes its request JSON to `$WORKSPACE/.orbit/http-<rand>-request.json` and pypeline reads back the response \u2014 used by every Radar POST/GET. Auto-injected by Jenkins on the agent.",
+      "evidence": "repos/pipeline-common/vars/request.groovy (uses WORKSPACE for the on-disk request/response JSON; called by every request.post/get in radar.groovy including the BuildRecord POST on radar.groovy:50)."
+    }
+  ],
+  "mandatory_blocks": [
+    {
+      "block": "buildnode(label) { ... }  (or equivalent: node(label) { ... })",
+      "why": "Orbit's node decorator is what creates the Radar BuildRecord, attaches the build node, and wires the milestone/notify/markBuildComplete finally block. WITHOUT calling node()/buildnode(), nothing posts to Radar \u2014 the Jenkins build just runs raw with no BuildRecord, no Radar tracking, no milestone, no email. The decorator's `if (!orbit.buildRecordId()) { radar() ... }` is the only place BuildRecord is created from a Jenkinsfile.",
+      "evidence": "repos/pipeline-common/vars/node.groovy:259-318 \u2014 private def decorator(Closure body): radar() creates BuildRecord, radar.updateBuildMileStoneInRadar('Build started'), notify.notifyBuild(status), then on exit `BUILD passed/failed` milestone + BuildResult POST + radar.markBuildComplete(). buildnode.groovy is a 7-line @Deprecated shim that delegates to node()."
+    },
+    {
+      "block": "prebuild { ... }",
+      "why": "pipeline-common's own docstring calls it the mandatory stage. Skipping it means the Radar BuildStep row for 'Prebuild' is missing \u2014 release-validation milestone audits flag the job as 'no prebuild'. Build will still succeed but is non-compliant.",
+      "evidence": "repos/pipeline-common/vars/prebuild.groovy:6 \u2014 `This is a mandatory stage. It must be included in all Jenkinsfiles in Orbit.` Implementation at line 20-22 delegates to `stage('Prebuild', timeLimit, body)`."
+    },
+    {
+      "block": "properties([ parameters([ ... ]) ])",
+      "why": "First build of a Multibranch job has no UI inputs. The user must declare the parameter contract up-front (buildNodeLabel, debuglevel, payload at minimum). Without it the first build has no buildNodeLabel param \u2014 the buildnode() label arg evaluates to null.",
+      "evidence": ".claude/knowledge/orbit-jenkinsfile-anatomy.md row #8 \u2014 `properties([ parameters([ string(name: 'buildNodeLabel', defaultValue: 'rhel81_latest', ...), ... ]) ])`. Pattern from repos/orbit-validation/ENS-QA/Artifactory_Test:6-24."
+    },
+    {
+      "block": "buildProfile = new org.mcafee.orbitbuild()  [CONVENTIONAL \u2014 required only if you use buildProfile.*]",
+      "why": "117/150 orbit-validation Jenkinsfiles use it. Required if you call buildProfile.addGIT/addOrbit/addECM/addArtifactory/stashForUpload/uploadToArtifactory/publishBuildInfo. Pure smoke jobs using only sh/bat can skip it.",
+      "evidence": "repos/pipeline-common/src/org/mcafee/orbitbuild.groovy (referenced by 117 files in orbit-validation). repos/orbit-templates/jenkinsfile-templates/basic-orbit-jenkinsfile.groovy:12 \u2014 `// Create an Orbit build object [Mandatory]` `buildProfile = new org.mcafee.orbitbuild()`."
+    }
+  ],
+  "pipeline_common_preembedding": "PROOF that pipeline-common is pre-loaded as a Jenkins Global Library on every Orbit-provisioned Jenkins instance \u2014 so user Jenkinsfiles MUST NOT use @Library:\n\n(1) repos/orbit-templates/CLAUDE.md:70 (orbit-templates is owned by the dev team and is the canonical sample-library): \"Templates don't import pipeline-common explicitly \u2014 they assume the runtime Jenkins instance has it on the global library path (it does, per orbit-provisioner's JCasc setup).\"\n\n(2) repos/orbit-templates/jenkinsfile-templates/basic-orbit-jenkinsfile.groovy \u2014 the canonical \"this is how an Orbit Jenkinsfile looks\" file. Read top-to-bottom: starts with `#!Groovy` then `buildProfile = new org.mcafee.orbitbuild()` on line 12. There is NO `@Library(...)` line anywhere. If @Library were required, the basic template would have it.\n\n(3) repos/pipeline-common/.orbit/Jenkinsfile \u2014 pipeline-common's OWN CI Jenkinsfile. Line 1: `def buildProfile = new org.mcafee.orbitbuild()`. No @Library. If pipeline-common couldn't resolve itself without @Library, its own CI wouldn't bootstrap \u2014 it works because the Orbit Jenkins instance running pipeline-common's own CI has pipeline-common pre-loaded as a global library.\n\n(4) The 128/150 orbit-validation Jenkinsfiles (per the anatomy doc's frequency table) call `buildnode(...)` directly with no @Library annotation. Same for the proven minimal sandbox Jenkinsfile at ProTeTo/Sandbox/Smoke #7 (.claude/knowledge/orbit-jenkinsfile-anatomy.md line 14-16, Skeleton 1).\n\n(5) The library is loaded under the name `orbit` (not `pipeline-common`). That is why Build #1's `@Library('pipeline-common@development') _` produced `Could not find any definition of libraries [pipeline-common@development]`: Jenkins's Global Pipeline Library lookup only knows the library by the name the JCasC config gave it \u2014 `orbit`. To pin a version explicitly you would write `@Library('orbit@<branch>') _`; in the default flow, leave it off entirely (the JCasC config sets `defaultVersion: development` and `implicit: true` so it auto-loads).\n\n(6) The actual JCasC YAML / startup groovy script that registers `orbit` is NOT in the four orbit-* / pipeline-common / radar-* repos checked out under c:/Users/DeepanshuAggarwal/jarvis/repos/ \u2014 orbit-provisioner only spins up the GCP VM and publishes a `configure` queue message; the Jenkins instance template / install pipeline lives elsewhere (likely in an Orbit ops/infra repo not cloned locally \u2014 confirmed gap, see orbit-provisioner/CLAUDE.md which only describes VM provisioning).\n\nCONCLUSION: do not put `@Library` in user Jenkinsfiles on Orbit Jenkins instances. The library is pre-embedded as the global library named `orbit` with `implicit: true` and `defaultVersion: development`. Using `@Library('pipeline-common@...')` fails because that library NAME doesn't exist in Jenkins's configured global libraries.",
+  "radar_buildrecord_required_fields": [
+    "Product (required string, [Required(AllowEmptyStrings=false)]) \u2014 BuildRecordModel.cs:13-14 \u2014 populated by radar.groovy:44 splitFullJobName[0].replace('_',' ')",
+    "Component (required string, [Required(AllowEmptyStrings=false)]) \u2014 BuildRecordModel.cs:19-20 \u2014 populated by radar.groovy:36 splitFullJobName[1]",
+    "ComponentVersion (required string, [Required(AllowEmptyStrings=false)]) \u2014 BuildRecordModel.cs:25-26 \u2014 populated by radar.groovy:37 env.BUILDVERSION",
+    "BuildMilestone (required string, [Required(AllowEmptyStrings=false)]) \u2014 BuildRecordModel.cs:36-37 \u2014 radar.groovy:33 hardcodes 'Queued' for the create call",
+    "URL (required string, [Required(AllowEmptyStrings=false)]) \u2014 BuildRecordModel.cs:47-48 \u2014 populated by radar.groovy:46 env.BUILD_URL",
+    "BuildSystemNumber (required int \u2014 C# required modifier, no nullable) \u2014 BuildRecordModel.cs:110-111 \u2014 populated by radar.groovy:35 env.BUILD_NUMBER",
+    "Type (string?, validator branches Default/Build/Package/BuildAndPackage in BuildController.cs:130-159; unknown value \u2192 BadRequestException) \u2014 BuildRecordModel.cs:83-84 \u2014 populated by radar.groovy:45 (env.ORBIT_JOB_TYPE ?: 'Default'). NOT [Required] in the model, BUT BuildController.cs:158 throws BadRequestException on unrecognized non-empty values",
+    "[ProductAction(AuthorizationArgumentsType.ProductNameInModel, 'Product')] \u2014 BuildController.cs:118 \u2014 Product must belong to a product the caller's service account is authorized for, OR 403 Forbid",
+    "[DuplicateFilter('guid')] \u2014 BuildController.cs:114 \u2014 the GUID field deduplicates create attempts; same GUID within the window returns the prior result instead of creating duplicates",
+    "BuildSystemJobName (string?, [StringLength(255)]) \u2014 BuildRecordModel.cs:116-117 \u2014 radar.groovy:34 splitFullJobName[2]. NOT [Required] in the model but must fit StringLength constraint",
+    "UserInfo (string?, [StringLength(100)]) \u2014 BuildRecordModel.cs:53-54 \u2014 radar.groovy:14-20 attempts Cause.UserIdCause and falls back to empty string. Not required but length-bounded",
+    "GUID (string?, [StringLength(36)]) \u2014 BuildRecordModel.cs:132-133 \u2014 radar.groovy:38 env.orbitGUID. Optional but enables DuplicateFilter behavior",
+    "KickOffComment ([StringLength(250)]) \u2014 BuildController.cs:121-124 \u2014 if null/empty, controller sets it to ' ' (one space) before persisting",
+    "Branch (string?) \u2014 BuildRecordModel.cs:42 \u2014 radar.groovy:21-26 falls back to 'in-line script' if scm.branches[0].name fails",
+    "Parameters (Dictionary<string,object>?) \u2014 BuildRecordModel.cs:135 \u2014 radar.groovy:43 passes the Jenkinsfile params map",
+    "PackageNumber / PackageToBuildNumber / PackageToLatestBuildMilestone / PackageType \u2014 int?/string? \u2014 only required for Type=Package / BuildAndPackage; BuildController.cs:161-201 fills defaults for the wrong-type cases"
+  ],
+  "minimal_valid_jenkinsfile": "// Minimal scripted Jenkinsfile that satisfies every Radar BuildRecord [Required] field\n// + the pipeline-common node() decorator's pre-closure asserts.\n// Do NOT add @Library \u2014 pipeline-common is pre-embedded as the global library named 'orbit'\n// on every Orbit Jenkins instance (orbit-templates/CLAUDE.md:70, pipeline-common/.orbit/Jenkinsfile).\n// Do NOT use declarative pipeline { ... } \u2014 radar() reads env.BUILDVERSION BEFORE your closure\n// runs and a declarative environment {} block applies inside the agent (too late).\n\n// Mandatory: maps to BuildRecordModel.ComponentVersion ([Required(AllowEmptyStrings=false)]).\n// Must be set top-level, not as a job parameter alone.\nenv.BUILDVERSION = '0.0.0.0'\n\n// Conventional but strongly recommended for sandbox: suppress STARTED/PASSED emails,\n// route artifacts to test paths, skip eCM milestone, DEBUG-level logs.\nenv.EMAILONLYONFAILURE = 'true'\nenv.ORBIT_TEST_JOB     = 'true'\nenv.skipECM            = 'true'\nenv.DEBUGLEVEL         = '4'\n\n// First-build UI contract.\nproperties([\n    parameters([\n        string(name: 'buildNodeLabel', defaultValue: 'rhel81_latest',\n               description: 'Jenkins NPS node label'),\n    ])\n])\n\n// buildnode = node() under the hood. The decorator (node.groovy:259-318) runs\n// radar() to POST /v1/api/Build/BuildRecord BEFORE your closure runs.\n// Required side-effects after node() returns: BUILD passed milestone, BuildResult POST,\n// radar.markBuildComplete() \u2014 all wired by the decorator's finally block.\nbuildnode(params.buildNodeLabel ?: 'rhel81_latest') {\n    // Mandatory per prebuild.groovy:6 (\"must be included in all Jenkinsfiles in Orbit\").\n    // Even with no real work, declare it so the Radar BuildStep \"Prebuild\" row exists.\n    prebuild {\n        log.info('No prebuild work for this minimal Jenkinsfile.')\n        // `hostname` binary is missing on the minimal RHEL pypeline container.\n        // Use uname -n (coreutils) instead.\n        sh 'set -eux; uname -a; uname -n; whoami; pwd; date'\n    }\n}"
+}

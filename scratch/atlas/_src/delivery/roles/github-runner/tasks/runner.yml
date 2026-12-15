@@ -1,0 +1,91 @@
+- name: Check if the {{ github_runner_id }} github runner is registered
+  stat:
+    path: "{{ github_runner_dir }}/.runner"
+  register: github_runner_registration
+
+- name: Install the {{ github_runner_id }} github runner
+  when: not github_runner_registration.stat.exists
+  block:
+    - name: Remove any previous {{ github_runner_id }} github runner install
+      file:
+        path: "{{ github_runner_dir }}"
+        state: absent
+
+    - name: Create {{ github_runner_id }} github runner directory
+      file:
+        path: "{{ github_runner_dir }}"
+        state: directory
+        owner: "{{ github_runner_user }}"
+        group: "{{ github_runner_user }}"
+        mode: 0750
+
+    - name: Extract the {{ github_runner_id }} github runner
+      unarchive:
+        src: "{{ github_runner_tarball }}"
+        dest: "{{ github_runner_dir }}"
+        remote_src: yes
+        owner: "{{ github_runner_user }}"
+        group: "{{ github_runner_user }}"
+
+    # host-wide packages, so only once
+    - name: Install the github runner dependencies
+      command: "{{ github_runner_dir }}/bin/installdependencies.sh"
+      when: not github_runner_dependencies_installed | default(false)
+
+    - name: Remember the github runner dependencies are installed
+      set_fact:
+        github_runner_dependencies_installed: true
+
+    - name: Get a {{ github_runner_org.name }} github runner registration token
+      uri:
+        url: "https://api.github.com/orgs/{{ github_runner_org.name }}/actions/runners/registration-token"
+        method: POST
+        status_code: 201
+        headers:
+          Accept: application/vnd.github+json
+          Authorization: "Bearer {{ github_runner_access_token }}"
+          X-GitHub-Api-Version: "2022-11-28"
+      register: github_runner_token
+      no_log: true
+
+    # config.sh refuses to run as root, so run it as the runner user.
+    - name: Register the {{ github_runner_id }} github runner
+      command: >
+        runuser -u {{ github_runner_user }} --
+        {{ github_runner_dir }}/config.sh --unattended --replace
+        --url https://github.com/{{ github_runner_org.name }}
+        --token {{ github_runner_token.json.token }}
+        --name orbit-runner-{{ env_name }}-{{ github_runner_instance.1 }}
+        --labels orbit-webhook-relay,{{ env_name }}
+        --runnergroup "{{ github_runner_org.group | default('Default') }}"
+        --work _work
+      args:
+        chdir: "{{ github_runner_dir }}"
+      # runuser keeps root's environment, so point HOME at the runner user's home
+      environment:
+        HOME: "{{ github_runner_home }}"
+      # the command line holds the registration token, so hide it and show only the output on failure
+      no_log: true
+      register: github_runner_config
+      failed_when: false
+
+    - name: Fail if the {{ github_runner_id }} github runner registration failed
+      fail:
+        msg: "{{ github_runner_config.stdout_lines + github_runner_config.stderr_lines }}"
+      when: github_runner_config.rc != 0
+
+- name: Copy {{ github_runner_id }} github runner environment definition
+  template:
+    src: files/runner.env.j2
+    dest: "{{ github_runner_dir }}/.env"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: 0600
+  no_log: true
+  register: github_runner_env
+
+- name: Github runner service for {{ github_runner_id }} is started
+  systemd:
+    name: "github-runner@{{ github_runner_id }}"
+    enabled: yes
+    state: "{{ 'restarted' if (github_runner_config is changed or github_runner_env is changed or github_runner_service is changed) else 'started' }}"

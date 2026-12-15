@@ -1,0 +1,929 @@
+﻿Started by upstream project "ProTeTo/NPS_Tests/load_main_job" build number 20
+originally caused by:
+ Started by user Deepanshu Aggarwal
+Obtained NPS/npsbuild.txt from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@Pipeline-common-2.38.0
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit@libs/d06c55b27069b8d9740e2cba227461d93f6911728c8582eeffc580ba0d9bc459
+Processed 112 files (112 new, 0 modified, 0 deleted)
+FSSCM.check completed in 89 milliseconds
+[Pipeline] Start of Pipeline
+[Pipeline] newBuildInfo
+Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile (to a value of type orbitbuild) which could lead to memory leaks or other issues.
+[Pipeline] properties
+[Pipeline] echo
+[10:08:24.219] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:08:25.049] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-727878-request.json, --response-file, /tmp/http-727878-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/BuildConfiguration/GetValues", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/BuildConfiguration/GetValues HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:08:27.549] INFO [request()] Performing HTTP GET request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:08:27.954] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-386922-request.json, --response-file, /tmp/http-386922-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/GithubInstance/getAll", "token": "orbit_radar_cred", "master": true, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "json": null, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/GithubInstance/getAll HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] timeout
+Timeout set to expire in 1 day 0 hr
+[Pipeline] {
+[Pipeline] node
+Still waiting to schedule task
+Waiting for next available executor on ‘pypeline’
+Agent pypeline-83x3z is provisioned from template pypeline
+Running on pypeline-83x3z in /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] {
+[Pipeline] container
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[10:10:36.178] WARN [pypeline.provisionNode()] Could not find the user info, and it will not be passed to ePortal in relation to cost center details.
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_NODE_PUBLIC_SSH
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[10:10:36.229] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [nps, -E, qa, provision-node, --label, osxarm-13p41-orbit, --product-name, ProTeTo, --vsphere-folder, STAGE, --os, OSXARM]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG nps -E qa provision-node --label osxarm-13p41-orbit --product-name ProTeTo --vsphere-folder STAGE --os OSXARM
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Requirement already satisfied: pip in ./.orbit/venvs/2.15.0.1/lib/python3.9/site-packages (23.0.1)
+Collecting pip
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/de/f0/c81e05b613866b76d2d1066490adf1a3dbc4ee9d9c839961c3fc8a6997af/pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 23.0.1
+    Uninstalling pip-23.0.1:
+      Successfully uninstalled pip-23.0.1
+Successfully installed pip-26.0.1
+Looking in indexes: https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/fa/1b/58119ed5b4d33c2657b8175794b0386ad8dc31137ce670d694d11c78e3f8/bsdiff4-1.2.4-cp39-cp39-musllinux_1_1_x86_64.whl (35 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/jmespath/1.1.0/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/66/05/7957af15543b8c9799209506df4660cba7afc4cf94bfb60513827e96bed6/s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/eb/78/59344ff9a4a7b5f6530bf7bec2c980047cc42c3a616596cdbd8cb5c1a1af/charset_normalizer-3.4.9-cp39-cp39-musllinux_1_2_x86_64.whl (216 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/idna/3.18/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/packages/packages/39/08/aaaad47bc4e9dc8c725e68f9d04865dbcb2052843ff09c97b08904852d84/urllib3-2.6.3-py3-none-any.whl (131 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/certifi/2026.6.17/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Using cached https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/six/1.17.0/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.9 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+INFO:orbit-pypeline:Creating pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to CostCenter/get
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "GET /v1/api/CostCenter/get?productShortName=ProTeTo HTTP/1.1" 404 None
+WARNING:orbit-pypeline:Could not fetch the cost center details: 404 Client Error: Not Found for url: https://radar-qa.orbit.corp.entsec.com:8080/v1/api/CostCenter/get?productShortName=ProTeTo
+DEBUG:orbit-pypeline:{'Config_Id': '71224', 'Execute_Inputs': {'Type': 'LEASE'}, 'Modify_Inputs': {'Cost_Center_Info': {'Cost_Center': '0', 'Business_Group': 'Undefined', 'Business_Unit': 'Undefined'}, 'Product_Changes': [], 'Machine_Changes': [{'Name': 'osxarm-13p41-orbit', 'Action': 'singlevm', 'Attributes': {'cpus': 4, 'memory': 8192}}], 'User_Parameters': {'OrbitProduct': 'ProTeTo', 'ORBIT_ENV': 'STAGE', 'PUBLIC_KEY': ****}}}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "POST /Services/Provisioning/CDAAPI/createPod HTTP/1.1" 202 374
+INFO:orbit-pypeline:Successfully created pod
+DEBUG:orbit-pypeline:Waiting for node to become ready...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 546
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 546
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 615
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 601
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 601
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 601
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 601
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 596
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 596
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 596
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 584
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/getJobStatus?JobGuid=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 614
+INFO:orbit-pypeline:Getting build node information...
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportalstage.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportalstage.corp.entsec.com:443 "GET /Metrics/CDAStatus/getPodBuildJsonForJob?JobId=54c5222d-c4b8-40ef-b80f-4d6ffa4a212c HTTP/1.1" 200 12514
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:15:14.023] DEBUG [pypeline.provisionNode()] Provision node output : {"JobGuid": "54c5222d-c4b8-40ef-b80f-4d6ffa4a212c", "IpAddress": "10.35.224.188", "NodeName": "b4t-stage-osxarm-13p41-orbit-proteto-20260715"}
+
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // container
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] node
+Still waiting to schedule task
+‘b4t-stage-osxarm-13p41-orbit-proteto-20260715’ is offline
+Running on b4t-stage-osxarm-13p41-orbit-proteto-20260715 in /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] {
+[Pipeline] echo
+[10:16:17.968] DEBUG [radar()] Creating the build record in Radar...
+[Pipeline] echo
+[10:16:17.983] WARN [radar()] Could not find the user info, and it will not be updated in radar.
+[Pipeline] echo
+[10:16:18.017] DEBUG [utils.mapReporter()] 
+Branch (java.lang.String): master
+BuildMilestone (java.lang.String): Queued
+BuildSystemJobName (java.lang.String): osxarm-13p41-orbit
+BuildSystemNumber (java.lang.String): 1
+Component (java.lang.String): NPS_Tests
+ComponentVersion (java.lang.String): 0.0.1
+Guid (null): null
+KickOffComment (null): null
+PackageToBuildNumber (null): null
+PackageToLatestBuildMilestone (null): null
+PackageType (null): null
+Parameters (null): [debuglevel:4, payload:, EnableQwietAI:false, buildNodeLabel:osxarm-13p41-orbit, stageRetryCount:3]
+Product (java.lang.String): ProTeTo
+Type (java.lang.String): Default
+Url (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/
+UserInfo (java.lang.String): 
+[Pipeline] echo
+[10:16:18.063] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:16:18.134] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-803717-request.json, --response-file, /tmp/http-803717-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildRecord", "token": "orbit_radar_cred", "master": true, "json": {"Branch": "master", "BuildMilestone": "Queued", "BuildSystemJobName": "osxarm-13p41-orbit", "BuildSystemNumber": "1", "Component": "NPS_Tests", "ComponentVersion": "0.0.1", "Guid": null, "KickOffComment": null, "PackageToBuildNumber": null, "PackageToLatestBuildMilestone": null, "PackageType": null, "Parameters": {"debuglevel": "4", "payload": "", "EnableQwietAI": false, "buildNodeLabel": "osxarm-13p41-orbit", "stageRetryCount": "3"}, "Product": "ProTeTo", "Type": "Default", "Url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/", "UserInfo": ""}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildRecord HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:16:18.717] INFO [radar()] Creating CMDB BOM record
+[Pipeline] echo
+[10:16:18.771] INFO [bom.initBOM()] Initializing BOM for the build.
+[Pipeline] echo
+[10:16:18.807] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:16:18.881] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-630154-request.json, --response-file, /tmp/http-630154-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/Bom", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordId": 2104222, "BomType": "BuildSystem Environment", "BuildSystem": "Orbit", "BuildSystemVersion": "Pipeline-common-2.38.0"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/Bom HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:16:19.337] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[10:16:19.399] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-525270-request.json, --response-file, /tmp/http-525270-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2104222, "BuildMilestone": "Build started", "Username": "svcacct-orbit-build", "Comment": "Build has started"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:16:19.935] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:started]
+[Pipeline] echo
+[10:16:19.948] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[10:16:19.962] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] echo
+[10:16:19.974] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] echo
+[10:16:19.990] DEBUG [notify.notifyBuild()] DO NOT NOTIFY
+[Pipeline] echo
+[10:16:20.009] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[10:16:20.020] DEBUG [utils.splitJenkinsJobName()] Component : NPS_Tests
+[Pipeline] echo
+[10:16:20.030] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.1
+[Pipeline] isUnix
+[Pipeline] sh
++ git config --global core.longpaths true
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] echo
+[10:17:55.054] INFO [node()] Running on node: b4t-stage-osxarm-13p41-orbit-proteto-20260715
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] wrap
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[10:17:55.117] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+Requirement already satisfied: pip in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (22.0.4)
+Collecting pip
+  Downloading pip-26.0.1-py3-none-any.whl (1.8 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.8/1.8 MB 53.0 MB/s eta 0:00:00
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 22.0.4
+    Uninstalling pip-22.0.4:
+      Successfully uninstalled pip-22.0.4
+  WARNING: The scripts pip, pip3 and pip3.9 are installed in '/Library/Frameworks/Python.framework/Versions/3.9/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+Successfully installed pip-26.0.1
+Looking in indexes: https://pypi.org/simple, https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/simple
+Collecting orbit_pypeline==2.15.0.1
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/orbit-pypeline/2.15.0.1/orbit_pypeline-2.15.0.1-py3-none-any.whl (72 kB)
+Collecting boto3==1.34.159 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/boto3/1.34.159/boto3-1.34.159-py3-none-any.whl (139 kB)
+Collecting bsdiff4==1.2.4 (from orbit_pypeline==2.15.0.1)
+  Downloading bsdiff4-1.2.4-cp39-cp39-macosx_11_0_arm64.whl.metadata (2.6 kB)
+Collecting requests==2.31.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/requests/2.31.0/requests-2.31.0-py3-none-any.whl (62 kB)
+Collecting requests-toolbelt==1.0.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/requests-toolbelt/1.0.0/requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+Collecting setuptools==75.1.0 (from orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/setuptools/75.1.0/setuptools-75.1.0-py3-none-any.whl (1.2 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 4.5 MB/s  0:00:00
+Collecting botocore<1.35.0,>=1.34.159 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/botocore/1.34.162/botocore-1.34.162-py3-none-any.whl (12.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 12.5/12.5 MB 5.6 MB/s  0:00:02
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/jmespath/1.1.0/jmespath-1.1.0-py3-none-any.whl (20 kB)
+Collecting s3transfer<0.11.0,>=0.10.0 (from boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading s3transfer-0.10.4-py3-none-any.whl.metadata (1.7 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading charset_normalizer-3.4.9-cp39-cp39-macosx_10_9_universal2.whl.metadata (41 kB)
+Collecting idna<4,>=2.5 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/idna/3.18/idna-3.18-py3-none-any.whl (65 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading urllib3-2.6.3-py3-none-any.whl.metadata (6.9 kB)
+Collecting certifi>=2017.4.17 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/certifi/2026.6.17/certifi-2026.6.17-py3-none-any.whl (133 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/python-dateutil/2.9.0.post0/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting urllib3<3,>=1.21.1 (from requests==2.31.0->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/urllib3/1.26.20/urllib3-1.26.20-py2.py3-none-any.whl (144 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1)
+  Downloading https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/six/1.17.0/six-1.17.0-py2.py3-none-any.whl (11 kB)
+Downloading bsdiff4-1.2.4-cp39-cp39-macosx_11_0_arm64.whl (16 kB)
+Downloading charset_normalizer-3.4.9-cp39-cp39-macosx_10_9_universal2.whl (306 kB)
+Downloading s3transfer-0.10.4-py3-none-any.whl (83 kB)
+Installing collected packages: bsdiff4, urllib3, six, setuptools, jmespath, idna, charset-normalizer, certifi, requests, python-dateutil, requests-toolbelt, botocore, s3transfer, boto3, orbit_pypeline
+  WARNING: The scripts bsdiff4 and bspatch4 are installed in '/Library/Frameworks/Python.framework/Versions/3.9/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  Attempting uninstall: setuptools
+    Found existing installation: setuptools 58.1.0
+    Uninstalling setuptools-58.1.0:
+      Successfully uninstalled setuptools-58.1.0
+  WARNING: The script idna is installed in '/Library/Frameworks/Python.framework/Versions/3.9/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The script normalizer is installed in '/Library/Frameworks/Python.framework/Versions/3.9/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+  WARNING: The script orbit_pypeline is installed in '/Library/Frameworks/Python.framework/Versions/3.9/bin' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+
+Successfully installed boto3-1.34.159 botocore-1.34.162 bsdiff4-1.2.4 certifi-2026.6.17 charset-normalizer-3.4.9 idna-3.18 jmespath-1.1.0 orbit_pypeline-2.15.0.1 python-dateutil-2.9.0.post0 requests-2.31.0 requests-toolbelt-1.0.0 s3transfer-0.10.4 setuptools-75.1.0 six-1.17.0 urllib3-1.26.20
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:19:20.870] INFO [node()] Orbit pypeline has been successfully installed on the node.
+[Pipeline] echo
+[10:19:20.906] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:19:21.073] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-740011-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-740011-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-740011-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-740011-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/Node", "token": "orbit_radar_cred", "json": {"buildRecordID": 2104222, "nodeName": "b4t-stage-osxarm-13p41-orbit-proteto-20260715", "jobGuid": "54c5222d-c4b8-40ef-b80f-4d6ffa4a212c", "nodeLabel": "osxarm-13p41-orbit", "guestNodeLabel": null, "guestImage": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/Node HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:19:22.919] DEBUG [utils.mapReporter()] 
+ARTIFACTORY_INSTANCE (java.lang.String): TRELLIX_PROD
+ARTIFACTORY_TIMEOUT (java.lang.String): 90
+ARTIFACTORY_URL (java.lang.String): https://artifactory.trellix.com/artifactory/
+BRANCH_NAME (java.lang.String): master
+BUILD_DISPLAY_NAME (java.lang.String): 181837
+BUILD_ID (java.lang.String): 1
+BUILD_NUMBER (java.lang.String): 1
+BUILD_PARAM_COMPONENT (java.lang.String): NPS_Tests
+BUILD_PARAM_COMPONENT_VERSION (java.lang.String): 0.0.1
+BUILD_PARAM_PRODUCT (java.lang.String): ProTeTo
+BUILD_RECORD_ID (java.lang.String): 2104222
+BUILD_TAG (java.lang.String): jenkins-ProTeTo-NPS_Tests-osxarm-13p41-orbit-1
+BUILD_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/
+BUILDVERSION (java.lang.String): 0.0.1
+CAUSECHAIN (java.lang.String): Cause chain disabled. To enable, set env.CAUSECHAIN_ENABLED = 'true'.
+CI (java.lang.String): true
+CLASSPATH (java.lang.String): 
+current_stage (java.lang.String): node
+current_task (java.lang.String): initial
+DEBUGLEVEL (java.lang.String): 4
+defaultRadarURLBase (java.lang.String): radar-qa.orbit.corp.entsec.com
+EMAILONLYONFAILURE (java.lang.String): true
+GIT_CLONE_TIMEOUT (java.lang.String): 60
+HUDSON_HOME (java.lang.String): /var/lib/jenkins
+HUDSON_SERVER_COOKIE (java.lang.String): 69c30e45c185817a
+HUDSON_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+JENKINS_HOME (java.lang.String): /var/lib/jenkins
+JENKINS_SERVER_COOKIE (java.lang.String): 69c30e45c185817a
+JENKINS_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/
+JOB_BASE_NAME (java.lang.String): osxarm-13p41-orbit
+JOB_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/display/redirect
+JOB_NAME (java.lang.String): ProTeTo/NPS_Tests/osxarm-13p41-orbit
+JOB_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/
+library.orbit.version (java.lang.String): Pipeline-common-2.38.0
+linux_signing_server (java.lang.String): https://linux-fastsigningsvr-qa.corp.entsec.com
+mac_signing_server (java.lang.String): https://mac-fastsigningsvr-qa.corp.entsec.com
+ORBIT_BUILD_ENV (java.lang.String): staging
+ORBIT_BUILD_ENV_OC (java.lang.String): QA
+ORBIT_BUILD_NUMBER (java.lang.String): 181837
+ORBIT_BUILD_NUMBER_ONLY (java.lang.String): 181837
+ORBIT_JOB_TYPE (java.lang.String): Default
+ORBIT_PYPELINE_VERSION (java.lang.String): 2.15.0.1
+ORBIT_TEST_JOB (java.lang.String): true
+RADAR_API (java.lang.String): https://radar-qa.orbit.corp.entsec.com:8080/v1/api
+RadarEnvironment (java.lang.String): qa
+RUN_ARTIFACTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/display/redirect?page=artifacts
+RUN_CHANGES_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/display/redirect?page=changes
+RUN_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/display/redirect
+RUN_TESTS_DISPLAY_URL (java.lang.String): https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/job/osxarm-13p41-orbit/1/display/redirect?page=tests
+skipECM (java.lang.String): true
+windows_signing_server (java.lang.String): https://signingpoc.corp.entsec.com
+[Pipeline] writeFile
+[Pipeline] archiveArtifacts
+Archiving artifacts
+[Pipeline] echo
+[10:19:24.678] DEBUG [jenkins.isInlineScript()] Checking if the job is using an inline script...
+[Pipeline] echo
+[10:19:24.688] INFO [jenkins.isInlineScript()] INFO: This job is using an SCM script
+[Pipeline] dir
+Running in /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/OrbitTempCheckoutDirectory
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: git
+using credential ghe_trellix_ssh
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git init /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/OrbitTempCheckoutDirectory # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/orbit-validation.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.39.3 (Apple Git-145)'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/orbit-validation.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/orbit-validation.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+Checking out Revision 18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf (origin/master)
+Enabling Git LFS pull
+ > git rev-parse origin/master^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf # timeout=90
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+Commit message: "Update TriggerJobs.txt"
+First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] echo
+[10:24:33.453] DEBUG [utils.checkoutBuildSHA()] bomtype: Build
+[Pipeline] echo
+[10:24:33.464] INFO [utils.checkoutBuildSHA()] Checked out branch: master
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[10:24:34.250] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:24:34.395] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-610687-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-610687-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-610687-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-610687-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104222, "BomType": "Build", "ScmType": "GIT", "ScmVersion": " 2.39.3 (Apple Git-145)", "ScmCommit": "18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf", "ScmBranch": "master", "Credential": "UNKNOWN", "ScmUrl": "git@github.trellix.com:trellix-utilities/orbit-validation.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+Did you forget the `def` keyword? utils seems to be setting a field named bomResponse (to a value of type LinkedHashMap) which could lead to memory leaks or other issues.
+[Pipeline] isUnix
+[Pipeline] sh
++ rm -rf OrbitTempCheckoutDirectory OrbitTempCheckoutDirectory@tmp
+[Pipeline] pwd
+[Pipeline] echo
+[10:24:36.938] INFO [orbitbuild.addGIT()] Using git branch: 2f5abcf34a8f6d193d02b9562c36a31786fa3cfc
+[Pipeline] echo
+[10:24:36.955] DEBUG [git.gitMain()] GIT:gitMain: Starting...
+[Pipeline] echo
+[10:24:36.997] DEBUG [utils.formatPathForOS()] checking path OS compatibility for: /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] isUnix
+[Pipeline] echo
+[10:24:37.013] DEBUG [utils.formatPathForOS()] path converted to: /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] isUnix
+[Pipeline] echo
+[10:24:37.029] DEBUG [git.gitMain()] Linux detected
+GIT:target is now /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] echo
+[10:24:37.041] DEBUG [git.gitMain()] lfsRepo not specified. Checkout with no Git LFS repo
+[Pipeline] echo
+[10:24:37.051] DEBUG [git.gitMain()] Starting Git Clone process
+[Pipeline] echo
+[10:24:37.062] DEBUG [git.gitClone()] [branch:2f5abcf34a8f6d193d02b9562c36a31786fa3cfc, credentialsId:ghe_trellix_ssh, extensions:[], cloneUrl:git@github.trellix.com:trellix-utilities/secret-cm.git, server:ssh://git@github.trellix.com, target:/Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit, tag:null, lfsRepo:null]
+[Pipeline] echo
+[10:24:37.074] DEBUG [git.gitClone()] Starting pipeline checkout with branchVar: 2f5abcf34a8f6d193d02b9562c36a31786fa3cfc
+[Pipeline] dir
+Running in /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 2 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] checkout
+The recommended git tool is: NONE
+using credential ghe_trellix_ssh
+Cloning the remote Git repository
+Cloning repository git@github.trellix.com:trellix-utilities/secret-cm.git
+ > git init /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit # timeout=10
+Fetching upstream changes from git@github.trellix.com:trellix-utilities/secret-cm.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.39.3 (Apple Git-145)'
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git fetch --tags --force --progress -- git@github.trellix.com:trellix-utilities/secret-cm.git +refs/heads/*:refs/remotes/origin/* # timeout=60
+Avoid second fetch
+Checking out Revision 2f5abcf34a8f6d193d02b9562c36a31786fa3cfc (detached)
+Enabling Git LFS pull
+ > git config remote.origin.url git@github.trellix.com:trellix-utilities/secret-cm.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse 2f5abcf34a8f6d193d02b9562c36a31786fa3cfc^{commit} # timeout=10
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 2f5abcf34a8f6d193d02b9562c36a31786fa3cfc # timeout=90
+ > git config --get remote.origin.url # timeout=10
+using GIT_SSH to set credentials Trellix Github ssh key
+ > git lfs pull origin # timeout=90
+Commit message: "Updating 2017 VS soln file to use 2017 vcxproj file."
+First time build. Skipping changelog.
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // dir
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] sh
++ git --version
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] echo
+[10:24:41.647] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:24:41.788] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-817278-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-817278-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-817278-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-817278-response.json
+Requirement already satisfied: pip in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (26.0.1)
+Looking in indexes: https://pypi.org/simple, https://artifactory.trellix.com/artifactory/api/pypi/PDS-py-local/simple
+Requirement already satisfied: orbit_pypeline==2.15.0.1 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (2.15.0.1)
+Requirement already satisfied: boto3==1.34.159 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from orbit_pypeline==2.15.0.1) (1.34.159)
+Requirement already satisfied: bsdiff4==1.2.4 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from orbit_pypeline==2.15.0.1) (1.2.4)
+Requirement already satisfied: requests==2.31.0 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from orbit_pypeline==2.15.0.1) (2.31.0)
+Requirement already satisfied: requests-toolbelt==1.0.0 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from orbit_pypeline==2.15.0.1) (1.0.0)
+Requirement already satisfied: setuptools==75.1.0 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from orbit_pypeline==2.15.0.1) (75.1.0)
+Requirement already satisfied: botocore<1.35.0,>=1.34.159 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from boto3==1.34.159->orbit_pypeline==2.15.0.1) (1.34.162)
+Requirement already satisfied: jmespath<2.0.0,>=0.7.1 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from boto3==1.34.159->orbit_pypeline==2.15.0.1) (1.1.0)
+Requirement already satisfied: s3transfer<0.11.0,>=0.10.0 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from boto3==1.34.159->orbit_pypeline==2.15.0.1) (0.10.4)
+Requirement already satisfied: charset-normalizer<4,>=2 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from requests==2.31.0->orbit_pypeline==2.15.0.1) (3.4.9)
+Requirement already satisfied: idna<4,>=2.5 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from requests==2.31.0->orbit_pypeline==2.15.0.1) (3.18)
+Requirement already satisfied: urllib3<3,>=1.21.1 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from requests==2.31.0->orbit_pypeline==2.15.0.1) (1.26.20)
+Requirement already satisfied: certifi>=2017.4.17 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from requests==2.31.0->orbit_pypeline==2.15.0.1) (2026.6.17)
+Requirement already satisfied: python-dateutil<3.0.0,>=2.1 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1) (2.9.0.post0)
+Requirement already satisfied: six>=1.5 in /Library/Frameworks/Python.framework/Versions/3.9/lib/python3.9/site-packages (from python-dateutil<3.0.0,>=2.1->botocore<1.35.0,>=1.34.159->boto3==1.34.159->orbit_pypeline==2.15.0.1) (1.17.0)
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/bom/CodeExport", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104222, "BomType": "SCM", "ScmType": "GIT", "ScmVersion": " 2.39.3 (Apple Git-145)", "ScmCommit": "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc", "ScmBranch": "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc", "Credential": "ghe_trellix_ssh", "ScmUrl": "git@github.trellix.com:trellix-utilities/secret-cm.git", "LfsRepository": null, "LfsArtifactoryInstance": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/bom/CodeExport HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:24:45.833] DEBUG [git.gitMain()] GIT:gitMain: Completed
+[Pipeline] echo
+18a9eb6fa3cd2d743ec23b2b532f2785e4481ebf
+[Pipeline] echo
+12345
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Testing started on osxarm-13p41-orbit)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:24:46.003] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:24:46.156] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 seems to be removed or offline (java.lang.InterruptedException); will wait for 5 min 0 sec for it to come back online
+b4t-stage-osxarm-13p41-orbit-proteto-20260715 is back online
+[Pipeline] sh
+Cancelling nested steps due to timeout
+Sending interrupt signal to process
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104222, "StepName": "Testing started on osxarm-13p41-orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+Timeout has been exceeded
+java.lang.InterruptedException
+	at java.base/java.lang.Object.wait0(Native Method)
+	at java.base/java.lang.Object.wait(Object.java:366)
+	at hudson.remoting.Request.call(Request.java:179)
+	at hudson.remoting.Channel.call(Channel.java:1107)
+	at hudson.Launcher$RemoteLauncher.kill(Launcher.java:1162)
+	at PluginClassLoader for durable-task//org.jenkinsci.plugins.durabletask.FileMonitoringTask$FileMonitoringController.stop(FileMonitoringTask.java:488)
+	at PluginClassLoader for workflow-durable-task-step//org.jenkinsci.plugins.workflow.steps.durable_task.DurableTaskStep$Execution.stop(DurableTaskStep.java:527)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsThread.stop(CpsThread.java:325)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsBodyExecution$2.onSuccess(CpsBodyExecution.java:274)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsBodyExecution$2.onSuccess(CpsBodyExecution.java:257)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsFlowExecution$4$1.run(CpsFlowExecution.java:1060)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$wrap$2(CpsVmExecutorService.java:81)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at hudson.remoting.SingleLaneExecutorService$1.run(SingleLaneExecutorService.java:139)
+	at jenkins.util.ContextResettingExecutorService$1.run(ContextResettingExecutorService.java:28)
+	at jenkins.security.ImpersonatingExecutorService$1.run(ImpersonatingExecutorService.java:68)
+	at jenkins.util.ErrorLoggingExecutorService.lambda$wrap$0(ErrorLoggingExecutorService.java:51)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:572)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:53)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService$1.call(CpsVmExecutorService.java:50)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport$ThreadCategoryInfo.use(GroovyCategorySupport.java:136)
+	at org.codehaus.groovy.runtime.GroovyCategorySupport.use(GroovyCategorySupport.java:275)
+	at PluginClassLoader for workflow-cps//org.jenkinsci.plugins.workflow.cps.CpsVmExecutorService.lambda$categoryThreadFactory$0(CpsVmExecutorService.java:50)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+org.jenkinsci.plugins.workflow.actions.ErrorAction$ErrorId: 65574c5a-c06e-4eda-ac70-5e28bc2b6fa6
+Retrying
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:28:29.098] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-887658-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104222, "StepName": "Testing started on osxarm-13p41-orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:29:11.441] INFO [stage()] Running Testing started on osxarm-13p41-orbit commands
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Build KPI)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[10:29:11.519] INFO [request()] Performing HTTP POST request to 'https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of $REQUEST_TOKEN
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[10:29:14.339] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-426388-request.json, --response-file, /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-426388-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of $ORBIT_PYPELINE_ARTIFACTORY_PASSWORD
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] sh
++ set +x
+[Pipeline] sh
++ /usr/local/orbit/pypeline/orbit -L DEBUG http --request-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-426388-request.json --response-file /Users/orbit/workspace/ProTeTo/NPS_Tests/osxarm-13p41-orbit/.orbit/http-426388-response.json
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar-qa.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2104222, "StepName": "Build KPI", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar-qa.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar-qa.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[10:30:15.434] INFO [stage()] Running Build KPI commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+>>>>>>
+[Pipeline] echo
+[10:30:15.487] INFO [WorkflowScript.buildKpi()] Testing from inside of compile().
+[Pipeline] echo
+[10:30:15.526] DEBUG [utils.mapReporter()] 
+buildCommand (java.lang.String): echo Hello World!
+buildLog (java.lang.String): buildKPI_build.log
+[Pipeline] echo
+[10:30:15.548] WARN [deprecated()] [DEPRECATED] Method utils.getNodeVar() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] isUnix
+Did you forget the `def` keyword? utils seems to be setting a field named command (to a value of type String) which could lead to memory leaks or other issues.
+[Pipeline] isUnix
+[Pipeline] sh
+

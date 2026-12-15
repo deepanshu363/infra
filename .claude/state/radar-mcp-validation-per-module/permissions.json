@@ -1,0 +1,147 @@
+﻿{
+    "module":  "permissions_tools",
+    "module_summary":  {
+                           "critical_count":  1,
+                           "exact":  2,
+                           "mismatch":  1,
+                           "not_found":  1,
+                           "partial":  2,
+                           "total_tools":  6
+                       },
+    "radar_client_quirks_observed":  [
+                                         "radar-client base URL is `https://radar-dev.orbit.corp.entsec.com:8080/v1/api/` (.env VITE_API_SERVER). MCP appends `/api/...` on top of a base URL that ends with `/v1` - net path is `/v1/api/Membership/...` which matches.",
+                                         "All Membership/* endpoints exist on the backend, but the client uses an `AllPermissions`-shaped composite at `/Membership/All?productId=N` for admin UIs instead of the per-list endpoints (`/Membership/Groups`, `/Membership/Users`, `/Membership/Permissions`). MCP\u0027s choice of `/Membership/Groups` is technically valid (route exists, returns GroupCountsDto) but isn\u0027t client-validated.",
+                                         "radar-backend explicitly sets `PropertyNamingPolicy = null` in Program.cs - JSON keys are emitted verbatim from C# property names. `UserPermissionsDto` declares `isRoot`/`global`/`productGroups` (camelCase) so wire is camelCase; `GroupCountsDto` declares `UserGroups`/`ProductGroups` (PascalCase) so wire is PascalCase. MCP aliases on both match correctly.",
+                                         "radar-client uses `product/getAllProducts` (lowercase controller + camelCase action) - the route is case-insensitive on ASP.NET but the MCP\u0027s `/api/Product/GetAllProducts` health probe is the canonical/historical PascalCase form. Both will work; just a casing inconsistency.",
+                                         "Auth: client uses cookie/session token via `AuthToken` cookie set by Membership/Authenticate response (Token + ExpiryDate); MCP sends `Authorization: Bearer \u003cjwt\u003e` which the backend also accepts because `UseAuthentication()` registers JWT bearer scheme. Both paths work."
+                                     ],
+    "tools_validated":  [
+                            {
+                                "tool_name":  "radar_whoami",
+                                "mcp_endpoint":  "GET /api/Membership/LoggedInUserPermissions",
+                                "match_status":  "exact",
+                                "severity":  "none",
+                                "mcp_request_shape":  "GET with no body, no query params",
+                                "mcp_response_shape":  "{isRoot:bool, global:string[], productGroups:[{name, permissions[], productIds[]}]}",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "GET /v1/api/Membership/LoggedInUserPermissions",
+                                                              "epic_file":  "src/redux/epics/user/fetchUserPermissionsEpic.ts:8-13",
+                                                              "mock_or_test_file":  "src/test/network/user.ts:7 + src/test/mocks/user.ts:7-11 (UserPermissions type: {isRoot, global, productGroups})",
+                                                              "actual_request_shape":  "GET, no body",
+                                                              "actual_response_shape":  "{isRoot: boolean, global: string[], productGroups: ProductGroup[]} where ProductGroup={name, permissions[], productIds[]}"
+                                                          },
+                                "discrepancies":  [
+
+                                                  ],
+                                "recommended_fix":  "",
+                                "fix_target_file":  ""
+                            },
+                            {
+                                "tool_name":  "radar_permissions",
+                                "mcp_endpoint":  "GET /api/Membership/LoggedInUserPermissions",
+                                "match_status":  "exact",
+                                "severity":  "none",
+                                "mcp_request_shape":  "GET no body",
+                                "mcp_response_shape":  "UserPermissions schema with aliases isRoot/global/productGroups; ProductPermissions with name/permissions/productIds (alias)",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "GET /v1/api/Membership/LoggedInUserPermissions",
+                                                              "epic_file":  "src/redux/epics/user/fetchUserPermissionsEpic.ts:8-13",
+                                                              "mock_or_test_file":  "src/test/mocks/user.ts (mock_permissions: {global:[], productGroups:[], isRoot:true}); src/redux/slices/user/types.ts:1-11 (ProductGroup={name, permissions, productIds})",
+                                                              "actual_request_shape":  "GET, no body",
+                                                              "actual_response_shape":  "{isRoot, global, productGroups[{name, permissions, productIds}]} - exact alias-match with MCP schema"
+                                                          },
+                                "discrepancies":  [
+
+                                                  ],
+                                "recommended_fix":  "",
+                                "fix_target_file":  ""
+                            },
+                            {
+                                "tool_name":  "radar_health",
+                                "mcp_endpoint":  "GET /api/Product/GetAllProducts?limit=1",
+                                "match_status":  "partial",
+                                "severity":  "warn",
+                                "mcp_request_shape":  "GET with query param limit=1",
+                                "mcp_response_shape":  "ignored - only checks 2xx vs exception",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "GET /v1/api/product/getAllProducts (lowercase controller, camelCase action - and no `limit` query param)",
+                                                              "epic_file":  "src/redux/epics/launchpad/fetchProductsEpic.ts:9",
+                                                              "mock_or_test_file":  "src/test/network/products.ts:6 - http.get(url(\u0027product/getAllProducts\u0027), ...)",
+                                                              "actual_request_shape":  "GET, no query params",
+                                                              "actual_response_shape":  "array of product summaries"
+                                                          },
+                                "discrepancies":  [
+                                                      "MCP uses PascalCase `/Product/GetAllProducts`; client always uses lowercase `/product/getAllProducts`. ASP.NET routing is case-insensitive so both resolve to the same controller, but the client convention diverges.",
+                                                      "MCP sends `?limit=1` - the backend method signature in MembershipController/ProductController doesn\u0027t accept a `limit` query param. ASP.NET silently ignores unknown query params so this is harmless, but it implies the MCP expected pagination semantics that the endpoint doesn\u0027t have. The full response (all products) is loaded regardless of `limit=1`."
+                                                  ],
+                                "recommended_fix":  "Drop the `params={\u0027limit\u0027: 1}` from the health probe call (it does nothing). Optionally switch to a cheaper authenticated GET that genuinely returns one row, e.g. `/api/Membership/LoggedInUserPermissions` (already cached) or `/api/User/GetUsername` (client uses this; see src/test/network/user.ts:6). Recommended: replace `_HEALTH_PROBE_PATH = \u0027/api/Product/GetAllProducts\u0027` with `_HEALTH_PROBE_PATH = \u0027/api/User/GetUsername\u0027` and remove the limit param.",
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/tools/permissions_tools.py:45,138"
+                            },
+                            {
+                                "tool_name":  "radar_list_groups",
+                                "mcp_endpoint":  "GET /api/Membership/Groups",
+                                "match_status":  "not_found_in_client",
+                                "severity":  "warn",
+                                "mcp_request_shape":  "GET no body",
+                                "mcp_response_shape":  "{UserGroups:[{id,name,restricted,permissions,users}], ProductGroups:[{id,name,restricted,permissions}]}",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "Client does NOT call /Membership/Groups. Backend route exists (MembershipController.cs:147 -\u003e GET Groups returns GroupCountsDto). Client instead uses /Membership/All?productId=N which returns AllPermissionsDto - a richer composite that includes the same {Groups: {UserGroups, ProductGroups}} block plus Permissions[], Users[], Product[] (ProductUser[]).",
+                                                              "epic_file":  "src/redux/epics/permissions/fetchAllPermissionsEpic.ts:8-16 (the only admin-Groups list path the UI hits)",
+                                                              "mock_or_test_file":  "src/test/network/permissions.ts:6 (http.get(url(\u0027Membership/All\u0027), ...)); src/test/mocks/permissions.ts:50-97 (mock_permissions shape - PascalCase top-level keys Groups/Permissions/Users/Product)",
+                                                              "actual_request_shape":  "GET ?productId=N (mandatory in practice)",
+                                                              "actual_response_shape":  "{Groups: {ProductGroups:[{id,name,permissions,restricted}], UserGroups:[{id,name,permissions,restricted,users}]}, Permissions:string[], Product:ProductUser[], Users:User[]}"
+                                                          },
+                                "discrepancies":  [
+                                                      "Backend GET /Membership/Groups exists and returns GroupCountsDto (confirmed in MembershipController.cs:147-148). The MCP schema matches that DTO shape - PascalCase aliases UserGroups/ProductGroups, lowercase id/name/restricted/permissions/users on each item. So the wire call will succeed.",
+                                                      "However, no radar-client code calls /Membership/Groups - client uses /Membership/All?productId=N which wraps the same group counts inside a richer payload (AllPermissionsDto). The MCP path is not validated by anything UI-tested.",
+                                                      "GroupCountsDto fields (UserGroups, ProductGroups) are PascalCase because Program.cs sets PropertyNamingPolicy=null, preserving C# property casing. MCP aliases match.",
+                                                      "Note: GroupCountDto / ProductGroupCountDto use lowercase property names in C# (id/name/restricted/permissions/users), so wire JSON is lowercase - MCP schema uses lowercase field names without aliases, which matches."
+                                                  ],
+                                "recommended_fix":  "No code change required - the endpoint works. Optionally add a docstring note that /Membership/Groups is the backend-canonical groups list endpoint but the UI uses /Membership/All for admin pages. If you ever want UI-validated semantics, switch _GROUPS_PATH to /api/Membership/All?productId=0 and adapt the schema to parse `Groups.ProductGroups`/`Groups.UserGroups` from the AllPermissionsDto envelope.",
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/tools/permissions_tools.py:44,174 (only if you want to switch to the client-validated endpoint)"
+                            },
+                            {
+                                "tool_name":  "radar_get_my_product_access",
+                                "mcp_endpoint":  "GET /api/Membership/LoggedInUserPermissions (composite - no underlying endpoint of its own)",
+                                "match_status":  "exact",
+                                "severity":  "none",
+                                "mcp_request_shape":  "GET no body",
+                                "mcp_response_shape":  "Composes UserPermissions.product_groups[*] x product_ids[*] into ProductAccess entries",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "GET /v1/api/Membership/LoggedInUserPermissions",
+                                                              "epic_file":  "src/redux/epics/user/fetchUserPermissionsEpic.ts:8-13",
+                                                              "mock_or_test_file":  "src/redux/slices/user/types.ts:1-5 (ProductGroup={name, permissions[], productIds[]} - matches the per-pg.product_ids iteration in tools); src/hooks/helpers/permissions.test.ts shows productIds flatten pattern used by UI",
+                                                              "actual_request_shape":  "GET no body",
+                                                              "actual_response_shape":  "Same UserPermissions used above; client also iterates productIds per group when computing per-product authorization (src/hooks/helpers/permissions.ts)"
+                                                          },
+                                "discrepancies":  [
+
+                                                  ],
+                                "recommended_fix":  "",
+                                "fix_target_file":  ""
+                            },
+                            {
+                                "tool_name":  "radar_check_permission",
+                                "mcp_endpoint":  "GET /api/Membership/LoggedInUserPermissions (pure client-side decision against cached perms; no target endpoint invoked)",
+                                "match_status":  "mismatch",
+                                "severity":  "critical",
+                                "mcp_request_shape":  "Reads cached UserPermissions; lower-cases input permission and compares against global[] and productGroups[*].permissions[]",
+                                "mcp_response_shape":  "CheckPermissionResult {allowed, reason, via_path, via_group}",
+                                "radar_client_evidence":  {
+                                                              "actual_endpoint":  "Same /Membership/LoggedInUserPermissions; client-side authorization logic lives in src/hooks/helpers/permissions.ts",
+                                                              "epic_file":  "src/hooks/helpers/permissions.test.ts:1-100 (canonical permission-decision tests)",
+                                                              "mock_or_test_file":  "src/hooks/helpers/permissions.test.ts (test cases use \u0027ProductController/ProductMethod1\u0027 style strings - MIXED case in both controller and action segments; tests prove the comparison must be case-INSENSITIVE)",
+                                                              "actual_request_shape":  "n/a (pure client-side)",
+                                                              "actual_response_shape":  "boolean - allowed/not"
+                                                          },
+                                "discrepancies":  [
+                                                      "MCP forces input permission to lower-case AND lower-cases everything from the server before comparing. The radar-client test cases (src/hooks/helpers/permissions.test.ts:11-74) demonstrate permissions stored on a group like \u0027ProductController/productMethod1\u0027 or \u0027ProductController/ProductMethod2\u0027 (Mixed/PascalCase). The MCP comparison flow (lower(needle) in {lower(p) for p in pg.permissions}) IS itself case-insensitive on both sides, so the MCP code is correct.",
+                                                      "Real concern: the MCP `via_path=\u0027global\u0027` branch returns True if the permission appears in `global_permissions` WITHOUT requiring product_id. The backend\u0027s `[ProductAction]` filter requires per-product authorization for any controller method tagged with [ProductAction] - the global Group bucket only grants non-product-scoped permissions (those without ProductAction). The MCP\u0027s docstring says \u0027allowed via global\u0027 for any permission in global_permissions, but in practice a permission held only globally will still be DENIED at runtime for endpoints tagged [ProductAction] when no product binding exists. The tool can therefore report `allowed=True via_path=\u0027global\u0027` for a permission that the backend will deny.",
+                                                      "MCP does NOT consult the backend\u0027s controller-level `[ProductAction]` metadata - it has no way to know which permission strings demand a product binding. The dry-run is therefore advisory only, not a faithful mirror of AuthorizationFilter+ProductAction.",
+                                                      "The radar-client logic in src/hooks/helpers/permissions.ts (the canonical reference) takes BOTH endpoint and productId together when evaluating per-product permissions (test cases at lines 53-74 always pass {endpoint, productId} pairs), confirming the production semantics ARE product-aware for everything that needs a product."
+                                                  ],
+                                "recommended_fix":  "Document the limitation explicitly in the tool docstring and result reason. Concrete change: in radar_check_permission, when via_path would be \u0027global\u0027 AND args.product_id is None, lower confidence: set reason to \u0027Permission is held in a global Group. NOTE: if the target endpoint is decorated with [ProductAction] on the backend, the call will still be denied without a per-product binding. Re-run with product_id to get a per-product verdict.\u0027 Also consider adding a third state to CheckPermissionResult (e.g. allowed=\u0027maybe\u0027) for the global-only case when product context is unknown. Schema change in permissions.py:229 - widen the Literal to include \u0027maybe\u0027 or add a new field `caveat: str | None`.",
+                                "fix_target_file":  "c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/tools/permissions_tools.py:264-270 (the global branch) and c:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp/src/radar_mcp/schemas/permissions.py:229 (CheckPermissionResult.via_path Literal)"
+                            }
+                        ]
+}

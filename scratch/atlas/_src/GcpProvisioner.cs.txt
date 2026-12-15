@@ -1,0 +1,279 @@
+using RadarBackend.Configuration;
+using RadarBackend.Libraries;
+using RadarBackend.Models.Entities;
+using RadarBackend.Models.Local.Provision;
+using RadarBackend.Provisioner.Constants;
+using RadarBackend.Provisioner.Libraries;
+using RadarBackend.Provisioner.Libraries.Gce;
+using RadarBackend.Repositories;
+using RadarBackend.Services;
+
+namespace RadarBackend.Provisioner
+{
+    /// <summary>
+    /// Provisions, configures, reboots, and destroys GCP virtual machine instances.
+    /// </summary>
+    public class GcpProvisioner(
+        IApiUtils apiUtils,
+        IBuildConfigurationRepository buildConfigurationRepository,
+        IBuildRepository buildRepository,
+        IBuildService buildService,
+        ICollectionHelper collectionHelper,
+        IFileUtils fileUtils,
+        IGceTemplateUtils gceTemplateUtils,
+        IGceInstanceUtils gceInstanceUtils,
+        IJenkinsService jenkinsService,
+        IMembershipService membershipService,
+        IProvisionerConfiguration configuration,
+        IProvisioningRepository provisioningRepository,
+        IReverseProxyService reverseProxyService,
+        ISsh ssh,
+        ITokenService tokenService,
+        ILogger<GcpProvisioner> logger,
+        TimeProvider timeProvider
+    ) : IProvisioner
+    {
+        /// <summary>
+        /// Provision a new GCP virtual machine instance and optionally configure it.
+        /// </summary>
+        /// <param name="product">The product to provision the server for.</param>
+        /// <param name="vmSize">The gce machine type.</param>
+        /// <param name="templateName">The jenkins instance template name.</param>
+        /// <param name="templateVersion">The jenkins instance template version.</param>
+        /// <param name="userId">The id of the user that requested the provisioning operation.</param>
+        /// <param name="active">True to configure the instance immediately, false to leave it in standby.</param>
+        public async Task ProvisionAsync(
+            Product product,
+            string vmSize,
+            string templateName,
+            string templateVersion,
+            int userId,
+            bool active
+        )
+        {
+            logger.LogDebug("Started virtual machine provisioning.");
+            // Create a server in the database
+            var vmName =
+                "orbit-jenkins-"
+                + product.ProductShortName.Replace(" ", "").Replace("_", "-").ToLowerInvariant()
+                + "-"
+                + timeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss");
+            var createdOn = timeProvider.GetUtcNow().UtcDateTime;
+            var serverId = provisioningRepository.CreateServer(
+                new Server
+                {
+                    VmName = vmName,
+                    VmSize = vmSize,
+                    ServerImageType = templateName,
+                    ServerImageVersion = templateVersion,
+                    CreatedBy = userId,
+                    CreatedOn = createdOn,
+                    UpdatedOn = createdOn,
+                    ProductId = product.ProductId,
+                    Active = active,
+                }
+            );
+            provisioningRepository.SetServerStatus(serverId, Operation.Provision, "Provisioning");
+            var exceptions = new List<Exception>();
+
+            foreach (var zone in GetZonesInProvisioningOrder())
+            {
+                try
+                {
+                    provisioningRepository.SetServerZone(serverId, zone);
+                    var instanceTemplate = gceTemplateUtils.GetInstanceTemplate(
+                        templateName + "-" + templateVersion.Replace(".", "-"),
+                        zone
+                    );
+                    var instance = gceInstanceUtils.CreateInstanceResource(instanceTemplate, product, vmName, zone, vmSize);
+                    await gceInstanceUtils.CreateInstance(instance, zone);
+                    string ip = gceInstanceUtils.GetIpAddress(vmName, zone);
+                    provisioningRepository.SetServerIpAddress(serverId, ip);
+                    if (active)
+                    {
+                        logger.LogDebug("Done provisioning. Calling configure service.");
+                        await ConfigureAsync(product, serverId, vmName, zone, vmSize, "CONFIGURE");
+                        return;
+                    }
+                    else
+                    {
+                        provisioningRepository.SetServerStatus(serverId, Operation.Provision, "StandBy");
+                        logger.LogDebug("Done provisioning. Leaving inactive instance in stand by.");
+                        return;
+                    }
+                }
+                catch (Exception err)
+                {
+                    logger.LogWarning(err, "Failed to provision virtual machine in zone {zone}.", zone);
+                    exceptions.Add(err);
+                }
+            }
+            logger.LogError(
+                new AggregateException("Failed to provision virtual machine in all zones.", exceptions),
+                "Failed to provision virtual machine in all zones."
+            );
+            provisioningRepository.SetServerStatus(serverId, Operation.Provision, "Error");
+            provisioningRepository.LogError(Operation.Provision, serverId, "Failed to provision virtual machine.");
+        }
+
+        /// <summary>
+        /// Destroy a GCP virtual machine instance and remove it from the database.
+        /// </summary>
+        /// <param name="serverId">The server id.</param>
+        /// <param name="vmName">The name of the virtual machine to destroy.</param>
+        /// <param name="zone">The GCP region-zone where the virtual machine is running.</param>
+        /// <param name="product">The product whose server is being destroyed.</param>
+        public async Task DestroyAsync(int serverId, string vmName, string? zone, Product product)
+        {
+            if (string.IsNullOrEmpty(zone))
+            {
+                // zone is null in this block
+                logger.LogError("Failed to restart virtual machine: zone is null.");
+            }
+            else
+            {
+                // If the graceful termination fails, we still want to attempt to destroy the VM and remove it from the database, so we catch any exceptions and log them
+                try
+                {
+                    provisioningRepository.SetServerStatus(serverId, Operation.Destroy, "Terminating");
+                    //Call groovy script from scripts folder
+                    provisioningRepository.LogInfo(
+                        Operation.Destroy,
+                        serverId,
+                        "Putting " + product.ProductLongName + " into maintenance mode."
+                    );
+                    var script = fileUtils.ReadFile("Scripts/TerminateInstance.groovy");
+                    jenkinsService.Execute(product.ProductShortName, script);
+
+                    // Mark all running builds as Cancelled
+                    var cancelledBuilds = buildService.CancelAllBuildsForProduct(product);
+
+                    // Free all NPS leases in the BuildNode table associated with product
+                    var cdaBaseUrl = buildConfigurationRepository.GetValue("CDA_URL")?.Value;
+                    cancelledBuilds
+                        ?.ToList()
+                        .ForEach(b =>
+                        {
+                            var jobGuids = buildRepository.GetBuildNodesByBuildID(b.BuildRecordId).Select(bn => bn.JobGuid);
+                            apiUtils.NpsFreeLeases(cdaBaseUrl, jobGuids);
+                        });
+                }
+                catch (Exception err)
+                {
+                    logger.LogInformation(err, $"Graceful termination failed for {product.ProductShortName}, continuing");
+                }
+
+                try
+                {
+                    logger.LogDebug("Started virtual machine destruction.");
+                    provisioningRepository.SetServerStatus(serverId, Operation.Destroy, "Destroying");
+                    // Delete the machine from gce
+                    await gceInstanceUtils.DeleteInstance(vmName, zone);
+                    // Delete the server from the database
+                    provisioningRepository.DeleteServer(serverId);
+                    // Evict product entry from cache
+                    reverseProxyService.EvictProductFromCache(product.ProductShortName);
+                    logger.LogDebug("Completed virtual machine destruction.");
+                }
+                catch (Exception err)
+                {
+                    provisioningRepository.SetServerStatus(serverId, Operation.Destroy, "Error");
+                    logger.LogError(err, "Failed to destroy virtual machine.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Configure a provisioned GCP virtual machine by uploading and executing the configuration payload over SSH.
+        /// </summary>
+        /// <param name="product">The product to configure the server for.</param>
+        /// <param name="serverId">The server id.</param>
+        /// <param name="vmName">The name of the virtual machine to configure.</param>
+        /// <param name="zone">The GCP region-zone where the virtual machine is running.</param>
+        /// <param name="vmSize">The GCE machine type.</param>
+        /// <param name="action">The action passed to the configuration script.</param>
+        public async Task ConfigureAsync(Product product, int serverId, string vmName, string? zone, string vmSize, string action)
+        {
+            if (string.IsNullOrEmpty(zone))
+            {
+                // zone is null in this block
+                logger.LogError("Failed to restart virtual machine: zone is null.");
+                provisioningRepository.LogWarn(Operation.Configure, serverId, "Failed to restart virtual machine.");
+            }
+            else
+            {
+                try
+                {
+                    logger.LogDebug("Started virtual machine configuration.");
+                    // Get the radar token for the product
+                    var serviceAccount = membershipService.GetServiceAccountForProduct(product);
+                    var token = tokenService.GetToken(serviceAccount.Id, serviceAccount.Username, serviceAccount.IsServiceAccount);
+                    provisioningRepository.SetServerStatus(serverId, Operation.Configure, "Configuring");
+                    var ip = gceInstanceUtils.GetIpAddress(vmName, zone);
+                    await ssh.UploadAsync(action, ip, serverId, product.ProductId, product.ProductShortName, vmSize, token.Token);
+                    await ssh.ExecuteAsync(ip, "chmod 600 /home/orbit/payload.json");
+                    var result = await ssh.ExecuteAsync(
+                        ip,
+                        "bash -eo pipefail -c 'cd /home/orbit && ./configure.py | tee /tmp/configure.log'"
+                    );
+                    provisioningRepository.SetServerStatus(serverId, Operation.Configure, "Ready");
+                    logger.LogDebug($"Completed virtual machine configuration. Output:\n{result}");
+                }
+                catch (Exception err)
+                {
+                    logger.LogError(err, "Failed to configure virtual machine.");
+                    provisioningRepository.SetServerStatus(serverId, Operation.Configure, "Error");
+                    provisioningRepository.LogError(Operation.Configure, serverId, "Failed to configure virtual machine.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reboot a GCP virtual machine instance by performing a hard reset.
+        /// </summary>
+        /// <param name="serverId">The server id.</param>
+        /// <param name="vmName">The name of the virtual machine to reboot.</param>
+        /// <param name="zone">The GCP region-zone where the virtual machine is running.</param>
+        public async Task RebootAsync(int serverId, string vmName, string? zone)
+        {
+            if (string.IsNullOrEmpty(zone))
+            {
+                // zone is null in this block
+                logger.LogError("Failed to restart virtual machine: zone is null.");
+                provisioningRepository.LogWarn(Operation.Reboot, serverId, "Failed to restart virtual machine.");
+            }
+            else
+            {
+                try
+                {
+                    logger.LogDebug("Started virtual machine restart.");
+                    provisioningRepository.SetServerStatus(serverId, Operation.Reboot, "Restarting");
+                    await gceInstanceUtils.ResetInstance(vmName, zone);
+                    provisioningRepository.SetServerStatus(serverId, Operation.Reboot, "Ready");
+                    logger.LogDebug("Completed virtual machine restart.");
+                }
+                catch (Exception err)
+                {
+                    logger.LogError(err, "Failed to restart virtual machine.");
+                    provisioningRepository.SetServerStatus(serverId, Operation.Reboot, "Error");
+                    provisioningRepository.LogError(Operation.Reboot, serverId, "Failed to restart virtual machine.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Get the available GCE instance templates for provisioning.
+        /// </summary>
+        /// <returns>The available VM templates.</returns>
+        public IEnumerable<VMTemplate> GetTemplates() => gceTemplateUtils.GetOrbitTemplates();
+
+        /// <summary>
+        /// Zones are shuffled when the Provisioner:GcpShufflezones setting is true.
+        /// </summary>
+        /// <returns>The zones to try, in order</returns>
+        private IEnumerable<string> GetZonesInProvisioningOrder()
+        {
+            return configuration.GcpShuffleZones ? collectionHelper.Shuffle(configuration.GcpZoneNames) : configuration.GcpZoneNames;
+        }
+    }
+}

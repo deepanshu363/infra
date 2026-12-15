@@ -1,0 +1,90 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+    
+    buildnode(params.buildNodeLabel) { 
+        
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            
+    
+buildProfile.addArtifactory([
+			files : ["ma_msgbus_auth.xml "],
+			root : "isecg-test-appbuild-local/sign_testfiles/masign/",			
+		])
+
+  
+
+
+
+         
+        }  
+		
+		  prepackage() {
+        println "Testing form inside of prepackage()"
+        
+
+    }
+       packaging() {
+       
+   
+    /*
+    Masign SIGNING
+    */
+    sh 'cp ma_msgbus_auth.xml masign_current_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_current_2.xml'
+    signing.MASigning([files: ["masign_current_1.xml", "masign_current_2.xml"]])
+    archive 'masign_current_1.sig'
+    archive 'masign_current_2.sig'	
+	
+	sh 'cp ma_msgbus_auth.xml masign_previous_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_previous_2.xml'
+    signing.MASigning([files: ["masign_previous_1.xml", "masign_previous_2.xml"], certConfig: "PREVIOUS"])
+    archive 'masign_previous_1.sig'
+    archive 'masign_previous_2.sig'
+	
+    sh 'cp ma_msgbus_auth.xml masign_next_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_next_2.xml'
+    signing.MASigning([files: ["masign_next_1.xml", "masign_next_2.xml"], certConfig: "NEXT"])
+    archive 'masign_next_1.sig'
+    archive 'masign_next_2.sig'		
+	
+
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+
+     		
+       
+    }

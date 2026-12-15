@@ -1,0 +1,82 @@
+#!Groovy
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION = "15.1.1_QA"
+env.DEBUGLEVEL = '4'
+env.EMAIL_ONLY_ON_FAILURE = true
+env.ORBIT_TEST_JOB = true
+env.skipECM = true
+
+def copiesPerFile = params.COPIES_PER_FILE ? params.COPIES_PER_FILE.toInteger() : 2
+
+buildnode("mlos3_latest") {
+    prebuild() {
+        log.info("Testing from inside of prebuild().")
+        def buildInfo = Artifactory.newBuildInfo()
+        def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+        def downloadSpec = '''{
+            "files": [
+                { 
+                    "pattern" : "isecg-test-appbuild-local/sign_testfiles/rpmsign/Unsigned_Test.rpm",
+                    "flat" : true
+                },
+                { 
+                    "pattern" : "isecg-test-appbuild-local/sign_testfiles/debsign/Unsigned_Test.deb",
+                    "flat" : true
+                }
+            ]
+        }'''
+        artifactoryServer.download(downloadSpec, buildInfo)
+    }
+
+    compile() {
+        def rpmFiles = (1..copiesPerFile).collect { "Unsigned_Test_${it}.rpm" }
+        def debFiles = (1..copiesPerFile).collect { "Unsigned_Test_${it}.deb" }
+        
+
+        // Copy original files
+        rpmFiles.each { fileName ->
+            sh "cp Unsigned_Test.rpm ${fileName}"
+        }
+        debFiles.each { fileName ->
+            sh "cp Unsigned_Test.deb ${fileName}"
+        }
+        
+        // Sign RPM files
+        signing(type: 'rpm_sign', configuration: 'CURRENT', files: rpmFiles)
+
+        // Sign DEB files
+        signing(type: 'deb_sign', configuration: 'CURRENT', files: debFiles)
+        
+        rpmFiles.each { fileName ->
+             archiveArtifacts artifacts: fileName , fingerprint: true, onlyIfSuccessful: true
+        }
+        
+        debFiles.each { fileName ->
+            archiveArtifacts artifacts: fileName , fingerprint: true, onlyIfSuccessful: true
+        }
+ 
+    }
+
+    prepackage() {
+        log.info("Testing from inside of prepackage().")
+    }
+
+    delivery() {
+        buildProfile.stashForUpload([includes: "*.rpm", target: "Signedfiles"])
+        buildProfile.stashForUpload([includes: "*.deb", target: "Signedfiles"])
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+        log.info("Testing from inside of delivery().")
+    }
+}

@@ -1,0 +1,1266 @@
+<section class="chapter" id="pipeline">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 4</p>
+    <h2>pipeline-common and the Jenkinsfile</h2>
+    <p class="lede">pipeline-common is the shared Groovy library that every Orbit Jenkinsfile runs on top of. It replaces Jenkins' own <code>node</code> and <code>stage</code> steps with versions that provision a build machine, open a build record in Radar, report every stage, and tear the machine down afterwards. If you understand what this library does between <code>buildnode('label') {</code> and your first line of code, most Orbit build behaviour stops being a mystery.</p>
+  </header>
+
+  <h3 id="pipeline-what">What pipeline-common is</h3>
+  <p>pipeline-common (<span class="path">trellix-utilities/pipeline-common</span>) is a standard Jenkins shared library. It has three parts:</p>
+  <ul>
+    <li><strong><code>vars/</code></strong>: 55 global steps on <code>development</code> (December 2026), one file per step (<code>node.groovy</code>, <code>stage.groovy</code>, <code>signing.groovy</code>, <code>artifacts.groovy</code>, <code>radar.groovy</code> and so on). A file called <code>vars/foo.groovy</code> becomes a step you call as <code>foo(...)</code> or <code>foo.method(...)</code>. Several of them deliberately shadow Jenkins built-ins: <code>node</code> and <code>stage</code> are pipeline-common's own versions, and the real Jenkins steps are reached internally as <code>steps.node</code> and <code>steps.stage</code>.</li>
+    <li><strong><code>src/</code></strong>: supporting classes. <code>src/org/mcafee/orbitbuild.groovy</code> is the "build profile" object most Jenkinsfiles drive (<code>buildProfile.addGIT</code>, <code>uploadToArtifactory</code>, ...). <code>src/com/mcafee/orbit/</code> holds helpers: <code>Credentials/CredentialStore</code>, <code>Utils/EmailUtils</code>, <code>Utils/NotificationUtils</code>, <code>Utils/ErrorUtils</code>, <code>Coverity/CoverityUtils</code>, logging, artifact handling and argument parsing. <code>src/org/mcafee/orbit/CauseChain/</code> builds the trigger cause chain used in emails.</li>
+    <li><strong><code>resources/org/mcafee/</code></strong>: files loaded with <code>libraryResource()</code>: the Gradle <code>init.gradle</code> that forces the Trellix Artifactory, the Perl <code>manifestDriver.pl</code>, the Artifactory <code>downloadSpec.json</code>, and the email templates <code>build.html</code>, <code>error.html</code>, <code>triggerfailure.html</code>.</li>
+  </ul>
+  <p>Most heavy lifting is not done in Groovy. pipeline-common shells out to the <code>orbit</code> command-line tool from the <span class="path">orbit-pypeline</span> repo ("pypeline"), which is installed on every build node at <code>/usr/local/orbit/pypeline/orbit</code>. Signing, antivirus scans, node provisioning and most HTTP calls to Radar go through it. Radar is Orbit's system of record: a web app plus REST API (<code>radar.orbit.corp.entsec.com</code>) that stores build records, bills of materials (BOMs), milestones, credentials and configuration.</p>
+
+  <h4>How the library gets loaded: implicit library <code>orbit</code></h4>
+  <p>On every Orbit Jenkins controller, pipeline-common is mounted from the controller's filesystem at <code>/var/jenkins_config/pipeline-common</code> and registered as an implicit global library named <strong><code>orbit</code></strong> (not <code>pipeline-common</code>) with default version <code>development</code>. Every build console shows it near the top:</p>
+  <pre class="code"><code>Loading library orbit@development
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/...@libs/...
+Processed 112 files (112 new, 0 modified, 0 deleted)</code></pre>
+  <p>Deployed controllers show a tag instead of a branch, for example <code>Loading library orbit@Pipeline-common-2.36.1</code>. No git clone happens per build, so a library update on the controller is visible to every job at once.</p>
+  <aside class="note warn"><strong>Do not write <code>@Library</code>.</strong> <code>@Library('pipeline-common@development') _</code> fails with <code>Could not find any definition of libraries [pipeline-common@development]</code>, because no library of that name is registered. To pin a different version (rare), write <code>@Library('orbit@&lt;tag&gt;') _</code>. Some older knowledge pages and the orbit-validation skeletons still show the <code>pipeline-common@...</code> form; it is wrong on Orbit Jenkins. The skeletons in this chapter omit it.</aside>
+  <aside class="note"><strong>Which code to read.</strong> The live branch is <code>development</code>, released as tags <code>Pipeline-common-2.x.y</code> (latest at time of writing: 2.42.1). Several behaviours described in older docs changed during 2026 and are called out below. Read <code>git show origin/development:vars/&lt;file&gt;</code> rather than a stale checkout.</aside>
+
+  <h4>Where the library physically runs</h4>
+  <p>A pipeline-common step is Groovy, but its work lands on three different machines. Knowing which one runs which line explains most "it works on my node but not in the build" puzzles.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Place</th><th>What runs there</th><th>Files and paths on disk</th><th>How to inspect it</th></tr></thead>
+    <tbody>
+      <tr><td>Jenkins controller JVM (the CPS engine)</td><td>All Groovy logic: argument parsing, <code>config</code> cache, <code>orbit.*</code> accessors, the build profile's stash list. <code>@NonCPS</code> helpers such as <code>jenkins_server.execute_command</code> run here directly.</td><td>Library source at <code>/var/jenkins_config/pipeline-common</code>, copied per build to <code>&lt;job workspace&gt;@libs/</code>. Request and response JSON for controller-side HTTP calls in <code>/tmp/http-&lt;n&gt;-request.json</code>.</td><td>The <code>Loading library orbit@...</code> line; <code>ls /var/jenkins_config/pipeline-common</code> on the controller VM (see <a href="#jenkins-library">Chapter 3</a>).</td></tr>
+      <tr><td>Controller OS process (outside the JVM)</td><td><code>orbit</code> CLI calls made with <code>master: true</code>: <code>BuildConfiguration/GetValues</code>, the BuildRecord POST, milestones, results, <code>release-node</code>.</td><td><code>/usr/local/orbit/pypeline/orbit</code> (bash wrapper), venvs under <code>/usr/local/orbit/pypeline/venvs/&lt;version&gt;/</code>, <code>NETRC=/var/jenkins_config/netrc</code>.</td><td>Log lines <code>"master": true</code>; <code>/usr/local/orbit/pypeline/orbit -L DEBUG version</code> with <code>ORBIT_PYPELINE_VERSION</code> set.</td></tr>
+      <tr><td>The <code>pypeline</code> agent pod</td><td><code>orbit nps provision-node</code> and <code>connect-node</code> (NPS path only), inside container <code>build-container</code>.</td><td>Its own workspace <code>.orbit/</code> folder.</td><td>A second <code>Running on pypeline-...</code> line before the real node appears.</td></tr>
+      <tr><td>The build node (pod or VM)</td><td>Everything inside your closure: <code>sh</code>/<code>bat</code>, git, compilers, and every <code>orbit</code> call without <code>master: true</code> (BuildStep, Build/Node, BOM entries, signing, AV, artifact checksums).</td><td><code>$WORKSPACE/.orbit/</code> holds <code>netrc</code> (mode 600), <code>venvs/&lt;version&gt;/</code>, <code>http-*-request.json</code>, <code>sign-props-*.json</code> and <code>orbit-pypeline.log</code>. Linux nodes use <code>/home/orbit</code>, macOS <code>/Users/orbit</code>, Windows <code>E:\</code>.</td><td>Archive <code>.orbit/orbit-pypeline.log</code> from a failing build; it has every HTTP call pypeline made.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Code: the orbit wrapper that bootstraps pypeline</h4>
+  <p class="code-cap"><span class="path">orbit-pypeline/orbit</span> · origin/master</p>
+  <pre class="code"><code>if [[ -z $ORBIT_PYPELINE_VERSION ]]; then
+    echo 'ERROR: $ORBIT_PYPELINE_VERSION is not set'
+    # …
+    exit 3
+fi
+if [[ -z $ORBIT_PYPELINE_VENVS_FOLDER ]]; then
+    VENV="${APP_HOME%/}/venvs/$ORBIT_PYPELINE_VERSION"
+else
+    VENV="${ORBIT_PYPELINE_VENVS_FOLDER%/}/$ORBIT_PYPELINE_VERSION"
+fi
+
+if [[ ! -d $VENV ]]; then
+    /usr/local/orbit/python/bin/python -m venv "$VENV" 1&gt;&amp;2
+    source "$VENV/bin/activate" 1&gt;&amp;2
+    python -m pip install pip --upgrade --index-url=https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple 1&gt;&amp;2
+    python -m pip install --index-url=https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple "orbit_pypeline==$ORBIT_PYPELINE_VERSION" 1&gt;&amp;2
+else
+    source "$VENV/bin/activate" 1&gt;&amp;2
+fi
+python -m orbit_pypeline "$@"</code></pre>
+  <p>This script is the only thing baked into node images and the controller image. The Python package itself is installed lazily, per version, into a venv. Three consequences follow. First, the exact version is chosen by the environment variable <code>ORBIT_PYPELINE_VERSION</code>, which comes from the controller's global environment, so one controller-wide change rolls every build forward. Second, pip output goes to stderr (<code>1&gt;&amp;2</code>) so that <code>stdout</code> stays clean for commands whose output Groovy parses, such as <code>provision-node</code> (JSON) and <code>version</code>. Third, on a build node pipeline-common sets <code>ORBIT_PYPELINE_VENVS_FOLDER=$WORKSPACE/.orbit/venvs</code>, so the venv lives in the workspace and is rebuilt on every fresh pod. That is the 25 seconds you see in Phase 8 of every Kubernetes build (<a href="#lifecycle-phases">Chapter 7</a>). The Windows twin is <span class="path">orbit-pypeline/orbit.cmd</span>; pipeline-common picks the wrapper path from the Radar settings <code>UNIX_ORBIT_PYPELINE_LOCATION</code> and <code>WINDOWS_ORBIT_PYPELINE_LOCATION</code>.</p>
+
+  <h4>Code: running pypeline on the controller without an executor</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/pypeline.groovy</span> and <span class="path">vars/jenkins_server.groovy</span> · origin/development</p>
+  <pre class="code"><code>private String executeOnJenkinsServer(List&lt;String&gt; command, Map environment = [:], File workingDirectory = null, String stdin = null) {
+    environment.put("NETRC", '/var/jenkins_config/netrc')
+    environment.put("ORBIT_PYPELINE_VERSION", env.ORBIT_PYPELINE_VERSION)
+    environment.put("http_proxy", "http://proxy.ess.gslb.entsec.com:9090")
+    // … https_proxy, no_proxy for .corp.entsec.com and .trellix.com
+    command = ["/usr/local/orbit/pypeline/orbit", "-L", log.systemLevel] + command
+    def result = jenkins_server.execute_command(command.collect { it.toString() }, environment, workingDirectory, stdin)
+    println(result["stderr"])
+    if (result["exitCode"] != 0) {
+        throw new RuntimeException("Orbit-pypeline returned non-zero exit code: ${result["exitCode"]}")
+    }
+    return result["stdout"]
+}
+
+// vars/jenkins_server.groovy
+@NonCPS
+private Map execute_command(List&lt;String&gt; command, Map environment = [:], File workingDirectory = null, String stdin = null) {
+    Process proc = create_process(command, environment, workingDirectory)   // java.lang.ProcessBuilder
+    // …
+    proc.consumeProcessOutput(out, err)
+    proc.waitFor(5, TimeUnit.MINUTES)
+    return ["exitCode": proc.exitValue(), "stdout": out, "stderr": err]
+}</code></pre>
+  <p>Controller-side calls do not use <code>sh</code>, which would need an executor on the built-in node. They spawn a child process straight from the controller JVM with <code>ProcessBuilder</code>. That is why they work even when the controller has zero executors, and why they can run while the build is waiting for a node. The trade-offs: the process runs as the Jenkins service user with the controller's filesystem, so the controller image must carry Python and the wrapper; it is <code>@NonCPS</code>, so it cannot survive a controller restart mid-call; and <code>waitFor(5, MINUTES)</code> is a hard ceiling. If the child is still running after five minutes, <code>exitValue()</code> throws <code>IllegalThreadStateException</code>, which surfaces as a confusing Groovy error rather than a timeout message. <code>release-node</code> runs this way, so a CDA <code>freeLease</code> that hangs longer than five minutes leaks the lease (<a href="#nodes-leaks">Chapter 6</a>).</p>
+
+  <h3 id="pipeline-header">The required Jenkinsfile header</h3>
+  <p>Orbit Jenkinsfiles are <strong>scripted pipelines</strong>. Everything that pipeline-common reads before your code runs must be set at the top level of the file, before <code>buildnode()</code>.</p>
+  <h4>Why scripted, not declarative</h4>
+  <p>The <code>node()</code> step creates the Radar build record before it calls your closure, and that record needs <code>env.BUILDVERSION</code> as its <code>ComponentVersion</code>. A declarative <code>environment { }</code> block is applied inside the agent allocation, which is too late. The result is a 400 from Radar (<code>The ComponentVersion field is required.</code>) and <code>Failed to create the build record in Radar.</code> before any stage runs. Declarative <code>agent any</code> fails differently: pipeline-common's <code>node</code> requires a label, so the build dies with <code>No signature of method: node.call() is applicable for argument types: (CpsClosure2)</code>. A job parameter named <code>BUILDVERSION</code> on its own is fragile. The record reads <code>env.BUILDVERSION</code>. Jenkins does expose build parameters as environment variables, which is why the orbit-templates basic template (it only declares a <code>BUILDVERSION</code> string parameter) can work, but on the very first build of a new job the parameter does not exist yet, because <code>properties([parameters(...)])</code> only registers it while that first build runs. That first build reaches <code>radar()</code> with no version and fails. Setting <code>env.BUILDVERSION</code> explicitly at the top level, optionally bridged from a parameter, works on every build including the first.</p>
+
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Line</th><th>Why it is there</th><th>Severity</th></tr></thead>
+    <tbody>
+      <tr><td><code>buildProfile = new org.mcafee.orbitbuild()</code></td><td>Creates the build-profile object for <code>addGIT</code>, <code>addOrbit</code>, <code>addECM</code>, <code>addArtifactory</code>, <code>stashForUpload</code>, <code>uploadToArtifactory</code>, <code>publishBuildInfo</code>. Used by the large majority of orbit-validation Jenkinsfiles. Pure smoke jobs can skip it. Omitting <code>def</code> produces a harmless CPS warning (<code>Did you forget the def keyword?</code>) on every build.</td><td>Conventional</td></tr>
+      <tr><td><code>env.BUILDVERSION = '1.2.3'</code></td><td>Becomes <code>ComponentVersion</code> in <code>POST Build/BuildRecord</code>, <code>%VERSION%</code> in emails and part of the Artifactory path <code>&lt;component&gt;_&lt;version&gt;/b&lt;build&gt;/</code>. Often bridged from a parameter: <code>env.BUILDVERSION = params.BUILD_VERSION</code>.</td><td>Required</td></tr>
+      <tr><td><code>env.ORBIT_TEST_JOB = 'true'</code></td><td>Test mode. <code>artifacts.getRepositoryNameFromComponent</code> then uploads to the Radar-configured <code>ARTIFACTORY_TEST_REPOSITORY</code> instead of <code>&lt;COMPONENT&gt;-local</code>; <code>symbols.uploadSymbols</code> runs only on PROD or when this is set.</td><td>Sandbox marker</td></tr>
+      <tr><td><code>env.skipECM = 'true'</code></td><td>Skips eCM (the legacy build/package metadata system) integration. <code>config.init()</code> fills <code>env.skipECM</code> from the Radar setting <code>SKIP_ECM</code> only when it is null, so your value wins.</td><td>Sandbox marker</td></tr>
+      <tr><td><code>env.EMAILONLYONFAILURE = 'true'</code> (or <code>EMAIL_ONLY_ON_FAILURE</code>)</td><td>Suppresses STARTED and PASSED emails. <code>NotificationUtils.shouldNotify</code> reads <code>EMAIL_ONLY_ON_FAILURE</code> first, then the legacy name.</td><td>Sandbox marker</td></tr>
+      <tr><td><code>env.DEBUGLEVEL = '4'</code></td><td><code>node()</code> sets <code>DEBUGLEVEL='1'</code> (errors only) if null. <code>4</code> gives DEBUG output, including the full environment dump. Usually bridged from <code>params.debuglevel</code>.</td><td>Sandbox marker</td></tr>
+      <tr><td><code>properties([parameters([...])])</code></td><td>Declares the job's inputs (<code>buildNodeLabel</code>, <code>debuglevel</code>, <code>payload</code> for webhook bodies). Without it the first build has no UI parameters.</td><td>Conventional</td></tr>
+      <tr><td><code>env.ORBIT_JOB_TYPE</code></td><td><code>Default</code>/<code>Build</code>, <code>Package</code> or <code>BuildAndPackage</code>. Controls how <code>radar()</code> numbers the build (<code>BuildNumber</code> versus <code>BuildNumber.PackageNumber</code>). Anything else fails with <code>Build type '...' not recognised</code>.</td><td>Optional</td></tr>
+      <tr><td><code>env.EMAIL_DL</code></td><td>Email recipients. Empty means no email; current code logs <code>Please provide the recipient list in the environment variable EMAIL_DL to enable email notifications.</code></td><td>Conventional</td></tr>
+      <tr><td><code>env.ARTIFACTORY_REPOSITORY_OVERRIDE</code></td><td>Redirects every <code>artifacts.upload</code> to <code>&lt;override&gt;/b&lt;build&gt;/</code>. Used by soak and test runners.</td><td>Optional</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>The Radar job row must exist.</strong> <code>radar()</code> splits <code>JOB_NAME</code> on <code>/</code> into Product (segment 0, underscores become spaces), Component (segment 1) and BuildSystemJobName (segment 2). That triple must match a BuildSystemJob registered in Radar, or the BuildRecord POST is rejected. A Jenkins job created by hand outside Radar will not work.</aside>
+
+  <h3 id="pipeline-decorator">What happens between buildnode() and your closure</h3>
+  <p><code>buildnode(label, options, body)</code> is a <code>@Deprecated(["node()"])</code> shim in <span class="path">vars/buildnode.groovy</span> that calls <code>node(label, options, body)</code>. It behaves identically and most orbit-validation files still use it. The real work is in <span class="path">vars/node.groovy</span>. The sequence below is from <code>origin/development</code>.</p>
+
+  <ol class="steps">
+    <li><strong><code>config.init()</code>.</strong> First call only. GETs <code>${RADAR_API}/BuildConfiguration/GetValues</code> and <code>GithubInstance/getAll</code> and caches them. Then copies Radar settings into env vars where the env var is still null: <code>ARTIFACTORY_INSTANCE</code>, <code>ARTIFACTORY_TIMEOUT</code>, <code>ARTIFACTORY_URL</code>, <code>DEBUGLEVEL</code>, <code>GIT_CLONE_TIMEOUT</code>, <code>ORBIT_BUILD_ENV</code>, <code>ORBIT_BUILD_ENV_OC</code>, and four env vars whose names differ from the Radar keys: env <code>linux_signing_server</code>/<code>mac_signing_server</code>/<code>windows_signing_server</code> from Radar <code>FS_*_SIGNING_SERVER_URL</code>, env <code>RadarEnvironment</code> from Radar <code>RADAR_ENVIRONMENT</code>, and env <code>skipECM</code> from Radar <code>SKIP_ECM</code> (the map in <span class="path">vars/config.groovy</span> is env name to Radar key). Later, <code>config('KEY')</code> and <code>config.group('GROUP')</code> read any Radar setting.</li>
+    <li><strong><code>mapLabel(label)</code>.</strong> Replaces <code>_</code> with <code>-</code> and looks the result up in the Radar config group <code>CDA_TEMPLATES</code>. A hit rewrites the label. Example: on QA <code>w2k16_latest</code> becomes <code>w2k16-latest-orbit-obsolete</code>, which CDA no longer has (<code>CDA Machine not found!</code>).</li>
+    <li><strong>Route decision.</strong> <code>utils.getCloudTemplateDetails(label)</code> checks whether the label is a Kubernetes cloud template. Sets <code>env.current_stage='node'</code>, <code>env.current_task='initial'</code>, then opens <code>timeout([time: 1, unit: 'DAYS'])</code> around everything. That 24-hour ceiling cannot be overridden.</li>
+    <li><strong>Provisioning (NPS path only).</strong> If the label is not a cloud template, or it is one and <code>options.runOnDockerhost</code> is set (the label then becomes <code>config("DOCKERHOST_" + NodeSelector)</code>), the code jumps to a Jenkins agent labelled <code>pypeline</code>, enters its <code>build-container</code>, and by label prefix calls <code>pypeline.provisionNode(label, "Windows"|"OSXARM"|"OSX"|"Linux", options)</code>, which runs <code>orbit nps -E &lt;env&gt; provision-node --label ... --product-name ... --vsphere-folder ... --os ...</code>. NPS (Node Provisioning Service) asks CDA (Cloud Deployment API, on <code>eportal.corp.entsec.com</code>) for a VM. Then <code>agent.CreateNode(name, remoteFS, javaPath[, ip])</code> registers the machine in Jenkins (<code>E:\</code> on Windows, <code>/Users/orbit</code> on macOS, <code>/home/orbit</code> on Linux), and on Windows <code>pypeline.connectNode</code> tells the VM to connect back over JNLP. Kubernetes labels skip this block: the Jenkins kubernetes plugin creates the pod.</li>
+    <li><strong><code>steps.node(nodeName or label)</code>.</strong> The real Jenkins allocation. On Kubernetes agents (label <code>kubernetes_agent</code>) everything below runs inside <code>container('build-container')</code>. With <code>runOnDockerhost</code> it runs inside <code>docker.image(...).withRun('-v /usr/local/orbit/pypeline:/usr/local/orbit/pypeline:rw,z')</code>.</li>
+    <li><strong><code>decorator()</code> opens the build.</strong> Only on the top-most <code>node()</code> call (when <code>orbit.buildRecordId()</code> is still empty): <code>radar()</code> POSTs <code>Build/BuildRecord</code> from the controller (<code>master: true</code>) with Branch, <code>BuildMilestone: 'Build started'</code>, Product, Component, BuildSystemJobName, <code>ComponentVersion: env.BUILDVERSION</code>, <code>Guid: env.orbitGUID</code>, <code>Parameters: params</code>, Type, Url, UserInfo, and an inline <code>Bom</code> (<code>BomType: "BuildSystem Environment"</code>, <code>BuildSystem: "Orbit"</code>). It stores <code>BuildRecordID</code> and the build number, and sets the Jenkins description and display name. Then the cause chain is recorded (if <code>CAUSECHAIN_ENABLED</code>), <code>notify.notifyBuild('started')</code> runs, and <code>utils.defineBuildParameters()</code> exports metadata.</li>
+    <li><strong><code>insideNode</code> prepares the node.</strong> <code>git config --global core.longpaths true</code>, <code>withEnv(["REUSE_LABEL=..."])</code> so parallel branches can ask for the same label, Timestamper and AnsiColor wrappers. Then the <strong>pypeline version gate</strong>: <code>pypeline.getVersion(false)</code> runs <code>orbit version</code> on the node (which installs pypeline the first time) and compares it with <code>env.ORBIT_PYPELINE_VERSION</code>. A mismatch POSTs <code>BuildResult: FAILED</code> with <code>Unexpected version of orbit-pypeline installed on the build node.</code> and fails the build.</li>
+    <li><strong>Node record and checkout.</strong> <code>radar.createNodeRecord(label, nps?.JobGuid, ...)</code> POSTs <code>Build/Node</code>; the id is cached with <code>orbit.buildNode()</code>. On the first record it dumps the environment (<code>utils.mapReporter</code>) and archives <code>build_record_id.txt</code>. If the job uses an SCM script (not inline, not a replay), <code>utils.checkoutBuildSHA("OrbitTempCheckoutDirectory", "Build", ...)</code> clones the Jenkinsfile repo, records the commit SHA, and POSTs <code>bom/CodeExport</code>.</li>
+    <li><strong><code>body.call()</code>.</strong> Your closure runs.</li>
+  </ol>
+
+  <h4>Code: node() routing and NPS provisioning</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/node.groovy</span> · origin/development</p>
+  <pre class="code"><code>void call(String label, def options = [:], Closure body) {
+    config.init()
+    label = mapLabel(label)
+    // …
+    def runOnDockerhost = options.remove('runOnDockerhost')
+    Map cloudTemplateDetails = utils.getCloudTemplateDetails(guestLabel)
+    timeout([time: 1, unit: 'DAYS']) {
+        def nps = null
+        try {
+            if (!cloudTemplateDetails || (cloudTemplateDetails &amp;&amp; runOnDockerhost )) {
+                label = (cloudTemplateDetails &amp;&amp; runOnDockerhost) ?
+                            config("DOCKERHOST_"+cloudTemplateDetails["NodeSelector"]) : label
+                steps.node('pypeline') {
+                    container('build-container') {
+                        def OsJavaPathMapForJenkins = config.group('JAVA_BIN_LOCATIONS_FOR_JENKINS_CONNECTOR')
+                        if (label.startsWith('w')) {
+                            nps = pypeline.provisionNode(label, "Windows", options)
+                            agent.CreateNode(nps.NodeName, 'E:\\', OsJavaPathMapForJenkins['JAVA_BIN_WINDOWS'])
+                            pypeline.connectNode(nps.NodeName, nps.IpAddress)
+                        } else if (label.startsWith('osxarm')) {
+                        // … OSXARM, OSX: /Users/orbit; else Linux: /home/orbit, with nps.IpAddress
+                    }
+                }
+            }
+            steps.node(nps ? nps.NodeName : label) {
+                // … insideNode closure, then decorator(insideNode)</code></pre>
+  <p>The routing rule is one line: <code>!cloudTemplateDetails || runOnDockerhost</code>. A label that matches a Kubernetes pod template goes straight to <code>steps.node(label)</code> and the kubernetes plugin does the rest. Everything else, including any label typo, goes to NPS. That is why a misspelled label does not fail fast with "no such label": it reaches CDA and fails there with <code>CDA Machine not found!</code>. The OS is inferred from the first letters of the label (<code>w</code>, <code>osxarm</code>, <code>osx</code>, else Linux), so a Linux label that starts with "w" would be provisioned as Windows. Order matters in the chain: <code>osxarm</code> is tested before <code>osx</code> because <code>startsWith('osx')</code> would also match it. Windows is the only branch that passes no IP to <code>agent.CreateNode</code>, because Windows uses an inbound JNLP launcher and the VM dials the controller, while Linux and macOS use an SSH launcher that the controller opens to the IP. The Java path for the agent comes from the Radar config group <code>JAVA_BIN_LOCATIONS_FOR_JENKINS_CONNECTOR</code>, so a new JDK location on an image is a Radar edit, not a library release.</p>
+
+  <h4>Code: the decorator owns the build record</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/node.groovy</span> · origin/development</p>
+  <pre class="code"><code>private def decorator(Closure body) {
+    def status = 'started'
+    def newRecord = false
+    try {
+        if (!orbit.buildRecordId()) {
+            radar()                       // POST Build/BuildRecord
+            newRecord = true
+            // … cause chain
+            notify.notifyBuild(status)
+            utils.defineBuildParameters()
+        }
+        body.call(newRecord)              // insideNode receives it as `it`
+        if (currentBuild.result == 'FAILURE') { status = 'failed' } else { status = 'passed' }
+    } catch (Throwable e) {
+        status = 'failed'
+        rethrow(e)
+    } finally {
+        if (newRecord) { // Only execute for the top-most call to `node()`
+            radar.updateBuildMileStoneInRadar(buildMilestone: "BUILD $status",
+                username: 'svcacct-orbit-build', comment: "Build has $status")
+            if (jenkins.isReplay(currentBuild)) { /* … 'BUILD IS A THROW-AWAY' */ }
+            notify.notifyBuild(status)
+            radar.updateBuildResultInRadar(BuildResult: status == 'passed' ? 'SUCCESS' : 'FAILED')
+            radar.markBuildComplete()
+        }
+    }
+}</code></pre>
+  <p>Three details matter. <code>orbit.buildRecordId()</code> is a set-once value for the whole build, so it works as an ownership token: only the <code>node()</code> call that found it empty creates the record and later finalizes it. Nested or parallel <code>node()</code> calls see a record and skip both blocks. Second, the milestone string is built from <code>status</code>, giving <code>BUILD passed</code> or <code>BUILD failed</code>; Radar looks milestone names up case-insensitively (<span class="path">radar-backend/RadarBackend/Repositories/impl/BuildRepository.cs</span> compares <code>ToLower()</code> values), which is how this lines up with the <code>BUILD PASSED</code> row in the milestone table. Third, <code>body.call(newRecord)</code> passes a boolean into <code>insideNode</code>, where the implicit <code>it</code> decides whether to dump the environment and archive <code>build_record_id.txt</code>. If any of the four <code>finally</code> calls throws (Radar down at the end of a long build, for example), the remaining ones are skipped and the exception replaces the original one. In that case Radar shows the build without a result, and the console upload never queues.</p>
+
+  <h4>Code: radar() builds the BuildRecord payload</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/radar.groovy</span> · origin/development</p>
+  <pre class="code"><code>def splitFullJobName = env.JOB_NAME.split('/')
+def payload = [
+    Branch: branch,
+    BuildMilestone: 'Build started',
+    BuildSystemJobName: splitFullJobName[2],
+    BuildSystemNumber: env.BUILD_NUMBER,
+    Component: splitFullJobName[1],
+    ComponentVersion: env.BUILDVERSION,
+    Guid: env.orbitGUID,
+    KickOffComment: env.KickOffComment,
+    PackageToBuildNumber: StringUtils.nullableInteger(env.buildToPackage),
+    PackageToLatestBuildMilestone: env.buildMileStoneOfBuildToPackage,
+    PackageType: env.packageType,
+    Parameters: params,
+    Product: splitFullJobName[0].replace("_", " "),
+    Type: env.ORBIT_JOB_TYPE ?: "Default",
+    Url: env.BUILD_URL,
+    UserInfo: user,
+    Bom: [ BomType: "BuildSystem Environment", BuildSystem: "Orbit",
+           BuildSystemVersion: global.buildSystemVersion ],
+]
+utils.mapReporter(payload)
+def response = request.post(url: global.radarUrl.BuildRecord,
+    error: 'Failed to create the build record in Radar.',
+    token: 'orbit_radar_cred', master: true, json: payload)
+orbit.buildRecordId(response.BuildRecordID)</code></pre>
+  <p>Every field here is a join key that some other system reads later. <code>Product</code>/<code>Component</code>/<code>BuildSystemJobName</code> come from the Jenkins folder path, which is why the Jenkins folder tree must mirror the Radar taxonomy (<a href="#radar-taxonomy">Chapter 2</a>). <code>Guid</code> is the <code>orbitGUID</code> Radar handed out when it triggered the job; it closes the loop so the caller of <code>BuildSystemJob/trigger</code> can find this build. <code>BuildSystemNumber</code> is the Jenkins build number, while the response's <code>BuildNumber</code> is Radar's own counter per component version, and that Radar number is what goes into the Artifactory path and the Jenkins display name. <code>Branch</code> comes from <code>scm.branches[0].name</code> and falls back to the literal <code>in-line script</code>. <code>BuildSystemVersion</code> is the hard-coded <code>global.buildSystemVersion</code> (<code>'2.11.0'</code> on development), not the library tag, so do not rely on it to tell which pipeline-common ran; use the <code>Loading library orbit@...</code> line. The response switch on <code>ORBIT_JOB_TYPE</code> then sets <code>ORBIT_BUILD_NUMBER</code> to <code>BuildNumber</code> or <code>BuildNumber.PackageNumber</code>.</p>
+
+  <h4>Code: config.init() and the Radar settings cache</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/config.groovy</span> · origin/development</p>
+  <pre class="code"><code>class Cache {
+    static def values = []
+}
+private void init() {
+    if (Cache.values.isEmpty()) {
+        Cache.values = request.get(url: "${env.RADAR_API}/BuildConfiguration/GetValues",
+            error: 'Failed to get configuration values from Radar.',
+            token: 'orbit_radar_cred', master: true)
+        Cache.values += [ Key: 'GITHUB_INSTANCES',
+            Value: radar.getGithubInstances("${env.RADAR_API}/GithubInstance/getAll").collectEntries {
+                [it.Name.toLowerCase(), it] },
+            Groups: [] ]
+        // … copy selected keys into env.* only when env[key] == null
+    }
+}
+String call(String key) { init(); return Cache.values.find { it.Key == key }.Value }
+Map group(String group) { init(); return Cache.values.findAll { it.Groups.contains(group) }.collectEntries { [it.Key, it.Value] } }</code></pre>
+  <p>Radar's configuration is a flat list of <code>{Key, Value, Groups}</code> rows. Groups are tags, so one key can sit in several groups, and <code>config.group('CDA_TEMPLATES')</code> or <code>config.array('TRELLIX_SIGNING_SERVERS')</code> simply filter by tag. GitHub instances are spliced in as a synthetic key so <code>git.gitMain</code> can look up <code>global.GITHUB_INSTANCES['trellix'].SshCredentialId</code> and <code>CloneUrl</code> the same way. Two operational facts follow. The list is fetched once and then read from memory, so a Radar config change does not affect a build already past <code>node()</code>. And <code>config('MISSING_KEY')</code> throws a <code>NullPointerException</code> on <code>.Value</code> rather than a friendly error, which is what you see if a library release expects a Radar key that has not been created in that environment yet. Adding the key in Radar before rolling out the library is part of every release that introduces one.</p>
+
+  <h4>The way back out</h4>
+  <p>The decorator's <code>finally</code> runs only for the call that created the record (<code>newRecord</code>):</p>
+  <ol>
+    <li>POST <code>Build/BuildMilestone</code> <code>"BUILD passed"</code> or <code>"BUILD failed"</code> as <code>svcacct-orbit-build</code>. Failure means an exception escaped or <code>currentBuild.result == 'FAILURE'</code>.</li>
+    <li>If the build is a Jenkins replay, an extra <code>BUILD IS A THROW-AWAY</code> milestone.</li>
+    <li><code>notify.notifyBuild('passed'|'failed')</code>.</li>
+    <li>POST <code>Build/BuildResult</code> <code>SUCCESS</code> or <code>FAILED</code>.</li>
+    <li><code>radar.markBuildComplete()</code>: triggers <code>ADMIN/uploadConsoleTextToArtifactory</code> (<code>wait: false</code>, <code>quietPeriod: 60</code>) with ArtifactoryUrl, BuildNumber, BuildRecordId, CredentialId and JobName, inside <code>retry(5)</code> and a try/catch. Failure is logged, never fatal. <code>env.skipUploadConsoleTextToArtifactory</code> skips it; <code>env.CONSOLE_TEXT_LOGFILE_NAME</code> names the file (default <code>&lt;job&gt;-ConsoleText-&lt;random&gt;.log</code>).</li>
+  </ol>
+  <p>Then the outer <code>finally</code> in <code>call()</code> runs, for NPS-provisioned nodes only: unless the build failed and <code>env.KeepFailedNode == "true"</code> and the product's Radar flag <code>CanKeepNodeOnFailure</code> is true, it calls <code>pypeline.releaseNode(JobGuid)</code> (<code>orbit nps release-node</code>, run on the controller, which calls CDA <code>freeLease</code>) and <code>agent.RemoveNode(name)</code>. Kubernetes pods are cleaned up by the kubernetes plugin.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 900 680" role="img" aria-label="node() wraps provisioning, then the decorator creates the Radar build record, insideNode prepares the node and runs your closure, and the finally blocks post the final milestone, result and console upload, then release the NPS node">
+      <defs><marker id="ah-pipeline-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="20" y="30" width="860" height="630"/>
+      <text class="t z" x="36" y="50">node(label, options) { } inside timeout(1 DAY)</text>
+      <rect class="box" x="40" y="64" width="380" height="40"/>
+      <text class="t" x="230" y="89" text-anchor="middle">config.init() · mapLabel() · cloud template?</text>
+      <rect class="box" x="40" y="116" width="380" height="48"/>
+      <text class="t" x="230" y="136" text-anchor="middle">NPS path only: node('pypeline')</text>
+      <text class="t s" x="230" y="154" text-anchor="middle">provisionNode → agent.CreateNode → connectNode</text>
+      <rect class="box" x="480" y="64" width="380" height="100"/>
+      <text class="t b" x="670" y="86" text-anchor="middle">outer finally (NPS nodes only)</text>
+      <text class="t s" x="670" y="106" text-anchor="middle">keep node only if FAILURE + KeepFailedNode</text>
+      <text class="t s" x="670" y="122" text-anchor="middle">+ product CanKeepNodeOnFailure</text>
+      <text class="t s" x="670" y="142" text-anchor="middle">else releaseNode (freeLease) → RemoveNode</text>
+      <rect class="zone" x="40" y="180" width="820" height="466"/>
+      <text class="t z" x="56" y="200">steps.node(nodeName) [K8s: container('build-container')]</text>
+      <rect class="zone" x="60" y="212" width="780" height="420"/>
+      <text class="t z" x="76" y="232">decorator()</text>
+      <rect class="box" x="80" y="244" width="380" height="40"/>
+      <text class="t" x="270" y="269" text-anchor="middle">radar(): POST Build/BuildRecord → BuildRecordID</text>
+      <rect class="box" x="80" y="296" width="380" height="36"/>
+      <text class="t s" x="270" y="318" text-anchor="middle">cause chain · notify STARTED · defineBuildParameters</text>
+      <rect class="zone" x="80" y="346" width="400" height="270"/>
+      <text class="t z" x="96" y="366">insideNode</text>
+      <rect class="box" x="100" y="376" width="360" height="32"/>
+      <text class="t s" x="280" y="396" text-anchor="middle">git core.longpaths · REUSE_LABEL · timestamps</text>
+      <rect class="box" x="100" y="416" width="360" height="32"/>
+      <text class="t s" x="280" y="436" text-anchor="middle">pypeline version gate (mismatch → FAILED)</text>
+      <rect class="box" x="100" y="456" width="360" height="32"/>
+      <text class="t s" x="280" y="476" text-anchor="middle">POST Build/Node · archive build_record_id.txt</text>
+      <rect class="box" x="100" y="496" width="360" height="32"/>
+      <text class="t s" x="280" y="516" text-anchor="middle">checkoutBuildSHA → POST bom/CodeExport</text>
+      <rect class="box hot" x="100" y="546" width="360" height="48"/>
+      <text class="t b" x="280" y="566" text-anchor="middle">your closure</text>
+      <text class="t s" x="280" y="584" text-anchor="middle">prebuild · compile · prepackage · packaging · delivery</text>
+      <rect class="box" x="520" y="400" width="300" height="150"/>
+      <text class="t b" x="670" y="422" text-anchor="middle">finally (top-most node() only)</text>
+      <text class="t s" x="670" y="444" text-anchor="middle">1. milestone "BUILD passed|failed"</text>
+      <text class="t s" x="670" y="464" text-anchor="middle">2. replay → "BUILD IS A THROW-AWAY"</text>
+      <text class="t s" x="670" y="484" text-anchor="middle">3. notify PASSED|FAILED</text>
+      <text class="t s" x="670" y="504" text-anchor="middle">4. POST Build/BuildResult</text>
+      <text class="t s" x="670" y="524" text-anchor="middle">5. markBuildComplete → console upload job</text>
+      <line class="edge" x1="230" y1="104" x2="230" y2="114" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="230" y1="164" x2="230" y2="242" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="270" y1="284" x2="270" y2="294" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="270" y1="332" x2="270" y2="374" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="280" y1="408" x2="280" y2="414" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="280" y1="448" x2="280" y2="454" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="280" y1="488" x2="280" y2="494" marker-end="url(#ah-pipeline-1)"/>
+      <line class="edge" x1="280" y1="528" x2="280" y2="544" marker-end="url(#ah-pipeline-1)"/>
+      <polyline class="edge hot" points="460,570 500,570 500,480 518,480" marker-end="url(#ah-pipeline-1)"/>
+      <text class="t s" x="506" y="592">returns or throws</text>
+      <line class="edge hot" x1="670" y1="400" x2="670" y2="166" marker-end="url(#ah-pipeline-1)"/>
+      <text class="t s" x="680" y="300">node block exits</text>
+    </svg>
+    <figcaption>The node() decorator chain: provisioning and the Radar build record come before your closure; the final milestone, result, console upload and node release come after it, even when the closure throws.</figcaption>
+  </figure>
+
+  <aside class="note warn"><strong>Parallel without an outer node.</strong> The first <code>node()</code> to create the record "owns" the build. If a Jenkinsfile runs <code>parallel</code> with a <code>node()</code> inside each branch and no outer <code>node()</code>, the fastest branch finalizes the whole build when it exits: <code>BUILD passed</code>, BuildResult, <code>markBuildComplete</code>. A slower branch's later <code>artifacts.upload</code> then fails with HTTP 400 <code>Can't add artifact records after the av scan has started.</code> Always wrap <code>parallel</code> in an outer <code>node('&lt;cheap label&gt;')</code>.</aside>
+  <aside class="note"><strong>Older docs get the order wrong.</strong> Some knowledge pages put the pypeline version gate and <code>Build/Node</code> before the build record. In the code, <code>decorator(insideNode)</code> calls <code>radar()</code> first and only then runs <code>insideNode</code>. The console log timestamps agree (BuildRecord at 11:19:31, pypeline install until 11:19:55, then Build/Node). Since PDSBUIL-3669 (first in Pipeline-common-2.40.0), the BOM and the <code>Build started</code> milestone travel inside the BuildRecord POST; before that they were separate <code>bom/Bom</code> and <code>Build/BuildMilestone</code> calls and the record started at <code>Queued</code>.</aside>
+
+  <h3 id="pipeline-request">How a Radar call travels: request(), orbit http and global.radarUrl</h3>
+  <p>Groovy in a Jenkins pipeline cannot simply open an HTTPS connection: CPS-transformed code is serialized between steps, the script sandbox blocks most network classes, and the call should run where the network path exists (often the node, not the controller). pipeline-common solves this with a file handoff. Groovy writes the request as JSON, the <code>orbit http</code> subcommand performs it with Python <code>requests</code>, and Groovy reads the response JSON back. Every Radar call in the library uses this path.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 900 400" role="img" aria-label="request() writes a request JSON file, binds the credential as REQUEST_TOKEN, runs orbit http either on the controller through ProcessBuilder when master is true or on the node through sh or bat, pypeline adds a Bearer header and calls Radar, then writes status and body to a response file that Groovy parses">
+      <defs><marker id="ah-pipeline-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="20" y="30" width="300" height="350"/>
+      <text class="t z" x="36" y="50">Controller JVM (CPS Groovy)</text>
+      <rect class="box hot" x="40" y="64" width="260" height="52"/>
+      <text class="t b" x="170" y="86" text-anchor="middle">request.post(url, json, token)</text>
+      <text class="t s" x="170" y="104" text-anchor="middle">url = RADAR_API + '/Build/BuildRecord'</text>
+      <rect class="box" x="40" y="134" width="260" height="52"/>
+      <text class="t" x="170" y="156" text-anchor="middle">withCredentials(orbit_radar_cred)</text>
+      <text class="t s" x="170" y="174" text-anchor="middle">password → REQUEST_TOKEN · retry(3) · timeout(3 min)</text>
+      <rect class="box" x="40" y="204" width="260" height="52"/>
+      <text class="t" x="170" y="226" text-anchor="middle">write http-&lt;n&gt;-request.json</text>
+      <text class="t s" x="170" y="244" text-anchor="middle">master: /tmp · node: $WORKSPACE/.orbit</text>
+      <rect class="box" x="40" y="310" width="260" height="52"/>
+      <text class="t" x="170" y="332" text-anchor="middle">read response JSON</text>
+      <text class="t s" x="170" y="350" text-anchor="middle">status ≥ 400 and fail → error()</text>
+      <rect class="zone" x="360" y="30" width="250" height="350"/>
+      <text class="t z" x="376" y="50">where orbit http runs</text>
+      <rect class="box" x="380" y="90" width="210" height="60"/>
+      <text class="t b" x="485" y="114" text-anchor="middle">master: true</text>
+      <text class="t s" x="485" y="134" text-anchor="middle">ProcessBuilder on controller</text>
+      <rect class="box" x="380" y="186" width="210" height="60"/>
+      <text class="t b" x="485" y="210" text-anchor="middle">master: false (default)</text>
+      <text class="t s" x="485" y="230" text-anchor="middle">sh / bat on the build node</text>
+      <rect class="box" x="380" y="290" width="210" height="60"/>
+      <text class="t" x="485" y="314" text-anchor="middle">orbit http -i req -o resp</text>
+      <text class="t s" x="485" y="334" text-anchor="middle">Authorization: Bearer token</text>
+      <rect class="box" x="660" y="290" width="220" height="60"/>
+      <text class="t b" x="770" y="314" text-anchor="middle">Radar API</text>
+      <text class="t s" x="770" y="334" text-anchor="middle">:8080 /v1/api/... via radar-proxy</text>
+      <line class="edge" x1="170" y1="116" x2="170" y2="132" marker-end="url(#ah-pipeline-3)"/>
+      <line class="edge" x1="170" y1="186" x2="170" y2="202" marker-end="url(#ah-pipeline-3)"/>
+      <polyline class="edge" points="300,230 340,230 340,120 378,120" marker-end="url(#ah-pipeline-3)"/>
+      <line class="edge" x1="340" y1="216" x2="378" y2="216" marker-end="url(#ah-pipeline-3)"/>
+      <line class="edge" x1="485" y1="150" x2="485" y2="184" marker-end="url(#ah-pipeline-3)"/>
+      <line class="edge" x1="485" y1="246" x2="485" y2="288" marker-end="url(#ah-pipeline-3)"/>
+      <line class="edge hot" x1="590" y1="320" x2="658" y2="320" marker-end="url(#ah-pipeline-3)"/>
+      <text class="t s" x="624" y="310" text-anchor="middle">HTTPS</text>
+      <polyline class="edge dash" points="770,350 770,372 330,372 330,336 302,336" marker-end="url(#ah-pipeline-3)"/>
+      <text class="t s" x="560" y="366" text-anchor="middle">{"status": 200, "body": {...}} in http-&lt;n&gt;-response.json</text>
+    </svg>
+    <figcaption>One Radar call: Groovy writes a request file, pypeline's http subcommand performs it on the controller or on the node, and Groovy reads the status and body back from a response file.</figcaption>
+  </figure>
+
+  <h4>Code: request() core</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/request.groovy</span> · origin/development</p>
+  <pre class="code"><code>if (options.token) {
+    credentials += usernamePassword(credentialsId: options.token,
+        usernameVariable: 'UNUSED', passwordVariable: 'REQUEST_TOKEN')
+} else if (options.user) {
+    credentials += usernamePassword(credentialsId: options.user,
+        usernameVariable: 'REQUEST_USERNAME', passwordVariable: 'REQUEST_PASSWORD')
+}
+withCredentials(credentials) {
+    retry(3) {
+        timeout(3) {
+            // … request/response paths: /tmp/… when master, else $WORKSPACE/.orbit/…
+            List&lt;String&gt; command = ['http', '--request-file', request.toString(),
+                                     '--response-file', response.toString()]
+            if (options.master) {
+                new File(request).text = JsonOutput.toJson(options)
+                pypeline.executeOnJenkinsServer(command, [REQUEST_TOKEN: env.REQUEST_TOKEN, /* … */])
+                data = new JsonSlurperClassic().parseText(new File(response).text)
+            } else {
+                writeJSON(file: request, json: options)
+                pypeline.executeOnNode(command)
+                data = fixNullInObject(readJSON(file: response))
+            }
+            if (options.fail &amp;&amp; data.status &gt;= 400) {
+                error("Server responded with HTTP status ${data.status}.")
+            }
+            return data.body
+        }
+    }
+}
+// … catch (Throwable e) { throw new RuntimeException(options.error, e) }</code></pre>
+  <p>Read this as the contract every Radar call inherits. The Jenkins credential <code>orbit_radar_cred</code> is a username/password credential whose password field holds the Radar API token; the username is ignored (<code>UNUSED</code>). The token reaches pypeline only as the environment variable <code>REQUEST_TOKEN</code>, so it never appears in the request file. <code>retry(3)</code> wraps <code>timeout(3)</code>, so a hung Radar costs up to nine minutes before the build fails, and a POST that succeeded on the server but timed out on the client is sent again. The library has no idempotency key, so a retried create call (BuildStep, a BOM entry) can be recorded twice; whether Radar de-duplicates such rows is not documented. The <code>master</code> branch uses <code>new File(...)</code>, which runs in the controller JVM, so it writes to the controller's <code>/tmp</code> even when the build is executing on a Kubernetes pod. The node branch uses <code>writeJSON</code>/<code>readJSON</code>, which are remote-capable pipeline steps. <code>fixNullInObject</code> exists because <code>readJSON</code> returns <code>net.sf.json.JSONNull</code> objects that are truthy in Groovy; without it, <code>if (response.NodeId)</code> would pass on a null.</p>
+  <aside class="note"><strong>Who prefixes RADAR_API.</strong> <code>request()</code> does not add a base URL; it sends whatever <code>url</code> it is given. The base comes from <code>global.radarUrl</code>, a map of logical names to paths that is rewritten with <code>.collectEntries { [it.key, radarPostURLBase + '/' + it.value] }</code>, where <code>radarPostURLBase</code> is <code>env.RADAR_API</code> (for example <code>https://radar-qa.orbit.corp.entsec.com:8080/v1/api</code>). <code>config.init()</code> builds its URL by hand with <code>${env.RADAR_API}/BuildConfiguration/GetValues</code>. A call that passes a bare path like <code>'Build/BuildRecord'</code> to <code>request()</code> makes Python <code>requests</code> raise on the missing scheme, the <code>orbit</code> process exits non-zero, and the build fails with the call's <code>error</code> message rather than an HTTP status.</aside>
+
+  <h4>Code: what orbit http does with the file</h4>
+  <p class="code-cap"><span class="path">orbit-pypeline/orbit_pypeline/lib/http/helpers.py</span> · origin/master</p>
+  <pre class="code"><code>def add_credentials(data):
+    token = os.getenv('REQUEST_TOKEN', None)
+    if token is not None:
+        data['headers']['Authorization'] = f'Bearer {token}'
+    else:
+        username = os.getenv('REQUEST_USERNAME', None)
+        password = os.getenv('REQUEST_PASSWORD', None)
+        if username is not None and password is not None:
+            # … base64 → 'Basic …'
+
+def execute_request(request):
+    # …
+    return requests.request(method=request['method'], url=request['url'],
+        headers=request['headers'], params=request['params'], json=request['json'],
+        data=request['data'], proxies=no_proxy(), allow_redirects=True)
+
+def write_response(response, response_file):
+    # … logs status and body when status &gt;= 400
+    payload = {'status': response.status_code}
+    type = response.headers.get('content-type')
+    if type is not None and type.startswith('application/json'):
+        payload['body'] = response.json()
+    else:
+        payload['body'] = response.text
+    json.dump(payload, file)</code></pre>
+  <p><code>orbit http</code> is deliberately dumb: it never raises on an HTTP error, it records the status and lets Groovy decide (<code>fail: false</code> lets a caller inspect a 404). It bypasses the corporate proxy for Radar (<code>no_proxy()</code>), so the controller and nodes need a direct route to Radar's port 8080. Note the logging line in <code>parse_request_options</code>: at <code>-L DEBUG</code> it prints the whole request JSON, which is where the <code>HTTP request options: {"url": ..., "master": true, ...}</code> lines in every console log come from. <code>add_credentials</code> runs before that line, so the printed headers include the Authorization value. What keeps it out of the console is Jenkins credential masking: because the token was bound by <code>withCredentials</code>, Jenkins replaces it with <code>****</code> (the <code>Masking supported pattern matches of $REQUEST_TOKEN</code> line). The file <code>.orbit/orbit-pypeline.log</code> on the node is written by Python, not by Jenkins, so masking does not apply there. Treat that log as sensitive and do not archive it from builds that run at DEBUG.</p>
+
+  <h3 id="pipeline-stages">The five-stage lifecycle</h3>
+  <p>pipeline-common's <code>stage(name, timeLimit = [time: 5, unit: 'HOURS'], onError = 'ON_ERROR_ABORT') { }</code> (<span class="path">vars/stage.groovy</span>) replaces the Jenkins stage. It sets <code>env.current_stage</code>, wraps the body in <code>timeout(timeLimit)</code>, the real <code>steps.stage(name)</code> and <code>catchError(stageResult: 'FAILURE')</code>, and if a build record exists POSTs <code>Build/BuildStep</code> with <code>StepResult: IN_PROGRESS</code> before the body and <code>SUCCESS</code> or <code>FAILED</code> after it. On failure it also calls <code>radar.reportError(e, "Generic_Stage", "None", ...)</code>, which POSTs one <code>Build/BuildLog</code> error entry (each exception is reported once, tracked by <code>ErrorUtils</code>).</p>
+  <dl class="terms">
+    <dt><code>ON_ERROR_ABORT</code> (default)</dt><dd>Stage and build FAILURE; the exception is rethrown, so later stages do not run.</dd>
+    <dt><code>ON_ERROR_FAIL</code></dt><dd>Stage and build FAILURE; execution continues.</dd>
+    <dt><code>ON_ERROR_CONTINUE</code></dt><dd>Stage FAILURE, build SUCCESS; execution continues.</dd>
+  </dl>
+  <h4>Code: stage() and the BuildStep bracket</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/stage.groovy</span> · origin/development</p>
+  <pre class="code"><code>void call(String name, Map timeLimit = [time: 5, unit: 'HOURS'], String onError = 'ON_ERROR_ABORT', Closure body) {
+    def exception = null
+    env.current_stage = name
+    timeout(timeLimit) {
+        steps.stage(name) {
+            catchError(stageResult: 'FAILURE', buildResult: onError == 'ON_ERROR_CONTINUE' ? 'SUCCESS' : 'FAILURE') {
+                if (orbit.buildRecordId()) {
+                    String status = "IN_PROGRESS"
+                    try {
+                        radar.markBuildStep(StepName: name, StepResult: status)
+                        body.call()
+                        status = "SUCCESS"
+                    } catch (Throwable e) {
+                        status = "FAILED"
+                        radar.reportError(e, "Generic_Stage", "None", null, null, name)
+                        exception = e
+                        throw e
+                    } finally {
+                        radar.markBuildStep(StepName: name, StepResult: status)
+                    }
+                } else {
+                    body.call()     // no record yet: nothing is sent to Radar
+                }
+            }
+        }
+    }
+    if (onError == 'ON_ERROR_ABORT' &amp;&amp; exception) {
+        throw exception
+    }
+}
+
+// vars/prebuild.groovy
+def call(Map timeLimit = [time: 5, unit: 'HOURS'], Closure body) {
+    stage('Prebuild', timeLimit, body)
+}</code></pre>
+  <p>The interesting part is how three error modes come out of one <code>catchError</code>. <code>catchError</code> always swallows the exception and sets the stage to FAILURE; its <code>buildResult</code> decides whether the whole build turns red. The exception is captured in <code>exception</code> before it is swallowed, and only <code>ON_ERROR_ABORT</code> rethrows it after <code>catchError</code> has done its bookkeeping, which is what stops the next stages. <code>markBuildStep</code> has no <code>master: true</code>, so stage reporting runs <code>orbit http</code> on the node; if the node's network to Radar is broken, the first <code>IN_PROGRESS</code> post fails and the stage fails before your body runs. A <code>stage()</code> outside any <code>node()</code> (before a record exists) is silent in Radar. A timeout from <code>timeLimit</code> raises <code>FlowInterruptedException</code>, which the <code>catch (Throwable)</code> also sees, so a timed-out stage is reported <code>FAILED</code> with a <code>Generic_Stage</code> log entry, not as aborted.</p>
+  <p>The five lifecycle wrappers are one-line calls to <code>stage()</code>. Each takes an optional time limit map and a closure.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Wrapper</th><th>Radar BuildStep name</th><th>Purpose (from the docstrings)</th><th>Typical contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>prebuild { }</code></td><td><code>Prebuild</code></td><td>Fetch dependencies, unzip. Documented as mandatory in every Orbit Jenkinsfile.</td><td><code>buildProfile.addGIT</code>, <code>addOrbit</code>, <code>addECM</code>, <code>addArtifactory</code>, <code>ziputils.unzipFile</code></td></tr>
+      <tr><td><code>compile { }</code></td><td><code>Compile</code></td><td>Build compilation.</td><td><code>buildKPIs</code>, <code>visualstudio</code>, <code>gradle</code>, <code>maven.mavenMain</code>; orchestrators put <code>build job:</code> fan-out here</td></tr>
+      <tr><td><code>prepackage { }</code></td><td><code>Prepackage</code></td><td>Post-compile work: signing, analysis, restructuring.</td><td><code>signing(...)</code>, <code>trustedCerts.embed/postsign</code>, <code>coverity(...)</code></td></tr>
+      <tr><td><code>packaging { }</code></td><td><code>Package</code> (singular)</td><td>Copy and zip files into a consumable package marked for upload.</td><td><code>ziputils.createZip</code>, <code>manifest.*</code>, <code>epo.createEPO2048Pkg</code>, <code>buildProfile.stashForUpload</code></td></tr>
+      <tr><td><code>delivery { }</code></td><td><code>Delivery</code></td><td>Upload all artifacts to Artifactory.</td><td><code>buildProfile.uploadToArtifactory()</code>, <code>publishBuildInfo()</code>, <code>symbols.uploadSymbols</code>, <code>signing.notarizeFiles</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Related steps: <code>testing(label = 'Testing', failBuild = true, timeLimit, body)</code> maps <code>failBuild</code> to <code>ON_ERROR_ABORT</code> or <code>ON_ERROR_CONTINUE</code> (its older overloads are deprecated). <code>skipStage('Compile', skipIt) { }</code> skips a named lifecycle stage: it must be called outside any stage (it asserts <code>env.STAGE_NAME</code> is empty), and with <code>skipIt</code> true it runs a mock <code>stage()</code> that logs <code>Skipped stage '...'</code> and marks the stage skipped in the Jenkins UI. Because the mock goes through pipeline-common's <code>stage()</code>, Radar still gets a <code>BuildStep</code> row; note that skipping <code>Compile</code> posts the step name <code>Build</code>, not <code>Compile</code>. <code>predelivery { }</code> is <code>@Deprecated(["stage()"])</code>.</p>
+  <aside class="note warn"><strong>A stage is not a milestone.</strong> <code>BuildStep</code> rows record stage status; <code>BuildMilestone</code> is the numeric promotion scale (Chapter 7). Wrappers never move the milestone. The decorator sets <code>BUILD passed</code>/<code>BUILD failed</code> at the end; anything higher, such as RTQA, is set by the team.</aside>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 330" role="img" aria-label="The five lifecycle wrappers run in order, each posting a Radar BuildStep, and each typically publishes different records: SCM and dependency BOM entries in prebuild, KPI results in compile, signing records in prepackage, stashes in packaging, and artifacts in delivery">
+      <defs><marker id="ah-pipeline-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="940" height="230"/>
+      <text class="t z" x="24" y="40">each wrapper = stage(name, 5 h timeout, ON_ERROR_ABORT)</text>
+      <rect class="box" x="20" y="56" width="160" height="44"/><text class="t b" x="100" y="83" text-anchor="middle">prebuild</text>
+      <rect class="box" x="210" y="56" width="160" height="44"/><text class="t b" x="290" y="83" text-anchor="middle">compile</text>
+      <rect class="box" x="400" y="56" width="160" height="44"/><text class="t b" x="480" y="83" text-anchor="middle">prepackage</text>
+      <rect class="box" x="590" y="56" width="160" height="44"/><text class="t b" x="670" y="83" text-anchor="middle">packaging</text>
+      <rect class="box hot" x="780" y="56" width="160" height="44"/><text class="t b" x="860" y="83" text-anchor="middle">delivery</text>
+      <line class="edge" x1="180" y1="78" x2="208" y2="78" marker-end="url(#ah-pipeline-2)"/>
+      <line class="edge" x1="370" y1="78" x2="398" y2="78" marker-end="url(#ah-pipeline-2)"/>
+      <line class="edge" x1="560" y1="78" x2="588" y2="78" marker-end="url(#ah-pipeline-2)"/>
+      <line class="edge" x1="750" y1="78" x2="778" y2="78" marker-end="url(#ah-pipeline-2)"/>
+      <text class="t s" x="100" y="120" text-anchor="middle">BuildStep "Prebuild"</text>
+      <text class="t s" x="290" y="120" text-anchor="middle">BuildStep "Compile"</text>
+      <text class="t s" x="480" y="120" text-anchor="middle">BuildStep "Prepackage"</text>
+      <text class="t s" x="670" y="120" text-anchor="middle">BuildStep "Package"</text>
+      <text class="t s" x="860" y="120" text-anchor="middle">BuildStep "Delivery"</text>
+      <text class="t" x="100" y="150" text-anchor="middle">bom/CodeExport</text>
+      <text class="t" x="100" y="168" text-anchor="middle">bom/OrbitDependency</text>
+      <text class="t" x="100" y="186" text-anchor="middle">bom/EcmDependency</text>
+      <text class="t" x="100" y="204" text-anchor="middle">bom/ArtifactoryDependency</text>
+      <text class="t" x="290" y="150" text-anchor="middle">qwietai/scan</text>
+      <text class="t" x="290" y="168" text-anchor="middle">CodeCoverage results</text>
+      <text class="t" x="290" y="186" text-anchor="middle">(Bullseye)</text>
+      <text class="t" x="480" y="150" text-anchor="middle">buildsigning/create</text>
+      <text class="t" x="480" y="168" text-anchor="middle">(per signed file)</text>
+      <text class="t" x="480" y="186" text-anchor="middle">coverity/coverityresults</text>
+      <text class="t" x="670" y="150" text-anchor="middle">nothing to Radar;</text>
+      <text class="t" x="670" y="168" text-anchor="middle">stash on controller</text>
+      <text class="t" x="670" y="186" text-anchor="middle">(stashForUpload)</text>
+      <text class="t" x="860" y="150" text-anchor="middle">Build/ArtifactoryUrl</text>
+      <text class="t" x="860" y="168" text-anchor="middle">artifacts/artifacts</text>
+      <text class="t" x="860" y="186" text-anchor="middle">Artifactory build info</text>
+      <text class="t s" x="860" y="204" text-anchor="middle">bom/SymbolTransaction</text>
+      <rect class="box" x="20" y="270" width="920" height="44"/>
+      <text class="t" x="480" y="290" text-anchor="middle">every stage: POST Build/BuildStep IN_PROGRESS → SUCCESS | FAILED</text>
+      <text class="t s" x="480" y="306" text-anchor="middle">on failure also POST Build/BuildLog (type Generic_Stage), once per exception</text>
+    </svg>
+    <figcaption>The five lifecycle wrappers in order, the BuildStep name each posts, and the Radar records the steps usually called inside it publish.</figcaption>
+  </figure>
+
+  <h3 id="pipeline-buildprofile">buildProfile: org.mcafee.orbitbuild</h3>
+  <p><span class="path">src/org/mcafee/orbitbuild.groovy</span> keeps three fields for the whole build: a stash counter, a stash list, and an Artifactory <code>buildInfo</code> (<code>Artifactory.newBuildInfo()</code>) that collects every download and upload so <code>publishBuildInfo()</code> can publish one coherent record.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Method</th><th>What it does</th><th>Radar side effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>addGIT(project:, instance:'trellix', branch:'master', tag:, target:, lfsRepo:, disableLfs:, returnBom:, extensions:)</code></td><td>Clones a repo. <code>project</code> must be <code>org/repo</code> (for example <code>trellix-utilities/orbit-template</code>). <code>instance</code> is <code>trellix</code>, <code>mcafee</code> or <code>shared</code>. Returns the commit SHA, or the BOM response if <code>returnBom: true</code> (needed to get <code>sourceCodeId</code> for <code>coverity</code>/<code>qwietAI</code>).</td><td><code>bom/CodeExport</code></td></tr>
+      <tr><td><code>addOrbit(project:, component:, componentVersion:, files:'**', milestone:'BUILD PASSED', useExactMilestone:true, buildNumber:, packageNumber:, buildOverride:, targetLocation:, artifactType:, jobType:, flat:true, recursive:true)</code></td><td>Downloads another Orbit build's artifacts. <code>project</code>, <code>component</code> and <code>componentVersion</code> are asserted mandatory (<code>product</code> is accepted for <code>project</code>). Returns <code>[BUILDNUMBER, VERSION, PACKAGENUMBER]</code>. <code>addOrbitBuild</code>/<code>addOrbitPackage</code> are variants.</td><td><code>bom/OrbitDependency</code></td></tr>
+      <tr><td><code>addECM(project:, version:, files:[pattern: dest], buildState:, packageNumber:, buildOverride:, ...)</code></td><td>Downloads eCM build artifacts.</td><td><code>bom/EcmDependency</code></td></tr>
+      <tr><td><code>addArtifactory(root:, files:['**'], target:, instance:, flat:, recursive:)</code></td><td>Downloads arbitrary Artifactory paths. Looks up the instance with <code>ArtifactoryInstance/getByName</code> for URL and credential id.</td><td><code>bom/ArtifactoryDependency</code> via <code>radar.createArtifactoryDependency</code></td></tr>
+      <tr><td><code>stashForUpload(includes:, target:, artifactType:, catchFail:false)</code></td><td>Stashes files on the controller as <code>stash1</code>, <code>stash2</code>, ... Backslashes become slashes. Nothing is uploaded yet.</td><td>none</td></tr>
+      <tr><td><code>uploadToArtifactory()</code></td><td>Once per build: unstashes everything into <code>artifactory_upload/</code> (each stash under its <code>target</code>) and calls <code>artifacts.upload(files:'**', flat:'false', recursive:'true', artifactType: env.ORBIT_JOB_TYPE)</code>. <code>uploadToArtifactoryByType(type:)</code> uploads only stashes of one artifact type.</td><td>via <code>artifacts.upload</code></td></tr>
+      <tr><td><code>publishBuildInfo()</code></td><td><code>artifacts.publishBuildInfo(buildInfo:)</code>: publishes the collected Artifactory build info.</td><td>none directly</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>artifacts.upload</code> builds the target path: <code>&lt;repo&gt;/&lt;component&gt;_&lt;BUILDVERSION&gt;/b&lt;orbit build number&gt;/</code>, where <code>&lt;repo&gt;</code> is <code>&lt;COMPONENT&gt;-local</code> on PROD and the Radar setting <code>ARTIFACTORY_TEST_REPOSITORY</code> when <code>ORBIT_BUILD_ENV</code> is not PROD or <code>ORBIT_TEST_JOB</code> is set. <code>ARTIFACTORY_REPOSITORY_OVERRIDE</code> replaces this with <code>&lt;override&gt;/b&lt;n&gt;/</code>. It first POSTs <code>Build/ArtifactoryUrl</code>, uploads inside <code>utils.exponentialRetry(5, ARTIFACTORY_TIMEOUT)</code>, then POSTs SHA checksums to <code>artifacts/artifacts</code>. Errors are reported as <code>Artifactory_upload</code> build-log entries.</p>
+  <aside class="note"><strong>No antivirus scan in upload.</strong> Older docs say <code>artifacts.upload</code> runs an implicit AV scan unless <code>DISABLEAVSCAN</code> or <code>skipScan</code> is set. In <code>development</code> it computes a <code>skipScan</code> flag but never uses it. The build's AV scan is triggered by Radar after the build reaches <code>BUILD passed</code> (Chapter 7). <code>antivirus([...])</code> scans specific paths during the build when you call it.</aside>
+
+  <h4>Code: addGIT resolves the clone URL and credential from Radar</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/git.groovy</span> (called by <code>orbitbuild.addGIT</code>) · origin/development</p>
+  <pre class="code"><code>def gitMain(Map arg) {
+    global()
+    env.current_task = 'git'
+    assert global.GITHUB_INSTANCES.containsKey(arg.instance) : "Not a valid Github instance - ${arg.instance}"
+    arg.project = arg.project.replaceAll(/^\//, '').replaceAll(/\.git$/, '')
+
+    def credentialsId = global.GITHUB_INSTANCES[arg.instance].SshCredentialId
+    def cloneUrl = global.GITHUB_INSTANCES[arg.instance].CloneUrl
+                        .replace("{0}",global.GITHUB_INSTANCES[arg.instance].Domain)
+                        .replace("{1}/{2}", arg.project)
+    // …
+    String commitSha = this.gitClone([branch: arg.branch, credentialsId: credentialsId,
+        cloneUrl: cloneUrl, target: arg.target, tag: arg.tag, lfsRepo: arg.lfsRepo, /* … */])
+    if (env.JOB != "ADMIN/Protex/Protex_Scan") {
+        bomResponse = bom.scmBOM([bomType: "SCM", scmType: "GIT", scmCredential: credentialsId,
+            scmVersion: getGitVersion(), scmCommit: commitSha, scmBranch: arg.branch,
+            lfsRepository: arg.lfsRepo, scmUrl: cloneUrl])
+    }
+    // … return bomResponse when returnBom, else commitSha</code></pre>
+  <p>The Jenkinsfile names a GitHub instance by a short key (<code>trellix</code>, <code>mcafee</code>, <code>shared</code>), never a URL or credential. Radar's <code>GithubInstance</code> rows supply <code>Domain</code>, a <code>CloneUrl</code> template with <code>{0}</code> and <code>{1}/{2}</code> placeholders, and the Jenkins credential id (<code>SshCredentialId</code>, <code>ghe_trellix_ssh</code> on the reference controller). Moving a GHE host or rotating to a new SSH key is a Radar and credential change with no Jenkinsfile edits. After the clone, the commit SHA, branch, URL, git version and credential id go to <code>bom/CodeExport</code>; that row is the provenance that later lets anyone answer "which commit is in build 182120". The Protex scan job is excluded so that scanning a repo does not pollute its own BOM.</p>
+
+  <h4>Code: addOrbit searches Radar, downloads from Artifactory, records the dependency</h4>
+  <p class="code-cap"><span class="path">pipeline-common/src/org/mcafee/orbitbuild.groovy</span> · origin/development</p>
+  <pre class="code"><code>milestone = utils.isNullOrEmptyString(dependencyDetails.milestone) ? 'BUILD PASSED' :
+        dependencyDetails.milestone.toUpperCase()
+jobType = utils.isNullOrEmptyString(dependencyDetails.jobType) ? 'Build' : dependencyDetails.jobType
+// … buildOverride "version,build(,package)" forces an exact build and sets useExactMilestone = false
+def receivedProps = radar.buildSearch(
+    projectName: project, componentName: component, componentVersion: componentVersion,
+    milestone: milestone, buildNumber: buildNumber, type: jobType,
+    packageType: packageType, packageNumber: packageNumber, useExactMilestone: useExactMilestone)
+String orbitDependencyRadarBuildRecordID = receivedProps["BuildRecordID"]
+String orbitDependencyArtifactoryServer = receivedProps["ArtifactoryServer"]
+String orbitDependencyArtifactsRoot = receivedProps["ArtifactsRoot"]
+String orbitDependencyArtifactoryServerCredentialId = receivedProps["ArtifactoryServerCredentialId"]
+// …
+this.downloadFromArtifactory(component: component, version: componentVersion,
+    buildNumber: orbitDependencyBuildNumber, target: targetLocation, files: files,
+    root: orbitDependencyArtifactsRoot, url: orbitDependencyArtifactoryServer,
+    credentialsId: orbitDependencyArtifactoryServerCredentialId /* … */)
+bom.orbitBOM([dependencyBuildRecordId: orbitDependencyRadarBuildRecordID])
+return [BUILDNUMBER: orbitDependencyBuildNumberOnly, VERSION: componentVersion,
+        PACKAGENUMBER: orbitDependencyPackageNumber]</code></pre>
+  <p>This is the build-to-build contract in Orbit. A consumer never hard-codes where a dependency lives. It asks Radar (<code>Build/BuildSearch</code>) for "the latest build of component X version Y at milestone Z", and Radar answers with the BuildRecordID, the Artifactory server, the artifacts root folder and the credential id to read it. The default milestone is <code>BUILD PASSED</code> with an exact match, so by default you consume the newest build that passed, not the newest one promoted to RTQA. Teams that want only QA-approved inputs pass <code>milestone: 'RTQA'</code>. The <code>bom/OrbitDependency</code> row links the two BuildRecordIDs, which is what Radar's dependency graph and table views are drawn from (<a href="#radar-build-recording">Chapter 2</a>). The <code>buildOverride</code> string (<code>"19.1.0,222(,2)"</code>) is the escape hatch: a job parameter that pins one exact upstream build for a hotfix or a bisect.</p>
+
+  <h4>Code: uploadToArtifactory and the target path</h4>
+  <p class="code-cap"><span class="path">pipeline-common/src/org/mcafee/orbitbuild.groovy</span> and <span class="path">vars/artifacts.groovy</span> · origin/development</p>
+  <pre class="code"><code>void uploadToArtifactory() {
+    def outputDirName = "artifactory_upload"
+    dir(outputDirName) {
+        for (i = 0; i &lt; this.stashList.size(); i++) {
+            if (stashList[i].containsKey("target")) {
+                dir(stashList[i].target) { unstash stashList[i].name }
+            } else { unstash stashList[i].name }
+        }
+    }
+    dir(outputDirName) {
+        def newBuildInfo = artifacts.upload([files: "**", flat: "false", recursive: "true",
+                                             artifactType: env.ORBIT_JOB_TYPE])
+        this.buildInfo.append(newBuildInfo)
+    }
+}
+
+// vars/artifacts.groovy, upload()
+setArtifactoryUrlInRadar()                       // POST Build/ArtifactoryUrl, once per build
+if(utils.isNullOrEmptyString(env.ARTIFACTORY_REPOSITORY_OVERRIDE)){
+    repositoryFullName = this.getRepositoryNameFromComponent(component)
+    target = repositoryFullName + "/" + component + "_" + version + "/b" + buildNumber + "/"
+} else { /* … override/b&lt;n&gt;/ */ }
+// …
+def buildInfo = Artifactory.newBuildInfo()
+buildInfo.setName component + '_' + version
+buildInfo.setNumber buildNumber
+utils.exponentialRetry(5, env.ARTIFACTORY_TIMEOUT) {
+    newBuildInfo = artifactoryServer.upload(uploadSpec, buildInfo)
+}
+def checksums = getChecksums(newBuildInfo.artifacts, target)   // [Path:, CheckSum: sha256]
+radar.postArtifacts(checksums)                                  // POST artifacts/artifacts</code></pre>
+  <p>Stashes exist because the files may be produced on several nodes (a Windows compile, a Linux package) while the upload happens once. <code>stash</code> copies files to the controller; <code>unstash</code> in <code>delivery</code> lays them out under <code>artifactory_upload/</code> with each stash's <code>target</code> as a sub-folder, and one upload spec ships the tree. Stashes go through the controller's disk and JVM, so very large artifacts (multi-GB ISOs) put load on the controller; for those, call <code>artifacts.upload</code> directly on the node that produced them. The repository is <code>&lt;COMPONENT&gt;-local</code> only when the Radar setting <code>ORBIT_BUILD_ENV</code> is <code>PROD</code> and <code>ORBIT_TEST_JOB</code> is not set; otherwise it is the Radar setting <code>ARTIFACTORY_TEST_REPOSITORY</code>. The order is deliberate: the Artifactory URL is registered in Radar first, then the files go up, then their SHA-256 checksums are posted. Radar's later AV scan and CDA both work from those Radar rows, never from a directory listing. <code>setArtifactoryUrlInRadar</code> is guarded by a static flag so it runs once, and its docstring says it fails the build if another build already wrote the same URL. That can only happen when two builds resolve to the same component, version and Radar build number, or when <code>ARTIFACTORY_REPOSITORY_OVERRIDE</code> points two jobs at one folder; Radar hands out build numbers per component version, so with default settings it should not occur.</p>
+
+  <h3 id="pipeline-catalogue">Step catalogue by function</h3>
+  <h4>Compile helpers</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Step</th><th>Behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>buildKPIs([buildCommand:, enableBullseye:, enableQwietAI:, buildLog:, ...], preBuildClosure)</code></td><td>The core "run a build" helper. Runs the standard build and, if enabled, a Bullseye-instrumented build on a second <code>node(REUSE_LABEL)</code> in <code>parallel(failFast: true)</code>, then a QwietAI scan and, with <code>enableCoverity: true</code>, a Coverity/Polaris scan. Radar settings <code>DISABLEQWIETAI</code>/<code>DISABLEBULLSEYE</code>/<code>DISABLEPOLARIS</code> turn the KPIs off. Must be inside <code>node{}</code>. On failure it runs <code>pypeline.classifyLog(buildLog)</code> (<code>orbit classify</code>) to tag the error family and category in Radar. A broken Bullseye setup fails the whole build because of <code>failFast</code>.</td></tr>
+      <tr><td><code>simpleworkflow</code></td><td>Thin wrapper around <code>buildKPIs</code>.</td></tr>
+      <tr><td><code>gradle(buildTask:, wrapperPath:, option:)</code></td><td>Injects <code>init.gradle</code> (Trellix repo), binds <code>artifactory_trellix_cred</code>, delegates to <code>buildKPIs</code>.</td></tr>
+      <tr><td><code>maven.mavenMain(...)</code></td><td>Maven build. There is no top-level <code>maven(...)</code>. No Radar or KPI integration.</td></tr>
+      <tr><td><code>visualstudio(version:, solutionFile:, targets:, vsEdition:, x64:)</code></td><td>Windows only. Resolves devenv and <code>vcvars</code>, delegates to <code>buildKPIs</code>.</td></tr>
+      <tr><td><code>global()</code></td><td>Exposes static tool paths (<code>global.path.WIN_PERL_EXE</code> and so on) and the Radar endpoint map.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Signing and the signing service</h4>
+  <p>The canonical entry point is <code>signing(files:, type:'sha2', configuration:'current', customCert:null, removeExistingSignatures:false, properties:[:])</code>. The flow:</p>
+  <ol class="steps">
+    <li><strong>Resolve the certificate.</strong> Unless the type is certless (currently only <code>eposign46</code>), <code>radar.getSigningConfiguration(type, configuration, customCert)</code> calls Radar <code>Signing/Config</code> and returns <code>Certificate.Name</code> (for example <code>Musarubra_792C9</code>). Configurations are <code>current</code>, <code>previous</code>, <code>next</code>, <code>test</code> (QA also has <code>PRERELEASE</code>), so teams rotate certificates in Radar without editing Jenkinsfiles.</li>
+    <li><strong>Call pypeline.</strong> <code>pypeline.signing</code> sets <code>NO_PROXY</code> to the Radar list <code>TRELLIX_SIGNING_SERVERS</code> and the corporate proxy for the rest, binds the Radar token and the signing server and signing service credentials, writes <code>properties</code> to <code>.orbit/sign-props-&lt;id&gt;.json</code>, and runs <code>orbit signing -E &lt;env&gt; sign-file -b &lt;BuildRecordID&gt; -c &lt;cert&gt; -t &lt;type&gt; -n &lt;nodeId&gt; [-r] -f ...</code> under a <code>SIGNING_SERVICE_REQUEST_TIMEOUT</code> timeout. Long file lists are split to stay under the Windows 8191-character command limit.</li>
+    <li><strong>Pick the backend.</strong> pypeline asks Radar for the signing service of that type. If <code>IsCloud</code>, it calls the cloud signing service API; otherwise it uses the on-prem fast-signing servers through <code>fs_client</code> (submit, poll status, download, compare checksum).</li>
+    <li><strong>Record it.</strong> On the on-prem path pypeline POSTs <code>buildsigning/create</code> per file (certificate, tool, timestamp server, file, node, status) through <span class="path">lib/signing/common/monitoring.py</span>. On the cloud path pypeline does not post that record itself: it sends <code>BuildRecordId</code> and <code>BuildNode</code> as HTTP headers on the service's <code>create</code> call, and recording is left to the service. Whether the cloud service writes the same Radar row is not documented in the sources used here.</li>
+  </ol>
+
+  <h4>Code: signing() resolves the certificate and hands off</h4>
+  <p class="code-cap"><span class="path">pipeline-common/vars/signing.groovy</span> and <span class="path">vars/pypeline.groovy</span> · origin/development</p>
+  <pre class="code"><code>public void call(Map args) {
+    arguments(args)
+      .addString('configuration', 'current')
+      .addString('customCert', null)
+      .addString('type', 'sha2')
+      .addBoolean('removeExistingSignatures', false)
+      .addList('files')
+      .addMap('properties', [:])
+      .parse()
+    List certlessTypes = ['eposign46']
+    def cert_name = args.type
+    if (!(args.type in certlessTypes)) {
+        // …
+        def config_details = radar.getSigningConfiguration(args.type, args.configuration, customCert)
+        cert_name = config_details.Certificate.Name
+    }
+    pypeline.signing(cert_name, args.type, args.files, args.removeExistingSignatures, args.properties)
+}
+
+// vars/pypeline.groovy, signing()
+def command = ["signing", "-E", config('RADAR_ENVIRONMENT'), "sign-file",
+               "-b", orbit.buildRecordId(), "-c", sign_cert, "-t", sign_type, "-n", build_node_id]
+if (removeExistingSignatures) { command += ["-r"] }
+if (properties) {
+    def propsFile = "${env.WORKSPACE}/.orbit/sign-props-${orbit.buildRecordId()}.json"
+    writeJSON(file: propsFile, json: properties)
+    command += ["--props-file", propsFile]
+}
+commands = splitCommand(command, "-f", files)
+timeout(time: config('SIGNING_SERVICE_REQUEST_TIMEOUT'), unit: 'SECONDS') {
+    for (def c in commands) { executeOnNode(c) }
+}</code></pre>
+  <p>The Jenkinsfile says <em>what kind</em> of signature it wants (<code>type</code>) and <em>which slot</em> (<code>configuration</code>: current, previous, next, test); Radar decides <em>which certificate</em> that means today. The resolved name, the BuildRecordID and the Radar node id (<code>-n</code>, from <code>Build/Node</code>) are the three identifiers that tie a signature back to a build. <code>-n</code> is required by the CLI, which is one more reason signing must run inside a <code>node()</code> that has posted its node record. The single <code>timeout</code> covers all chunks of a split file list, so signing hundreds of files in one call can exceed <code>SIGNING_SERVICE_REQUEST_TIMEOUT</code> even when each chunk is fast; split large sets across several <code>signing()</code> calls.</p>
+
+  <h4>Code: sign-file picks cloud or on-prem</h4>
+  <p class="code-cap"><span class="path">orbit-pypeline/orbit_pypeline/lib/signing/signers/sign_file.py</span> · origin/master</p>
+  <pre class="code"><code>def cloud_sign(args):
+    created_request = signer.create_signing_request(args["Sign_Type"], args["Sign_Cert"], args['Files'],
+        args['BuildRecordId'], args['Build_Node'], args["Remove_Existing_Signatures"], args["Properties"])
+    group = created_request['group']
+    file_diff = created_request['file_difference']
+    while status.lower() != 'complete':
+        status, request_objs = signer.get_signing_status(group)
+        # … sleep(5) while the status is unchanged
+        if status in signer.FAILED_SIGNING_STATUS_LIST:
+            # … raise SigningError with the failed request ids
+    for request in request_objs:
+        # … match by id
+        filepath = signer.download_signed_file(url=request['download_url'], filepath=filepath,
+                                               file_difference=file_diff)
+
+def main(args):
+    signer.filesExist(args["Files"])
+    # … load --props-file into args["Properties"]
+    service_details = signing_configuration.get_service_from_type(sign_type=args['Sign_Type'])
+    if service_details["IsCloud"]:
+        os.environ['SIGNING_SERVICE_API_BASE'] = service_details['Url']
+        cloud_sign(args)
+    else:
+        onprem_sign(args)</code></pre>
+  <p>The cloud protocol, from <span class="path">lib/signing/common/signer.py</span>: for each file, a <code>PUT create/&lt;group&gt;/&lt;type&gt;/&lt;cert&gt;</code> (group <code>new</code> for the first file, then the returned group id) with HTTP Basic auth from <code>SIGNING_SERVICE_USERNAME</code>/<code>PASSWORD</code>. The response carries presigned upload URLs; the file goes up in 5 MB parts with <code>PUT</code> (through the corporate proxy, because they are cloud object-storage URLs), then <code>POST finalize/&lt;uploadId&gt;</code> with the part ETags. The client polls <code>GET status/&lt;group&gt;</code> (up to 15 retries with exponential backoff on timeouts) until <code>complete</code>, <code>failed</code> or <code>error</code>. When the service sets <code>file_difference</code>, the download is a binary delta that pypeline applies in place with <code>bsdiff4.file_patch_inplace</code>; for a large installer whose signature changes only a few kilobytes, that saves most of the download. The signed file overwrites the original path, so the files you passed in are replaced in place.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Use case</th><th>Working call</th></tr></thead>
+    <tbody>
+      <tr><td>Windows Authenticode SHA-2</td><td><code>signing(files:[...], type:'sha2')</code>; cross-signed <code>sha2_cs</code>, page hash <code>sha2_ph</code>, both <code>sha2_csph</code></td></tr>
+      <tr><td>Skyhigh / EV certificates</td><td><code>signing(files:[...], customCert:'skyhigh')</code>; EV: <code>signing(files:[...], type:'sha2', customCert:'evsign')</code></td></tr>
+      <tr><td>macOS binaries / pkg</td><td><code>signing(type:'mac_osx_bin_sign', configuration:'CURRENT', customCert:'fireeye', files:['App.app.tar.gz'])</code>; <code>mac_osx_pkg_sign</code> likewise</td></tr>
+      <tr><td>Linux kernel modules</td><td><code>signing(type:'linux_kernel_sign', configuration:'current', files:[...])</code> (no cert key)</td></tr>
+      <tr><td>Other types used by shims</td><td><code>hlk_sign</code>, <code>ppl_sign</code>, <code>rpm_sign</code>, <code>deb_sign</code>, <code>elf_sign</code>, <code>jar_sign_256</code>, <code>xml_sign</code>, <code>fed_xml_sign</code>, <code>pcl_sign</code>, <code>sia_ext_sign</code>, <code>sia_csr_sign</code>, <code>fips_ext_sign</code>, <code>epo_ext_sign</code>, <code>android_sign</code>, <code>masign</code></td></tr>
+      <tr><td>ePO packages</td><td><code>signing.epoSign46(signType:'encrypt'|'package'|'autopackage', fileToEncrypt:'.mcs', xmlName:'PkgCatalog.xml', licenseType:'LICENSED')</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><code>epoSign46</code> is now service-based: it zips the input directory into <code>eposign46_payload_&lt;op&gt;.zip</code>, calls <code>signing(files:[zip], type:'eposign46', properties:[operation, fileToEncrypt, xmlName, licenseType])</code>, unzips the result over the directory, then deletes the source catalog XML and the transport zip. Older docs that describe it hopping to a Windows <code>EPO_SIGN_NODE_LABEL</code> node describe the previous implementation. An invalid catalog fails with <code>Code=2147500037 ... Could Not update Package catalog</code>.</p>
+  <p><code>trustedCerts.embed(files:, certCredentialId:, trustedCertsPath:, sdkPath:)</code> and <code>trustedCerts.postsign(files:, sdkPath:)</code> (PDSBUIL-3556/3597, Pipeline-common-2.42.0) inject the MFEMINICERTS mini trusted-certificate list into Windows <code>.exe</code> files and check afterwards that the real signer is in it. The order is embed, then <code>signing(type:'sha2')</code>, then postsign. They need a Windows node. MiniCertVerify exits 0 (found), 1 (not found), 2 (bad args), 3 (no certs in XML) or 255 (unexpected).</p>
+  <aside class="note"><strong>Keep signing Jenkinsfiles minimal.</strong> Hand the whole artifact (for macOS, a gzipped tar of the bundle) to <code>signing()</code>. The service unpacks, walks the bundle and applies entitlements itself. Do not re-implement stripping, bundle walking or verification in the Jenkinsfile. Signing runs on the service side, so you do not need a macOS node just to sign.</aside>
+  <p><strong>Notarization.</strong> <code>signing.notarizeFiles([files:'a,b', mailDL:'...'], wait)</code> uploads the files with <code>artifacts.upload</code>, then <code>orbit.triggerBuild('Notarization', 'MAC_Notarization', 'Notarization_Job', 'master', [...])</code>. Call it from <code>delivery</code> after <code>uploadToArtifactory()</code>. It needs <code>EMAIL_DL</code> or <code>mailDL</code>. A trigger failure posts a failed <code>buildsigning/create</code> record and rethrows.</p>
+
+  <h4>Artifacts, antivirus, symbols, docker</h4>
+  <ul>
+    <li><code>artifacts.upload(files:, component:, flat:, recursive:, artifactType:)</code> and <code>artifacts.download(component:, version:, buildNumber:, files:, ...)</code> or <code>download(root:, credentialsId:, url:, files:)</code>: described above. Download uses <code>retry(5)</code> and <code>ARTIFACTORY_TIMEOUT</code>.</li>
+    <li><code>antivirus(['path', ...], nodeID)</code>: returns at once if <code>env.DISABLEAVSCAN</code> is true. Runs <code>orbit avscan</code> on the paths and uploads the log. Exit code 42 is a positive detection: it emails <code>ORBIT_CORE_TEAM_EMAIL</code>, sets the node's AV flag to <code>Positive</code>, posts <code>BUILD IS A THROW-AWAY</code>, marks the build FAILURE and then calls <code>Jenkins.instance.doExit(null, null)</code>, which shuts down the Jenkins controller.</li>
+    <li><code>symbols.uploadSymbols(['Release Binaries': 'sdk\\release\\*'])</code>: Windows only; runs only on PROD or with <code>ORBIT_TEST_JOB</code>. Maps the symbol share, runs <code>symstore.exe add ...</code>, requires <code>Number of errors = 0</code> in the log, posts the transaction id to <code>bom/SymbolTransaction</code>.</li>
+    <li><code>orbitDocker(image_tag:, distribution:, project:, credId:, buildArgs:, dockerRegistries:)</code>: runs three stages of its own (<code>DockerBuild</code>, <code>DockerTest</code>, <code>DockerPublish</code>), sets <code>env.skipECM=true</code>, rejects tags with spaces or "stable", and on master also pushes <code>latest</code>. Call it directly inside <code>buildnode{}</code>, not inside <code>packaging{}</code>.</li>
+    <li><code>ziputils.createZip(fileName:, input:, exclusions:, password:, encryptFilenames:)</code>, <code>ziputils.unzipFile(...)</code>: 7-Zip wrappers with masked passwords. <code>manifest.processManifest*</code> runs the Perl manifest driver. <code>swid()</code> writes and uploads an ISO 19770-2 SWID tag. <code>epo.createEPO2048Pkg</code> builds and signs an ePO package.</li>
+  </ul>
+
+  <h4>Code quality and security gates</h4>
+  <ul>
+    <li><code>qwietAI(language:, pathToCode:, appName:, appGroup:, sourceCodeId:, branch:, timeout:)</code>: QwietAI (formerly ShiftLeft) SAST using the <code>shiftleft_token</code> credential; skipped when <code>DISABLEQWIETAI</code>; posts <code>qwietai/scan</code>. Usually called through <code>buildKPIs(enableQwietAI: true)</code>.</li>
+    <li><code>coverity([projectName:, applicationName:, branch:, buildCommand:, vsVersion:, waitForScan:false, sourceCodeId:, ...])</code>: since PDSBUIL-3803 (November 2026) a real Coverity SAST scan reported to Polaris through the Black Duck Security Scan plugin, using the <code>polaris_access_token</code> credential and Radar setting <code>POLARIS_SERVER_URL</code>; skipped when <code>DISABLEPOLARIS</code>. With the default <code>waitForScan:false</code> nothing is posted to Radar, because results do not exist yet. Older catalogues list <code>coverity</code> as a deprecated no-op; that is out of date.</li>
+    <li><code>bullseye(sourceDir:, buildCmd:, testFileToRun:, covFile:, coverageType:, ...)</code>: code coverage. Runs <code>cov01 --on</code>, the build and tests, <code>cov01 --off</code> inside <code>dir(sourceDir)</code>, uploads the coverage files and posts results. <code>$WORKSPACE</code> still points to the workspace root inside <code>sourceDir</code>, so write build paths relative to <code>sourceDir</code>.</li>
+    <li>Protex: there is no Protex step in <code>vars/</code>; <code>radar.setProtexResults(...)</code> posts to <code>Protex/ProtexResults</code> and scans run in a separate <code>ADMIN/Protex/Protex_Scan</code> job.</li>
+  </ul>
+
+  <h4>Radar, request and orbit helpers</h4>
+  <ul>
+    <li><code>request(url:, method:, token:, user:, headers:, params:, json:, fail:true, master:false)</code> and <code>request.get/post/put</code>: the HTTP client used by every Radar call. It writes the request to <code>.orbit/http-&lt;rand&gt;-request.json</code> (or <code>/tmp/</code> when <code>master: true</code>), runs <code>orbit http</code>, reads the response JSON, binds credentials (<code>token</code> becomes <code>REQUEST_TOKEN</code>), and wraps everything in <code>retry(3)</code> and a three-minute timeout. Status 400 or above throws unless <code>fail: false</code>. Radar calls use the credential <code>orbit_radar_cred</code>.</li>
+    <li><code>radar.*</code> public methods: <code>updateBuildMileStoneInRadar(buildMilestone:, username:, comment:)</code>, <code>markBuildStep(StepName:, StepResult:)</code>, <code>setArtifactoryUrlInRadar</code>, <code>getBuildRecord</code>, <code>buildSearch</code>, <code>addBuildSigningInRadar</code>, <code>createArtifactoryDependency</code>, <code>postArtifacts</code>, <code>getBOMRecordAsJSON</code>, <code>triggerOrbitBuild</code>, <code>setProtexResults</code>, <code>setNote</code>. <code>radar()</code> itself, <code>updateBuildResultInRadar</code>, <code>markBuildComplete</code> and <code>reportError</code> are private.</li>
+    <li><code>orbit.triggerBuild(product, component, job, branch, params, wait=false, timeout=3600)</code>: resolves the job id (<code>BuildSystemJob/getBuildSystemJobIdByName</code>) and POSTs <code>BuildSystemJob/trigger</code>; returns <code>JobUrl</code> and <code>orbitGUID</code>. With <code>wait</code> it polls the build by GUID every 60 seconds. <code>orbit.buildRecordId()</code>, <code>buildSha()</code>, <code>buildNumber()</code>, <code>buildNumberOnly()</code>, <code>packageNumber()</code> are set-once accessors mirrored to <code>BUILD_RECORD_ID</code>, <code>BUILD_SHA</code>, <code>ORBIT_BUILD_NUMBER</code>, <code>ORBIT_BUILD_NUMBER_ONLY</code>, <code>ORBIT_PACKAGE_NUMBER</code>.</li>
+    <li><code>log.echo/debug/info/warn/error</code> (gated by <code>DEBUGLEVEL</code>, optional lazy closure), <code>execute</code> (<code>sh</code> or <code>bat</code> by OS), <code>utils.exponentialRetry</code>, <code>utils.mapNetworkFolder</code>, <code>utils.runRobocopy</code>, <code>utils.isNullOrEmptyString</code>.</li>
+    <li><code>bom.*</code> methods are all private. The BOM is filled automatically by <code>addGIT</code>, <code>addOrbit</code>, <code>addECM</code>, <code>addArtifactory</code> and the node decorator.</li>
+  </ul>
+
+  <h3 id="pipeline-antipatterns">Deprecated shims and anti-patterns</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Avoid</th><th>Why</th><th>Use instead</th></tr></thead>
+    <tbody>
+      <tr><td><code>signing.EVSign</code>, <code>HLKSign</code>, <code>PPLSigning</code>, <code>signRPM</code>, <code>signDeb</code>, <code>signElf</code>, <code>jarSign256</code>, <code>XMLSign</code>, <code>androidSign</code>, <code>dualSigning</code>, <code>MASigning</code>, ...</td><td><code>@Deprecated(["signing()"])</code>: they log a warning and forward to <code>signing(type: ...)</code>. <code>EVSign</code> forwards to type <code>sha2</code> with certificate <code>evsign</code>.</td><td><code>signing(type:, customCert:, files:)</code></td></tr>
+      <tr><td><code>signing.gpgSign</code>, <code>serverSignFiles</code>, <code>jarSigning</code>, <code>SignLssMcAfeeSHA1[_CS]</code>, <code>digitalSign</code></td><td>Throw <code>error()</code>: removed.</td><td><code>signing(type: ...)</code></td></tr>
+      <tr><td><code>buildnode</code>, <code>predelivery</code>, old <code>testing</code> overloads, <code>radar.updateJobStatusInRadar</code></td><td>Deprecated wrappers (still functional).</td><td><code>node</code>, <code>stage</code>, <code>testing(label, failBuild, timeLimit)</code>, <code>radar.markBuildStep</code></td></tr>
+      <tr><td><code>verdir.runVerdir</code>, <code>globalyzer</code>, <code>gpg</code>, <code>httpwrapper</code>, <code>secureenv</code>, <code>whitelisting</code></td><td>Deprecated; <code>verdir</code> does nothing.</td><td>remove; <code>request.*</code> for HTTP</td></tr>
+      <tr><td><code>utils.createZip</code>, <code>unzipFile</code>, <code>postJSON</code>, <code>printlnDebug</code></td><td>Deprecated helpers.</td><td><code>ziputils.*</code>, <code>request.post</code>, <code>log.*</code></td></tr>
+      <tr><td>Declarative pipeline, <code>agent any</code>, <code>@Library('pipeline-common...')</code></td><td>Build record fails or library not found (see header section).</td><td>Scripted, top-level <code>env.*</code>, no <code>@Library</code></td></tr>
+      <tr><td>Skipping <code>prebuild</code></td><td>Works, but Radar has no <code>Prebuild</code> step row and milestone audits flag it.</td><td><code>prebuild { log.info('nothing to prepare') }</code></td></tr>
+      <tr><td><code>sh 'hostname'</code> on <code>rhel81_latest</code></td><td>The minimal container has no <code>hostname</code> binary (exit 127).</td><td><code>uname -n</code></td></tr>
+      <tr><td>Hard-coded <code>mlos3_latest</code> or <code>w2k16_latest</code> on QA</td><td>Stale pip config on some mlos3 images; w2k16_latest maps to an obsolete CDA machine.</td><td><code>buildnode(params.buildNodeLabel ?: 'rhel81_latest')</code></td></tr>
+      <tr><td><code>println</code></td><td>Bypasses log levels.</td><td><code>log.info</code>/<code>log.debug</code></td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Template comments are stale.</strong> <span class="path">orbit-templates/jenkinsfile-templates/basic-orbit-jenkinsfile.groovy</span> says <code>prebuild</code> "creates Radar record, creates BOM record and sends Build Started" and <code>delivery</code> "sends Build Succeeded or Build Failed". In the code, the <code>node()</code> decorator does all of that.</aside>
+
+  <h3 id="pipeline-skeletons">Three skeleton Jenkinsfiles</h3>
+  <h4>1. Minimal smoke job</h4>
+  <p>Proven green on QA <code>ProTeTo/Sandbox/Smoke</code> #7. No build profile, no lifecycle stages. The decorator still creates the record, posts the stage, the result and the console upload.</p>
+  <pre class="code"><code>env.BUILDVERSION       = '0.0.0.0'   // required: ComponentVersion
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB     = 'true'
+env.skipECM            = 'true'
+env.DEBUGLEVEL         = '4'
+
+properties([
+    parameters([
+        string(name: 'buildNodeLabel', defaultValue: 'rhel81_latest', description: 'Orbit node label'),
+    ])
+])
+
+buildnode(params.buildNodeLabel ?: 'rhel81_latest') {
+    stage('Smoke') {
+        sh 'set -eux; uname -a; uname -n; whoami; pwd; date'
+    }
+}</code></pre>
+
+  <h4>2. Product build</h4>
+  <p>The full lifecycle. Names in angle brackets are placeholders.</p>
+  <pre class="code"><code>buildProfile = new org.mcafee.orbitbuild()
+
+properties([
+    buildDiscarder(logRotator(numToKeepStr: '10')),
+    parameters([
+        string(name: 'BUILD_VERSION', defaultValue: '1.2.0'),
+        string(name: 'buildNodeLabel', defaultValue: 'rhel81_latest'),
+        choice(name: 'debuglevel', choices: ['1', '2', '3', '4'].join('\n')),
+    ])
+])
+
+env.BUILDVERSION   = params.BUILD_VERSION
+env.DEBUGLEVEL     = params.debuglevel
+env.EMAIL_DL       = '&lt;team-dl&gt;@trellix.com'
+env.ORBIT_JOB_TYPE = 'Build'
+
+buildnode(params.buildNodeLabel) {
+    prebuild {
+        buildProfile.addGIT(project: 'trellix-utilities/&lt;repo&gt;',
+                            branch: env.BRANCH_NAME ?: 'master', target: 'src')
+        buildProfile.addOrbit(project: '&lt;Product&gt;', component: '&lt;Dependency&gt;',
+                              componentVersion: '3.1.0', targetLocation: 'deps')
+    }
+    compile {
+        int rc = buildKPIs(buildCommand: 'cd src &amp;&amp; make release',
+                           buildLog: 'build.log', enableBullseye: false)
+    }
+    prepackage {
+        signing(files: ['src/out/app.exe'], type: 'sha2', configuration: 'current')
+    }
+    packaging {
+        ziputils.createZip(fileName: 'app.zip', input: 'src/out')
+        buildProfile.stashForUpload(includes: 'app.zip')
+    }
+    delivery {
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}</code></pre>
+  <p>The decorator posts <code>BUILD passed</code> at the end. Promoting to RTQA is a separate, explicit call, for example <code>radar.updateBuildMileStoneInRadar(buildMilestone: 'RTQA', ...)</code> after tests.</p>
+
+  <h4>3. Signing job</h4>
+  <p>Pull an artifact, sign it through the service, push it back. Signing is service-side, so a Linux label is enough.</p>
+  <pre class="code"><code>buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION   = '1.0.0'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM        = 'true'
+
+properties([parameters([
+    string(name: 'buildNodeLabel', defaultValue: 'rhel81_latest'),
+    string(name: 'bundle', defaultValue: 'SafariApp.app.tar.gz'),   // gzipped tar
+])])
+
+buildnode(params.buildNodeLabel) {
+    prebuild {
+        buildProfile.addArtifactory(files: [params.bundle],
+                                    root: '&lt;repo&gt;-local/&lt;path&gt;/', target: 'unsigned')
+    }
+    prepackage {
+        dir('unsigned') {
+            signing(type: 'mac_osx_bin_sign', configuration: 'CURRENT',
+                    customCert: 'fireeye', files: [params.bundle])
+        }
+    }
+    delivery {
+        dir('unsigned') { buildProfile.stashForUpload(includes: params.bundle) }
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}</code></pre>
+
+  <h3 id="pipeline-template-annotated">The official Build template, annotated line by line</h3>
+  <p>orbit-templates holds one template per <code>ORBIT_JOB_TYPE</code> under <span class="path">jenkinsfile-templates/jobTypes/</span> (<code>build</code>, <code>package</code>, <code>buildAndPackage</code>, <code>default</code>, <code>dockerBuild</code>) plus <span class="path">basic-orbit-jenkinsfile.groovy</span>. The <code>build</code> template is the most complete product example. It was last changed in February 2026 and parts of it no longer run on current pipeline-common, which makes it a good reading exercise: you need to know the library to see which lines are stale.</p>
+  <h4>Code: jobTypes/build/Jenkinsfile.groovy (trimmed)</h4>
+  <p class="code-cap"><span class="path">orbit-templates/jenkinsfile-templates/jobTypes/build/Jenkinsfile.groovy</span> · origin/master</p>
+  <pre class="code"><code>buildProfile = new org.mcafee.orbitbuild()                     // (1)
+env.BUILDVERSION = "1.0.0"                                      // (2)
+env.ORBIT_JOB_TYPE = "Build"                                    // (3)
+env.DEBUGLEVEL = "4"
+env.EMAIL_DL = "&lt;email address&gt;"
+env.EMAIL_ONLY_ON_FAILURE = true
+properties([ parameters([
+    booleanParam(defaultValue: false, description: "Create a Bullseye Build", name: "BULLSEYE_BUILD"),
+    string(defaultValue: "", description: "VSCore version override in the eCM format …", name: "VSCORE_OVERRIDE"),
+    string(defaultValue: "w2k16-latest-orbit", description : "Orbit Build Node Label …", name: "buildNodeLabel")
+]) ])
+
+node(params.buildNodeLabel) {                                   // (4)
+    global()
+    def job = [:]
+    def version = env.BUILDVERSION.split("\\.")
+    job.PROJECT_MAJORVERSION = version[0]
+    // … MINOR, PATCH
+    prebuild() {                                                // (5)
+        buildProfile.addECM([buildOverride: params.VSCORE_OVERRIDE, project: "VSCORE",
+            version: "15.8.0", buildNumber: "349", packageNumber: "12", files: ["VSCore*.zip": "ZIPs\\"]])
+        buildProfile.addGIT([project: "trellix-utilities/orbit-docker", branch: env.BRANCH_NAME, instance: "trellix"])
+        dir("ZIPs") { utils.unzipFile([fileName: "VSCore*.zip", targetDir: env.WORKSPACE]) }   // (6)
+    }
+    compile() {                                                 // (7)
+        def tokenReplacement = [_MAJORVER_: job.PROJECT_MAJORVERSION, /* … */ _BUILDNUM_: env.ORBIT_BUILD_NUMBER_ONLY]
+        visualstudio.updateVersionInfo("version.ver", tokenReplacement)
+        visualstudio([version: "14", solutionFile: "TestCMProject.sln", targets: "RELEASE|Win32",
+            enableBullseye: params.BULLSEYE_BUILD, logName: "build.log", errorString: "[1-9][0-9]* failed"])
+    }
+    prepackage() {
+        try { verdir.runVerdir([targetFile: "verdir_exclusions_file.txt", targetDir: "build_output"]) }   // (8)
+        catch (err) { utils.printDebug([debugString: "Verdir error: " + err]) }
+        buildProfile.stashForUpload([includes: "verdir.log", catchFail: true])
+        signing.SignLssMcAfeeSHA1([files: "file1.dat, file2.bin"])                                       // (9)
+        ziputils.createZip([fileName: "BUILD.ZIP", input: "build_output"])
+        buildProfile.stashForUpload([includes: "BUILD.ZIP"])
+    }
+    buildProfile.skipStage("Packaging")                         // (10)
+    delivery() {
+        buildProfile.uploadToArtifactory()                      // (11)
+        buildProfile.publishBuildInfo()
+    }
+}</code></pre>
+  <ol>
+    <li><strong>(1) Build profile.</strong> Script-level field, hence the harmless <code>def</code> warning. It must exist before <code>node()</code> only because the closures below capture it.</li>
+    <li><strong>(2) Version.</strong> Correctly set as <code>env.BUILDVERSION</code> at the top, so even build #1 can create its record. Hard-coding it means every build of this job is version 1.0.0 with an increasing Radar build number; real jobs bridge it from a parameter or a version file.</li>
+    <li><strong>(3) Job type.</strong> <code>Build</code> makes <code>ORBIT_BUILD_NUMBER</code> a plain integer. The Package template sets <code>Package</code> and passes <code>buildToPackage</code>, which <code>radar()</code> sends as <code>PackageToBuildNumber</code>.</li>
+    <li><strong>(4) Node.</strong> <code>w2k16-latest-orbit</code> has no Kubernetes template, so this goes down the NPS path (Windows branch, JNLP connect). On QA, <code>CDA_TEMPLATES</code> rewrites it to an obsolete machine; use a live label there.</li>
+    <li><strong>(5) Prebuild.</strong> <code>addECM</code> posts <code>bom/EcmDependency</code>, <code>addGIT</code> posts <code>bom/CodeExport</code>. <code>env.BRANCH_NAME</code> is set by multibranch jobs; on a plain pipeline job <code>radar()</code> fills it from the script SCM's branch spec, or the literal <code>in-line script</code>, so <code>addGIT</code> receives a value that is not a branch of the product repo. Use <code>env.BRANCH_NAME ?: 'master'</code>.</li>
+    <li><strong>(6) Unzip.</strong> <code>utils.unzipFile</code> is a deprecated shim; the current helper is <code>ziputils.unzipFile</code>.</li>
+    <li><strong>(7) Compile.</strong> <code>ORBIT_BUILD_NUMBER_ONLY</code> is available here because the decorator set it from the BuildRecord response before the closure ran. That is a direct consequence of record-before-body ordering. <code>visualstudio</code> delegates to <code>buildKPIs</code>, so QwietAI and Bullseye switches apply.</li>
+    <li><strong>(8) Verdir.</strong> <code>verdir</code> is deprecated and does nothing; the try/catch is dead weight.</li>
+    <li><strong>(9) SHA-1 signing.</strong> <code>signing.SignLssMcAfeeSHA1</code> now contains only <code>error("The SHA1 signing methods are no longer available.")</code>. Copying this line fails the build. The replacement is <code>signing(files: ['file1.dat', 'file2.bin'], type: 'sha2')</code>, and note the list instead of a comma string.</li>
+    <li><strong>(10) Skip.</strong> <code>orbitbuild</code> has no <code>skipStage</code> method, so <code>buildProfile.skipStage(...)</code> throws a missing-method error. The step is the global <code>skipStage("Packaging")</code>.</li>
+    <li><strong>(11) Delivery.</strong> Correct. The template comment "Orbit also runs AV scans in this stage" is stale; the AV scan is a Radar milestone action after <code>BUILD PASSED</code> (<a href="#lifecycle-after">Chapter 7</a>).</li>
+  </ol>
+  <aside class="note warn"><strong>Templates are not tested.</strong> Nothing in CI runs orbit-templates against current pipeline-common, so the templates drift. Treat the skeletons earlier in this section, or a green job in orbit-validation, as the working reference, and the templates as documentation of intent.</aside>
+
+  <h3 id="pipeline-infoflow">How information flows through a Jenkinsfile</h3>
+  <p>Each identifier below is produced in one place and consumed in others. When something is attributed to the wrong build, product or certificate, one of these handoffs is the cause.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Identifier</th><th>Produced by</th><th>Carried as</th><th>Consumed by</th></tr></thead>
+    <tbody>
+      <tr><td>Product / Component / Job</td><td>Jenkins folder path, which must mirror the job's Radar BuildSystemJob registration (<a href="#radar-jenkins">Chapter 2</a>)</td><td><code>JOB_NAME</code> split on <code>/</code></td><td><code>radar()</code> payload, <code>artifacts.upload</code> repo and path, <code>provision-node --product-name</code>, cost center lookup, <code>CanKeepNodeOnFailure</code> lookup</td></tr>
+      <tr><td><code>orbitGUID</code></td><td>Radar <code>BuildSystemJob/trigger</code> or webhook trigger</td><td>job parameter → <code>env.orbitGUID</code></td><td>BuildRecord <code>Guid</code>; callers poll <code>Build/GetBuildByGuid</code></td></tr>
+      <tr><td><code>BuildRecordID</code></td><td>Radar, in the BuildRecord response</td><td><code>orbit.buildRecordId()</code>, <code>BUILD_RECORD_ID</code>, archived <code>build_record_id.txt</code></td><td>Every later Radar call; <code>orbit signing -b</code>; the console-upload job parameter</td></tr>
+      <tr><td>Radar build number</td><td>BuildRecord response <code>BuildNumber</code> (+ <code>PackageNumber</code>)</td><td><code>ORBIT_BUILD_NUMBER</code>, <code>ORBIT_BUILD_NUMBER_ONLY</code>, display name</td><td>Artifactory path <code>b&lt;N&gt;</code>, build-info number, version stamping in compile</td></tr>
+      <tr><td>CDA <code>JobGuid</code></td><td><code>orbit nps provision-node</code> stdout JSON</td><td><code>nps.JobGuid</code> (Groovy local)</td><td><code>Build/Node</code> <code>jobGuid</code>; <code>release-node --job-guid</code> → <code>freeLease</code></td></tr>
+      <tr><td>Radar node id</td><td><code>Build/Node</code> response <code>NodeId</code></td><td><code>orbit.buildNode()</code></td><td><code>orbit signing -n</code>, AV flag updates</td></tr>
+      <tr><td>Commit SHA</td><td><code>checkoutBuildSHA</code> / <code>addGIT</code></td><td><code>BUILD_SHA</code></td><td><code>bom/CodeExport</code>; <code>sourceCodeId</code> for QwietAI and Coverity</td></tr>
+      <tr><td>Artifacts root</td><td><code>artifacts.getArtifactoryInfo()</code></td><td><code>Build/ArtifactoryUrl</code> row</td><td>Downstream <code>addOrbit</code> (via <code>BuildSearch</code>), Radar AV scan, CDA, console upload</td></tr>
+      <tr><td>Credential ids</td><td>Radar rows (<code>SshCredentialId</code>, Artifactory <code>CredentialId</code>) and fixed ids (<code>orbit_radar_cred</code>, CDA, signing)</td><td>strings in Groovy, secrets only inside <code>withCredentials</code></td><td>Jenkins credentials provider backed by AWS Secrets Manager (<a href="#credentials-flow">Chapter 8</a>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Notice what never flows through the Jenkinsfile: URLs of Artifactory and GitHub, certificate names, CDA endpoints, signing server lists, timeouts. All of these come from Radar at run time, through <code>config()</code>, <code>GithubInstance</code>, <code>ArtifactoryInstance/getByName</code> and <code>Signing/Config</code>. That is the core design idea of Orbit: the Jenkinsfile describes intent, Radar holds the environment, and the same Jenkinsfile runs unchanged on QA and PROD because <code>RADAR_API</code> on each controller points at that environment's Radar.</p>
+
+  <h3 id="pipeline-envvars">Environment variable ownership</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Variable</th><th>Set by</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td><code>RADAR_API</code>, <code>ORBIT_PYPELINE_VERSION</code></td><td>Jenkins controller global env</td><td>Base URL of every Radar call; expected pypeline version (gate)</td></tr>
+      <tr><td><code>JOB_NAME</code>, <code>BUILD_NUMBER</code>, <code>BUILD_URL</code>, <code>NODE_NAME</code>, <code>WORKSPACE</code>, <code>JENKINS_URL</code></td><td>Jenkins</td><td>Product/Component/Job split, record URL, node record</td></tr>
+      <tr><td><code>BUILDVERSION</code></td><td>Jenkinsfile, top level</td><td>ComponentVersion, Artifactory path, emails</td></tr>
+      <tr><td><code>ARTIFACTORY_INSTANCE</code>, <code>ARTIFACTORY_URL</code>, <code>ARTIFACTORY_TIMEOUT</code>, <code>ORBIT_BUILD_ENV</code>, <code>ORBIT_BUILD_ENV_OC</code>, <code>GIT_CLONE_TIMEOUT</code>, <code>RadarEnvironment</code>, <code>skipECM</code>, <code>{linux,mac,windows}_signing_server</code></td><td><code>config.init()</code> from Radar, only if null</td><td>Uploads, environment info, signing. pypeline's <code>-E</code> is read directly from the Radar setting <code>RADAR_ENVIRONMENT</code>, not from an env var.</td></tr>
+      <tr><td><code>DEBUGLEVEL</code></td><td>Jenkinsfile, else Radar, else <code>'1'</code></td><td>Log level</td></tr>
+      <tr><td><code>ORBIT_TEST_JOB</code>, <code>skipECM</code>, <code>ARTIFACTORY_REPOSITORY_OVERRIDE</code></td><td>Jenkinsfile</td><td>Test repo routing, eCM skip, upload override</td></tr>
+      <tr><td><code>EMAIL_DL</code>, <code>EMAIL_ONLY_ON_FAILURE</code>/<code>EMAILONLYONFAILURE</code>, <code>EMAIL_ON_STARTED</code> (default true), <code>SEND_CUSTOM_EMAILS</code></td><td>Jenkinsfile or folder</td><td>Email gating in <code>NotificationUtils.shouldNotify</code>; FAILED always sends if a DL exists</td></tr>
+      <tr><td><code>ORBIT_JOB_TYPE</code>, <code>orbitGUID</code>, <code>KickOffComment</code>, <code>buildToPackage</code>, <code>buildMileStoneOfBuildToPackage</code>, <code>packageType</code></td><td>Jenkinsfile or the triggering Radar call</td><td>BuildRecord payload</td></tr>
+      <tr><td><code>KeepFailedNode</code></td><td>Jenkinsfile</td><td>Keep NPS node on failure (needs product <code>CanKeepNodeOnFailure</code>)</td></tr>
+      <tr><td><code>CAUSECHAIN_ENABLED</code> → <code>CAUSECHAIN</code></td><td>Jenkinsfile → decorator</td><td>Trigger chain in emails</td></tr>
+      <tr><td><code>BUILD_RECORD_ID</code>, <code>BUILD_SHA</code>, <code>ORBIT_BUILD_NUMBER</code>, <code>ORBIT_BUILD_NUMBER_ONLY</code>, <code>ORBIT_PACKAGE_NUMBER</code>, <code>BRANCH_NAME</code> (fallback)</td><td><code>orbit.*</code> setters / <code>radar()</code></td><td>Read-only build metadata for your steps</td></tr>
+      <tr><td><code>REUSE_LABEL</code>, <code>current_stage</code>, <code>current_task</code></td><td><code>node()</code> / <code>stage()</code></td><td>Parallel re-allocation, error reporting</td></tr>
+      <tr><td><code>CONSOLE_TEXT_LOGFILE_NAME</code>, <code>skipUploadConsoleTextToArtifactory</code></td><td>Jenkinsfile</td><td><code>markBuildComplete</code></td></tr>
+      <tr><td><code>DISABLEAVSCAN</code>, <code>DISABLEBULLSEYE</code>, <code>DISABLEQWIETAI</code>, <code>DISABLEPOLARIS</code></td><td>Radar config (AV also env)</td><td>Skip the matching gate</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="chapter" id="lifecycle">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 7</p>
+    <h2>A build, end to end</h2>
+    <p class="lede">This chapter follows one Orbit build from the event that starts it to the moment its build machine is handed back. It ties together the actors from earlier chapters: the per-product Jenkins controller, NPS and CDA (or Kubernetes) for the machine, Radar as the system of record, and Artifactory for the output. The narration is anchored on a real annotated console log, so you can match each step to lines you will see in your own builds.</p>
+  </header>
+
+  <h3 id="lifecycle-actors">The actors and the reference build</h3>
+  <dl class="terms">
+    <dt>Jenkins controller</dt><dd>The product team's Jenkins instance, path-multiplexed under <code>jenkins.orbit.corp.entsec.com/product/&lt;team&gt;/</code> (PROD) or <code>jenkins-qa.orbit.corp.entsec.com/...</code> (QA). Runs the pipeline script and the controller-side <code>orbit</code> calls (<code>"master": true</code>). NPS provisioning runs in a separate <code>pypeline</code> agent pod.</dd>
+    <dt>orbit-pypeline (pypeline)</dt><dd>The <code>orbit</code> Python CLI on every node and in the <code>pypeline</code> agent. Does HTTP, NPS, signing, AV and log classification.</dd>
+    <dt>NPS and CDA</dt><dd>NPS (Node Provisioning Service) is the provisioning flow behind <code>orbit nps</code>; it calls CDA (Cloud Deployment API) on <code>eportal.corp.entsec.com/Services/Provisioning/CDAAPI/*</code>, which creates and leases VMs ("pods") and frees them again.</dd>
+    <dt>Kubernetes path</dt><dd>Labels configured as Jenkins Kubernetes pod templates skip NPS. The Jenkins kubernetes plugin schedules a pod. The pod templates are generated at configure time from Radar's Docker image list into clouds named <code>gke</code> and <code>eks</code>, and <code>utils.getCloudTemplateDetails</code> searches every Kubernetes cloud. On QA the reference log's agent hostname names cluster <code>orbit-qa-cluster</code> in project <code>svc-orbit-dev-11</code>. Despite the "GKE"/"EKS" names, Orbit's pools are self-managed kubeadm clusters (x86 on vSphere, ARM on AWS).</dd>
+    <dt>Radar</dt><dd>Build records, BOM, milestones, configuration and credentials, at <code>radar.orbit.corp.entsec.com</code> (QA: <code>radar-qa.orbit.corp.entsec.com</code>), API under <code>/v1/api/</code>.</dd>
+    <dt>BuildRecordID</dt><dd>The integer Radar returns when the record is created. Every later Radar call carries it.</dd>
+    <dt>Milestone</dt><dd>A build's position on Radar's 0 to 525 promotion scale (Build started, BUILD PASSED, RTQA = Released To QA, RC, RTS, RTM).</dd>
+    <dt>Artifactory</dt><dd><code>artifactory.trellix.com</code>: build outputs, the pypeline Python index <code>pds-pypi-virtual</code>, console logs.</dd>
+  </dl>
+  <p>The reference build is <code>ProTeTo/NPS_Tests/debian11</code> build #1 on QA, a Kubernetes-path smoke job started by the <code>load_main_job</code> fan-out, with BuildRecordID <code>2104680</code>, captured on 2026-07-20. That log predates PDSBUIL-3669 (Pipeline-common-2.40.0), so two of its calls are now folded into one; the differences are marked below.</p>
+
+  <h3 id="lifecycle-triggers">Trigger sources</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Source</th><th>How it reaches Jenkins</th><th>What the build sees</th></tr></thead>
+    <tbody>
+      <tr><td>Radar UI or API trigger</td><td><code>POST BuildSystemJob/trigger</code> with <code>Id</code>, <code>Branch</code>, <code>Parameters</code> (pipeline-common's <code>orbit.triggerBuild</code> and <code>radar.triggerOrbitBuild</code> use this). Radar starts the Jenkins job and returns <code>JobUrl</code> and an <code>orbitGUID</code>.</td><td><code>env.orbitGUID</code> is sent back as <code>Guid</code> in the BuildRecord, which is how the caller later finds the build with <code>Build/GetBuildByGuid</code>.</td></tr>
+      <tr><td>Radar webhook trigger</td><td><code>POST BuildSystemJob/WebhookJobTrigger?jobId=&lt;id&gt;[&amp;branch=...]</code> under the same <code>/v1/api/</code> base (no authentication). Also returns <code>JobUrl</code> and <code>orbitGUID</code>.</td><td>Raw body as the <code>payload</code> parameter.</td></tr>
+      <tr><td>GitHub Enterprise push to a multibranch job</td><td>GHE webhook or periodic re-scan (<code>H/15 * * * *</code>). Every newly discovered branch that passes the wildcard filter builds once.</td><td><code>BRANCH_NAME</code> set by the multibranch plugin.</td></tr>
+      <tr><td>Cron</td><td><code>pipelineTriggers([cron('@midnight')])</code> in <code>properties</code>, as in the orbit-templates basic template.</td><td>Timer cause, no user.</td></tr>
+      <tr><td>Upstream build</td><td><code>build job: ...</code> from another pipeline, for example the regression fan-out <code>load_main_job</code>.</td><td><code>Started by upstream project "..."</code>; the root cause is the upstream's trigger.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Pushes can fire PROD builds.</strong> Several PROD and QA multibranch jobs watch <code>trellix-utilities/orbit-validation</code> with an include filter of <code>*</code>. Pushing a sandbox branch there starts real builds within about 15 minutes. Use a fork.</aside>
+  <p>Jenkins queues the build and, if no executor is free, waits. The pipeline script is then loaded from the SCM path Radar has for the job (<code>ScmScriptPath</code>) or from inline script, and the implicit library <code>orbit</code> is loaded from the controller's filesystem.</p>
+
+  <h3 id="lifecycle-timeline">The whole build on one page</h3>
+  <figure class="diagram">
+    <svg viewBox="0 0 960 520" role="img" aria-label="Swimlane timeline of an Orbit build: trigger, controller config fetch and provisioning through NPS and CDA, node connection, Radar build record, pypeline bootstrap and node record, stages posting build steps and artifacts to Radar and Artifactory, then the finally block posting BUILD passed, Radar triggering the AV scan, the NPS lease freed and the console log uploaded">
+      <defs><marker id="ah-lifecycle-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="4" y="30" width="952" height="78"/><text class="t z" x="12" y="74">Trigger</text>
+      <rect class="zone" x="4" y="108" width="952" height="78"/><text class="t z" x="12" y="146">Jenkins</text><text class="t z" x="12" y="162">controller</text>
+      <rect class="zone" x="4" y="186" width="952" height="78"/><text class="t z" x="12" y="230">Radar</text>
+      <rect class="zone" x="4" y="264" width="952" height="78"/><text class="t z" x="12" y="308">Build node</text>
+      <rect class="zone" x="4" y="342" width="952" height="78"/><text class="t z" x="12" y="386">NPS / CDA</text>
+      <rect class="zone" x="4" y="420" width="952" height="78"/><text class="t z" x="12" y="464">Artifactory</text>
+
+      <rect class="box" x="118" y="47" width="84" height="44"/><text class="t s" x="160" y="66" text-anchor="middle">Radar / webhook</text><text class="t s" x="160" y="81" text-anchor="middle">cron / upstream</text>
+      <rect class="box" x="118" y="125" width="84" height="44"/><text class="t s" x="160" y="144" text-anchor="middle">queue, load</text><text class="t s" x="160" y="159" text-anchor="middle">script + orbit lib</text>
+      <rect class="box" x="220" y="125" width="84" height="44"/><text class="t s" x="262" y="144" text-anchor="middle">config.init()</text><text class="t s" x="262" y="159" text-anchor="middle">mapLabel()</text>
+      <rect class="box" x="220" y="203" width="84" height="44"/><text class="t s" x="262" y="222" text-anchor="middle">GET GetValues</text><text class="t s" x="262" y="237" text-anchor="middle">GithubInstance</text>
+      <rect class="box" x="322" y="125" width="84" height="44"/><text class="t s" x="364" y="144" text-anchor="middle">pypeline agent</text><text class="t s" x="364" y="159" text-anchor="middle">provision-node</text>
+      <rect class="box" x="322" y="359" width="84" height="44"/><text class="t s" x="364" y="378" text-anchor="middle">createPod</text><text class="t s" x="364" y="393" text-anchor="middle">poll getJobStatus</text>
+      <rect class="box" x="424" y="359" width="84" height="44"/><text class="t s" x="466" y="378" text-anchor="middle">getPodBuildJson</text><text class="t s" x="466" y="393" text-anchor="middle">→ IP, name</text>
+      <rect class="box" x="424" y="281" width="84" height="44"/><text class="t s" x="466" y="300" text-anchor="middle">CreateNode</text><text class="t s" x="466" y="315" text-anchor="middle">SSH / JNLP / pod</text>
+      <rect class="box" x="526" y="125" width="84" height="44"/><text class="t s" x="568" y="144" text-anchor="middle">decorator</text><text class="t s" x="568" y="159" text-anchor="middle">radar()</text>
+      <rect class="box hot" x="526" y="203" width="84" height="44"/><text class="t s" x="568" y="222" text-anchor="middle">POST</text><text class="t s" x="568" y="237" text-anchor="middle">Build/BuildRecord</text>
+      <rect class="box" x="628" y="281" width="84" height="44"/><text class="t s" x="670" y="300" text-anchor="middle">install pypeline</text><text class="t s" x="670" y="315" text-anchor="middle">version gate</text>
+      <rect class="box" x="628" y="203" width="84" height="44"/><text class="t s" x="670" y="222" text-anchor="middle">Build/Node</text><text class="t s" x="670" y="237" text-anchor="middle">bom/CodeExport</text>
+      <rect class="box" x="730" y="281" width="84" height="44"/><text class="t s" x="772" y="300" text-anchor="middle">stages run</text><text class="t s" x="772" y="315" text-anchor="middle">sign, package</text>
+      <rect class="box" x="730" y="203" width="84" height="44"/><text class="t s" x="772" y="222" text-anchor="middle">Build/BuildStep</text><text class="t s" x="772" y="237" text-anchor="middle">artifacts</text>
+      <rect class="box" x="730" y="437" width="84" height="44"/><text class="t s" x="772" y="456" text-anchor="middle">upload</text><text class="t s" x="772" y="471" text-anchor="middle">…/b&lt;N&gt;/</text>
+      <rect class="box" x="877" y="125" width="76" height="44"/><text class="t s" x="915" y="144" text-anchor="middle">finally:</text><text class="t s" x="915" y="159" text-anchor="middle">BUILD passed</text>
+      <rect class="box" x="877" y="203" width="76" height="44"/><text class="t s" x="915" y="222" text-anchor="middle">state 20 →</text><text class="t s" x="915" y="237" text-anchor="middle">TriggerAvScan</text>
+      <rect class="box" x="877" y="359" width="76" height="44"/><text class="t s" x="915" y="378" text-anchor="middle">release-node</text><text class="t s" x="915" y="393" text-anchor="middle">freeLease</text>
+      <rect class="box" x="877" y="437" width="76" height="44"/><text class="t s" x="915" y="456" text-anchor="middle">ConsoleText</text><text class="t s" x="915" y="471" text-anchor="middle">.log (async)</text>
+
+      <line class="edge" x1="160" y1="91" x2="160" y2="123" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="202" y1="147" x2="218" y2="147" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="262" y1="169" x2="262" y2="201" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="304" y1="147" x2="320" y2="147" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="364" y1="169" x2="364" y2="357" marker-end="url(#ah-lifecycle-1)"/>
+      <text class="t s" x="370" y="276">orbit nps</text>
+      <line class="edge" x1="406" y1="381" x2="422" y2="381" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="466" y1="359" x2="466" y2="327" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge hot" x1="508" y1="290" x2="560" y2="171" marker-end="url(#ah-lifecycle-1)"/>
+      <text class="t s" x="520" y="262">connected</text>
+      <line class="edge hot" x1="568" y1="169" x2="568" y2="201" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge hot" x1="610" y1="160" x2="640" y2="279" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="670" y1="281" x2="670" y2="249" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge hot" x1="712" y1="303" x2="728" y2="303" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="772" y1="281" x2="772" y2="249" marker-end="url(#ah-lifecycle-1)"/>
+      <polyline class="edge" points="814,318 846,318 846,459 816,459" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge hot" x1="814" y1="290" x2="880" y2="171" marker-end="url(#ah-lifecycle-1)"/>
+      <line class="edge" x1="915" y1="169" x2="915" y2="201" marker-end="url(#ah-lifecycle-1)"/>
+      <polyline class="edge" points="868,169 868,381 875,381" marker-end="url(#ah-lifecycle-1)"/>
+      <polyline class="edge dash" points="860,169 860,466 875,466" marker-end="url(#ah-lifecycle-1)"/>
+    </svg>
+    <figcaption>One build across six lanes: the controller provisions through NPS and CDA, the node connects, Radar records each step, Artifactory receives the output, and the finally block ends the build and starts AV scan, lease release and console upload.</figcaption>
+  </figure>
+  <p>On the Kubernetes path the NPS/CDA lane is empty: <code>steps.node(label)</code> waits for the kubernetes plugin to schedule a pod, and the pod is deleted by the plugin at the end.</p>
+
+  <h3 id="lifecycle-phases">The 13 phases of the console log</h3>
+  <p>Timestamps are from the reference log. Lines in <code>[HH:mm:ss.SSS] LEVEL [step()]</code> form come from pipeline-common's <code>log</code> step.</p>
+
+  <h4>Phase 1: trigger and library load</h4>
+  <pre class="code"><code>Started by upstream project "ProTeTo/NPS_Tests/load_main_job" build number 1
+originally caused by:
+ Started by user svc-pdsval-test
+Obtained NPS/npsbuild.txt from git git@github.trellix.com:trellix-utilities/orbit-validation.git
+Loading library orbit@development
+FSSCM.checkout /var/jenkins_config/pipeline-common to /var/lib/jenkins/workspace/...@libs/...
+Processed 112 files (112 new, 0 modified, 0 deleted)</code></pre>
+  <p>The cause chain shows who started it. The script path comes from Radar's <code>ScmScriptPath</code>. <code>orbit@&lt;version&gt;</code> tells you which pipeline-common is running: a branch on QA, a <code>Pipeline-common-2.x.y</code> tag on deployed instances.</p>
+
+  <h4>Phase 2: build profile init</h4>
+  <p><code>buildProfile = new org.mcafee.orbitbuild()</code> creates an Artifactory build-info object (<code>[Pipeline] newBuildInfo</code>). The warning <code>Did you forget the `def` keyword? WorkflowScript seems to be setting a field named buildProfile</code> is expected and harmless.</p>
+
+  <h4>Phase 3: controller-side configuration fetch (11:18:50 to 11:18:51)</h4>
+  <pre class="code"><code>[11:18:50.602] INFO [request()] Performing HTTP GET request to '.../BuildConfiguration/GetValues'.
+DEBUG:orbit-pypeline:HTTP request options: {"url": "...", "master": true, "method": "GET", ...}
+[11:18:51.428] INFO [request()] Performing HTTP GET request to '.../GithubInstance/getAll'.</code></pre>
+  <p><code>config.init()</code> loads the whole Orbit configuration (Artifactory URL, signing servers, pypeline version, label maps) and the list of GitHub instances. <code>"master": true</code> means the call ran on the controller through <code>pypeline.executeOnJenkinsServer</code>; node-side calls show <code>"master": false</code>. A failure here is fatal. Each request has a three-minute timeout and three retries.</p>
+
+  <h4>Phase 4: node acquisition (about 40 seconds on Kubernetes, 2 to 10 minutes on NPS)</h4>
+  <pre class="code"><code>Timeout set to expire in 1 day 0 hr
+[Pipeline] node
+Still waiting to schedule task
+Waiting for next available executor on 'debian11-debian11-latest-xxm96'
+Agent debian11-debian11-latest-xxm96 is provisioned from template debian11 debian11_latest
+Running on debian11-debian11-latest-xxm96 in /home/jenkins/agent/workspace/ProTeTo/NPS_Tests/debian11
+[Pipeline] container</code></pre>
+  <p>The 1-day timeout is <code>node()</code>'s hard ceiling. Kubernetes pods are named <code>{label}-{label}-latest-{random5}</code> from template <code>{label} {label}_latest</code>; <code>[Pipeline] container</code> enters <code>build-container</code>, while the Jenkins agent runs in a JNLP sidecar.</p>
+  <p>On the NPS path you see instead the <strong>two-agent dance</strong>. First a <code>pypeline</code> agent (a pod on the controller's cluster) runs <code>orbit nps -E &lt;env&gt; provision-node --label &lt;label&gt; --product-name &lt;product&gt; --vsphere-folder &lt;DEV|STAGE|PROD|TEST&gt; --os &lt;Windows|Linux|OSX|OSXARM&gt;</code> with optional <code>--cpu</code>, <code>--memory</code>, <code>--cpu-arc</code> and <code>--build-system-login</code>. pypeline looks up the cost center (<code>CostCenter/Get?productShortName=</code>), POSTs <code>CDAAPI/createPod</code> with the cost center, the node's public SSH key (<code>ORBIT_NODE_PUBLIC_SSH</code>) and machine size, polls <code>CDAAPI/getJobStatus?JobGuid=</code> with the interval and retry count from the Radar settings <code>CDA_POLLING_WAIT</code> and <code>CDA_POLLING_RETRIES</code> (calling <code>freeLease</code> and raising on timeout), then gets the IP and node name from <code>Metrics/CDAStatus/getPodBuildJsonForJob</code>. Back in Groovy, <code>agent.CreateNode</code> registers a one-executor agent: SSH launcher on port 22 with credential <code>orbit_node_ssh</code> for Linux and macOS (no host-key check), inbound JNLP for Windows. For Windows, <code>orbit nps connect-node</code> POSTs to the VM's preinstalled executor at <code>http://&lt;ip&gt;:9092/v1.0/execute</code>, which runs <code>C:\Users\Orbit\Desktop\connect-agent-to-jenkins.cmd &lt;url&gt; &lt;name&gt; &lt;secret&gt;</code>. Only then does the second agent, the real build node, run the build. Defaults come from Radar <code>CDA_DEFAULT_CPU</code>/<code>CDA_DEFAULT_MEMORY</code>; a requested <code>cpus</code>/<code>memory</code> option is used only if it does not exceed <code>CDA_MAX_CPU</code>/<code>CDA_MAX_MEMORY</code>. Memory is given in GB and multiplied by 1024 for CDA.</p>
+  <aside class="note warn"><strong>No retry on provisioning.</strong> A CDA timeout or an unknown machine (<code>CDA Machine not found! machine Name=w2k16-latest-orbit-obsolete</code>) fails the build before any stage runs. A label that is not provisionable in the environment fails the same way: most Windows labels cannot be provisioned on QA.</aside>
+
+  <h4>Phase 5: Radar build record (11:19:31)</h4>
+  <pre class="code"><code>[11:19:30.949] DEBUG [radar()] Creating the build record in Radar...
+[11:19:30.973] WARN [radar()] Could not find the user info, and it will not be updated in radar.
+[11:19:31.023] DEBUG [utils.mapReporter()]
+Branch (java.lang.String): master
+BuildMilestone (java.lang.String): Queued
+BuildSystemJobName (java.lang.String): debian11
+Product (java.lang.String): ProTeTo
+[11:19:31.087] INFO [request()] Performing HTTP POST request to '.../Build/BuildRecord'.</code></pre>
+  <p>The decorator's <code>radar()</code> builds the payload from <code>JOB_NAME</code>, <code>BUILDVERSION</code>, <code>params</code> and <code>orbitGUID</code>, prints it with <code>mapReporter</code> (useful when a build lands in the wrong Radar product), and POSTs it. The response carries <code>BuildRecordID</code> (here 2104680) and the build number, which becomes the Jenkins display name. The user-info warning is normal for service-account triggers. In current code the payload has <code>BuildMilestone: 'Build started'</code> and an inline <code>Bom</code>; the <code>Queued</code> value in this log is from the older version.</p>
+
+  <h4>Phase 6: BOM and first milestone (11:19:32 to 11:19:33, older versions only)</h4>
+  <pre class="code"><code>POST .../bom/Bom  {"BuildRecordId": 2104680, "BomType": "BuildSystem Environment", "BuildSystem": "Orbit", ...}   204
+POST .../Build/BuildMilestone {"BuildMilestone": "Build started", "Username": "svcacct-orbit-build", "Comment": "Build has started"}   200</code></pre>
+  <p>Before PDSBUIL-3669 these were two separate calls. From Pipeline-common-2.40.0 they are part of the BuildRecord POST, so on current builds Phase 6 has no log lines of its own.</p>
+
+  <h4>Phase 7: STARTED notification (11:19:33)</h4>
+  <p><code>notify.notifyBuild('started')</code>. In the reference log, with no DL configured, it ends with <code>DO NOT NOTIFY</code>. The notification code rewritten in November 2026 (PDSBUIL-3901, Pipeline-common-2.42.0) logs <code>Please provide the recipient list in the environment variable EMAIL_DL to enable email notifications.</code> instead. With a DL set, STARTED is sent only if <code>EMAIL_ON_STARTED</code> is not false and only-on-failure is not set.</p>
+
+  <h4>Phase 8: pypeline bootstrap on the node (11:19:34 to 11:19:55)</h4>
+  <pre class="code"><code>[11:19:34.759] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [version]
++ /usr/local/orbit/pypeline/orbit -L DEBUG version
+Looking in indexes: https://artifactory.trellix.com/.../pds-pypi-virtual/simple
+Collecting orbit_pypeline==2.15.0.1
+Successfully installed boto3-1.34.159 ... orbit_pypeline-2.15.0.1 ... urllib3-1.26.20
+[11:19:55.520] INFO [node()] Orbit pypeline has been successfully installed on the node.</code></pre>
+  <p>The first <code>orbit version</code> on a fresh node creates a venv at <code>.orbit/venvs/&lt;version&gt;/</code>, upgrades pip and installs the exact version from <code>pds-pypi-virtual</code> (about 25 seconds). The output is then compared with <code>ORBIT_PYPELINE_VERSION</code>. A mismatch posts <code>BuildResult: FAILED</code> and stops the build with <code>Unexpected version of orbit-pypeline installed on the build node.</code></p>
+
+  <h4>Phase 9: node record (11:19:55)</h4>
+  <pre class="code"><code>{"url": "...Build/Node", "json": {"buildRecordID": 2104680, "nodeName": "debian11-debian11-latest-xxm96",
+ "jobGuid": null, "nodeLabel": "debian11", "guestNodeLabel": null, "guestImage": null}, "master": false}</code></pre>
+  <p><code>jobGuid</code> is the CDA job GUID on NPS builds and null on Kubernetes. <code>guestNodeLabel</code>/<code>guestImage</code> are set only for <code>runOnDockerhost</code> builds. <code>build_record_id.txt</code> is archived as a Jenkins artifact.</p>
+
+  <h4>Phase 10: environment dump (11:19:57)</h4>
+  <p>At <code>DEBUGLEVEL</code> 4, <code>mapReporter</code> prints every env var: <code>ARTIFACTORY_INSTANCE: TRELLIX_PROD</code>, <code>BUILD_RECORD_ID: 2104680</code>, <code>BUILDVERSION: 0.0.1</code>, <code>ORBIT_BUILD_ENV: staging</code> (QA; the PROD value is not captured here, but <code>artifacts</code> treats only <code>PROD</code> as production), <code>ORBIT_BUILD_ENV_OC: QA</code>, <code>ORBIT_BUILD_NUMBER: 182120</code>, <code>ORBIT_PYPELINE_VERSION: 2.15.0.1</code>, <code>RADAR_API: https://radar-qa.orbit.corp.entsec.com:8080/v1/api</code>, <code>RadarEnvironment: qa</code>. This dump is the authoritative answer to "what env vars does my build have".</p>
+
+  <h4>Phase 11: SCM checkouts (11:19:57 to about 11:20:13)</h4>
+  <p>Checkout 1: <code>jenkins.isInlineScript()</code> reports an SCM script, so the script repo is cloned into <code>OrbitTempCheckoutDirectory</code>, the commit is recorded, <code>bom/CodeExport</code> is posted (11:20:10), and the directory is deleted. Inline-script and replay builds skip it. Checkout 2 is the product source, done by your <code>buildProfile.addGIT(...)</code> with the SSH credential Radar lists for that GitHub instance (<code>ghe_trellix_ssh</code> in the reference log), followed by <code>git lfs pull</code> when LFS is configured. On Kubernetes, each git operation prints <code>Warning: JENKINS-30600: special launcher ... will be ignored</code>, which is harmless.</p>
+
+  <h4>Phase 12: your pipeline body</h4>
+  <p>Every pipeline-common <code>stage</code> (including <code>prebuild</code>, <code>compile</code>, <code>prepackage</code>, <code>packaging</code>, <code>delivery</code>) POSTs <code>Build/BuildStep</code> <code>IN_PROGRESS</code> on entry and <code>SUCCESS</code> or <code>FAILED</code> on exit, under a 5-hour default timeout. What else reaches Radar depends on the steps:</p>
+  <ul>
+    <li><code>addGIT</code>/<code>addOrbit</code>/<code>addECM</code>/<code>addArtifactory</code>: BOM entries (<code>bom/CodeExport</code>, <code>bom/OrbitDependency</code>, <code>bom/EcmDependency</code>, <code>bom/ArtifactoryDependency</code>).</li>
+    <li><code>buildKPIs</code>: QwietAI scan (<code>qwietai/scan</code>), Bullseye coverage, and on failure an <code>orbit classify</code> result in <code>Build/BuildLog</code>.</li>
+    <li><code>signing()</code>: <code>orbit signing sign-file -b &lt;BuildRecordID&gt; ...</code>, then <code>buildsigning/create</code> per file.</li>
+    <li><code>antivirus([...])</code> if called: <code>orbit avscan</code>; exit 42 means a detection and ends the build.</li>
+    <li><code>delivery</code> with <code>uploadToArtifactory()</code>: <code>Build/ArtifactoryUrl</code>, the upload to <code>&lt;repo&gt;/&lt;component&gt;_&lt;version&gt;/b&lt;N&gt;/</code>, then <code>artifacts/artifacts</code> with checksums.</li>
+    <li>Any team-chosen milestone: <code>radar.updateBuildMileStoneInRadar(...)</code>.</li>
+  </ul>
+
+  <h4>Phase 13: teardown</h4>
+  <ol class="steps">
+    <li><strong>Final milestone.</strong> The decorator posts <code>BUILD passed</code> or <code>BUILD failed</code> (plus <code>BUILD IS A THROW-AWAY</code> for replays).</li>
+    <li><strong>Notification.</strong> <code>notify.notifyBuild('passed'|'failed')</code>. FAILED always emails when a DL exists.</li>
+    <li><strong>Result.</strong> POST <code>Build/BuildResult</code> <code>SUCCESS</code> or <code>FAILED</code>.</li>
+    <li><strong>Console upload.</strong> <code>markBuildComplete</code> queues <code>ADMIN/uploadConsoleTextToArtifactory</code> (60-second quiet period, not awaited), which stores the console log in the build's Artifactory folder.</li>
+    <li><strong>Node release.</strong> For NPS nodes, unless kept for debugging, <code>orbit nps release-node --job-guid &lt;g&gt;</code> calls CDA <code>freeLease</code> and <code>agent.RemoveNode</code> deletes the Jenkins agent. Kubernetes pods are removed by the plugin.</li>
+  </ol>
+  <aside class="note"><strong>KeepFailedNode needs two switches.</strong> The node stays only if the build failed, <code>env.KeepFailedNode == "true"</code>, and the product's Radar flag <code>CanKeepNodeOnFailure</code> is on. With the flag off the log says <code>The KeepFailedNode flag is set to true but the node will be destroyed as this product cannot keep nodes</code>.</aside>
+
+  <h3 id="lifecycle-radar-calls">Radar API call sequence</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>#</th><th>Time (reference log)</th><th>Runs on</th><th>Call</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>11:18:50</td><td>controller</td><td><code>GET BuildConfiguration/GetValues</code></td><td>Orbit configuration</td></tr>
+      <tr><td>2</td><td>11:18:51</td><td>controller</td><td><code>GET GithubInstance/getAll</code></td><td>SCM servers</td></tr>
+      <tr><td>(NPS)</td><td>before node</td><td>pypeline agent</td><td><code>GET CostCenter/Get</code></td><td>Cost attribution for <code>createPod</code></td></tr>
+      <tr><td>3</td><td>11:19:31</td><td>controller (<code>master: true</code> in current code)</td><td><code>POST Build/BuildRecord</code></td><td>Create record, get BuildRecordID; now includes BOM and <code>Build started</code></td></tr>
+      <tr><td>4</td><td>11:19:32</td><td>node</td><td><code>POST bom/Bom</code></td><td>Older versions only</td></tr>
+      <tr><td>5</td><td>11:19:33</td><td>node</td><td><code>POST Build/BuildMilestone</code> "Build started"</td><td>Older versions only</td></tr>
+      <tr><td>6</td><td>11:19:55</td><td>node</td><td><code>POST Build/Node</code></td><td>Node record</td></tr>
+      <tr><td>7</td><td>11:20:10</td><td>node</td><td><code>POST bom/CodeExport</code></td><td>Script repo commit</td></tr>
+      <tr><td>8..n</td><td>body</td><td>node</td><td><code>POST Build/BuildStep</code>, BOM, <code>buildsigning/create</code>, <code>Build/ArtifactoryUrl</code>, <code>artifacts/artifacts</code>, <code>Build/BuildLog</code></td><td>Stages and step results</td></tr>
+      <tr><td>end</td><td>finally</td><td>controller</td><td><code>POST Build/BuildMilestone</code> "BUILD passed|failed", <code>POST Build/BuildResult</code></td><td>Close the build</td></tr>
+    </tbody>
+  </table></div>
+  <p>Time budget for the reference build: configuration fetch about 1 second, node acquisition about 40 seconds (Kubernetes), Radar registration about 3 seconds, pypeline bootstrap about 25 seconds, checkout about 15 seconds, then the user body.</p>
+
+  <h3 id="lifecycle-milestones">Milestones: from Build started to RTQA and beyond</h3>
+  <p>Two kinds of status exist and are easy to confuse. <strong>BuildStep</strong> rows record each stage's state. <strong>BuildMilestone</strong> is the build's position on the numeric promotion scale, which is what downstream consumers watch. A failed stage never lowers the milestone by itself.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>State</th><th>Milestone</th><th>Who sets it</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>BUILD IS A THROW-AWAY / OBSOLETE</td><td>pipeline-common on replays, AV positives, failed workspace AV scans; or a person</td></tr>
+      <tr><td>1 to 10</td><td>Queued (1), Build started (5), BUILD FAILED (exact number not documented)</td><td>pipeline-common: <code>radar()</code> and the decorator's <code>finally</code></td></tr>
+      <tr><td>20</td><td>BUILD PASSED</td><td>pipeline-common decorator, automatically, when the body succeeds</td></tr>
+      <tr><td>30 to 89</td><td>Automated unit testing (50), smoke test (80), automated BVT (85), install validation (89)</td><td>The team's Jenkinsfile or automation</td></tr>
+      <tr><td><strong>100</strong></td><td><strong>RTQA</strong>: Released To QA</td><td>An explicit team call, for example <code>radar.updateBuildMileStoneInRadar(buildMilestone: 'RTQA', ...)</code></td></tr>
+      <tr><td>180 to 310</td><td>BVT (200), ESCROWED (210), PPCT (310)</td><td>QA and release process</td></tr>
+      <tr><td>420, 500, 525</td><td>RC, RTS/RTP/RTW, RTM</td><td>Release process</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><strong>Correction to older docs.</strong> One knowledge page says pipeline-common never moves a build past <code>Build started</code>. The code disagrees: the decorator always posts <code>BUILD passed</code> or <code>BUILD failed</code> when the top-most <code>node()</code> exits. What is true is that nothing in pipeline-common advances a build to RTQA; that is always the team's call, and a build that never reaches 100 is invisible to validation and to CDA deployment. The BOM should be locked (<code>bom/LockBom</code>) before promotion.</aside>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 960 300" role="img" aria-label="The milestone path: pipeline-common sets Build started and BUILD passed or failed automatically, the team advances through testing milestones to RTQA at 100, and the release process takes the build to RC, RTS and RTM; replays and AV positives drop to throw-away at 0, and reaching 20 triggers Radar's AV scan action">
+      <defs><marker id="ah-lifecycle-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <line class="edge" x1="20" y1="50" x2="270" y2="50"/><text class="t s" x="145" y="42" text-anchor="middle">pipeline-common, automatic</text>
+      <line class="edge" x1="300" y1="50" x2="550" y2="50"/><text class="t s" x="425" y="42" text-anchor="middle">team Jenkinsfile / automation</text>
+      <line class="edge" x1="580" y1="50" x2="940" y2="50"/><text class="t s" x="760" y="42" text-anchor="middle">QA and release process</text>
+      <rect class="box" x="20" y="90" width="110" height="50"/><text class="t b" x="75" y="112" text-anchor="middle">Build started</text><text class="t s" x="75" y="129" text-anchor="middle">5</text>
+      <rect class="box" x="160" y="90" width="110" height="50"/><text class="t b" x="215" y="112" text-anchor="middle">BUILD passed</text><text class="t s" x="215" y="129" text-anchor="middle">20</text>
+      <rect class="box" x="300" y="90" width="110" height="50"/><text class="t b" x="355" y="112" text-anchor="middle">unit / smoke / BVT</text><text class="t s" x="355" y="129" text-anchor="middle">50 to 89</text>
+      <rect class="box hot" x="440" y="90" width="110" height="50"/><text class="t b" x="495" y="112" text-anchor="middle">RTQA</text><text class="t s" x="495" y="129" text-anchor="middle">100</text>
+      <rect class="box" x="580" y="90" width="110" height="50"/><text class="t b" x="635" y="112" text-anchor="middle">BVT / Escrow</text><text class="t s" x="635" y="129" text-anchor="middle">200 to 310</text>
+      <rect class="box" x="720" y="90" width="90" height="50"/><text class="t b" x="765" y="112" text-anchor="middle">RC</text><text class="t s" x="765" y="129" text-anchor="middle">420</text>
+      <rect class="box" x="840" y="90" width="100" height="50"/><text class="t b" x="890" y="112" text-anchor="middle">RTS / RTM</text><text class="t s" x="890" y="129" text-anchor="middle">500 / 525</text>
+      <line class="edge hot" x1="130" y1="115" x2="158" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <line class="edge" x1="270" y1="115" x2="298" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <line class="edge" x1="410" y1="115" x2="438" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <line class="edge" x1="550" y1="115" x2="578" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <line class="edge" x1="690" y1="115" x2="718" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <line class="edge" x1="810" y1="115" x2="838" y2="115" marker-end="url(#ah-lifecycle-2)"/>
+      <rect class="box" x="20" y="220" width="110" height="50"/><text class="t b" x="75" y="242" text-anchor="middle">BUILD failed</text><text class="t s" x="75" y="259" text-anchor="middle">1 to 10 band</text>
+      <line class="edge" x1="75" y1="140" x2="75" y2="218" marker-end="url(#ah-lifecycle-2)"/>
+      <text class="t s" x="82" y="184">body threw</text>
+      <rect class="box" x="160" y="220" width="130" height="50"/><text class="t b" x="225" y="242" text-anchor="middle">THROW-AWAY</text><text class="t s" x="225" y="259" text-anchor="middle">0</text>
+      <line class="edge dash" x1="215" y1="140" x2="215" y2="218" marker-end="url(#ah-lifecycle-2)"/>
+      <text class="t s" x="222" y="184">replay / AV positive</text>
+      <rect class="box" x="440" y="210" width="500" height="64"/>
+      <text class="t" x="690" y="234" text-anchor="middle">Milestone actions (rows in MilestoneActionConfig):</text>
+      <text class="t s" x="690" y="252" text-anchor="middle">TriggerAvScan at 20 (AWS Batch job, AvScanStatus "Submitted")</text>
+      <text class="t s" x="690" y="268" text-anchor="middle">CDA and validation pick up builds at RTQA (100)</text>
+    </svg>
+    <figcaption>The milestone path: pipeline-common moves a build to Build started and then BUILD passed or failed; the team promotes it to RTQA; the release process takes it further.</figcaption>
+  </figure>
+
+  <h3 id="lifecycle-after">After the build: AV scan, CDA deploy, console log</h3>
+  <h4>Antivirus scan of the artifacts</h4>
+  <p>The scan of a build's Artifactory output is not done by the Jenkins build. Radar runs configured milestone-change actions when a build's milestone changes. Which action fires at which milestone is data, not code: the rows live in the Radar database table <code>MilestoneActionConfig</code> (validators in <code>MilestoneValidatorConfig</code>). The action classes are in <span class="path">radar-backend/RadarBackend/Actions/impl/</span> (<code>TriggerAvScan</code>, <code>SetRetainPermanentlyFlag</code> and others). <code>TriggerAvScan</code> is normally configured for <code>BUILD PASSED</code> (20). <code>TriggerAvScan</code> skips builds whose <code>AvScanStatus</code> is already <code>Successful</code>, <code>Submitted</code> or <code>In Progress</code>, or that have no Artifactory URL. <code>AvScanService.TriggerScan</code> also requires promotion state 20 or higher, starts an AWS Batch job (passing product, component and the configured <code>ORBIT_PYPELINE_VERSION</code>), stores the job id and sets <code>AvScanStatus</code> to <code>Submitted</code>. The scanner reports progress back through <code>POST Build/AvScanStatus</code>. Once the scan has started, Radar refuses new artifact records, which is the source of the <code>Can't add artifact records after the av scan has started.</code> error. <code>POST Build/RescheduleAvScan</code> re-runs a scan. The QA job <code>ProTeTo/GeneralTesting/AVScanStatusAPI</code> validates this by polling the record until <code>AVScanStatus == 'Successful'</code> (up to about 14 minutes).</p>
+  <h4>CDA deployment</h4>
+  <p>CDA is downstream of Radar. According to the architecture notes, it watches Radar for builds that reach RTQA in components it cares about, reads the artifact URLs from the build record, and pulls them from Artifactory to deploy. The validation suite also keys off RTQA and later promotes builds toward RC, RTS and RTM. The exact CDA polling mechanism is not documented in the sources used here.</p>
+  <h4>Console log</h4>
+  <p><code>ADMIN/uploadConsoleTextToArtifactory</code> runs after a 60-second quiet period, outside the build, and writes the console text into the build's Artifactory folder so it survives Jenkins log rotation. Its failure never fails the build.</p>
+
+  <h3 id="lifecycle-pypeline-cli">The orbit CLI behind the steps</h3>
+  <p>Every pypeline call runs <code>/usr/local/orbit/pypeline/orbit [-L ERROR|WARN|INFO|DEBUG] &lt;subcommand&gt; ...</code>. Radar and NPS commands take <code>-E dev|qa|prd|prod</code> (<code>prd</code> is an alias of <code>prod</code>), which pipeline-common fills from the Radar setting <code>RADAR_ENVIRONMENT</code> (<code>config('RADAR_ENVIRONMENT')</code>). The CLI writes a rotating log to <code>$WORKSPACE/.orbit/orbit-pypeline.log</code> and clears <code>NETRC</code> on import so Artifactory credentials do not leak into other requests. The subcommand tree on <code>orbit-pypeline</code> master:</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Subcommand</th><th>Children</th><th>Called by</th></tr></thead>
+    <tbody>
+      <tr><td><code>nps</code></td><td><code>provision-node</code>, <code>connect-node</code>, <code>release-node</code></td><td><code>pypeline.provisionNode/connectNode/releaseNode</code> in <code>node()</code></td></tr>
+      <tr><td><code>http</code></td><td>(reads <code>-i</code> request JSON, writes <code>-o</code> response JSON <code>{"status", "body"}</code>)</td><td><code>request()</code>, hence every Radar call from Groovy</td></tr>
+      <tr><td><code>radar</code></td><td>BOM: <code>create-bom</code>, <code>lock-bom</code>, <code>add-code-export</code>, <code>add-ecm-dependency</code>, <code>add-orbit-dependency</code>, <code>add-symbol-transaction</code>, <code>set-agent</code>, <code>set-av-dat-version</code>, <code>set-ecm-mock-master-record</code>. Build: <code>create-build</code>, <code>set-build-record</code>, <code>set-build-step</code>, <code>set-build-milestone</code>, <code>set-build-result</code>, <code>set-build-log</code>, <code>set-artifactory-url</code>, <code>set-node</code>, <code>set-avscan-status</code>, <code>set-antivirus-dat-ver</code>, <code>set-retain-build-permanently</code>, <code>set-update-whitelist-status</code>, <code>get-build-record</code>, <code>get-build-milestone-history</code>, <code>get-artifacts</code>. Test and analysis: <code>create-test-record</code>, <code>set-test-record-result</code>, <code>set-test-case-result</code>, interop records, <code>set-code-coverage-results</code>, <code>set-coverity-results</code>, <code>set-protex-results</code>, <code>set-verdir-results</code></td><td>Scripts and tools; Groovy mostly uses <code>http</code></td></tr>
+      <tr><td><code>signing</code></td><td><code>sign-file</code>; <code>fs_client</code> (<code>submit-file</code>, <code>sign-file</code>, <code>get-sign-status</code>, <code>get-signed-file</code>, <code>compare-checksum</code>)</td><td><code>signing()</code></td></tr>
+      <tr><td><code>avscan</code></td><td><code>scan-location</code>, <code>scan-workspace</code>, <code>scan-build</code> (exit 42 on detection)</td><td><code>antivirus()</code>, <code>antivirus.scanWorkspace()</code>, the AWS AV job</td></tr>
+      <tr><td><code>classify</code></td><td>(one log path; prints <code>{family, category, tier, snippet}</code>, always exits 0)</td><td><code>buildKPIs</code> on build failure</td></tr>
+      <tr><td><code>trustedcerts</code></td><td><code>embed</code>, <code>postsign</code>, <code>validate</code> (not exposed in Groovy)</td><td><code>trustedCerts.embed/postsign</code></td></tr>
+      <tr><td><code>version</code></td><td></td><td>The version gate in <code>node()</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Credentials reach the CLI as environment variables bound by <code>withCredentials</code>: <code>RADAR_TOKEN</code>, <code>CDA_USERNAME</code>/<code>CDA_PASSWORD</code>, <code>REQUEST_TOKEN</code> or <code>REQUEST_USERNAME</code>/<code>REQUEST_PASSWORD</code>, <code>SIGNING_SERVICE_USERNAME</code>/<code>PASSWORD</code>, <code>ORBIT_NODE_PUBLIC_SSH</code>.</p>
+
+  <h3 id="lifecycle-log-patterns">Common log patterns and what they mean</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Pattern</th><th>Meaning</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><code>Did you forget the `def` keyword?</code></td><td>CPS lint on <code>buildProfile</code> or <code>bomResponse</code></td><td>Ignore</td></tr>
+      <tr><td><code>JENKINS-30600: special launcher ... will be ignored</code></td><td>Kubernetes plugin and git</td><td>Ignore</td></tr>
+      <tr><td><code>Still waiting to schedule task</code> / <code>Waiting for next available executor on '...'</code></td><td>No pod or executor yet: cluster capacity, a per-label pod cap (about 3 <code>mlos3_latest</code> pods on QA ProTeTo was observed), or a bad label</td><td>Check capacity; runners should count this as queue time</td></tr>
+      <tr><td><code>Could not find the user info</code></td><td>Service-account trigger; default cost center 53939 on NPS</td><td>Normal</td></tr>
+      <tr><td><code>"master": true</code> / <code>"master": false</code></td><td>Call ran on the controller / on the node</td><td>Informational</td></tr>
+      <tr><td><code>Masking supported pattern matches of $REQUEST_TOKEN</code></td><td>Credentials bound for a request</td><td>Normal</td></tr>
+      <tr><td><code>DO NOT NOTIFY</code> / <code>Please provide the recipient list in the environment variable EMAIL_DL</code></td><td>No email DL (old / new wording)</td><td>Normal for test jobs</td></tr>
+      <tr><td><code>The ComponentVersion field is required.</code> then <code>Failed to create the build record in Radar.</code></td><td><code>env.BUILDVERSION</code> not set at top level</td><td>Scripted pipeline, set it before <code>buildnode</code></td></tr>
+      <tr><td><code>Could not find any definition of libraries [pipeline-common@development]</code></td><td><code>@Library</code> with the wrong name</td><td>Remove it</td></tr>
+      <tr><td><code>No signature of method: node.call() ... (CpsClosure2)</code></td><td>Declarative <code>agent any</code> or bare <code>node {}</code></td><td>Give a label</td></tr>
+      <tr><td><code>No matching distribution found for orbit_pypeline==...</code></td><td>Image with a stale pip index (the "do not use" mirror)</td><td>Use another label; report the image</td></tr>
+      <tr><td><code>Unexpected version of orbit-pypeline installed on the build node.</code></td><td>Version gate failed</td><td>Re-run to pick up current config</td></tr>
+      <tr><td><code>-orbit-obsolete</code> in <code>provision-node</code>, <code>CDA Machine not found!</code></td><td>Retired label rewritten by <code>CDA_TEMPLATES</code></td><td>Pick a live label</td></tr>
+      <tr><td><code>Can't add artifact records after the av scan has started.</code></td><td>Build already finalized, usually <code>parallel</code> without an outer <code>node()</code></td><td>Wrap <code>parallel</code> in an outer node</td></tr>
+      <tr><td><code>hostname: command not found</code>, exit 127</td><td>Minimal <code>rhel81_latest</code> container</td><td>Use <code>uname -n</code></td></tr>
+      <tr><td><code>Avoid second fetch</code>, <code>Enabling Git LFS pull</code></td><td>Git plugin optimisation; LFS active</td><td>Watch for LFS timeouts</td></tr>
+    </tbody>
+  </table></div>
+</section>

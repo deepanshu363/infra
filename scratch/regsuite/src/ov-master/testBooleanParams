@@ -1,0 +1,53 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "MasterJobGeneral"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+properties([
+    parameters([
+        string(
+            defaultValue: 'mlos3_latest',
+            description: 'Helper Node Label',
+            name: 'helperNodeLabel'
+        ),
+        string(
+            defaultValue: '4',
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        booleanParam(
+            defaultValue: true,
+            description: "Run AddOrbit tests",
+            name: "runAddOrbit"
+        )
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+
+buildnode(params.helperNodeLabel) {
+
+    prebuild() {
+        log.info("INFO: Testing from inside of prebuild().")
+    }
+
+    compile() {
+        log.info("Executing closure inside of compile().")
+
+        if (params.runAddOrbit instanceof Boolean) {
+            // params.runAddOrbit is a boolean
+            log.info("params.runAddOrbit is a boolean.")
+        } else {
+            // params.runAddOrbit is not a boolean
+            error "ERROR: params.runAddOrbit is not a boolean."
+        }
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

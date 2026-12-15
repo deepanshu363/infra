@@ -1,0 +1,89 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+// Uncomment env.EMAIL_DL if email needed on failure
+env.EMAIL_DL = "Somya_Chawla@mcafee.com, deepanshu.aggarwal@trellix.com"
+env.EMAIL_ONLY_ON_FAILURE = true
+env.BUILDVERSION = '0.0.1'
+properties([
+        pipelineTriggers([cron('TZ=IST\nH 24/1 * * *')]),
+        parameters([
+                
+                
+       
+        
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                )
+                
+        ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+
+String random_num = "unsigned_" + Math.abs(new Random().nextInt() % 1000) + 1
+String test_execution_log_file = "test_log_${random_num}.log"
+
+buildnode('proteto_latest') {
+    //Variables for Jenkinsfile
+    repo_branch = params.branch
+    test_environment = params.environment
+    target_dir = "pdsValidation"
+    prebuild() {
+
+        buildProfile.addGIT([
+		        instance : "trellix",
+                project: "/trellix-utilities/pdsValidation",
+             
+                branch : "daggarwa-node-cleanup",
+                target : "${target_dir}"
+        ])
+
+        List proxy_vars = [
+                "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+                "HTTPs_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+                "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+                "http_proxy=http://proxy.ess-gslb.internalzone.com:9090"
+        ]
+
+        dir("${env.WORKSPACE}/pdsValidation/scripts") {
+            log.debug("Setting up environment for ProTeTo")
+            withEnv(proxy_vars) {
+                utils.silentCmdWithStatus("python setup_env.py")
+            }
+        }
+        List env_vars = ["PYTHONPATH=${env.WORKSPACE}/pdsValidation/ProTeTo"]
+
+        //Execute Test Script
+        try{
+            withEnv(env_vars + proxy_vars) {
+               
+     
+
+                String scriptPath1 = "${env.WORKSPACE}/pdsValidation/ProTeTo/test/app/cda/api_tests/free_leases_for_config.py -e staging -c 28934"
+				String scriptPath2 = "${env.WORKSPACE}/pdsValidation/ProTeTo/test/app/cda/api_tests/free_leases_for_config.py -e staging -c 35238"
+				String scriptPath3 = "${env.WORKSPACE}/pdsValidation/ProTeTo/test/app/cda/api_tests/free_leases_for_config.py -e staging -c 35239"
+            
+                //Execute
+                utils.silentCmdWithStatus("python ${scriptPath1}  >> ${test_execution_log_file}")
+				utils.silentCmdWithStatus("python ${scriptPath2}  >> ${test_execution_log_file}")
+				utils.silentCmdWithStatus("python ${scriptPath3}  >> ${test_execution_log_file}")
+
+                
+            }
+        } catch(err){
+            log.debug("Test Script Execution Log")
+            log.debug("***************************************************************************************************")
+            utils.silentCmdWithStatus("cat ${test_execution_log_file}")
+            log.debug("***************************************************************************************************")
+            rethrow(err)
+        }
+
+    }
+
+    buildProfile.skipStage("Compile")
+
+  
+}
+

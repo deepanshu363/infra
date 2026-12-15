@@ -1,0 +1,358 @@
+﻿<h2 id="gradle">Gradle â€” the modern JVM/Android/Kotlin build tool</h2>
+
+<div class="story">
+<strong>THE STORY</strong><br>
+Imagine you inherited a beautifully organized kitchen from Maven. Every ingredient has a shelf, every recipe follows the same steps, and cleanup is automatic. But one day you want to do something unusual â€” say, roast a whole pig on a Tuesday, only when the moon is full, and only if the freezer is more than half empty. Maven's response is: "Not on the menu. Write me a new plugin, in a separate Java project, publish it to a repository, then you can call it." An hour of cooking has become a week of plumbing.<br><br>
+This was the everyday pain of Maven users around 2006. Maven's XML build file (<code>pom.xml</code>) is <em>declarative</em> â€” you describe <em>what</em> your project is, and Maven decides <em>how</em> to build it. That is wonderful for the 90% case (compile Java, run JUnit, package a JAR) and miserable for the 10% edge case. Any custom logic â€” a code generator, a conditional dependency, a file copy that depends on the target OS â€” required writing a full-blown Maven plugin.<br><br>
+In 2007 Hans Dockter shipped <strong>Gradle</strong> with a radical proposition: keep Maven's convention-over-configuration (the same <code>src/main/java</code> layout, the same lifecycle phases), but write the build file as <em>real code</em> â€” first in Groovy, later in Kotlin. Need to loop over files, read an environment variable, or apply a conditional? Just write the code inline. No plugin ceremony.<br><br>
+The tipping point came in 2013 when Google picked Gradle as the official build tool for Android. Every Android app on the planet â€” several million of them â€” now builds with Gradle. Netflix, Airbnb, LinkedIn, Elastic, and Square migrated their JVM stacks off Maven for the speed win. Spring Boot supports both, but most new Spring projects choose Gradle. For the current generation of JVM/Kotlin/Android developers, Gradle is simply <em>the</em> build tool.
+</div>
+
+<h3>What "code as build file" really means</h3>
+
+<p>Maven's <code>pom.xml</code> is XML that Maven interprets. Gradle's <code>build.gradle</code> is a Groovy (or Kotlin) <em>script</em> that Gradle executes. The script has access to a huge object model â€” projects, tasks, configurations, dependencies â€” and every statement in the file is a method call or property assignment on that model.</p>
+
+<p>You almost never notice this at first because the DSL is designed to look like configuration. But when you need to escape the DSL, you can drop into full Groovy/Kotlin at any point.</p>
+
+<h3>A real minimal build.gradle (Groovy DSL)</h3>
+
+<pre><code>plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.trellix.orbit'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+    maven { url 'https://artifactory.trellix.com/libs-release' }
+}
+
+dependencies {
+    implementation 'com.google.guava:guava:33.0.0-jre'
+    implementation 'org.slf4j:slf4j-api:2.0.12'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+application {
+    mainClass = 'com.trellix.orbit.App'
+}
+
+test {
+    useJUnitPlatform()
+}</code></pre>
+
+<p>Twenty-five lines to describe a Java application with dependencies, a Maven-Central and internal Artifactory repository, a main class, and JUnit 5 tests. The equivalent Maven <code>pom.xml</code> would run roughly 60 lines of XML.</p>
+
+<h3>The same file in Kotlin DSL (build.gradle.kts)</h3>
+
+<pre><code>plugins {
+    java
+    application
+}
+
+group = "com.trellix.orbit"
+version = "1.0.0"
+
+repositories {
+    mavenCentral()
+    maven { url = uri("https://artifactory.trellix.com/libs-release") }
+}
+
+dependencies {
+    implementation("com.google.guava:guava:33.0.0-jre")
+    implementation("org.slf4j:slf4j-api:2.0.12")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+}
+
+application {
+    mainClass.set("com.trellix.orbit.App")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}</code></pre>
+
+<p>Same file, Kotlin flavour. Notice the differences: double-quoted strings, explicit parentheses on function calls, <code>mainClass.set(...)</code> instead of assignment, and file name ending in <code>.kts</code>. Kotlin DSL is statically typed, which means your IDE can autocomplete everything and errors are caught at build-script compile time rather than at runtime. Most new Gradle projects since 2021 pick Kotlin DSL for this reason.</p>
+
+<div class="remember">
+<strong>REMEMBER</strong><br>
+Two Gradle DSLs coexist. <code>build.gradle</code> is Groovy (dynamic, forgiving, older). <code>build.gradle.kts</code> is Kotlin (typed, IDE-friendly, preferred for new projects). Never mix them in one file.
+</div>
+
+<h3>Project structure â€” Maven convention, Gradle wrapper</h3>
+
+<p>Gradle inherited Maven's directory layout verbatim, so a single-module project looks identical to a Maven one plus a few Gradle-specific files:</p>
+
+<pre><code>orbit-example/
+â”œâ”€â”€ build.gradle          (or build.gradle.kts)
+â”œâ”€â”€ settings.gradle       (or settings.gradle.kts)
+â”œâ”€â”€ gradlew               (Unix wrapper script)
+â”œâ”€â”€ gradlew.bat           (Windows wrapper script)
+â”œâ”€â”€ gradle/
+â”‚   â””â”€â”€ wrapper/
+â”‚       â”œâ”€â”€ gradle-wrapper.jar
+â”‚       â””â”€â”€ gradle-wrapper.properties
+â””â”€â”€ src/
+    â”œâ”€â”€ main/
+    â”‚   â”œâ”€â”€ java/
+    â”‚   â””â”€â”€ resources/
+    â””â”€â”€ test/
+        â”œâ”€â”€ java/
+        â””â”€â”€ resources/</code></pre>
+
+<p>For a multi-module build the top level adds a <code>settings.gradle</code> that lists the sub-projects:</p>
+
+<pre><code>rootProject.name = 'orbit-platform'
+
+include 'orbit-core'
+include 'orbit-agent'
+include 'orbit-cli'
+include 'orbit-tests:integration'
+include 'orbit-tests:smoke'</code></pre>
+
+<p>Each included module has its own <code>build.gradle</code>. Common configuration lives in the root build file inside a <code>subprojects { ... }</code> or <code>allprojects { ... }</code> block, or in a shared convention plugin under <code>buildSrc/</code>.</p>
+
+<h3>Tasks â€” the fundamental unit</h3>
+
+<p>Maven organizes work into <em>phases</em> (validate, compile, test, package, install, deploy) that always run in a fixed order. Gradle organizes work into <em>tasks</em>, which form an arbitrary <strong>DAG</strong> â€” a Directed Acyclic Graph.</p>
+
+<p>A task has inputs, outputs, and an action. When you run <code>gradle build</code>, Gradle inspects every task's declared dependencies and computes the minimal DAG needed to produce that final result. Tasks with no dependency between them can run in parallel.</p>
+
+<div class="diagram">
+              <span class="b">gradle build</span>  (task, requested)
+                    |
+       +------------+------------+
+       |                         |
+    <span class="g">assemble</span>                    <span class="g">check</span>
+       |                         |
+    <span class="g">jar</span>                        <span class="g">test</span>
+       |                         |
+    <span class="g">classes</span>                    <span class="g">testClasses</span>
+       |                         |
+   <span class="g">compileJava</span>              <span class="g">compileTestJava</span>
+   <span class="g">processResources</span>         <span class="g">processTestResources</span>
+                                 |
+                            <span class="g">classes</span> (shared)
+</div>
+
+<p>Everything is a task, including things Maven treats as first-class concepts. <code>build</code> is a task. <code>clean</code> is a task. <code>publishToMavenLocal</code> is a task. You can define your own:</p>
+
+<pre><code>task greetOrbit {
+    doLast {
+        println "Hello from ${project.name} ${version}"
+    }
+}
+
+task copyConfigs(type: Copy) {
+    from 'src/main/config'
+    into "$buildDir/deploy/config"
+    include '*.properties'
+}
+
+// wire the custom copy into the standard build lifecycle
+processResources.dependsOn copyConfigs</code></pre>
+
+<p>Then <code>gradle greetOrbit</code> runs your task, and <code>gradle build</code> automatically runs <code>copyConfigs</code> because <code>processResources</code> depends on it.</p>
+
+<h3>Common commands and their output</h3>
+
+<table>
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><code>gradle build</code></td><td>Compile, test, and package. Produces the JAR/WAR/APK.</td></tr>
+  <tr><td><code>gradle assemble</code></td><td>Compile and package but skip tests. Faster for local iteration.</td></tr>
+  <tr><td><code>gradle test</code></td><td>Run unit tests. Report at <code>build/reports/tests/test/index.html</code>.</td></tr>
+  <tr><td><code>gradle clean</code></td><td>Delete <code>build/</code> directory. Fresh slate.</td></tr>
+  <tr><td><code>gradle dependencies</code></td><td>Print the full resolved dependency tree per configuration.</td></tr>
+  <tr><td><code>gradle tasks</code></td><td>List all tasks with descriptions, grouped by category.</td></tr>
+  <tr><td><code>gradle wrapper</code></td><td>Generate <code>gradlew</code>/<code>gradlew.bat</code> and pin the Gradle version.</td></tr>
+  <tr><td><code>gradle --scan</code></td><td>Upload a build report to scans.gradle.com for deep analysis.</td></tr>
+</table>
+
+<p>A truncated <code>gradle build</code> transcript:</p>
+
+<pre><code>$ ./gradlew build
+
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :assemble
+> Task :compileTestJava
+> Task :processTestResources
+> Task :testClasses
+> Task :test
+> Task :check
+> Task :build
+
+BUILD SUCCESSFUL in 4s
+7 actionable tasks: 7 executed</code></pre>
+
+<p>Run it a second time without changing anything:</p>
+
+<pre><code>$ ./gradlew build
+
+BUILD SUCCESSFUL in 720ms
+7 actionable tasks: 7 up-to-date</code></pre>
+
+<p>Every task said <code>up-to-date</code>. Gradle fingerprinted the inputs and outputs of each task and skipped work that would produce identical results. This is the payoff for the DAG design.</p>
+
+<h3>The Gradle Wrapper â€” solving "which Gradle do I have?"</h3>
+
+<p>Every Java developer eventually hits a project that says "requires Gradle 6.9" while their machine has 8.5 installed. Or a CI runner that has no Gradle at all. Or a team of ten where five people are on different versions and each blames the others' machines for weird failures.</p>
+
+<p>The wrapper solves this. <code>gradle wrapper</code> generates four files that get checked into the repository:</p>
+
+<pre><code>gradlew                                 (Unix shell script, ~250 lines)
+gradlew.bat                             (Windows batch script)
+gradle/wrapper/gradle-wrapper.jar       (small JAR that does the download)
+gradle/wrapper/gradle-wrapper.properties</code></pre>
+
+<p>The properties file pins the version:</p>
+
+<pre><code>distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+networkTimeout=10000
+validateDistributionSha256Sum=false
+zipStoreBase=GRADLE_USER_HOME</code></pre>
+
+<p>From that moment forward, everyone (including CI) runs <code>./gradlew build</code> instead of <code>gradle build</code>. The wrapper checks the local Gradle cache, downloads 8.7 if missing, then runs it. New joiner runs <code>./gradlew build</code> on a fresh laptop with only a JDK installed â€” everything else appears automatically. Bump the URL to 8.9, commit, and every teammate and every CI agent picks up 8.9 on their next build.</p>
+
+<div class="remember">
+<strong>REMEMBER</strong><br>
+In a Gradle project always run <code>./gradlew</code> (Unix) or <code>gradlew.bat</code> (Windows), never a globally installed <code>gradle</code>. The wrapper guarantees everyone builds with the exact same Gradle version the project was tested on.
+</div>
+
+<h3>Plugins â€” where all the smarts live</h3>
+
+<p>A bare Gradle install knows almost nothing about Java, Android, or Kotlin. Every capability arrives via a plugin. The <code>plugins { }</code> block at the top of your build file applies them:</p>
+
+<pre><code>plugins {
+    id 'java'                                       // compile Java sources
+    id 'java-library'                               // adds the 'api' configuration
+    id 'application'                                // adds 'run' task and packaging
+    id 'org.springframework.boot' version '3.2.4'   // Spring Boot fat JAR
+    id 'com.android.application' version '8.3.0'    // Android app
+    id 'jacoco'                                     // code coverage
+    id 'com.diffplug.spotless' version '6.25.0'    // formatter
+}</code></pre>
+
+<p>The <code>java-library</code> plugin adds a <em>compileJava</em> task, a <em>jar</em> task, standard configurations (<code>implementation</code>, <code>api</code>, <code>testImplementation</code>), and the src-layout conventions. The <code>com.android.application</code> plugin (AGP â€” Android Gradle Plugin) adds hundreds of tasks: dexing, resource compiling, APK signing, lint. Gradle by itself has no idea what Android is.</p>
+
+<h3>Dependencies â€” same coordinates, different verbs</h3>
+
+<p>Coordinates are the same Maven <code>group:artifact:version</code> triplet, so you can copy-paste from Maven Central. The verbs are where Gradle diverges:</p>
+
+<table>
+  <tr><th>Verb</th><th>Meaning</th><th>Visible to consumers?</th></tr>
+  <tr><td><code>implementation</code></td><td>Needed to compile and run this module</td><td>No â€” internal only</td></tr>
+  <tr><td><code>api</code></td><td>Needed to compile this module AND appears in its public API</td><td>Yes â€” leaks to consumers</td></tr>
+  <tr><td><code>compileOnly</code></td><td>Needed at compile time only (annotations, Lombok)</td><td>No</td></tr>
+  <tr><td><code>runtimeOnly</code></td><td>Needed at runtime only (JDBC driver)</td><td>Runtime only</td></tr>
+  <tr><td><code>testImplementation</code></td><td>Needed to compile and run tests</td><td>Never</td></tr>
+  <tr><td><code>testRuntimeOnly</code></td><td>Needed at test runtime (JUnit engine)</td><td>Never</td></tr>
+</table>
+
+<p>The <code>implementation</code> vs <code>api</code> distinction is the killer feature. In Maven, if module A depends on Guava, then every module that depends on A also gets Guava on its compile classpath â€” even if they never use it. Change Guava's version and you recompile the world. In Gradle, <code>implementation 'com.google.guava:guava:33.0.0-jre'</code> keeps Guava out of A's public API. Consumers see only what A explicitly re-exports via <code>api</code>. Result: smaller compile classpaths, faster incremental builds, less version conflict.</p>
+
+<h3>The Gradle daemon â€” a warm JVM waiting for work</h3>
+
+<p>The JVM has famously slow startup â€” around a second just to reach <code>main()</code>. Gradle itself is a large JVM app. Running <code>gradle</code> from scratch every time would mean paying JVM startup on every invocation.</p>
+
+<p>The <strong>Gradle daemon</strong> is a background JVM process that stays alive between invocations. First <code>./gradlew build</code> starts the daemon (slow, ~5s). Every subsequent invocation talks to the running daemon via a local socket (fast, ~200ms of Gradle overhead). Class metadata, compiled build scripts, and dependency resolution results stay hot in memory.</p>
+
+<pre><code>$ ./gradlew --status
+   PID STATUS   INFO
+ 48219 IDLE     8.7
+ 48220 IDLE     8.5
+
+$ ./gradlew --stop
+Stopping Daemon(s)
+2 Daemons stopped</code></pre>
+
+<p>By default a daemon lives for three hours of idle time, then exits. If the daemon crashes or corrupts its cache, <code>./gradlew --stop</code> and rerun is the universal fix.</p>
+
+<h3>Incremental builds and build caching</h3>
+
+<p>Every task declares its inputs (source files, properties, dependencies) and outputs (class files, JARs). Gradle hashes the inputs on each build. If the hash matches the previous run, the task is skipped and its outputs are reused as-is â€” <code>UP-TO-DATE</code>. If the hash matches a <em>historical</em> run whose outputs are still in the local build cache (<code>~/.gradle/caches/build-cache-1/</code>), the outputs are pulled from cache instead of recomputed â€” <code>FROM-CACHE</code>.</p>
+
+<p>The local cache alone is a big win. A team can go further with a <em>remote</em> build cache â€” a shared HTTP server that stores outputs across the whole team and CI. If teammate Sara compiles a module on her laptop, teammate Raj rebasing on the same code gets her outputs for free instead of recompiling. Gradle's commercial offering (Develocity, formerly Gradle Enterprise) is exactly this: a hosted remote cache plus build analytics. Companies like LinkedIn report 50-90% CI time reductions after enabling it.</p>
+
+<h3>Industry use cases</h3>
+
+<ul>
+  <li><strong>Every Android app.</strong> Google Play requires apps built with the Android Gradle Plugin. There is no alternative. Android Studio is a wrapper around Gradle.</li>
+  <li><strong>Every Kotlin project.</strong> JetBrains ships Kotlin with first-class Gradle support. Ktor, Spring Kotlin, Kotlin Multiplatform â€” all Gradle-first.</li>
+  <li><strong>Netflix, Airbnb, LinkedIn, Square, Elastic.</strong> Migrated from Maven citing 2x-10x build speed on large multi-module codebases.</li>
+  <li><strong>Spring Boot.</strong> Supports both, but Spring Initializr defaults to Gradle Kotlin DSL since 2022.</li>
+  <li><strong>Custom internal DSLs.</strong> Netflix's Nebula plugins layer conventions on top of Gradle. Meta's Buck2 borrowed the DAG idea. Bazel competes on the same terrain for polyglot monorepos.</li>
+  <li><strong>Trellix / Orbit relevance.</strong> Any Java/Kotlin/Android product built via Orbit will most likely use Gradle. The Jenkins <code>gradle</code> step or a plain <code>sh './gradlew build'</code> is the typical invocation. Radar records the resulting artifact.</li>
+</ul>
+
+<h3>Maven vs Gradle â€” the honest comparison</h3>
+
+<table>
+  <tr><th>Aspect</th><th>Maven</th><th>Gradle</th></tr>
+  <tr><td>Build file</td><td><code>pom.xml</code> (XML, declarative)</td><td><code>build.gradle[.kts]</code> (Groovy or Kotlin code)</td></tr>
+  <tr><td>Configurability</td><td>Rigid outside conventions; custom logic needs a plugin</td><td>Arbitrary logic inline in the build file</td></tr>
+  <tr><td>Speed on small projects</td><td>Fine</td><td>Comparable, slightly slower cold start</td></tr>
+  <tr><td>Speed on large projects</td><td>Slow â€” always rebuilds phase-by-phase</td><td>Much faster â€” incremental + parallel + cached</td></tr>
+  <tr><td>Learning curve</td><td>Easy â€” XML is boring but obvious</td><td>Steeper â€” DSL magic, plugin ecosystem, evolving APIs</td></tr>
+  <tr><td>Error messages</td><td>Verbose XML-y stack traces</td><td>Groovy DSL: cryptic. Kotlin DSL: excellent.</td></tr>
+  <tr><td>Dependency graph clarity</td><td>Every transitive dep exposed to consumers</td><td>Explicit <code>api</code> vs <code>implementation</code> boundary</td></tr>
+  <tr><td>IDE support</td><td>Rock solid, unchanged for a decade</td><td>Great in IntelliJ / Android Studio; slower reload</td></tr>
+  <tr><td>Reproducibility</td><td>Excellent â€” declarative pins everything</td><td>Good with wrapper + version catalog + lockfiles</td></tr>
+  <tr><td>Android</td><td>Not supported</td><td>The only option</td></tr>
+  <tr><td>Enterprise sweet spot</td><td>Legacy JVM apps, corporate risk-averse</td><td>Android, Kotlin, large multi-module monorepos</td></tr>
+</table>
+
+<div class="warn">
+<strong>GOTCHA â€” the Gradle daemon can go stale</strong><br>
+Symptoms: sudden "unresolved reference" errors on code that clearly compiles, plugin classes not found, or a build that hangs at 0%. The daemon has cached something corrupt. Fix: <code>./gradlew --stop</code> then rerun. If that fails, delete <code>~/.gradle/caches/</code> for that Gradle version.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” Groovy DSL vs Kotlin DSL look almost identical but are not</strong><br>
+Groovy allows <code>mainClass = 'com.foo.App'</code>. Kotlin requires <code>mainClass.set("com.foo.App")</code>. Groovy accepts single quotes; Kotlin does not. Groovy is forgiving of missing parentheses; Kotlin is not. If you copy a snippet from a blog and the compile fails with "unresolved reference," check whether you pasted Groovy into a <code>.kts</code> file.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” untrusted repositories in build.gradle can execute arbitrary code</strong><br>
+A build file is code. Adding <code>maven { url 'https://random.example.com' }</code> to your <code>repositories</code> block means Gradle will download JARs from that host and load them into the build JVM. A hostile JAR can then run anything as the build user. This was the mechanism of the 2021 <code>event-stream</code>-style npm attacks translated to Gradle. Only add repositories you trust â€” internal Artifactory, Maven Central, Google's Maven repo. Never a stranger's HTTP URL.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” version catalogs are the modern way to centralize versions</strong><br>
+The old idiom was declaring versions as Groovy variables at the top of the root build file. Modern Gradle projects use a <code>gradle/libs.versions.toml</code> file:<br>
+<pre><code>[versions]
+kotlin = "1.9.22"
+spring-boot = "3.2.4"
+junit = "5.10.2"
+
+[libraries]
+spring-boot-starter = { module = "org.springframework.boot:spring-boot-starter", version.ref = "spring-boot" }
+junit-jupiter       = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }</code></pre>
+Then in <code>build.gradle.kts</code>: <code>implementation(libs.spring.boot.starter)</code>. One place to bump versions, autocomplete in the IDE, no string typos. If you inherit a project without one, consider migrating.
+</div>
+
+<div class="warn">
+<strong>GOTCHA â€” Gradle upgrades change plugin APIs</strong><br>
+Gradle 7 removed a lot of Gradle 5-era APIs. Gradle 8 tightened them further. Old plugins stop working. If someone bumps the wrapper from 6.9 to 8.5 in one PR without touching plugins, expect a wave of "method not found" failures. Bump the wrapper, then bump plugins to a compatible version in the same commit. Read the migration notes; they are surprisingly good.
+</div>
+
+<div class="deep">
+<strong>GOING DEEPER â€” configuration cache and configuration avoidance</strong><br>
+Every Gradle build has two logical phases. <em>Configuration</em> runs the build scripts and constructs the task graph. <em>Execution</em> actually runs the tasks. On big projects with hundreds of modules, configuration alone can take 10-30 seconds every invocation â€” Gradle re-parses every <code>build.gradle</code>, re-evaluates every plugin's setup logic, and re-builds the task graph, even if nothing changed.<br><br>
+<strong>Configuration avoidance</strong> (introduced in Gradle 5.x) let plugins register tasks lazily. Instead of <code>task greetOrbit { ... }</code> (which builds the task immediately) you write <code>tasks.register("greetOrbit") { ... }</code>. Gradle only fully configures a task if it ends up in the execution DAG. Skipping unnecessary task configuration cut configuration time significantly.<br><br>
+<strong>Configuration cache</strong> (stable in Gradle 8) goes further. After the first configuration pass, Gradle serializes the entire task graph to disk (<code>.gradle/configuration-cache/</code>). On the next build, if none of the build scripts, plugin classpath, environment variables, or system properties consulted during configuration have changed, Gradle skips configuration entirely and jumps straight to execution. Startup drops from 15 seconds to under one second on large monorepos.<br><br>
+Enable with <code>--configuration-cache</code> on the command line or <code>org.gradle.configuration-cache=true</code> in <code>gradle.properties</code>. The catch: your build scripts and plugins must be "configuration-cache compatible" â€” they cannot read <code>System.getenv()</code> or the filesystem during configuration (both are inputs that Gradle cannot track). Modern first-party plugins are compliant; older third-party ones may not be. Gradle will list violations on the first run so you can fix or vendor them.<br><br>
+For context: LinkedIn reported cutting local build times from 4 minutes to 40 seconds after adopting configuration cache + Develocity remote cache across a Kotlin monorepo of ~2,000 modules. This is the payoff of Gradle's design choices over Maven's for enormous codebases.
+</div>
+

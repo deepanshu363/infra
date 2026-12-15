@@ -1,0 +1,98 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["osx10p9-ma-orbit",
+] 
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+		
+   
+        prebuild() {
+           
+     buildProfile.addGIT([
+                project: "/daggarwa/test",
+                branch : "master",
+                server : "ssh://git@github-lvs.corpzone.internalzone.com",
+                target : "files"
+        ])
+
+
+
+  	buildProfile.addGIT([
+		  project: "/shared/signing_automation.git",
+		  branch : "master",
+		  server : "ssh://git@github-lvs.corpzone.internalzone.com",
+		  target : "${env.WORKSPACE}//signing_automation",
+        ])
+    
+             utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/build_output/osx_sign_request_inbox")
+					utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/build_output/osx_sign_request_outbox")
+					utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/build_output/osx_sign_request_inbox_package")
+					utils.silentCmdWithStatus("mkdir -pv ${env.WORKSPACE}/build_output/osx_sign_request_outbox_package")
+					inboxDir = "${env.WORKSPACE}/build_output/osx_sign_request_inbox";
+					inboxDir_package = "${env.WORKSPACE}/build_output/osx_sign_request_inbox_package";
+					outboxDir_package = "${env.WORKSPACE}/build_output/osx_sign_request_outbox_package";
+					outboxDir = "${env.WORKSPACE}/build_output/osx_sign_request_outbox";
+					signRequestCmd = "${env.WORKSPACE}/signing_automation/scripts/osx_sign_request.bash";
+					
+					
+					filesToSign_codeSign = ["${env.WORKSPACE}/files/trellix_osx_sign/codesign/libcrypto.1.0.0.dylib","${env.WORKSPACE}/files/trellix_osx_sign/codesign/libcurl.4.dylib","${env.WORKSPACE}/files/trellix_osx_sign/codesign/scp.tar.gz"]
+
+					 	signArg = ""
+					 	for (int i = 0; i < filesToSign_codeSign.size(); i++) {
+					 		utils.silentCmd("cp ${filesToSign_codeSign[i]} ${inboxDir}") 
+					 		}
+
+					 	signRequest = "bash ${signRequestCmd} testing ${inboxDir} ${outboxDir} ${signArg}";
+					 	utils.silentCmdWithStatus("${signRequest}")
+					
+					 dir("${outboxDir}"){
+					     archive 'libcrypto.1.0.0.dylib';
+					     archive 'PerlSignLog.Log'
+					     archive 'libcurl.4.dylib'
+						 archive 'scp.tar.gz'
+					 }
+					 signArg = "installersign"
+					  filesToSign_package=["${env.WORKSPACE}/files/trellix_osx_sign/packagesign/MSM.pkg" , "${env.WORKSPACE}/files/trellix_osx_sign/packagesign/VSDatEngineValidate.tar.gz","${env.WORKSPACE}/files/trellix_osx_sign/packagesign/ScpDistribution.pkg"]
+                     for (int i = 0; i < filesToSign_package.size(); i++) {
+					 		utils.silentCmd("cp ${filesToSign_package[i]} ${inboxDir_package}") 
+					 		}
+					 signRequest = "bash ${signRequestCmd} testing1 ${inboxDir_package} ${outboxDir_package} ${signArg}";
+					 
+					
+                  	utils.silentCmdWithStatus("${signRequest}")
+                  	
+                  	dir("${outboxDir_package}"){
+					     archive 'MSM.pkg';
+					     sh 'cp PerlSignLog.Log Package.Log'
+					     archive 'Package.Log'
+					 }
+           
+        }    
+       
+    }
+}

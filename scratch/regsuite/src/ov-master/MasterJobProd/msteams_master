@@ -1,0 +1,221 @@
+env.BUILDVERSION="0.0.1"
+pipeline {
+    agent { label 'mlos3_latest' }
+
+    options {
+        timeout(time: 2, unit: 'HOURS')
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    environment {
+        ORBIT_JOB_TYPE = "Build"
+        BUILDVERSION = '0.0.1'
+        skipECM = 'true'
+        target_dir = "pdsValidation"
+        PYTHONPATH = "${env.WORKSPACE}/${target_dir}/ProTeTo"
+        PYTHON_HOME = "${env.WORKSPACE}/${target_dir}/python3.8"
+        PATH = "${env.PYTHON_HOME}/bin:${env.PATH}"
+        VIRTUAL_ENV = "${env.WORKSPACE}/${env.target_dir}/venv"
+    }
+
+    parameters {
+        booleanParam(defaultValue: true, description: 'If true, a default set of jobs will be triggered along with the job list. If false, only jobs in the job list will be triggered.', name: 'default')
+        string(defaultValue: 'proteto signing-tests-dev', description: 'Required: Name of the product', name: 'product')
+        string(defaultValue: '', description: 'Required: Comma-separated job names (product/component/jobname) to be triggered', name: 'joblist')
+        string(defaultValue: '', description: 'Optional: Webhook URL for posting to a specific teams channel', name: 'webhook')
+    }
+
+    triggers {
+        cron('H */6 * * *')
+    }
+
+    stages {
+        stage('Initialize') {
+            steps {
+                script {
+                    currentBuild.displayName = "#${BUILD_NUMBER} - ${params.product}"
+                    currentBuild.description = "Joblist: ${params.joblist}"
+                    
+                    def buildProfile = new org.mcafee.orbitbuild()
+                    env.joblist = params.joblist.tokenize(',')
+                    env.random_num = "unsigned_${Math.abs(new Random().nextInt() % 1000 + 1)}"
+                    env.test_execution_log_file = "test_log_${env.random_num}.log"
+                    
+                    echo "Initialized build with random number: ${env.random_num}"
+                }
+            }
+        }
+
+        stage('Checkout') {
+            steps {
+                script {
+                    def buildProfile = new org.mcafee.orbitbuild()
+                    buildProfile.addGIT([
+                        instance: "trellix",
+                        project: "/trellix-utilities/pdsValidation",
+                        branch: "advance-monitoring",
+                        target: "${env.target_dir}"
+                    ])
+                    echo "Checked out repository to ${env.target_dir}"
+                }
+            }
+        }
+
+        stage('Setup Python') {
+            steps {
+                script {
+                    dir("${env.WORKSPACE}/${env.target_dir}") {
+                        withProxyEnv {
+                            sh '''
+                                set -e
+                                echo "Checking Python 3.8 installation..."
+                                if [ ! -f "${PYTHON_HOME}/bin/python3.8" ]; then
+                                    echo "Python 3.8 not found. Installing..."
+                                    mkdir -p ${PYTHON_HOME}
+                                    curl https://www.python.org/ftp/python/3.8.12/Python-3.8.12.tgz | tar xz -C ${PYTHON_HOME} --strip-components=1
+                                    cd ${PYTHON_HOME}
+                                    ./configure --prefix=${PYTHON_HOME}
+                                    make
+                                    make install
+                                    cd -
+                                    ${PYTHON_HOME}/bin/python3.8 -m ensurepip --upgrade
+                                    ${PYTHON_HOME}/bin/python3.8 -m pip install --upgrade pip
+                                else
+                                    echo "Python 3.8 found at ${PYTHON_HOME}/bin/python3.8"
+                                fi
+
+                                echo "Python version:"
+                                ${PYTHON_HOME}/bin/python3.8 --version
+
+                                echo "Pip version:"
+                                ${PYTHON_HOME}/bin/pip3.8 --version
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Setup Environment') {
+            steps {
+                script {
+                    dir("${env.WORKSPACE}/${env.target_dir}") {
+                        withProxyEnv {
+                            sh '''
+                                set -e
+                                echo "Creating virtual environment..."
+                                ${PYTHON_HOME}/bin/python3.8 -m venv ${VIRTUAL_ENV}
+
+                                echo "Activating virtual environment..."
+                                . ${VIRTUAL_ENV}/bin/activate
+
+                                echo "Upgrading pip in virtual environment..."
+                                pip install --upgrade pip
+
+                                echo "Running setup_env.py..."
+                                python scripts/setup_env.py
+                                
+                                echo "Installing requirements from ProTeTo/requirements.txt..."
+                                pip install -r ProTeTo/requirements.txt
+
+                                echo "Installed packages:"
+                                pip list
+
+                                deactivate
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Run Tests') {
+            steps {
+                script {
+                    def webhook_arg = params.webhook ? "--webhook ${params.webhook}" : ""
+                    def joblist_arg = params.joblist ? "--joblist ${params.joblist.replaceAll(',', ' ')}" : ""
+
+                    def scriptPath = """
+                        ${env.WORKSPACE}/${env.target_dir}/ProTeTo/test/app/orbit/trigger_master_builds.py
+                        ${webhook_arg}
+                        --env prod
+                        --default ${params.default}
+                        --products ${params.product}
+                        ${joblist_arg}
+                    """.stripIndent().replaceAll("\n", " ")
+
+                    withProxyEnv {
+                        dir("${env.WORKSPACE}/${env.target_dir}") {
+                            withCredentials([
+                                usernamePassword(credentialsId: 'pdsval_test',
+                                                 usernameVariable: 'ORBIT_USER',
+                                                 passwordVariable: 'ORBIT_PASS'),
+                                usernamePassword(credentialsId: 'svcpdsvaltestingokta',
+                                                 usernameVariable: 'RADAR_USER',
+                                                 passwordVariable: 'RADAR_PASS')
+                            ]) {
+                                sh """
+                                    set +e   # Don't auto-exit on non-zero so we can capture exit code
+                                    set -x
+                                    echo "Activating virtual environment..."
+                                    . ${env.VIRTUAL_ENV}/bin/activate || echo "Failed to activate virtual environment"
+
+                                    echo "Python version after activation:"
+                                    python --version
+
+                                    echo "Running test script (stdout/stderr streamed to console + tee'd to ${env.test_execution_log_file})..."
+                                    set -o pipefail
+                                    python -u ${scriptPath} \
+                                        --orbit-user "\$ORBIT_USER" \
+                                        --orbit-password "\$ORBIT_PASS" \
+                                        --radar-user "\$RADAR_USER" \
+                                        --radar-password "\$RADAR_PASS" \
+                                        2>&1 | tee ${env.WORKSPACE}/${env.target_dir}/${env.test_execution_log_file}
+                                    EXIT_CODE=\${PIPESTATUS[0]}
+
+                                    echo "Test script exit code: \$EXIT_CODE"
+
+                                    deactivate || echo "Failed to deactivate virtual environment"
+                                    exit \$EXIT_CODE
+                                """
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "${env.test_execution_log_file}", allowEmptyArchive: true
+        }
+        success {
+            echo "Pipeline executed successfully!"
+        }
+        failure {
+            script {
+                echo "Test Script Execution Log"
+                echo "***************************************************************************************************"
+                sh "cat ${env.WORKSPACE}/${env.target_dir}/${env.test_execution_log_file} || echo 'Log file not found at expected path'"
+                echo "***************************************************************************************************"
+            }
+        }
+        cleanup {
+            cleanWs()
+        }
+    }
+}
+
+// Helper function to set proxy environment variables
+def withProxyEnv(Closure body) {
+    withEnv([
+        "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+        "HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+        "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+        "http_proxy=http://proxy.ess-gslb.internalzone.com:9090"
+    ]) {
+        body()
+    }
+}

@@ -1,0 +1,103 @@
+#!Groovy
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = 4
+env.CAUSECHAIN_ENABLED = "false"
+env.skipECM = true
+
+
+properties([
+        // Parameters block - Handles the user defined parameters in the Jenkins UI.
+        parameters([
+            string(name: "build_node", defaultValue: "w2k16_stable", description: "Build Node"),
+            string(name: "build_branch_name", defaultValue: "master", description: "Build branch, default to master"),
+            booleanParam(name: "enable_coverity_scan", defaultValue: false, description: "Enable Coverity Scan, default to false"),
+            booleanParam(name: "build_by_skip_tests", defaultValue: true, description: "Build by skipping the test cases, default to true"),
+            booleanParam(name: "ignore_test_failures", defaultValue: false, description: "Flag to ignore the test case failures if any. Default to false. For this to use don't skip the test cases.")
+        ]),
+])
+
+buildnode(params.build_node) {
+
+    def workspacePath=env.WORKSPACE
+    prebuild() {
+        println "INFO: Entered prebuild()."
+        // User can add build dependencies here, preparing the build environment,
+        // copying and unzipping files where necessary
+
+        stage("Git checkout") {
+            buildProfile.addGIT([
+                    instance: "trellix",
+                    project: "trellix-products/tde-audit-service",
+                    branch: params.build_branch_name,
+            ])
+        }
+
+
+        println "INFO: prebuild() path:=> "+env.WORKSPACE
+        dir ("${env.WORKSPACE}"){
+            println "INFO: prebuild() printing all folder in build: => "+env.WORKSPACE
+            utils.silentCmdWithStatus('dir')
+        }
+    }
+
+    compile() {
+        println "INFO: Entered compile()."
+
+
+        //Using MVISION_MNE credentialsId
+        withCredentials([usernamePassword(credentialsId: 'MVISION_MNE',passwordVariable: 'PASS',usernameVariable: 'USER')]) {
+            println "INFO: Entered withCredentials."
+            def propertiesPath = workspacePath
+            def new_value = USER
+            dir(propertiesPath) {
+                println "INFO: Entered withCredentials.:dir"
+                utils.searchAndReplace(
+                        fileToReplace: propertiesPath + "\\gradle.properties",
+                        input: ["USER": new_value, "PASS": PASS],
+                        output: propertiesPath + "\\gradle.properties",
+                )
+            }
+        }
+
+
+        try{
+            int buildStatus = buildKPIs([
+                buildCommand : params.build_by_skip_tests ? "gradlew.bat build -x test":  "gradlew.bat build",
+                enableCoverity : params.enable_coverity_scan,
+                coverityBuildOptions: "--instrument"
+                ])
+        } catch(err){
+            println "INFO: Error : Entry"
+            dir ("${env.WORKSPACE}/build/reports/tests/test"){
+                utils.displayFile("index.html")
+            }
+            println "INFO: Error : Exit"
+            if(!params.ignore_test_failures) {
+                println "ERROR : Check the logs for test case failures"
+                currentBuild.result = 'FAILURE'
+                throw (err)
+            }
+        }
+
+        println "INFO: build : Finish"
+    }
+
+    packaging() {
+        println "INFO: Entered packaging()."
+        dir ("${env.WORKSPACE}/build/libs"){
+            println "INFO: packaging() printing all folder: => "+env.WORKSPACE +"/build/libs"
+            utils.silentCmdWithStatus('dir')
+            buildProfile.stashForUpload([includes:"*.jar"])
+        }
+    }
+
+    delivery() {
+        println "INFO: Entered delivery()."
+        bat "dir"
+        println 'Upload for artifactory'
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+
+}

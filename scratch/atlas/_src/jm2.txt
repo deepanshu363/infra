@@ -1,0 +1,165 @@
+﻿8d5c59d 2026-10-23 enable websockets for gke and eks communication (#388)
+80bb35e 2026-06-26 [PDSBUIL-3451] Multi-cluster (GKE + EKS) Jenkins cloud config (#374)
+fa28e99 2026-05-22 PDSBUIL-3631 Remove k8s pod resource limits (#366)
+0308a41 2026-03-04 add resource limits and fix activeDeadlineSeconds
+c244fd1 2026-02-25 Add timeout for k8s pods
+293487a 2026-01-21 [PDSBUIL-3532] Updated `no_proxy` setting for k8s containers
+8f5a65d 2024-01-19 [PDSBUIL-2713] Bundled admin jobs into template (#265)
+===== 4.21.0
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools:latest
+===== 4.23.1
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+===== 4.24.1
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+===== string-credentials
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+        - string:
+            scope: SYSTEM
+            id: "kubernetes_token_gke"
+            secret: "%KUBERNETES_TOKEN_GKE%"
+            description: "Token for the GKE cluster's Kubernetes API"
+        - string:
+            scope: SYSTEM
+            id: "kubernetes_token_eks"
+            secret: "%KUBERNETES_TOKEN_EKS%"
+            description: "Token for the EKS cluster's Kubernetes API"
+        - string:
+            scope: GLOBAL
+            id: "orbit_node_public_ssh"
+            secret: "%ORBIT_NODE_PUBLIC_SSH_PLACEHOLDER%"
+            description: "Orbit node public ssh key"

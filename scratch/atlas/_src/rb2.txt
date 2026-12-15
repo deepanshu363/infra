@@ -1,0 +1,32 @@
+﻿origin/development:RadarBackend/Configuration/IProvisionerConfiguration.cs:18:        string KubernetesTokenGke { get; }
+origin/development:RadarBackend/Configuration/IProvisionerConfiguration.cs:19:        string KubernetesTokenEks { get; }
+origin/development:RadarBackend/Configuration/impl/ProvisionerConfiguration.cs:18:        public required string KubernetesTokenGke { get; set; }
+origin/development:RadarBackend/Configuration/impl/ProvisionerConfiguration.cs:19:        public required string KubernetesTokenEks { get; set; }
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:25:        [JsonPropertyName("KUBERNETES_TOKEN_GKE")]
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:26:        public required string KubernetesTokenGke { get; set; }
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:28:        [JsonPropertyName("KUBERNETES_TOKEN_EKS")]
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:29:        public required string KubernetesTokenEks { get; set; }
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:31:        [JsonPropertyName("KUBERNETES_SERVER_CERTIFICATE_GKE")]
+origin/development:RadarBackend/Models/Local/Provisioner/ConfigurationSecretsPayload.cs:34:        [JsonPropertyName("KUBERNETES_SERVER_CERTIFICATE_EKS")]
+origin/development:RadarBackend/Provisioner/Libraries/impl/Kubernetes.cs:9:                "gke" => "/home/orbit/kubernetes-gke.crt",
+origin/development:RadarBackend/Provisioner/Libraries/impl/Kubernetes.cs:10:                "eks" => "/home/orbit/kubernetes-eks.crt",
+origin/development:RadarBackend/Provisioner/Libraries/impl/Ssh.cs:60:                    KubernetesTokenGke = settings.KubernetesTokenGke,
+origin/development:RadarBackend/Provisioner/Libraries/impl/Ssh.cs:61:                    KubernetesTokenEks = settings.KubernetesTokenEks,
+origin/development:RadarBackend/appsettings.json:67:        "KubernetesTokenGke": "",
+origin/development:RadarBackend/appsettings.json:68:        "KubernetesTokenEks": "",
+===== delivery
+origin/main:roles/radar/files/radar-backend.env.j2:47:Provisioner__KubernetesToken={{ kubernetes_token }}
+origin/main:roles/radar/files/radar-backend.env.j2:48:Provisioner__KubernetesTokenEks={{ kubernetes_token_eks }}
+origin/main:roles/radar/files/radar-backend.env.j2:49:Provisioner__KubernetesTokenGke={{ kubernetes_token_gke }}
+origin/main:roles/radar/files/radar-backend.service.j2:18:    -v "/home/orbit/kubernetes.crt:/home/orbit/kubernetes.crt:ro" \
+origin/main:roles/radar/files/radar-backend.service.j2:19:    -v "/home/orbit/kubernetes-gke.crt:/home/orbit/kubernetes-gke.crt:ro" \
+origin/main:roles/radar/files/radar-backend.service.j2:20:    -v "/home/orbit/kubernetes-eks.crt:/home/orbit/kubernetes-eks.crt:ro" \
+origin/main:roles/radar/tasks/main.yml:37:- name: Copy kubernetes certificate
+origin/main:roles/radar/tasks/main.yml:39:    src: files/{{ env_name }}/kubernetes.crt
+origin/main:roles/radar/tasks/main.yml:40:    dest: /home/orbit/kubernetes.crt
+origin/main:roles/radar/tasks/main.yml:45:- name: Copy kubernetes gke certificate
+origin/main:roles/radar/tasks/main.yml:47:    src: files/{{ env_name }}/kubernetes-gke.crt
+origin/main:roles/radar/tasks/main.yml:48:    dest: /home/orbit/kubernetes-gke.crt
+origin/main:roles/radar/tasks/main.yml:53:- name: Copy kubernetes eks certificate
+origin/main:roles/radar/tasks/main.yml:55:    src: files/{{ env_name }}/kubernetes-eks.crt
+origin/main:roles/radar/tasks/main.yml:56:    dest: /home/orbit/kubernetes-eks.crt

@@ -1,0 +1,62 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+
+properties([
+  parameters([
+    string(
+      defaultValue: '1',
+      description: 'Pipeline-common log verbosity: "4" is loudest and "0" is quietest',
+      name: 'DEBUGLEVEL',
+    ),
+    string(
+      defaultValue: '2.580.3',
+      description: 'The Jenkins version to package',
+      name: 'JENKINS_VERSION',
+    ),
+    string(
+      defaultValue: '0.0.0',
+      description: 'The Orbit version to publish',
+      name: 'BUILD_VERSION',
+    ),
+  ])
+])
+
+env.BUILDVERSION = params.BUILD_VERSION
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/ORBIT-JENKINS-PACKAGE-' + env.BUILDVERSION
+
+node('packer_and_gcloud') {
+  withCredentials([
+    usernamePassword(
+      credentialsId: 'artifactory_trellix_cred',
+      usernameVariable: 'ARTIFACTORY_USERNAME',
+      passwordVariable: 'ARTIFACTORY_PASSWORD',
+    )
+  ]) {
+    prebuild {
+      buildProfile.checkoutBuildSHA('.')
+      buildProfile.addOrbitBuild(
+        project: "Orbit Pipelines",
+        component: "orbit-plugins",
+        componentVersion: "1.0.0",
+        milestone: "RELEASED TO WEB (RTW)",
+        files: "*.hpi",
+        targetLocation: 'orbit-plugins',
+      )
+    }
+    compile {
+      dir('packaging') {
+        sh './pack.sh $JENKINS_VERSION'
+      }
+      dir('orbit-plugins') {
+        sh 'for f in *.hpi; do mv "$f" "../packaging/package/plugins/${f%.hpi}.jpi"; done'
+      }
+      dir('packaging/package') {
+        buildProfile.stashForUpload(includes: '**/*')
+      }
+    }
+    delivery {
+      buildProfile.uploadToArtifactory()
+      buildProfile.publishBuildInfo()
+    }
+  }
+}

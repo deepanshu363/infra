@@ -1,0 +1,480 @@
+﻿<h2 id="extra-devops-knowledge">Extra DevOps knowledge â€” the glue everyone assumes you know</h2>
+
+<p>Every senior engineer carries a bag of small, unglamorous facts that make the difference between "the build works" and "the build works reliably at 3am on a Sunday when the on-call is asleep". This section is that bag. None of these topics are hard on their own â€” but the moment two of them collide (say, line endings and shell interpreters), you lose a day. Read once, refer back forever.</p>
+
+<h3>1. Environment variables â€” the universal config-injection channel</h3>
+
+<div class="story">â–¸ THE STORY. Imagine you moved into a new house. The house has electrical outlets in every room â€” you don't have to rewire the walls to plug in a lamp. Environment variables are the outlets of a process: any program that runs inside your shell can reach out and read them without you rewiring the code. That's why every deployment tool from Docker to Jenkins uses them as the default knob.</div>
+
+<p>An environment variable is a name/value pair the operating system hands to every process it launches. Your shell inherits its parent's env, then hands its own env down to every child command you run. This inheritance is one-way: a child can never write into its parent's env.</p>
+
+<p>Syntax differs by shell:</p>
+
+<pre><code># PowerShell (Windows)
+$env:GITHUB_PAT = "ghp_abc123"
+echo $env:GITHUB_PAT
+
+# bash / zsh (Unix)
+export GITHUB_PAT="ghp_abc123"
+echo $GITHUB_PAT
+
+# One-shot, single command only (bash)
+GITHUB_PAT=ghp_abc123 curl https://api.github.com/user</code></pre>
+
+<p>Precedence, from weakest to strongest â€” the later ones win:</p>
+
+<ol>
+<li><b>OS-level</b> â€” set in <code>/etc/environment</code>, Windows System Properties, or a systemd unit. Applies to every login.</li>
+<li><b>Shell profile</b> â€” <code>~/.bashrc</code>, <code>~/.zshrc</code>, PowerShell's <code>$PROFILE</code>. Applies to every interactive shell.</li>
+<li><b>Session</b> â€” you typed <code>export FOO=bar</code> in this terminal. Applies until you close the window.</li>
+<li><b>Command line prefix</b> â€” <code>FOO=bar mycommand</code> on Unix. Applies to that one invocation only.</li>
+</ol>
+
+<p><b>Why the 12-Factor App methodology mandates env vars for config:</b> because they cleanly separate code (in git) from config (per-environment secrets). The same Docker image runs in QA and PROD; only the injected env differs. Jenkins credentials binding, Kubernetes ConfigMaps and Secrets, and GitHub Actions <code>${{ secrets.X }}</code> all resolve to env vars inside your build script.</p>
+
+<div class="warn">âš  GOTCHA. In Orbit, secrets like <code>$env:GITHUB_PAT</code> and <code>$env:JENKINS_TOKEN</code> live in <code>.claude/settings.local.json</code> or your PowerShell profile â€” <b>never</b> hardcode them in a Jenkinsfile. A leaked token in git history is a security incident even after you delete the commit; GitHub scans your repo for leaked patterns and notifies the token vendor.</div>
+
+<h3>2. PATH and how <code>which</code>/<code>where</code> resolves executables</h3>
+
+<div class="story">â–¸ THE STORY. When you type <code>python</code>, the shell doesn't magically know where python lives. It has a list of folders â€” the <code>PATH</code> â€” and it looks through them in order, top to bottom, taking the first hit. Think of PATH as your shell's speed-dial: the order matters, and whoever's at position 1 wins the call.</div>
+
+<p><code>PATH</code> is a colon-separated (Unix) or semicolon-separated (Windows) list of directories:</p>
+
+<pre><code># Unix
+echo $PATH
+# /usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin
+
+# Windows PowerShell
+$env:PATH -split ';'
+# C:\Windows\system32
+# C:\Program Files\Python312\
+# C:\Users\DeepanshuAggarwal\AppData\Local\Programs\Python\Python311\
+# ...</code></pre>
+
+<p>To find which one the shell will actually run:</p>
+
+<pre><code># Unix
+which python              # /usr/local/bin/python
+which -a python           # all matches, in PATH order
+
+# PowerShell
+(Get-Command python).Source
+Get-Command python -All   # all matches</code></pre>
+
+<div class="warn">âš  GOTCHA â€” the multi-Python trap. On a corporate Windows box you can easily accumulate: Python 3.11 (system installer), Python 3.12 (Microsoft Store), a conda env, and the pyenv-managed one. If <code>python</code> resolves to the Store version but <code>pip install foo</code> writes to the pyenv site-packages, imports silently fail. Always check <code>python -c "import sys; print(sys.executable)"</code> before debugging "why is my module missing".</div>
+
+<p>The same trap hits <code>java</code> on Jenkins agents that have both JDK 8 and JDK 17 installed; Orbit's build-node fleet (see <code>.claude/knowledge/build-node-labels.md</code>) has heterogeneous baselines, which is why Jenkinsfiles pin tool versions with <code>tool 'jdk17'</code> instead of assuming.</p>
+
+<h3>3. Return codes / exit codes â€” how CI knows if you failed</h3>
+
+<div class="story">â–¸ THE STORY. When a command finishes, it whispers a single number back to the shell before dying â€” its exit code. Zero means "I did the thing." Anything else means "something went wrong, here's a hint what." CI systems eavesdrop on that whisper and mark the whole build red the moment they hear a nonzero.</div>
+
+<p>Check the last exit code:</p>
+
+<pre><code># Unix
+mycommand
+echo $?           # last exit code
+
+# PowerShell
+mycommand
+echo $LASTEXITCODE   # for native exes
+echo $?              # for PowerShell cmdlets ($true / $false)</code></pre>
+
+<p>Conventions worth memorizing:</p>
+
+<table>
+<tr><th>Code</th><th>Meaning</th></tr>
+<tr><td><code>0</code></td><td>Success</td></tr>
+<tr><td><code>1</code></td><td>Generic failure (most programs)</td></tr>
+<tr><td><code>2</code></td><td>Misuse of shell builtin / bad arguments</td></tr>
+<tr><td><code>126</code></td><td>Found but not executable (permissions)</td></tr>
+<tr><td><code>127</code></td><td>Command not found</td></tr>
+<tr><td><code>128+N</code></td><td>Killed by signal N (so 139 = 128+11 = SIGSEGV)</td></tr>
+<tr><td><code>130</code></td><td>Ctrl+C (128+2 = SIGINT)</td></tr>
+<tr><td><code>137</code></td><td>OOM-killed (128+9 = SIGKILL, often out-of-memory)</td></tr>
+</table>
+
+<p>In a Jenkins <code>sh</code> or <code>bat</code> step, a nonzero exit fails the stage. To keep going anyway, wrap in <code>catchError</code> or use <code>sh(returnStatus: true)</code> to capture the code as a Groovy int.</p>
+
+<div class="remember">â˜… REMEMBER. Exit code <b>137</b> in a Kubernetes pod or Docker container almost always means the kernel OOM-killer reaped you. Bump memory limits before you go hunting for a bug in the code.</div>
+
+<h3>4. Signals â€” how processes are told to die</h3>
+
+<div class="story">â–¸ THE STORY. Imagine you're at a coffee shop and closing time approaches. First the barista politely asks you to wrap up (SIGTERM). If you ignore them, they cut the power and drag you out (SIGKILL). Unix signals are exactly this: escalating levels of urgency the kernel sends to your process.</div>
+
+<p>The signals that matter in a CI/CD context:</p>
+
+<table>
+<tr><th>Signal</th><th>Number</th><th>Meaning</th><th>Catchable?</th></tr>
+<tr><td>SIGTERM</td><td>15</td><td>Please shut down gracefully</td><td>Yes â€” your app should flush and exit</td></tr>
+<tr><td>SIGKILL</td><td>9</td><td>Die immediately, no cleanup</td><td>No â€” the kernel enforces</td></tr>
+<tr><td>SIGINT</td><td>2</td><td>Ctrl+C from the terminal</td><td>Yes</td></tr>
+<tr><td>SIGHUP</td><td>1</td><td>Terminal hung up (historically); classic "reload config" signal</td><td>Yes</td></tr>
+<tr><td>SIGSEGV</td><td>11</td><td>Segmentation fault (memory violation)</td><td>Technically yes, don't</td></tr>
+</table>
+
+<p>Send a signal:</p>
+
+<pre><code>kill -TERM 12345    # polite
+kill -KILL 12345    # forced (or kill -9)
+kill -HUP  12345    # nginx reloads its config on this</code></pre>
+
+<p>Docker's <code>docker stop</code> sends SIGTERM, waits 10 seconds by default, then SIGKILL. Kubernetes does the same via <code>terminationGracePeriodSeconds</code>. If your Jenkins build step launches a long-running process and doesn't handle SIGTERM, the pod termination race can leave zombie artifacts.</p>
+
+<h3>5. STDIN / STDOUT / STDERR â€” three streams, not one</h3>
+
+<div class="story">â–¸ THE STORY. Every process is born with three doors: one it reads from (STDIN, file descriptor 0), one it writes normal output to (STDOUT, fd 1), and one it writes errors to (STDERR, fd 2). Keeping them separate is what makes Unix pipes composable â€” you pipe the clean output somewhere useful while errors still flow to your screen.</div>
+
+<pre><code># Redirect stdout to a file
+mycommand > out.log
+
+# Append instead of overwrite
+mycommand >> out.log
+
+# Redirect stderr to a file
+mycommand 2> err.log
+
+# Merge stderr INTO stdout, then to a file
+mycommand > all.log 2>&1
+
+# Silence stderr
+mycommand 2> /dev/null       # Unix
+mycommand 2> $null           # PowerShell (or 2>NUL in cmd)
+
+# Pipe: stdout of A becomes stdin of B
+grep ERROR app.log | wc -l</code></pre>
+
+<div class="warn">âš  GOTCHA. Jenkins by default captures both stdout and stderr, but only when you use <code>sh</code>. Some poorly-written wrapper scripts do <code>python thing.py 2>/dev/null</code> and then wonder why the traceback vanished from the Blue Ocean log. If you're debugging a mysterious failure, first check whether stderr is being swallowed. In PowerShell, avoid <code>2>&amp;1</code> on native executables in Windows PowerShell 5.1 â€” it wraps stderr lines in ErrorRecords and can flip <code>$?</code> to false even on exit code 0.</div>
+
+<h3>6. Text encoding â€” UTF-8, UTF-16, and the Windows plot twist</h3>
+
+<div class="story">â–¸ THE STORY. Text is not text â€” it's bytes with a rulebook. UTF-8 says "one to four bytes per character, ASCII-compatible for the low 128." UTF-16 says "two bytes per character, sometimes four, and there's an endianness marker." When one program writes UTF-16 and the next expects UTF-8, you get mojibake â€” those garbled  characters like <code>ÃƒÂ©</code> where <code>Ã©</code> should be.</div>
+
+<p>Common encodings you'll meet:</p>
+
+<ul>
+<li><b>UTF-8</b> â€” the web standard, the JSON standard, the sensible default. No BOM required.</li>
+<li><b>UTF-16 LE</b> â€” Windows PowerShell 5.1's <code>Out-File</code> default. Has a byte-order-mark (BOM) at position 0.</li>
+<li><b>Windows-1252</b> â€” legacy Windows "ANSI". Superset of Latin-1. Silently breaks on curly quotes copy-pasted from Word.</li>
+</ul>
+
+<div class="warn">âš  GOTCHA â€” the classic Windows CI break: <code>curl -s api.example.com | jq .field</code> in PowerShell 5.1. curl's stdout is UTF-8 bytes, but the moment PowerShell captures it, it decodes assuming its own console encoding and re-encodes as UTF-16 when piping. jq chokes on the BOM. Fixes: pipe through <code>-Raw</code>, or use <code>curl.exe ... | Set-Content -Encoding utf8NoBOM out.json</code> and read the file. In PowerShell 7+ this is fixed; the Orbit workspace uses 5.1 unless overridden.</div>
+
+<p>To force UTF-8 output from PowerShell:</p>
+
+<pre><code>$myjson | Out-File -Encoding utf8 result.json     # UTF-8 WITH BOM
+$myjson | Set-Content -Encoding utf8NoBOM result.json  # UTF-8 no BOM (7+)
+# or brute-force:
+[System.IO.File]::WriteAllText("$pwd\result.json", $myjson, [System.Text.UTF8Encoding]::new($false))</code></pre>
+
+<h3>7. Line endings â€” LF, CRLF, and the "bad interpreter" mystery</h3>
+
+<div class="story">â–¸ THE STORY. In 1874 the Teletype Model 33 needed two characters to move to a new line: a carriage return (CR, move the carriage back to column 1) and a line feed (LF, roll the paper up one line). Unix said "let's just use LF and infer the CR." Windows kept both. Fifty years later, that decision still ruins your Tuesday.</div>
+
+<table>
+<tr><th>Platform</th><th>Line ending</th><th>Bytes</th></tr>
+<tr><td>Unix / Linux / macOS</td><td>LF</td><td><code>0x0A</code></td></tr>
+<tr><td>Windows</td><td>CRLF</td><td><code>0x0D 0x0A</code></td></tr>
+<tr><td>Classic Mac (pre-OS X)</td><td>CR</td><td><code>0x0D</code></td></tr>
+</table>
+
+<p>Git can auto-convert on checkout via <code>core.autocrlf</code>:</p>
+
+<pre><code>git config --global core.autocrlf true    # Windows: convert LF -> CRLF on checkout, CRLF -> LF on commit
+git config --global core.autocrlf input   # Mac/Linux: leave alone on checkout, strip CR on commit
+git config --global core.autocrlf false   # never touch (recommended if you use a .gitattributes file)</code></pre>
+
+<p>A <code>.gitattributes</code> at the repo root beats <code>autocrlf</code> and gives per-filetype control:</p>
+
+<pre><code>* text=auto
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.png binary</code></pre>
+
+<div class="warn">âš  GOTCHA. The classic "bad interpreter: /bin/bash^M" error on a Linux Jenkins agent means a shell script was committed with CRLF. The kernel reads the shebang line and looks for an interpreter literally named <code>/bin/bash\r</code>, which doesn't exist. Fix: <code>dos2unix script.sh</code>, or configure <code>*.sh text eol=lf</code> in <code>.gitattributes</code>, or run scripts through <code>bash script.sh</code> (which reads the file itself instead of trusting the shebang). In Orbit's pipeline-common, all <code>.sh</code> files must be LF â€” verify with <code>file scripts/deploy.sh</code>.</div>
+
+<h3>8. Time zones and UTC â€” always log UTC</h3>
+
+<div class="story">â–¸ THE STORY. You get paged: "build failed at 14:03." Which 14:03? Your laptop's, the Jenkins master's (in a Google DC in Iowa), the QA agent's (in Ireland), the developer's who commented on the ticket (in Bangalore)? Every clock tells the truth about its own wrist. Only UTC tells the same truth to everyone.</div>
+
+<p>UTC (Coordinated Universal Time) is the reference every timezone offsets from. Log timestamps as UTC with an explicit <code>Z</code> suffix or <code>+00:00</code> so no one has to guess:</p>
+
+<pre><code>2026-07-07T14:03:42Z            # ISO 8601, UTC, unambiguous
+2026-07-07T14:03:42+00:00       # same thing, explicit offset
+2026-07-07 14:03:42 IST         # useless in a shared log</code></pre>
+
+<div class="warn">âš  GOTCHA â€” the cron timezone trap. You write a Jenkins cron <code>H 2 * * *</code> intending "2am my time." The Jenkins master runs in UTC, so it fires at 2am UTC = 7:30am India / 9pm US Eastern. Always check the scheduler's TZ (<code>timedatectl</code> on Linux, or the Jenkins Manage page footer) before writing a cron. Kubernetes CronJobs default to UTC unless you set <code>spec.timeZone</code> (added in Kubernetes 1.27).</div>
+
+<p>PostgreSQL, MySQL, and JVM apps all have a "session timezone" that can silently shift what you read from the DB. In Java, always store <code>Instant</code> or <code>OffsetDateTime</code>, never <code>LocalDateTime</code>, for anything user-facing.</p>
+
+<h3>9. Regex basics â€” and the four flavors that trip you up</h3>
+
+<div class="story">â–¸ THE STORY. Regular expressions are a tiny pattern-matching language embedded inside almost every tool. They started as a mathematical formalism in the 1950s; today <code>grep</code>, <code>sed</code>, JavaScript's <code>String.match</code>, and Java's <code>Pattern</code> all speak dialects that are 95% the same and 5% infuriatingly different.</div>
+
+<p>The core building blocks:</p>
+
+<table>
+<tr><th>Pattern</th><th>Matches</th></tr>
+<tr><td><code>^abc</code></td><td>"abc" at start of line</td></tr>
+<tr><td><code>abc$</code></td><td>"abc" at end of line</td></tr>
+<tr><td><code>[abc]</code></td><td>any single char a, b, or c</td></tr>
+<tr><td><code>[^abc]</code></td><td>any char NOT a, b, or c</td></tr>
+<tr><td><code>\d</code></td><td>digit (PCRE/Perl; POSIX uses <code>[0-9]</code>)</td></tr>
+<tr><td><code>\w</code></td><td>word char (letter/digit/underscore)</td></tr>
+<tr><td><code>.*</code></td><td>zero or more of any char (greedy)</td></tr>
+<tr><td><code>.*?</code></td><td>zero or more, lazy (shortest match)</td></tr>
+<tr><td><code>(abc)</code></td><td>capture group</td></tr>
+<tr><td><code>(?:abc)</code></td><td>non-capturing group</td></tr>
+<tr><td><code>a{2,5}</code></td><td>between 2 and 5 a's</td></tr>
+</table>
+
+<p>Flavors you'll encounter:</p>
+
+<ul>
+<li><b>POSIX BRE</b> (basic) â€” <code>grep</code> without <code>-E</code>. You must backslash-escape <code>+ ? ( ) { } |</code> to activate them.</li>
+<li><b>POSIX ERE</b> (extended) â€” <code>grep -E</code> or <code>egrep</code>. The metacharacters work without escaping.</li>
+<li><b>PCRE</b> â€” <code>grep -P</code>, ripgrep, most modern tools. Adds lookaheads, <code>\d</code>, non-greedy.</li>
+<li><b>Perl / Python / Java / JS</b> â€” PCRE-like with per-language quirks.</li>
+</ul>
+
+<pre><code>grep    'error(2|3)' log      # matches literally "error(2|3)"
+grep -E 'error(2|3)' log      # matches "error2" or "error3"
+grep -P 'error\d+'   log      # PCRE: matches "error" + one-or-more digits</code></pre>
+
+<h3>10. Semantic Versioning â€” MAJOR.MINOR.PATCH</h3>
+
+<div class="story">â–¸ THE STORY. Before SemVer, version numbers were marketing decisions. "3.11 for Workgroups" told you nothing about compatibility with "3.1". SemVer, published by Tom Preston-Werner (GitHub co-founder) in 2011, made version numbers a contract: the number changes tell you exactly what will and won't break when you upgrade.</p></div>
+
+<p>The rules for <code>MAJOR.MINOR.PATCH</code>:</p>
+
+<ul>
+<li><b>PATCH</b> bump (1.2.3 â†’ 1.2.4) â€” bug fixes only, fully backward compatible. Safe to auto-upgrade.</li>
+<li><b>MINOR</b> bump (1.2.3 â†’ 1.3.0) â€” new features, still backward compatible. Existing code keeps working.</li>
+<li><b>MAJOR</b> bump (1.2.3 â†’ 2.0.0) â€” breaking changes. Read the migration guide before upgrading.</li>
+</ul>
+
+<p>Pre-1.0.0 (like <code>0.14.2</code>) all bets are off â€” the API is explicitly unstable.</p>
+
+<p>Dependency version ranges you'll see in <code>package.json</code>, <code>requirements.txt</code>, <code>pom.xml</code>:</p>
+
+<pre><code>"lodash": "^4.17.21"    # npm caret: >= 4.17.21, < 5.0.0 (minor/patch OK)
+"lodash": "~4.17.21"    # npm tilde: >= 4.17.21, < 4.18.0 (patch only)
+"lodash": "4.17.21"     # exact
+requests>=2.28,<3.0     # pip range</code></pre>
+
+<div class="warn">âš  GOTCHA. Some libraries treat SemVer as advisory. A "patch" bump on left-pad broke half the JavaScript ecosystem in 2016. This is why Orbit release validation exists â€” nobody trusts the version number alone.</div>
+
+<h3>11. Git tags vs branches â€” permanent labels vs moving pointers</h3>
+
+<div class="story">â–¸ THE STORY. Think of a git repository as a river. Branches are boats on the water â€” they drift with each new commit. Tags are markers hammered into a specific rock â€” they never move. When you cut release 3.2.0, you hammer a tag; a month later the branch has moved on, but the tag still points at exactly what shipped.</div>
+
+<p>Working with tags:</p>
+
+<pre><code>git tag                         # list all tags
+git tag v1.2.3                  # lightweight tag on HEAD
+git tag -a v1.2.3 -m "message"  # annotated tag (has author, date, message â€” preferred for releases)
+git tag -a v1.2.3 abc1234       # tag a specific commit
+git push origin v1.2.3          # tags don't push automatically!
+git push --tags                 # push all tags
+
+git checkout v1.2.3             # detached HEAD at the tag
+git checkout -b hotfix v1.2.3   # branch off the tag</code></pre>
+
+<p>Release trains use tags because they're immutable in practice â€” deleting a tag that other people have fetched is a social violation, not just a technical one. Orbit's release-writeback flow tags the merge commit that ships to production; the Confluence release page links to <code>github.trellix.com/.../releases/tag/orbit-3.2.0</code>.</p>
+
+<h3>12. Rebase vs merge â€” two ways to combine branches</h3>
+
+<div class="story">â–¸ THE STORY. You've been working on a feature branch for a week. Meanwhile master has moved on. To integrate, you have two choices: <b>merge</b> creates a new "merge commit" that has both histories as parents (preserves what really happened, adds a fork/join to the graph). <b>Rebase</b> replays your commits one at a time on top of the new master (rewrites your commits' hashes, gives a linear history that looks like you branched off yesterday).</div>
+
+<pre><code># Merge (default git pull behavior)
+git checkout feature
+git merge master
+# History: feature branch shows a "Merge branch 'master'" commit
+
+# Rebase
+git checkout feature
+git rebase master
+# History: your feature commits appear as if written on top of latest master</code></pre>
+
+<p>Team convention drives the choice:</p>
+
+<ul>
+<li><b>Merge for shared branches</b> â€” never rebase master, develop, or any branch someone else has pulled. Rebasing rewrites history and their <code>git pull</code> will explode.</li>
+<li><b>Rebase for your own feature branch</b> â€” clean history before opening the PR, squash noisy commits, drop typo fixes.</li>
+<li><b>Squash-merge on PR</b> â€” GitHub's default for a lot of teams. Every PR collapses to one clean commit on master.</li>
+</ul>
+
+<div class="warn">âš  GOTCHA. Never <code>git push --force</code> a rebased branch that anyone else has pulled without warning them. Use <code>--force-with-lease</code> which refuses the push if the remote has commits you didn't see. Orbit blocks force-push to master entirely via the guard-bash hook.</div>
+
+<h3>13. Feature flags â€” deploy dark, enable later</h3>
+
+<div class="story">â–¸ THE STORY. In 2004 Flickr's engineers realized they were terrified of deploys because "deploy" and "release" were the same event. They separated them: ship the code to production disabled behind a flag, then flip the flag when marketing is ready. Suddenly you can deploy 40 times a day, roll out to 1% of users, and roll back with a config change instead of a git revert.</div>
+
+<pre><code>if (featureFlags.isEnabled("new-radar-ui", userId)) {
+    return renderNewUi();
+} else {
+    return renderOldUi();
+}</code></pre>
+
+<p>Common tools:</p>
+
+<ul>
+<li><b>LaunchDarkly</b> â€” the market leader, expensive, powerful targeting rules.</li>
+<li><b>GrowthBook</b> â€” open source, focuses on A/B experimentation.</li>
+<li><b>Unleash</b> â€” open source, self-hostable, simple flag/rollout model.</li>
+<li><b>OpenFeature</b> â€” a vendor-neutral SDK spec so you can swap providers.</li>
+</ul>
+
+<p>Homegrown flags in a database column or a config file also count. The important properties: (1) togglable without a redeploy, (2) targetable by user or percentage, (3) auditable.</p>
+
+<div class="remember">â˜… REMEMBER. Feature flags are technical debt with a shelf life. A flag that's been "on for everyone" for six months should be deleted along with the dead code path. Otherwise your codebase becomes a haunted mansion of half-forgotten switches.</div>
+
+<h3>14. Blue/green vs canary â€” two ways to roll out safely</h3>
+
+<div class="story">â–¸ THE STORY. You want to ship v2 without downtime. <b>Blue/green</b> means you run v1 (blue) and v2 (green) side by side, then flip the load balancer 100% at once â€” if v2 is bad, flip back. <b>Canary</b> means you route 1% of traffic to v2 first, watch the error rate, then 5%, 25%, 100%. Blue/green is the light switch; canary is the dimmer.</div>
+
+<div class="diagram">
+  BLUE/GREEN                        CANARY
+  ==========                        ======
+                                    
+  users                             users
+    |                                 |
+    v                                 v
+  [ LB ]  -&gt; blue  v1  (100%)      [ LB ]  -&gt; v1  (95%)
+    |     -&gt; green v2  (0%)          |     -&gt; v2  ( <span class="g">5%</span>)
+    |                                 |
+  flip -&gt;                          bump -&gt;
+    |                                 |
+    v                                 v
+  [ LB ]  -&gt; blue  v1  (0%)        [ LB ]  -&gt; v1  (50%)
+          -&gt; green v2  <span class="g">(100%)</span>              -&gt; v2  <span class="g">(50%)</span>
+</div>
+
+<p>Comparison:</p>
+
+<table>
+<tr><th></th><th>Blue/Green</th><th>Canary</th></tr>
+<tr><td>Rollback speed</td><td>Instant (flip back)</td><td>Also fast, but partial</td></tr>
+<tr><td>Infra cost</td><td>2x during transition</td><td>Roughly 1x + a small % extra</td></tr>
+<tr><td>Best for</td><td>Stateless web tier, quick releases</td><td>Risk-heavy changes, observability-rich systems</td></tr>
+<tr><td>Complexity</td><td>Low</td><td>Higher â€” needs traffic-splitting proxy and good metrics</td></tr>
+</table>
+
+<p>Kubernetes tools: Argo Rollouts, Flagger, and Istio all implement canary natively. Netflix's Spinnaker pioneered production-grade automated canary analysis.</p>
+
+<h3>15. Idempotency â€” doing it twice equals doing it once</h3>
+
+<div class="story">â–¸ THE STORY. You're deploying a config file. The script runs. Then a flaky network causes the CI system to retry â€” and now half the servers have the config appended twice. An idempotent operation is one you can safely repeat: "make sure this file has these contents" is idempotent; "append this line to this file" is not.</div>
+
+<p>Idempotency is why Terraform, Ansible, and Kubernetes exist as declarative systems. You describe the desired state; the tool figures out the diff. Run it twice with no changes â€” nothing happens the second time.</p>
+
+<pre><code># NOT idempotent
+useradd deepanshu                    # second run fails: user exists
+echo 'export FOO=bar' &gt;&gt; ~/.bashrc  # second run appends a duplicate
+
+# Idempotent equivalents
+id -u deepanshu &gt;/dev/null || useradd deepanshu
+grep -qxF 'export FOO=bar' ~/.bashrc || echo 'export FOO=bar' &gt;&gt; ~/.bashrc
+
+# Ansible does this for you
+- user: name=deepanshu state=present
+- lineinfile: path=~/.bashrc line='export FOO=bar' state=present</code></pre>
+
+<p>HTTP methods have idempotency conventions too: <code>GET</code>, <code>PUT</code>, and <code>DELETE</code> are idempotent by contract; <code>POST</code> is not. That's why REST APIs use <code>PUT /resource/123</code> for upserts and <code>POST /resource</code> for "create a new one every time."</p>
+
+<h3>16. Observability â€” logs, metrics, traces</h3>
+
+<div class="story">â–¸ THE STORY. You get a page: "checkout latency up 40%." Without observability you SSH in and start grepping. With observability you: (1) look at the <b>metric</b> to see when it started, (2) find a slow <b>trace</b> that shows which service in the chain is slow, (3) grep that service's <b>logs</b> for the error the trace flagged. Three data types, one investigation.</div>
+
+<table>
+<tr><th>Pillar</th><th>What it is</th><th>Cardinality</th><th>Tools</th></tr>
+<tr><td><b>Logs</b></td><td>Structured events with full detail: "user 42 checked out cart 99 at 14:03"</td><td>Very high (one per event)</td><td>ELK (Elasticsearch/Logstash/Kibana), Splunk, Loki, DataDog Logs</td></tr>
+<tr><td><b>Metrics</b></td><td>Aggregate counts and gauges: "checkout_latency_p99=340ms"</td><td>Low (one number per label combo per interval)</td><td>Prometheus + Grafana, DataDog, InfluxDB</td></tr>
+<tr><td><b>Traces</b></td><td>One request's journey across services: "web -&gt; auth 12ms -&gt; cart 45ms -&gt; payment 280ms"</td><td>Medium (sample of requests)</td><td>Jaeger, Tempo, Zipkin, DataDog APM, Honeycomb</td></tr>
+</table>
+
+<p>OpenTelemetry is the vendor-neutral standard for emitting all three; instrument once, ship to any backend.</p>
+
+<div class="deep">â™¦ GOING DEEPER. The "three pillars" model is being challenged. Honeycomb and others argue for wide, structured events as the single primitive â€” logs, metrics, and traces are all just queries over the same event stream. Practically, most companies still buy three tools and struggle to correlate across them; a common trace-id field in your logs is the cheapest cross-tool glue.</div>
+
+<h3>17. Load balancer vs reverse proxy vs API gateway</h3>
+
+<div class="story">â–¸ THE STORY. Three tools sit between your users and your backend, and their features overlap enough that vendors happily blur the line. The differences matter when you're picking one: a load balancer optimizes for spreading traffic, a reverse proxy for hiding backends, an API gateway for shaping the contract.</div>
+
+<table>
+<tr><th></th><th>Load balancer</th><th>Reverse proxy</th><th>API gateway</th></tr>
+<tr><td><b>Primary job</b></td><td>Distribute traffic across N identical backends</td><td>Serve as single frontend for one or more backends (SSL termination, caching, compression)</td><td>Enforce API contracts (auth, rate limits, versioning, transformation)</td></tr>
+<tr><td><b>Layer</b></td><td>L4 (TCP) or L7 (HTTP)</td><td>L7 (HTTP)</td><td>L7 (HTTP)</td></tr>
+<tr><td><b>Examples</b></td><td>AWS ELB/NLB, HAProxy, F5</td><td>nginx, Apache, Cloudflare</td><td>Kong, AWS API Gateway, Apigee, Tyk</td></tr>
+</table>
+
+<p>In practice a single nginx does all three. The distinction is about intent. A microservices architecture in front of dozens of teams' APIs uses a gateway for consistent auth and metering; a two-tier web app just needs a load balancer.</p>
+
+<h3>18. Rate limiting and exponential backoff</h3>
+
+<div class="story">â–¸ THE STORY. Your service calls a downstream API. It gets a 500. Your naive code retries immediately. So do the other 200 instances of your service. The downstream API, already sick, is now getting 40,000 requests per second instead of the usual 200. Congratulations â€” you've DoS-ed your own dependency. Exponential backoff exists so that when things fail, we <b>slow down</b>, not speed up.</div>
+
+<p>The canonical pattern: wait 1s, then 2s, then 4s, then 8s, doubling each time, capped at some maximum, with <b>jitter</b> (random noise) added so all your instances don't retry in synchronized waves:</p>
+
+<pre><code>import random, time
+
+def call_with_backoff(func, max_attempts=5, base=1.0, cap=30.0):
+    for attempt in range(max_attempts):
+        try:
+            return func()
+        except TransientError:
+            if attempt == max_attempts - 1:
+                raise
+            delay = min(cap, base * (2 ** attempt))
+            delay = delay * (0.5 + random.random())   # +/- 50% jitter
+            time.sleep(delay)</code></pre>
+
+<div class="warn">âš  GOTCHA â€” the retry storm. Without jitter, every client that failed at t=0 will retry at t=1, t=3, t=7, t=15. Your dependency sees traffic spikes at those exact seconds, gets sick again, and the cycle repeats. AWS's official retry guidance mandates jitter. In Orbit, when a Radar API call fails, use backoff with jitter â€” don't just wrap in a naive <code>while True: try: ... except: pass</code>.</div>
+
+<p>Server-side rate limiting is the other half: your service returns <code>429 Too Many Requests</code> with a <code>Retry-After: 30</code> header, and well-behaved clients wait 30 seconds. Common algorithms: token bucket (allows bursts), leaky bucket (smooths flow), sliding window (fair per-user quotas).</p>
+
+<h3>19. Circuit breakers â€” stop hammering dead services</h3>
+
+<div class="story">â–¸ THE STORY. Netflix engineers noticed that when one downstream service went sick, threads in the caller piled up waiting on timeouts. The whole app got slow because 5% of requests took 30 seconds. Their fix, released as Hystrix in 2012, was to borrow from electrical engineering: if a wire fails often enough, trip a breaker and stop trying for a while. Let the downstream heal in peace.</div>
+
+<p>A circuit breaker has three states:</p>
+
+<div class="diagram">
+                    failures &gt; threshold
+       [ CLOSED ]  ---------------------&gt;  [ OPEN ]
+        normal                              fail-fast
+        ^                                    |
+        |  probe succeeded         timeout   |
+        |                          expired   v
+       [ HALF-OPEN ]  &lt;----------------------
+        allow 1 test request
+</div>
+
+<ul>
+<li><b>CLOSED</b> â€” normal operation. Count failures.</li>
+<li><b>OPEN</b> â€” trip after N failures in a window. Fail fast â€” don't even call downstream, return an immediate error or cached fallback.</li>
+<li><b>HALF-OPEN</b> â€” after a cooldown (say 30s), let one probe request through. If it succeeds, close the breaker; if it fails, back to OPEN.</li>
+</ul>
+
+<p>Libraries: <b>Resilience4j</b> (JVM, Hystrix's spiritual successor), <b>Polly</b> (.NET â€” used by orbit-provisioner), <b>gobreaker</b> (Go), <b>pybreaker</b> (Python). Service meshes like Istio and Linkerd implement circuit breaking at the proxy layer so app code doesn't have to.</p>
+
+<h3>20. Blue-team security basics â€” the non-negotiables</h3>
+
+<div class="story">â–¸ THE STORY. Security is not a wall; it's an onion. Every layer that fails should be caught by the next one. The classic mistake â€” "we have a firewall so the internal API doesn't need auth" â€” assumes the perimeter is unbreakable. It isn't. The defensive posture is to assume every layer will be breached and design so a single failure doesn't cascade.</div>
+
+<p>The core principles a QA engineer should recognize in every design:</p>
+
+<ul>
+<li><b>Least privilege.</b> A service account gets the smallest permission set that lets it work. The Orbit <code>svc-pdsval-test</code> Jenkins token can trigger jobs but shouldn't own admin. If it's compromised, blast radius is limited.</li>
+<li><b>Defense in depth.</b> Multiple overlapping controls. Firewall + auth + input validation + audit log. Any one may fail; the combination shouldn't.</li>
+<li><b>Patch cadence.</b> Track CVEs against your dependencies. Dependabot, Snyk, Trivy, GitHub Advanced Security. High-severity CVEs get patched within days, not months. Orbit's release notes on Confluence PDS space call out patched CVEs by ID.</li>
+<li><b>MFA everywhere.</b> Every human account, every VPN, every code-signing key. TOTP (Google Authenticator, Authy) or hardware (YubiKey) â€” never SMS if you can avoid it, since SIM-swap attacks bypass it.</li>
+<li><b>No shared accounts.</b> If two humans use the same login, the audit log can't tell them apart, and revoking one revokes both. Service accounts have exactly one purpose and are documented in <code>.claude/knowledge/orbit-credentials.md</code>.</li>
+<li><b>Rotate secrets.</b> Tokens have expiry. When someone leaves the team, their access is revoked and any secret they touched is rotated. Vault-backed secrets (AWS Secrets Manager in Orbit's case) automate the rotation.</li>
+<li><b>Never log secrets.</b> Passwords, tokens, PII. Jenkins masks credentials bound via <code>withCredentials</code>, but <code>echo $env:GITHUB_PAT</code> in a stray debug line will leak it forever into the console log.</li>
+</ul>
+
+<div class="warn">âš  GOTCHA. The most common breach vector is not a zero-day â€” it's a leaked credential in a public GitHub repo, or a phishing email that harvests a session cookie, or a stale service account no one remembered to disable when the employee left. Boring hygiene beats exotic defense every time.</div>
+
+<div class="remember">â˜… REMEMBER. Security is a team sport with the QA engineer as a visible ally. When you validate a release, you're not just checking that features work â€” you're checking that new endpoints require auth, that error messages don't leak stack traces, that new dependencies don't ship with known CVEs. The <code>security-review</code> skill in this workspace is exactly this checklist automated.</div>
+

@@ -1,0 +1,78 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                ),
+            string(defaultValue: '', description: 'Orbit GUID', name: 'orbitGUID')
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"mlos3_latest",                   
+
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+
+		
+			newBuildfour = buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "2049",
+                         
+                 
+                        ]
+                )
+		
+		package_test = buildProfile.addOrbitPackage(
+                        [
+                                 project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "2049",
+                                packageNumber   : "1",
+                 
+                        ])
+			
+			def dxlOrbit = buildProfile.addOrbit([
+            project         : "DXL",
+            component       : "DXL-BROKER",
+            componentVersion: "6.0.4",
+            buildNumber     : "692",
+            jobType         : "Package",
+            packageNumber   : "1",
+            useExactMilestone: false,
+            files           : "*.rpm, Package_1/public/*.tar.gz, Package_1/libdxlclientjni/mlos/*.so, Package_1/DXLClientJava.zip",
+        ])
+
+         
+        }    
+       
+    }
+}

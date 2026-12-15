@@ -1,0 +1,9 @@
+[kubernetes_master_nodes]
+dev-k8s-master ansible_host=%MASTER_IP%
+
+[kubernetes_worker_nodes]
+dev-k8s-worker-0 ansible_host=%WORKER1_IP%
+
+[kubernetes:children]
+kubernetes_worker_nodes
+kubernetes_master_nodes

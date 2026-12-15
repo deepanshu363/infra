@@ -1,0 +1,21 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '0.0.0'
+env.DEBUGLEVEL = 3
+
+node('mlos3_latest') {
+    compile {
+        def result = orbit.triggerBuild(
+            'ProTeTo',
+            'GeneralTesting',
+            'child',
+            null,
+            null,
+            true,
+        )
+        def guid = result['orbitGUID']
+        log.info('ORBIT GUID')
+        log.info(guid)
+        log.info('RADAR RECORD')
+        log.info(radar.getBuildRecordByGUID(guid))
+    }
+}

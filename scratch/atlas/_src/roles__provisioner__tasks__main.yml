@@ -1,0 +1,34 @@
+﻿- name: Gather service facts
+  service_facts:
+
+- name: Ensure rabbitmq service is stopped and disabled
+  systemd:
+    name: rabbitmq
+    state: stopped
+    enabled: false
+  when:
+    - "'rabbitmq.service' in ansible_facts.services"
+    - "ansible_facts.services['rabbitmq.service']['status'] != 'not-found'"
+
+- name: Ensure provisioner service is stopped and disabled
+  systemd:
+    name: provisioner
+    state: stopped
+    enabled: false
+  when: "'provisioner.service' in ansible_facts.services"
+
+- name: Remove rabbitmq and provisioner service definitions
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/rabbitmq.service
+    - /etc/systemd/system/rabbitmq.env
+    - /etc/systemd/system/rabbitmq.service
+    - /etc/systemd/system/rabbitmq.env
+  register: unit_files
+
+- name: Reload systemd
+  systemd:
+    daemon_reload: true
+  when: unit_files.changed

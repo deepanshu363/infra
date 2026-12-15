@@ -1,0 +1,136 @@
+jenkins:
+  clouds:
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_gke"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "gke"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_GKE%
+      serverUrl: "%KUBERNETES_API_URL_GKE%"
+      templates:
+{% for template in templates if template.cluster == 'gke' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools:latest
+              command:
+              - sh
+              - -c
+              - cp -rp /usr/local/orbit/pypeline/. /shared-pypeline/
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /shared-pypeline }
+              resources:
+                requests: { cpu: "50m", memory: "64Mi" }
+            containers:
+            # jnlp is auto-injected by the Jenkins kubernetes plugin; we
+            # define it explicitly only to set resources.
+            - name: jnlp
+              resources:
+                requests: { cpu: "200m", memory: "256Mi", ephemeral-storage: "1Gi" }
+            - name: build-container
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /usr/local/orbit/pypeline }
+              resources:
+                requests: { cpu: "1", memory: "2Gi", ephemeral-storage: "5Gi" }
+            volumes:
+            - name: shared-pypeline
+              emptyDir: {}
+        yamlMergeStrategy: "override"
+{% endfor %}
+  - kubernetes:
+      containerCap: %KUBERNETES_CONTAINER_CAP%
+      credentialsId: "kubernetes_token_eks"
+      jenkinsUrl: "%JENKINS_URL_PLACEHOLDER%"
+      webSocket: true
+      maxRequestsPerHost: %KUBERNETES_MAX_REQUESTS_PER_HOST%
+      name: "eks"
+      namespace: "default"
+      serverCertificate: |
+        %KUBERNETES_SERVER_CERTIFICATE_EKS%
+      serverUrl: "%KUBERNETES_API_URL_EKS%"
+      templates:
+{% for template in templates if template.cluster == 'eks' %}
+      - containers:
+        - alwaysPullImage: true
+          args: "9999999"
+          command: "sleep"
+          image: "artifactory.trellix.com/orbit-docker-local/{{ template.image }}"
+          name: "build-container"
+          privileged: true
+          runAsUser: "1000"
+          workingDir: "/home/jenkins/agent"
+        activeDeadlineSeconds: 172800
+        envVars:
+        - envVar:
+            key: "no_proxy"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        - envVar:
+            key: "NO_PROXY"
+            value: ".corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1"
+        imagePullSecrets:
+        - name: "artifactorycred"
+        label: "kubernetes_agent {{ template.label }}"
+        name: "{{ template.label }}"
+        namespace: "default"
+        nodeSelector: "nodeType={{ template.node }}"
+        showRawYaml: false
+        yaml: |
+          apiVersion: v1
+          kind: Pod
+          spec:
+            initContainers:
+            - name: init-tools
+              image: artifactory.trellix.com/orbit-docker-local/orbit-slave/k8-init-tools-arm:latest
+              command:
+              - sh
+              - -c
+              - cp -rp /usr/local/orbit/pypeline/. /shared-pypeline/
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /shared-pypeline }
+              resources:
+                requests: { cpu: "50m", memory: "64Mi" }
+            containers:
+            - name: jnlp
+              resources:
+                requests: { cpu: "200m", memory: "256Mi", ephemeral-storage: "1Gi" }
+            - name: build-container
+              volumeMounts:
+              - { name: shared-pypeline, mountPath: /usr/local/orbit/pypeline }
+              resources:
+                requests: { cpu: "1", memory: "2Gi", ephemeral-storage: "5Gi" }
+            volumes:
+            - name: shared-pypeline
+              emptyDir: {}
+        yamlMergeStrategy: "override"
+{% endfor %}

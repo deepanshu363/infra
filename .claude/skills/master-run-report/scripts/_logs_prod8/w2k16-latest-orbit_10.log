@@ -1,0 +1,2000 @@
+﻿DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Add Artifactory", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (AWS SHA2 Signing Test)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[07:58:53.471] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:58:53.629] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-862498-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-862498-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-862498-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-862498-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "AWS SHA2 Signing Test", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:58:55.415] INFO [stage()] Running AWS SHA2 Signing Test commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[07:58:55.498] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:58:55.669] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-627560-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-627560-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-627560-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-627560-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:58:57.395] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[07:58:57.407] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]
+[Pipeline] echo
+[07:58:57.419] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/digitalsign/
+[Pipeline] echo
+[07:58:57.431] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[07:58:57.443] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[07:58:57.456] DEBUG [artifacts.download()] [target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[07:58:57.522] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, flat:true, recursive:true]
+[Pipeline] echo
+[07:58:57.534] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cab
+[Pipeline] echo
+[07:58:57.547] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cat
+[Pipeline] echo
+[07:58:57.559] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.com
+[Pipeline] echo
+[07:58:57.571] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.dll
+[Pipeline] echo
+[07:58:57.583] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.exe
+[Pipeline] echo
+[07:58:57.597] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.msi
+[Pipeline] echo
+[07:58:57.609] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.ps1
+[Pipeline] echo
+[07:58:57.622] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.psm1
+[Pipeline] echo
+[07:58:57.634] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.sys
+[Pipeline] echo
+[07:58:57.646] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cat","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.com","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.dll","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.msi","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.ps1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.psm1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.sys","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"}]}
+[Pipeline] echo
+[07:58:57.659] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cab'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cat'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cat' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cat'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.com'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.com' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.com'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.dll'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.dll' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.dll'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.exe' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.msi'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.msi' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.msi'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.ps1'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.ps1' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.ps1'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+[Pipeline] echo
+[07:59:00.772] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[07:59:00.843] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:00.985] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-971104-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-971104-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.psm1'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.psm1' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.psm1'
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+Downloading 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.sys'...
+Successfully downloaded 'isecg-test-appbuild-local/sign_testfiles/digitalsign/test.sys' to 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.sys'
+Finished resolving Build Info published dependencies.
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-971104-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-971104-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2065518, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/digitalsign/", "Files": ["test.cab", "test.cat", "test.com", "test.dll", "test.exe", "test.msi", "test.ps1", "test.psm1", "test.sys"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:59:02.763] DEBUG [signing()] [files:[test.exe], type:sha2]
+[Pipeline] echo
+[07:59:02.795] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:02.933] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-958664-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-958664-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-958664-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-958664-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "sha2", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=sha2&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:59:04.647] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_792C9'.
+[Pipeline] echo
+[07:59:04.668] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of %RADAR_TOKEN% or %SIGNING_SERVER_PASS% or %SIGNING_SERVICE_PASSWORD%
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:04.775] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, prod, sign-file, -b, 2065518, -c, Musarubra_792C9, -t, sha2, -n, 2529253, -f, test.exe]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "signing" "-E" "prod" "sign-file" "-b" "2065518" "-c" "Musarubra_792C9" "-t" "sha2" "-n" "2529253" "-f" "test.exe" 
+DEBUG:orbit-pypeline:Checking if location exists and is a file: test.exe
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=sha2
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=sha2 HTTP/1.1" 200 None
+INFO:orbit-pypeline:Creating signing request for test.exe using sha2 signing with the Musarubra_792C9 certificate.
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): 69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com:443
+ERROR:orbit-pypeline:An issue occurred while signing from orbit-pypeline
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 174, in _new_conn
+    conn = connection.create_connection(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 95, in create_connection
+    raise err
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 85, in create_connection
+    sock.connect(sa)
+TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 716, in urlopen
+    httplib_response = self._make_request(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 404, in _make_request
+    self._validate_conn(conn)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 1061, in _validate_conn
+    conn.connect()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 363, in connect
+    self.sock = conn = self._new_conn()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 186, in _new_conn
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000001D140B6DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 486, in send
+    resp = conn.urlopen(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 802, in urlopen
+    retries = retries.increment(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\retry.py", line 594, in increment
+    raise MaxRetryError(_pool, url, error or ResponseError(cause))
+urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001D140B6DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\__main__.py", line 5, in <module>
+    main.main()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\main.py", line 71, in main
+    func(vars(args))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 119, in main
+    raise e
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 108, in main
+    cloud_sign(args)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 71, in cloud_sign
+    created_request = signer.create_signing_request(args["Sign_Type"], args["Sign_Cert"], args['Files'], args['BuildRecordId'], args['Build_Node'], args["Remove_Existing_Signatures"])
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\common\signer.py", line 162, in create_signing_request
+    create_response = requests.put(url, proxies=no_proxy(), headers=headers, json=body, verify=True, auth=HTTPBasicAuth(username, password))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 130, in put
+    return request("put", url, data=data, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 59, in request
+    return session.request(method=method, url=url, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 703, in send
+    r = adapter.send(request, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 519, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001D140B6DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+--- [FAILURE IN AWS SHA2 Signing Test] ---
+[Pipeline] echo
+Error: script returned exit code 1
+[Pipeline] echo
+Waiting 20 seconds before retry...
+[Pipeline] sleep
+Sleeping for 20 sec
+[Pipeline] }
+ERROR: script returned exit code 1
+Retrying
+[Pipeline] {
+[Pipeline] echo
+[07:59:49.607] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:49.747] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-036955-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-036955-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-036955-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-036955-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:59:51.477] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[07:59:51.491] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]
+[Pipeline] echo
+[07:59:51.503] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/digitalsign/
+[Pipeline] echo
+[07:59:51.516] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[07:59:51.528] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[07:59:51.541] DEBUG [artifacts.download()] [target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[07:59:51.598] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, flat:true, recursive:true]
+[Pipeline] echo
+[07:59:51.611] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cab
+[Pipeline] echo
+[07:59:51.625] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cat
+[Pipeline] echo
+[07:59:51.636] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.com
+[Pipeline] echo
+[07:59:51.648] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.dll
+[Pipeline] echo
+[07:59:51.659] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.exe
+[Pipeline] echo
+[07:59:51.671] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.msi
+[Pipeline] echo
+[07:59:51.683] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.ps1
+[Pipeline] echo
+[07:59:51.695] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.psm1
+[Pipeline] echo
+[07:59:51.707] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.sys
+[Pipeline] echo
+[07:59:51.719] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cat","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.com","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.dll","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.msi","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.ps1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.psm1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.sys","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"}]}
+[Pipeline] echo
+[07:59:51.731] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cab' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cat' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.com' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.dll' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.exe' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+[Pipeline] echo
+[07:59:53.540] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[07:59:53.619] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:53.760] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-814945-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-814945-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.msi' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.ps1' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.psm1' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.sys' exists locally.
+Finished resolving Build Info published dependencies.
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-814945-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-814945-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2065518, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/digitalsign/", "Files": ["test.cab", "test.cat", "test.com", "test.dll", "test.exe", "test.msi", "test.ps1", "test.psm1", "test.sys"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:59:55.496] DEBUG [signing()] [files:[test.exe], type:sha2]
+[Pipeline] echo
+[07:59:55.524] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:55.668] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-701050-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-701050-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-701050-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-701050-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "sha2", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=sha2&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[07:59:57.390] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_792C9'.
+[Pipeline] echo
+[07:59:57.414] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of %RADAR_TOKEN% or %SIGNING_SERVER_PASS% or %SIGNING_SERVICE_PASSWORD%
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[07:59:57.520] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, prod, sign-file, -b, 2065518, -c, Musarubra_792C9, -t, sha2, -n, 2529253, -f, test.exe]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "signing" "-E" "prod" "sign-file" "-b" "2065518" "-c" "Musarubra_792C9" "-t" "sha2" "-n" "2529253" "-f" "test.exe" 
+DEBUG:orbit-pypeline:Checking if location exists and is a file: test.exe
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=sha2
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=sha2 HTTP/1.1" 200 None
+INFO:orbit-pypeline:Creating signing request for test.exe using sha2 signing with the Musarubra_792C9 certificate.
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): 69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com:443
+ERROR:orbit-pypeline:An issue occurred while signing from orbit-pypeline
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 174, in _new_conn
+    conn = connection.create_connection(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 95, in create_connection
+    raise err
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 85, in create_connection
+    sock.connect(sa)
+TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 716, in urlopen
+    httplib_response = self._make_request(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 404, in _make_request
+    self._validate_conn(conn)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 1061, in _validate_conn
+    conn.connect()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 363, in connect
+    self.sock = conn = self._new_conn()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 186, in _new_conn
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000002642E6DDBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 486, in send
+    resp = conn.urlopen(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 802, in urlopen
+    retries = retries.increment(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\retry.py", line 594, in increment
+    raise MaxRetryError(_pool, url, error or ResponseError(cause))
+urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000002642E6DDBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\__main__.py", line 5, in <module>
+    main.main()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\main.py", line 71, in main
+    func(vars(args))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 119, in main
+    raise e
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 108, in main
+    cloud_sign(args)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 71, in cloud_sign
+    created_request = signer.create_signing_request(args["Sign_Type"], args["Sign_Cert"], args['Files'], args['BuildRecordId'], args['Build_Node'], args["Remove_Existing_Signatures"])
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\common\signer.py", line 162, in create_signing_request
+    create_response = requests.put(url, proxies=no_proxy(), headers=headers, json=body, verify=True, auth=HTTPBasicAuth(username, password))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 130, in put
+    return request("put", url, data=data, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 59, in request
+    return session.request(method=method, url=url, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 703, in send
+    r = adapter.send(request, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 519, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000002642E6DDBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+--- [FAILURE IN AWS SHA2 Signing Test] ---
+[Pipeline] echo
+Error: script returned exit code 1
+[Pipeline] echo
+Waiting 20 seconds before retry...
+[Pipeline] sleep
+Sleeping for 20 sec
+[Pipeline] }
+ERROR: script returned exit code 1
+Retrying
+[Pipeline] {
+[Pipeline] echo
+[08:00:42.312] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:00:42.448] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-468782-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-468782-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-468782-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-468782-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:00:44.193] DEBUG [orbitbuild.downloadFromArtifactory()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory]
+[Pipeline] echo
+[08:00:44.204] DEBUG [utils.isNullOrEmptyInMap()] key = files, value = [test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]
+[Pipeline] echo
+[08:00:44.214] DEBUG [utils.isNullOrEmptyInMap()] key = root, value = isecg-test-appbuild-local/sign_testfiles/digitalsign/
+[Pipeline] echo
+[08:00:44.225] DEBUG [utils.isNullOrEmptyInMap()] key = credentialsId, value = artifactory_trellix_cred
+[Pipeline] echo
+[08:00:44.236] DEBUG [utils.isNullOrEmptyInMap()] key = url, value = https://artifactory.trellix.com/artifactory
+[Pipeline] echo
+[08:00:44.247] DEBUG [artifacts.download()] [target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, credentialsId:artifactory_trellix_cred, url:https://artifactory.trellix.com/artifactory, files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys]]
+[Pipeline] newArtifactoryServer
+[Pipeline] timeout
+Timeout set to expire in 1 hr 30 min
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+[08:00:44.305] DEBUG [artifacts.createArtifactoryDownloadSpec()] [files:[test.cab, test.cat, test.com, test.dll, test.exe, test.msi, test.ps1, test.psm1, test.sys], root:isecg-test-appbuild-local/sign_testfiles/digitalsign/, target:E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit, flat:true, recursive:true]
+[Pipeline] echo
+[08:00:44.316] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cab
+[Pipeline] echo
+[08:00:44.327] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.cat
+[Pipeline] echo
+[08:00:44.338] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.com
+[Pipeline] echo
+[08:00:44.349] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.dll
+[Pipeline] echo
+[08:00:44.359] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.exe
+[Pipeline] echo
+[08:00:44.370] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.msi
+[Pipeline] echo
+[08:00:44.380] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.ps1
+[Pipeline] echo
+[08:00:44.390] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.psm1
+[Pipeline] echo
+[08:00:44.401] DEBUG [artifacts.createArtifactoryDownloadSpec()] test.sys
+[Pipeline] echo
+[08:00:44.411] INFO [artifacts.createArtifactoryDownloadSpec()] Created downloadSpec  = {"files" :[{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cat","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.com","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.dll","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.exe","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.msi","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.ps1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.psm1","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"},{"pattern": "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.sys","recursive": "true","target":"E:/workspace/ProTeTo/NPS_Tests/w2k16-latest-orbit/","flat": "true"}]}
+[Pipeline] echo
+[08:00:44.422] INFO [artifacts.download()] Begin download of artifacts
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cab' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.cat' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.com' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.dll' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.exe' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+[Pipeline] echo
+[08:00:46.161] INFO [artifacts.download()] Artifacts downloaded
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[08:00:46.239] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:00:46.385] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-042857-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-042857-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.msi' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.ps1' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.psm1' exists locally.
+Finished resolving Build Info published dependencies.
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\test.sys' exists locally.
+Finished resolving Build Info published dependencies.
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-042857-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-042857-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/bom/ArtifactoryDependency", "token": "orbit_radar_cred", "json": {"BuildRecordId": 2065518, "ArtifactoryInstanceName": "TRELLIX_PROD", "Root": "isecg-test-appbuild-local/sign_testfiles/digitalsign/", "Files": ["test.cab", "test.cat", "test.com", "test.dll", "test.exe", "test.msi", "test.ps1", "test.psm1", "test.sys"]}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/bom/ArtifactoryDependency HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:00:48.115] DEBUG [signing()] [files:[test.exe], type:sha2]
+[Pipeline] echo
+[08:00:48.147] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:00:48.285] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-769914-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-769914-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-769914-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-769914-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "sha2", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=sha2&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:00:50.007] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_792C9'.
+[Pipeline] echo
+[08:00:50.026] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of %RADAR_TOKEN% or %SIGNING_SERVER_PASS% or %SIGNING_SERVICE_PASSWORD%
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[08:00:50.136] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, prod, sign-file, -b, 2065518, -c, Musarubra_792C9, -t, sha2, -n, 2529253, -f, test.exe]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "signing" "-E" "prod" "sign-file" "-b" "2065518" "-c" "Musarubra_792C9" "-t" "sha2" "-n" "2529253" "-f" "test.exe" 
+DEBUG:orbit-pypeline:Checking if location exists and is a file: test.exe
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=sha2
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=sha2 HTTP/1.1" 200 None
+INFO:orbit-pypeline:Creating signing request for test.exe using sha2 signing with the Musarubra_792C9 certificate.
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): 69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com:443
+ERROR:orbit-pypeline:An issue occurred while signing from orbit-pypeline
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 174, in _new_conn
+    conn = connection.create_connection(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 95, in create_connection
+    raise err
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\connection.py", line 85, in create_connection
+    sock.connect(sa)
+TimeoutError: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 716, in urlopen
+    httplib_response = self._make_request(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 404, in _make_request
+    self._validate_conn(conn)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 1061, in _validate_conn
+    conn.connect()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 363, in connect
+    self.sock = conn = self._new_conn()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connection.py", line 186, in _new_conn
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: <urllib3.connection.HTTPSConnection object at 0x000001B9D966DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 486, in send
+    resp = conn.urlopen(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\connectionpool.py", line 802, in urlopen
+    retries = retries.increment(
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\urllib3\util\retry.py", line 594, in increment
+    raise MaxRetryError(_pool, url, error or ResponseError(cause))
+urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001B9D966DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "c:\Tools\orbit-pypeline\Python3\lib\runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\__main__.py", line 5, in <module>
+    main.main()
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\main.py", line 71, in main
+    func(vars(args))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 119, in main
+    raise e
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 108, in main
+    cloud_sign(args)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\signers\sign_file.py", line 71, in cloud_sign
+    created_request = signer.create_signing_request(args["Sign_Type"], args["Sign_Cert"], args['Files'], args['BuildRecordId'], args['Build_Node'], args["Remove_Existing_Signatures"])
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\orbit_pypeline\lib\signing\common\signer.py", line 162, in create_signing_request
+    create_response = requests.put(url, proxies=no_proxy(), headers=headers, json=body, verify=True, auth=HTTPBasicAuth(username, password))
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 130, in put
+    return request("put", url, data=data, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\api.py", line 59, in request
+    return session.request(method=method, url=url, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\sessions.py", line 703, in send
+    r = adapter.send(request, **kwargs)
+  File "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\.orbit\venvs\2.15.0.1\lib\site-packages\requests\adapters.py", line 519, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPSConnectionPool(host='69xsb7z4nj-vpce-064b07ecdfd28c11d.execute-api.us-west-2.amazonaws.com', port=443): Max retries exceeded with url: /prod/create/new/sha2/Musarubra_792C9 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x000001B9D966DBE0>: Failed to establish a new connection: [WinError 10060] A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'))
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+--- [FAILURE IN AWS SHA2 Signing Test] ---
+[Pipeline] echo
+Error: script returned exit code 1
+[Pipeline] echo
+Waiting 20 seconds before retry...
+[Pipeline] sleep
+Sleeping for 20 sec
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+ERROR: Stage AWS SHA2 Signing Test failed
+ERROR: script returned exit code 1
+Setting overall build result to FAILURE
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: AWS SHA2 Signing Test [FAILURE]
+[Pipeline] echo
+DURATION: 159.497 seconds
+[Pipeline] echo
+REASON  : script returned exit code 1
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[08:01:34.979] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:35.116] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-864695-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-864695-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-864695-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-864695-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "AWS SHA2 Signing Test", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Mac OSX Signing)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[08:01:36.977] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:37.126] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-735910-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-735910-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-735910-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-735910-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Mac OSX Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:01:38.857] INFO [stage()] Running Mac OSX Signing commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+Skipping Mac OSX Signing — only runs on Mac/OSX nodes (current: w2k16-latest-orbit)
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Mac OSX Signing [SUCCESS]
+[Pipeline] echo
+DURATION: 0.092 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[08:01:39.008] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:39.149] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-478707-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-478707-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-478707-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-478707-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Mac OSX Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Android Signing)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[08:01:41.034] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:41.182] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-294500-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-294500-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-294500-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-294500-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Android Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:01:42.906] INFO [stage()] Running Android Signing commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] getArtifactoryServer
+[Pipeline] newBuildInfo
+[Pipeline] artifactoryDownload
+[Pipeline] echo
+[08:01:43.932] WARN [deprecated()] [DEPRECATED] Method signing.androidSign() is deprecated. Please see https://docs.orbit.corp.entsec.com/orbit/ for alternatives.
+[Pipeline] echo
+[08:01:43.945] DEBUG [signing()] [certificate:null, configuration:null, files:[SecureAssist-release-unsigned.apk], type:android_sign]
+[Pipeline] echo
+[08:01:43.973] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:44.112] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-438789-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-438789-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+Searching for artifacts...
+Found 1 artifacts.
+Beginning to resolve Build Info published dependencies.
+The file 'E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\SecureAssist-release-unsigned.apk' exists locally.
+Finished resolving Build Info published dependencies.
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-438789-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-438789-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Signing/Config", "token": "orbit_radar_cred", "params": {"Type": "android_sign", "Config": "current"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/Signing/Config?Type=android_sign&Config=current HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:01:45.832] INFO [signing()] Resolved signing configuration to certificate with name 'Musarubra_42F2C'.
+[Pipeline] echo
+[08:01:45.848] DEBUG [utils.getBuildNodeID()] Getting build node id...
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] withCredentials
+Masking supported pattern matches of %RADAR_TOKEN% or %SIGNING_SERVER_PASS% or %SIGNING_SERVICE_PASSWORD%
+[Pipeline] {
+[Pipeline] isUnix
+Did you forget the `def` keyword? pypeline seems to be setting a field named commands (to a value of type ArrayList) which could lead to memory leaks or other issues.
+[Pipeline] timeout
+Timeout set to expire in 1 hr 0 min
+[Pipeline] {
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:45.948] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [signing, -E, prod, sign-file, -b, 2065518, -c, Musarubra_42F2C, -t, android_sign, -n, 2529253, -f, SecureAssist-release-unsigned.apk]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "signing" "-E" "prod" "sign-file" "-b" "2065518" "-c" "Musarubra_42F2C" "-t" "android_sign" "-n" "2529253" "-f" "SecureAssist-release-unsigned.apk" 
+DEBUG:orbit-pypeline:Checking if location exists and is a file: SecureAssist-release-unsigned.apk
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to signing/service?Type=android_sign
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/signing/service?Type=android_sign HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to build/buildrecord
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/build/buildrecord?buildRecordId=2065518 HTTP/1.1" 200 None
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): fastsigningsvr.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "POST /token HTTP/1.1" 200 182
+INFO:orbit-pypeline:Submitting file 'SecureAssist-release-unsigned.apk' for signing.
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "POST /signFile?sign_cert=Musarubra_42F2C&sign_type=android_sign&host_name=ORBITW2K16L&environment=prod&build_record_id=2065518 HTTP/1.1" 202 109
+INFO:orbit-pypeline:Submitted file 'SecureAssist-release-unsigned.apk' for signing with id 'win32680f2ac83ca04184a8748cbdb8937c37'.
+DEBUG:orbit-pypeline:Signing client timeout is 900 seconds.
+DEBUG:orbit-pypeline:Checking status of file with id 'win32680f2ac83ca04184a8748cbdb8937c37' from signing server.
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "GET /getSignStatus?request_id=win32680f2ac83ca04184a8748cbdb8937c37 HTTP/1.1" 200 83
+DEBUG:orbit-pypeline:Request with id win32680f2ac83ca04184a8748cbdb8937c37 is at status 'UNDER_PROCESS'...
+DEBUG:orbit-pypeline:Checking status of file with id 'win32680f2ac83ca04184a8748cbdb8937c37' from signing server.
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "GET /getSignStatus?request_id=win32680f2ac83ca04184a8748cbdb8937c37 HTTP/1.1" 200 252
+INFO:orbit-pypeline:Retrieving file with id 'win32680f2ac83ca04184a8748cbdb8937c37' from signing server.
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "GET /getFile?request_id=win32680f2ac83ca04184a8748cbdb8937c37 HTTP/1.1" 200 1596065
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): fastsigningsvr.corp.entsec.com:4567
+DEBUG:urllib3.connectionpool:https://fastsigningsvr.corp.entsec.com:4567 "GET /checksum?request_id=win32680f2ac83ca04184a8748cbdb8937c37 HTTP/1.1" 200 102
+DEBUG:orbit-pypeline:Successfully validated the checksum of the downloaded file.
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar POST request to buildsigning/create
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/buildsigning/create HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Android Signing [SUCCESS]
+[Pipeline] echo
+DURATION: 16.84 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[08:01:59.803] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:01:59.941] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-634545-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-634545-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-634545-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-634545-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Android Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Linux Kernel Signing)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[08:02:01.793] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:01.928] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-965064-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-965064-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-965064-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-965064-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Linux Kernel Signing", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:02:03.656] INFO [stage()] Running Linux Kernel Signing commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] echo
+Skipping Linux Kernel Signing — only runs on Linux nodes (current: w2k16-latest-orbit)
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Linux Kernel Signing [SUCCESS]
+[Pipeline] echo
+DURATION: 0.099 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[08:02:03.812] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:03.954] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-064341-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-064341-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-064341-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-064341-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Linux Kernel Signing", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Add Orbit)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[08:02:05.816] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:05.978] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-181868-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-181868-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-181868-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-181868-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Add Orbit", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:02:07.695] INFO [stage()] Running Add Orbit commands
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+FINISHED STAGE: Add Orbit [SUCCESS]
+[Pipeline] echo
+DURATION: 0.09 seconds
+[Pipeline] echo
+--------------------------------------------------------
+[Pipeline] echo
+[08:02:07.852] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:08.002] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-385039-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-385039-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-385039-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-385039-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Add Orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] echo
+[08:02:09.823] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:09.959] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-888757-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-888757-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-888757-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-888757-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Testing started on w2k16-latest-orbit", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] timeout
+Timeout set to expire in 5 hr 0 min
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Summary)
+[Pipeline] catchError
+[Pipeline] {
+[Pipeline] echo
+[08:02:11.834] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:11.980] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-889299-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-889299-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-889299-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-889299-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Summary", "StepResult": "IN_PROGRESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:02:13.706] INFO [stage()] Running Summary commands
+[Pipeline] echo
+======================================================
+[Pipeline] echo
+  STAGE RESULTS SUMMARY  (9 passed / 1 failed / 10 run of 10 total)
+[Pipeline] echo
+======================================================
+[Pipeline] echo
+  [SUCCESS] Build KPI                   21.9s
+[Pipeline] echo
+  [SUCCESS] QwietAI                      0.1s
+[Pipeline] echo
+  [SUCCESS] Add Git                     13.2s
+[Pipeline] echo
+  [SUCCESS] Visual Studio                0.1s
+[Pipeline] echo
+  [SUCCESS] Add Artifactory             16.1s
+[Pipeline] echo
+  [FAILURE] AWS SHA2 Signing Test      159.5s
+[Pipeline] echo
+  [SUCCESS] Mac OSX Signing              0.1s
+[Pipeline] echo
+  [SUCCESS] Android Signing             16.8s
+[Pipeline] echo
+  [SUCCESS] Linux Kernel Signing         0.1s
+[Pipeline] echo
+  [SUCCESS] Add Orbit                    0.1s
+[Pipeline] echo
+------------------------------------------------------
+[Pipeline] echo
+  FAILURE REASONS
+[Pipeline] echo
+------------------------------------------------------
+[Pipeline] echo
+  - AWS SHA2 Signing Test: script returned exit code 1
+[Pipeline] echo
+======================================================
+[Pipeline] echo
+Overall build result: FAILURE (1 stage(s) failed; see reasons above).
+[Pipeline] echo
+[08:02:13.902] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:14.040] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-160223-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-160223-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-160223-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-160223-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildStep", "token": "orbit_radar_cred", "json": {"BuildRecordID": 2065518, "StepName": "Summary", "StepResult": "SUCCESS"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildStep HTTP/1.1" 204 0
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // catchError
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // wrap
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] echo
+[08:02:16.013] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[08:02:16.090] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-197258-request.json, --response-file, /tmp/http-197258-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildMilestone", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2065518, "BuildMilestone": "BUILD failed", "Username": "svcacct-orbit-build", "Comment": "Build has failed"}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildMilestone HTTP/1.1" 200 None
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:02:16.645] DEBUG [notify.notifyBuild()] Args passed to notifyBuild : 
+[buildStatus:failed]
+[Pipeline] echo
+[08:02:16.656] DEBUG [notify.notifyBuild()] Using default templateLocation 
+[Pipeline] echo
+[08:02:16.671] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] echo
+[08:02:16.683] DEBUG [notify.notifyBuild()] email_DL: null
+[Pipeline] libraryResource
+[Pipeline] echo
+[08:02:16.704] DEBUG [notify.notifyBuild()] Set failed or started notification
+[Pipeline] echo
+[08:02:16.716] DEBUG [notify.notifyBuild()] subject: FAILED: NPS_Tests:w2k16-latest-orbit 0.0.1 [123561]
+[Pipeline] writeFile
+[Pipeline] echo
+[08:02:16.757] DEBUG [notify.notifyBuild()] failNotify: true
+[Pipeline] echo
+[08:02:16.768] DEBUG [notify.notifyBuild()] startNotify: false
+[Pipeline] echo
+[08:02:16.780] DEBUG [notify.notifyBuild()] successNotify: false
+[Pipeline] echo
+[08:02:16.790] DEBUG [notify.notifyBuild()] buildStatus: FAILED
+[Pipeline] echo
+[08:02:16.801] DEBUG [notify.notifyBuild()] sendNotification
+[Pipeline] echo
+[08:02:16.811] DEBUG [notify.notifyBuild()] E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\notifyEmail.html.template
+[Pipeline] echo
+[08:02:16.822] DEBUG [notify.notifyBuild()] notifyBuild templateFile = E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit\notifyEmail.html.template
+[Pipeline] readFile
+[Pipeline] emailext
+Request made to compress build log
+Sending email to: null
+Could not be sent to the following addresses: null
+[Pipeline] echo
+Build notification sent
+[Pipeline] echo
+[08:02:17.638] INFO [request()] Performing HTTP POST request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] echo
+[08:02:17.714] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [http, --request-file, /tmp/http-099285-request.json, --response-file, /tmp/http-099285-response.json]
+[Pipeline] echo
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildResult", "token": "orbit_radar_cred", "master": true, "json": {"BuildRecordID": 2065518, "BuildResult": "FAILED", "BuildComment": null}, "method": "POST", "user": "", "headers": {"Authorization": "Bearer ****"}, "params": {}, "data": null, "fail": true}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "POST /v1/api/Build/BuildResult HTTP/1.1" 204 0
+
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] echo
+[08:02:18.278] DEBUG [utils.splitJenkinsJobName()] Product : ProTeTo
+[Pipeline] echo
+[08:02:18.291] DEBUG [utils.splitJenkinsJobName()] Component : NPS_Tests
+[Pipeline] echo
+[08:02:18.302] DEBUG [utils.splitJenkinsJobName()] Component Version : 0.0.1
+[Pipeline] getArtifactoryServer
+[Pipeline] echo
+[08:02:18.378] INFO [request()] Performing HTTP GET request to 'https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName'.
+[Pipeline] withCredentials
+Masking supported pattern matches of %REQUEST_TOKEN%
+[Pipeline] {
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] timeout
+Timeout set to expire in 3 min 0 sec
+[Pipeline] {
+[Pipeline] writeJSON
+[Pipeline] isUnix
+[Pipeline] echo
+[08:02:18.524] INFO [pypeline.executeOnNode()] Executing orbit pypeline: [http, --request-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-343991-request.json, --response-file, E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-343991-response.json]
+[Pipeline] withCredentials
+Masking supported pattern matches of %ORBIT_PYPELINE_ARTIFACTORY_PASSWORD%
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] bat
+[Pipeline] bat
+
+E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit>C:\\Tools\\orbit-pypeline\\orbit.cmd "-L" "DEBUG" "http" "--request-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-343991-request.json" "--response-file" "E:\workspace\ProTeTo\NPS_Tests\w2k16-latest-orbit/.orbit/http-343991-response.json" 
+DEBUG:orbit-pypeline:HTTP request options: {"url": "https://radar.orbit.corp.entsec.com:8080/v1/api/ArtifactoryInstance/getByName", "token": "orbit_radar_cred", "params": {"name": "TRELLIX_PROD"}, "method": "GET", "user": "", "headers": {"Authorization": "Bearer ****"}, "json": null, "data": null, "fail": true, "master": false}
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/ArtifactoryInstance/getByName?name=TRELLIX_PROD HTTP/1.1" 200 None
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] readJSON
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] retry
+[Pipeline] {
+[Pipeline] build
+Scheduling project: ADMIN » uploadConsoleTextToArtifactory
+[Pipeline] }
+[Pipeline] // retry
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] echo
+[08:02:20.326] DEBUG [node()] Finally block of provision node
+[Pipeline] echo
+[08:02:20.339] INFO [node()] CDA Node clean up actions
+[Pipeline] echo
+[08:02:20.351] INFO [node()] Freeing the lease in NPS and removing build node from Jenkins.
+[Pipeline] withCredentials
+Masking supported pattern matches of $CDA_PASSWORD or $RADAR_TOKEN
+[Pipeline] {
+[Pipeline] echo
+[08:02:20.391] INFO [pypeline.executeOnJenkinsServer()] Executing orbit pypeline: [nps, -E, prod, release-node, --job-guid, c5428be2-a5fa-492f-8aa2-daafbcb70148]
+[Pipeline] echo
+INFO:orbit-pypeline:Releasing pod...
+DEBUG:orbit-pypeline:Loaded authentication token from RADAR_TOKEN env var
+DEBUG:orbit-pypeline:Making Radar GET request to buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): radar.orbit.corp.entsec.com:8080
+DEBUG:urllib3.connectionpool:https://radar.orbit.corp.entsec.com:8080 "GET /v1/api/buildconfiguration/GetValuesForGroup?group=ORBIT_PYPELINE HTTP/1.1" 200 None
+DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): eportal.corp.entsec.com:443
+DEBUG:urllib3.connectionpool:https://eportal.corp.entsec.com:443 "GET /Services/Provisioning/CDAAPI/freeLease?jobGuid=c5428be2-a5fa-492f-8aa2-daafbcb70148 HTTP/1.1" 200 52
+
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // timeout
+[Pipeline] End of Pipeline
+Finished: FAILURE
+

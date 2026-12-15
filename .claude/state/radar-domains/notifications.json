@@ -1,0 +1,634 @@
+﻿{
+    "domain":  "Notifications, Webhooks, Events",
+    "summary":  "Radar\u0027s event surface is dramatically smaller than its name suggests. There is NO event bus, NO SignalR/SSE, NO long-poll endpoint, NO Slack/Google Chat/Teams integration, and NO generic outbound webhook framework. The single emit channel is SMTP email, routed via a thin `INotificationService -\u003e IEmailService -\u003e ISmtpService` pipeline that loads a Liquid template by name and sends to ONE pre-subscribed `Email` field per `(ProductId, NotificationId)` row. Notifications are fired synchronously from a handful of hard-coded call sites (the milestone Action chain `Notify`/`TriggerJob`, plus controller-level rename/delete handlers in Product/Component/DockerImage/JobTriggerConfig). Inbound webhook surface is also tiny: `BuildSystemJob/WebhookJobTrigger` (token-free, decodes raw body via `BackendHelper.GetParameters`), `BuildSystemJob/Trigger`, `Membership/SSOCallback`, and the implicit \"scan-tool POSTs results\" pattern on Coverity/Protex/QwietAi/VerDir/CodeCoverage/Test/InterOp/AvScan controllers (all still require JWT). The only queryable build-side event stream is `BuildLog` (per-build append-only log accessed via `GET /Build/Logs?buildRecordId=`); for milestone progression history use `GET /Build/BuildMilestoneHistory` which returns `BuildMilestonesRecord` rows with attached `BuildMilestonesAction` execution results — this is the closest thing Radar has to an \"event stream\" and is the right primitive for any MCP `subscribe_to_build` long-poll tool.",
+    "entities":  [
+                     {
+                         "name":  "Notification",
+                         "purpose":  "Catalog row defining a notification template + subject. NOT an instance — instances do not persist; an email goes out then disappears. Lookup keys: Id (int) AND Name (unique varchar(30)). Hard-coded names referenced in code: \u0027Milestone Change\u0027, \u0027Trigger Job Failure\u0027, \u0027Component Name Change\u0027, \u0027Product Name Change\u0027, \u0027Docker Config Change\u0027, \u0027Docker Config Deleted\u0027, \u0027Delete job trigger config\u0027. Rows are NOT seeded by EF migrations — must be inserted by DB restore / manual seed.",
+                         "source_file":  "RadarBackend/Models/Entities/Notification.cs:1-48",
+                         "key_fields":  [
+                                            "Id (PK int)",
+                                            "Name (unique varchar 30)",
+                                            "Description (varchar 100)",
+                                            "Subject (varchar 100)",
+                                            "TemplateName (varchar 100) — basename of file under EmailTemplates/\u003cTemplateName\u003e.liquid",
+                                            "CreatedBy/On, UpdatedBy/On"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "Created out-of-band (DB restore). No CRUD controller endpoint exposes Notification create/update/delete in this repo. Read via NotificationRepository.GetNotification(int)/(string).",
+                         "foreign_keys":  [
+                                              "CreatedBy -\u003e User.Id",
+                                              "UpdatedBy -\u003e User.Id"
+                                          ]
+                     },
+                     {
+                         "name":  "Subscription",
+                         "purpose":  "Per-product opt-in to a Notification. Composite PK (NotificationId, ProductId). A single Email string per row — supports multiple recipients only by commas/spaces in that one string (parsed by EmailService.EmailsAsArray). Setting Email=null/empty via NotificationController/Subscription POST = unsubscribe (row deleted).",
+                         "source_file":  "RadarBackend/Models/Entities/Subscription.cs:1-47",
+                         "key_fields":  [
+                                            "NotificationId (PK FK)",
+                                            "ProductId (PK FK)",
+                                            "Email (varchar 255, comma/space-separated recipient list)",
+                                            "CreatedBy/On, UpdatedBy/On"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "Created/updated/deleted exclusively through NotificationController.Subscription (POST /api/Notification/Subscription) — NotificationRepository.ManageSubscription branches on (exists?, emailEmpty?) to insert/update/delete.",
+                         "foreign_keys":  [
+                                              "NotificationId -\u003e Notification.Id",
+                                              "ProductId -\u003e Product.ProductId"
+                                          ]
+                     },
+                     {
+                         "name":  "BuildLog",
+                         "purpose":  "Per-build append-only log entry — the ONLY first-party event-stream-like store in Radar. Indexed by BuildRecordId + (Type|Level|CreatedOn). Written by `POST /Build/BuildLog`, read by `GET /Build/Logs?buildRecordId=`. This is your subscribe-to-build polling target.",
+                         "source_file":  "RadarBackend/Models/Entities/BuildLog.cs:1-41",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "BuildRecordId (FK)",
+                                            "Type (varchar 50)",
+                                            "Level (varchar 50) — e.g. Info/Warning/Error",
+                                            "Stage (varchar 50)",
+                                            "Service (varchar 200)",
+                                            "Message (text)",
+                                            "CreatedOn (datetime)"
+                                        ],
+                         "enums_or_statuses":  [
+                                                   "Level values are free-form strings; canonical values not enumerated in code"
+                                               ],
+                         "lifecycle":  "Append-only. No retention/cleanup logic in this domain. SetRetainPermanentlyFlag action operates on BuildRecord, not BuildLog.",
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord"
+                                          ]
+                     },
+                     {
+                         "name":  "BuildMilestonesAction",
+                         "purpose":  "Persisted execution result of one Action invocation during a milestone change. Type ∈ {Info, Warning, Error}, Message free-form, Timestamp UTC. Linked back to BuildMilestonesRecord (the milestone transition) and optionally BuildRecord. This is the audit trail of milestone-triggered side effects (Notify/TriggerJob/TagGithub/TriggerAvScan/SetRetainPermanentlyFlag).",
+                         "source_file":  "RadarBackend/Models/Entities/BuildMilestonesAction.cs:1-38",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "BuildMilestonesRecordId (FK)",
+                                            "BuildRecordId (nullable FK)",
+                                            "Name (varchar 100) — action class name",
+                                            "Type (varchar 10) — Info/Warning/Error",
+                                            "Message (text)",
+                                            "Timestamp (datetime)"
+                                        ],
+                         "enums_or_statuses":  [
+                                                   "Type: Info, Warning, Error — set by BaseAction.Info/Warning/Error helpers"
+                                               ],
+                         "lifecycle":  "Inserted by BuildController.BuildMilestoneTransition after each `action.Execute(actionModel)` call (see BuildController.cs:365-373). Returned to clients in `BuildMilestoneHistory` (GET /Build/BuildMilestoneHistory).",
+                         "foreign_keys":  [
+                                              "BuildMilestonesRecordId -\u003e BuildMilestonesRecord",
+                                              "BuildRecordId -\u003e BuildRecord (nullable)"
+                                          ]
+                     },
+                     {
+                         "name":  "MilestoneActionConfig",
+                         "purpose":  "DB row describing one available milestone action: Name, Description, ClassInfo (the C# class basename that ActionFactory will resolve via reflection from `RadarBackend.Actions.impl.\u003cClassInfo\u003e`), and MinPromotionState (the minimum build-milestone promotion state at which this action runs). Despite the config-driven sound, the ordering/priority actually used is taken from appsettings `Radar:MileStoneChangeAction` string — see CLAUDE.md gotcha.",
+                         "source_file":  "RadarBackend/Models/Entities/MilestoneActionConfig.cs:1-44",
+                         "key_fields":  [
+                                            "Id",
+                                            "Name (unique varchar 30)",
+                                            "Description",
+                                            "ClassInfo (varchar 100, e.g. \u0027Notify\u0027)",
+                                            "MinPromotionState (int)"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "Read by buildService.GetMilestoneActionConfigs(promotionState); no CRUD endpoint visible in this domain",
+                         "foreign_keys":  [
+                                              "CreatedBy/UpdatedBy -\u003e User"
+                                          ]
+                     },
+                     {
+                         "name":  "JobTriggerConfig",
+                         "purpose":  "Configures which Jenkins job to fire (and with which params) when a given component\u0027s build reaches a given BuildMilestone. Loaded inside Actions.impl.TriggerJob.Execute and matched by `config.BuildMilestoneId == model.BuildMilestoneId`. Effectively the rule-store for downstream-job webhooks.",
+                         "source_file":  "RadarBackend/Models/Entities/JobTriggerConfig.cs:1-47",
+                         "key_fields":  [
+                                            "Id",
+                                            "Name",
+                                            "BuildMilestoneId (FK)",
+                                            "ComponentId (nullable FK)",
+                                            "BuildSystemJobId (FK)",
+                                            "Branch (varchar 512)",
+                                            "ComponentConfigId (FK)",
+                                            "JobTriggerParameters (collection)"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "CRUD via JobTriggerConfigController (not deeply inspected in this domain); deletion of a parent job cascades via JobTriggerConfigService.deleteJobtriggerConfigByJobId which fires a \u0027Delete job trigger config\u0027 notification per affected component.",
+                         "foreign_keys":  [
+                                              "BuildMilestoneId, ComponentId, BuildSystemJobId, ComponentConfigId"
+                                          ]
+                     },
+                     {
+                         "name":  "ServerLogging",
+                         "purpose":  "Append-only log of provisioner-side errors for a Server (Operation = \u0027CREATE\u0027/\u0027DESTROY\u0027/etc., Type 5-char). Written by ProvisioningController.Error -\u003e ProvisioningService.LogError. No GET endpoint exposing this was found in the controllers I read — possibly queried only indirectly through Server status.",
+                         "source_file":  "RadarBackend/Models/Entities/ServerLogging.cs:1-31",
+                         "key_fields":  [
+                                            "ServerLogId (PK)",
+                                            "Id (FK -\u003e Server.Id)",
+                                            "Operation (varchar 45)",
+                                            "Type (varchar 5)",
+                                            "Message (text)",
+                                            "CreatedOn"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "Inserted in provisioner error callback path; not surfaced via documented controller GET.",
+                         "foreign_keys":  [
+                                              "Id -\u003e Server"
+                                          ]
+                     },
+                     {
+                         "name":  "DockerImagesAuditLog / DockerNodesAuditLog / BuildConfigurationValuesAuditLog / BuildConfigurationGroupsAuditLog / BuildConfigurationGroupValueAuditLog",
+                         "purpose":  "DB-side audit trail (Action ∈ \u0027INSERT\u0027/\u0027UPDATE\u0027/\u0027DELETE\u0027 style 6-char strings; DbUser captured). These are populated by SQL triggers, not by application code — there are no INSERT statements against these tables anywhere in the C# code (grep\u0027d). NOT exposed by any REST endpoint. Effectively dead from an API/MCP perspective.",
+                         "source_file":  "RadarBackend/Models/Entities/DockerImagesAuditLog.cs:1-45, DockerNodesAuditLog.cs:1-37, BuildConfigurationValuesAuditLog.cs:1-44",
+                         "key_fields":  [
+                                            "Id, \u003cOwning\u003eId, Action (varchar 6), DbUser (varchar 128), Timestamp, plus snapshot of the audited row"
+                                        ],
+                         "enums_or_statuses":  [
+                                                   "Action: INSERT/UPDATE/DELETE per DB trigger convention"
+                                               ],
+                         "lifecycle":  "Populated by DB triggers (no C# writers); never read by any controller — purely a DBA-side artifact.",
+                         "foreign_keys":  [
+
+                                          ]
+                     },
+                     {
+                         "name":  "BuildMilestonesRecord",
+                         "purpose":  "Each milestone transition for a build (previous-\u003enew milestone, who did it, comment, timestamp). Parent of BuildMilestonesAction. This is the row a milestone-change-listening MCP tool would poll.",
+                         "source_file":  "RadarBackend/Models/Entities/BuildMilestonesRecord.cs (entity name referenced from BuildController.cs:306-316)",
+                         "key_fields":  [
+                                            "Id",
+                                            "BuildRecordId",
+                                            "PreviousBuildMilestoneId",
+                                            "NewBuildMilestoneId",
+                                            "Username",
+                                            "Comment",
+                                            "Timestamp",
+                                            "CreatedOn"
+                                        ],
+                         "enums_or_statuses":  [
+
+                                               ],
+                         "lifecycle":  "Inserted by buildService.CreateBuildMilestone inside BuildController.BuildMilestoneTransition. Returned via GET /Build/BuildMilestoneHistory.",
+                         "foreign_keys":  [
+                                              "BuildRecordId -\u003e BuildRecord",
+                                              "PreviousBuildMilestoneId/NewBuildMilestoneId -\u003e BuildMilestone"
+                                          ]
+                     }
+                 ],
+    "endpoints":  [
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Notification/Subscription",
+                          "purpose":  "Create / update / delete a Subscription. Empty/null Email = delete. Body validated by [ValidateModelFilter]; [ProductAction] enforces caller has rights on ProductId.",
+                          "auth":  "JWT required ([Authorize] on controller); ProductAction filter checks productId-scoped permission",
+                          "request_shape":  "SubscriptionModel { ProductId: int, NotificationId: int, Email?: string (max 255, comma/space-separated, validated against Smtp.ValidEmailDomains = \u0027mcafee.com,trellix.com\u0027) }",
+                          "response_shape":  "SubscriptionDto { Id (=Notification.Id), Name, Description, Email? }",
+                          "prerequisite_calls":  [
+                                                     "Need NotificationId — there is NO list-all-notifications endpoint. Caller must either know IDs out-of-band or call GET /api/Notification/Subscriptions?productId=X which returns the full notification catalog joined with that product\u0027s subscriptions (DefaultIfEmpty)."
+                                                 ],
+                          "common_callers":  "Radar UI Settings page"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Notification/Subscriptions?productId={id}",
+                          "purpose":  "Returns ALL notifications joined with the product\u0027s subscriptions (left outer join in NotificationRepository.GetSubscriptions). Use this to discover both available notification names AND the current subscription state in one call. Email is null for unsubscribed notifications.",
+                          "auth":  "JWT required",
+                          "request_shape":  "Query: productId (int)",
+                          "response_shape":  "IEnumerable\u003cSubscriptionDto\u003e { Id, Name, Description, Email? }",
+                          "prerequisite_calls":  [
+                                                     "Product must exist"
+                                                 ],
+                          "common_callers":  "Radar UI Settings page; this is also the de-facto list-notifications endpoint"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildSystemJob/WebhookJobTrigger",
+                          "purpose":  "Token-free trigger of a Jenkins job. Reads all query string params + raw body into a Dictionary\u003cstring,object\u003e; requires \u0027jobId\u0027 (int) and \u0027branch\u0027 as parameters. Generates orbitGUID. Hands off to BuildSystemJobService.TriggerBuild. Internally the caller is recorded as \u0027upstream-process\u0027 (no auth).",
+                          "auth":  "[AllowEveryone] — NO auth required (this is the marquee inbound webhook)",
+                          "request_shape":  "Arbitrary form/query/body; parsed by BackendHelper.GetParameters into TriggerBuildModel.Parameters (Dictionary). Body is also stuffed under key \u0027payload\u0027. MUST include jobId (int) and branch (string).",
+                          "response_shape":  "TriggerBuildDto { Url, OrbitGuid }",
+                          "prerequisite_calls":  [
+                                                     "Job must exist (BuildSystemJob row, by BuildSystemJobId)",
+                                                     "Product\u0027s Server status must be \u0027ready\u0027 (otherwise InvalidServerStatusException)"
+                                                 ],
+                          "common_callers":  "GitHub Enterprise webhooks, any external CI/cron caller; service-account JWTs not required"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/BuildSystemJob/Trigger",
+                          "purpose":  "Authenticated cousin of WebhookJobTrigger — accepts a typed TriggerBuildModel body, fills orbitGUID, calls same TriggerBuild path. The MCP would use this rather than the webhook variant.",
+                          "auth":  "JWT required ([AllowEveryone] is paired with [Authorize] here — quirk; AllowEveryone bypasses ProductAction but Authorize still required)",
+                          "request_shape":  "TriggerBuildModel { Id: int (jobId), Branch: string, Parameters: Dictionary\u003cstring,object\u003e }",
+                          "response_shape":  "TriggerBuildDto { Url, OrbitGuid }",
+                          "prerequisite_calls":  [
+                                                     "Resolve jobId via GET /api/BuildSystemJob/GetBuildSystemJobIdByName?productName=\u0026componentName=\u0026jobName=",
+                                                     "Server status must be \u0027ready\u0027 (GET /api/Provisioning/Server)"
+                                                 ],
+                          "common_callers":  "Radar UI \u0027Run job\u0027 button; orbit-pypeline; the MCP"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Build/BuildLog",
+                          "purpose":  "Append one log entry to a build. Caller chooses Type/Level/Stage/Service/Message. Authorized by ProductAction via BuildRecordId in body. This is what every Jenkins-side `radar.log(...)` call hits.",
+                          "auth":  "JWT + ProductAction (BuildRecordIdInModel)",
+                          "request_shape":  "BuildLogModel { BuildRecordId, Type, Level, Stage, Service, Message }",
+                          "response_shape":  "204 No Content",
+                          "prerequisite_calls":  [
+                                                     "BuildRecord must exist"
+                                                 ],
+                          "common_callers":  "pipeline-common Groovy steps; orbit-pypeline"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/Logs?buildRecordId={id}",
+                          "purpose":  "Returns ALL BuildLog rows for a build, newest in DB order. No filter args (no level/type/since), no streaming — full list each call. To \u0027subscribe\u0027 the MCP must poll and diff on Id.",
+                          "auth":  "JWT required",
+                          "request_shape":  "Query: buildRecordId (int)",
+                          "response_shape":  "IEnumerable\u003cBuildLogDto\u003e — each carries Type/Level/Stage/Service/Message/CreatedOn",
+                          "prerequisite_calls":  [
+                                                     "BuildRecord must exist"
+                                                 ],
+                          "common_callers":  "Radar UI build-detail view"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/ConsoleLog?buildRecordId={id}\u0026start={offset}",
+                          "purpose":  "Streams a chunk of the Jenkins console log via the Jenkins reverse proxy. Supports byte offset for incremental tailing (matches Jenkins\u0027s progressiveText pattern). This IS the right primitive for a live-tail-Jenkins-console MCP tool.",
+                          "auth":  "JWT required",
+                          "request_shape":  "Query: buildRecordId (int, required), start (long, default 0)",
+                          "response_shape":  "Proxied response from Jenkins. 200 = text/plain log chunk; non-200 = application/json error",
+                          "prerequisite_calls":  [
+                                                     "BuildRecord must have an associated Jenkins build",
+                                                     "Server must be reachable"
+                                                 ],
+                          "common_callers":  "Radar UI Console tab; MCP for tailing builds"
+                      },
+                      {
+                          "method":  "GET",
+                          "path":  "/api/Build/BuildMilestoneHistory?buildRecordId={id}",
+                          "purpose":  "Returns ordered list of BuildMilestonesRecord rows (the milestone-change events for this build) with embedded BuildMilestonesAction execution results (Info/Warning/Error per action). The richest \u0027what happened to this build\u0027 event stream available.",
+                          "auth":  "JWT required",
+                          "request_shape":  "Query: buildRecordId (int)",
+                          "response_shape":  "IEnumerable\u003cBuildMilestoneRecordDto\u003e { Id, PreviousBuildMilestoneId/Name, NewBuildMilestoneId/Name, Username, Comment, Timestamp, Actions: [{Name, Type, Message, Timestamp}] }",
+                          "prerequisite_calls":  [
+                                                     "BuildRecord must exist"
+                                                 ],
+                          "common_callers":  "Radar UI build-detail view"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Membership/SSOCallback",
+                          "purpose":  "Inbound SAML response endpoint for Okta SSO. Reads form params SAMLResponse + RelayState, validates against Saml/cert.cer, mints JWT, redirects to RelayState URL.",
+                          "auth":  "[AllowEveryone] — no auth (SAML signature IS the auth)",
+                          "request_shape":  "Form POST: SAMLResponse (base64 XML), RelayState (base64 URL)",
+                          "response_shape":  "302 redirect",
+                          "prerequisite_calls":  [
+                                                     "User initiated GET /api/Membership/SSOLogin first"
+                                                 ],
+                          "common_callers":  "Okta IdP browser-mediated POST"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "/api/Provisioning/Success and /api/Provisioning/Error",
+                          "purpose":  "Callbacks from orbit-provisioner (consumer of the RabbitMQ provision/configure/destroy/restart queues). Success updates ServerStatus; Error inserts a ServerLogging row AND flips ServerStatus to \u0027Error\u0027.",
+                          "auth":  "JWT required ([Authorize] on ProvisioningController)",
+                          "request_shape":  "Success: ProvisioningStatusModel { Id (serverId), Operation, Status, Ip? }. Error: ProvisioningLogModel { Id, Operation, Message }",
+                          "response_shape":  "204",
+                          "prerequisite_calls":  [
+                                                     "Server row must exist (provisioner has the Id from the queue message)"
+                                                 ],
+                          "common_callers":  "orbit-provisioner only"
+                      },
+                      {
+                          "method":  "POST",
+                          "path":  "(implicit inbound webhooks from scan tools) /api/Coverity/CoverityResults, /api/Protex/..., /api/QwietAI/..., /api/VerDir/..., /api/CodeCoverage/..., /api/Test/..., /api/InterOp/..., /api/BuildSigning/..., /api/AvScan/AntivirusDatVer/.../UpdateAvScan...",
+                          "purpose":  "Result-push endpoints used by external scanners. All authenticated (JWT, no [AllowEveryone]). They are inbound-event-shaped — tool POSTs a result, Radar persists it — but they are not framed as \u0027webhooks\u0027 in code.",
+                          "auth":  "JWT required (typically service-account token)",
+                          "request_shape":  "Tool-specific; see each controller",
+                          "response_shape":  "Typically 204 or a small Dto",
+                          "prerequisite_calls":  [
+                                                     "Associated BuildRecord must exist"
+                                                 ],
+                          "common_callers":  "External scanner integrations driven by orbit-pypeline"
+                      }
+                  ],
+    "flows":  [
+                  {
+                      "name":  "Milestone change -\u003e email + downstream job + AV scan + GitHub tag (the main event chain)",
+                      "trigger":  "POST /api/Build/BuildMilestoneTransition (BuildController.cs:~250-374)",
+                      "steps":  [
+                                    "buildService.CreateBuildMilestone(...) inserts BuildMilestonesRecord row",
+                                    "If ECM mocked records exist, buildService.UpdateEcmBuildMilestone(...) per record (external ECM REST call)",
+                                    "Build ActionModel with Product/Component/Build snapshot fields",
+                                    "buildService.GetMilestoneActionConfigs(promotionState) -\u003e list of action class names eligible at the new milestone\u0027s promotion state",
+                                    "For each: actionFactory.CreateAction(actionConfig.ClassInfo) — reflection-resolved from \u0027RadarBackend.Actions.impl.\u003cClassInfo\u003e\u0027 (ActionFactory.cs:9-21). Action types wired: Notify, TriggerJob, TagGithub, TriggerAvScan, SetRetainPermanentlyFlag",
+                                    "action.Execute(actionModel) — each returns IEnumerable\u003cBuildMilestonesAction\u003e (Info/Warning/Error rows)",
+                                    "buildService.AddActionsToBuildMilestone(milestoneRecordId, responses) persists them",
+                                    "Notify action: notificationService.Notify(productId, \u0027Milestone Change\u0027, actionModel) -\u003e renders EmailTemplates/MilestoneChange.liquid with {BuildMilestone, NewBuildMilestone, Username, ProductName, ComponentName, ComponentVersion, BuildNumber} -\u003e SmtpService.SendEmail to subscription.Email",
+                                    "TriggerJob action: looks up JobTriggerConfigs for componentId where config.BuildMilestoneId == newMilestoneId, builds Jenkins job-path + reflected parameters, calls jenkinsService.TriggerBuild(productShortName, OrbitServiceAccountName, jobPath, parameters); on failure SendFailureEmail -\u003e notificationService.Notify(productId, \u0027Trigger Job Failure\u0027, { bodyMessage })",
+                                    "TriggerAvScan action: avScanService.TriggerScan(buildRecordId) submits an AWS Batch job",
+                                    "TagGithub action: bomService.TagGitCodeExport for each git CodeExport associated with the build"
+                                ],
+                      "outputs":  "BuildMilestonesRecord row + N BuildMilestonesAction rows. Optionally: outbound email to subscribed DL, Jenkins job triggered, AWS Batch job submitted, GitHub tag created. Returned via GET /Build/BuildMilestoneHistory.",
+                      "failure_modes":  [
+                                            "If ActionFactory cannot resolve ClassInfo -\u003e InvalidOperationException thrown SYNCHRONOUSLY, aborts the whole transition (no try/catch around the loop in BuildController)",
+                                            "Email send errors are SWALLOWED inside EmailService (try/catch + logger.LogError) — caller sees \u0027success\u0027 but no email went out (EmailService.cs:46-52)",
+                                            "TriggerJob action sends a failure-notification email when it can\u0027t trigger, then returns Error response — but only IF a \u0027Trigger Job Failure\u0027 Notification row + Subscription exist",
+                                            "AV scan / GitHub tag failures are captured as Error BuildMilestonesAction rows but do NOT roll back the milestone transition"
+                                        ]
+                  },
+                  {
+                      "name":  "Subscribe a product DL to a notification",
+                      "trigger":  "POST /api/Notification/Subscription with { ProductId, NotificationId, Email }",
+                      "steps":  [
+                                    "ProductAction filter validates caller has rights on ProductId",
+                                    "NotificationService.ManageSubscription: validates product+notification exist; validates email domains via EmailService.ValidateDomains against Smtp.ValidEmailDomains",
+                                    "NotificationRepository.ManageSubscription branches: (existing sub + empty email) -\u003e Remove; (existing sub + email) -\u003e Update; (no sub + email) -\u003e Insert",
+                                    "SaveChanges + return FlatSubscription -\u003e SubscriptionDto"
+                                ],
+                      "outputs":  "Subscription row inserted/updated/deleted",
+                      "failure_modes":  [
+                                            "BadRequestException when email domain not in Smtp.ValidEmailDomains (default: mcafee.com, trellix.com)",
+                                            "NotFoundException when product or notification missing",
+                                            "If neither subscription exists AND email is empty -\u003e returns the bare Notification info (no-op, not an error)"
+                                        ]
+                  },
+                  {
+                      "name":  "Inbound webhook -\u003e trigger Jenkins job (the only true outbound-system-friendly webhook)",
+                      "trigger":  "POST /api/BuildSystemJob/WebhookJobTrigger (no auth)",
+                      "steps":  [
+                                    "BackendHelper.GetParameters() reads query string into Dictionary, reads raw body into Parameters[\u0027payload\u0027]",
+                                    "Extracts jobId + branch (required), removes them from Parameters",
+                                    "Adds orbitGUID to Parameters",
+                                    "BuildSystemJobService.GetJob(jobId) -\u003e Job entity",
+                                    "If type==\u0027mb pipeline\u0027 \u0026\u0026 branch empty -\u003e BranchMissingException (400)",
+                                    "productService.GetServerStatus(productId) — must be \u0027ready\u0027, else InvalidServerStatusException (400)",
+                                    "jenkinsService.TriggerBuild on the Jenkins reverse proxy with username=\u0027upstream-process\u0027"
+                                ],
+                      "outputs":  "Jenkins build queued. Response: TriggerBuildDto { Url, OrbitGuid }. NO BuildRecord row created here — the Jenkins job is expected to call POST /api/Build/BuildRecord itself.",
+                      "failure_modes":  [
+                                            "Missing jobId in body/query -\u003e 400 \u0027The job id was not passed in as a parameter.\u0027",
+                                            "Missing branch on mb-pipeline jobs -\u003e 400",
+                                            "Server not ready -\u003e 400 with current status string",
+                                            "No signature validation / no shared secret — anyone with network access can POST"
+                                        ]
+                  },
+                  {
+                      "name":  "Provisioner async callback chain (Radar -\u003e RabbitMQ -\u003e orbit-provisioner -\u003e Radar)",
+                      "trigger":  "User calls POST /api/Provisioning/Provision (or Reconfigure/Restart/Destroy)",
+                      "steps":  [
+                                    "ProvisioningService publishes ProvisionMessage/ReconfigureMessage/OperationMessage to one of four RabbitMQ queues: provision/configure/restart/destroy (per CLAUDE.md MessageQueue.cs)",
+                                    "Channel.BasicPublishAsync — fire-and-forget, NO publisher confirms",
+                                    "orbit-provisioner (external) consumes, performs the operation",
+                                    "On completion provisioner calls back POST /api/Provisioning/Success { Id, Operation, Status, Ip? } -\u003e UpdateServerStatus",
+                                    "On error provisioner calls back POST /api/Provisioning/Error { Id, Operation, Message } -\u003e LogError (insert ServerLogging) + UpdateServerStatus to \u0027Error\u0027"
+                                ],
+                      "outputs":  "Server.Status transitions through Provisioning/Ready/Error/etc.; ServerLogging row appended on errors",
+                      "failure_modes":  [
+                                            "No DLQ visible from Radar side — if orbit-provisioner is down, messages queue indefinitely with no Radar-side awareness",
+                                            "ServerLogging never exposed via a GET endpoint — error history is invisible to API consumers"
+                                        ]
+                  },
+                  {
+                      "name":  "Out-of-band notification emits (controller/service direct calls)",
+                      "trigger":  "Specific mutation endpoints",
+                      "steps":  [
+                                    "ProductController.Update (when ShortName/LongName change) -\u003e notificationService.Notify(productId, \u0027Product Name Change\u0027, { Username, Old/New Short/Long }) [ProductController.cs:239-251]",
+                                    "ComponentController (when component config name changes) -\u003e notificationService.Notify(productId, \u0027Component Name Change\u0027, { Username, Old/New Short/Long }) [ComponentController.cs:244-256]",
+                                    "DockerImageController.UpdateDockerImage -\u003e \u0027Docker Config Change\u0027 [DockerImageController.cs:142-154]",
+                                    "DockerImageController.Delete -\u003e \u0027Docker Config Deleted\u0027 [DockerImageController.cs:181-191]",
+                                    "JobTriggerConfigService.deleteJobtriggerConfigByJobId (on cascade) -\u003e \u0027Delete job trigger config\u0027 (one per affected component) [JobTriggerConfigService.cs:133, 147]"
+                                ],
+                      "outputs":  "Synchronous SMTP send if matching Subscription exists; silently no-op (Info-logged) if no Subscription",
+                      "failure_modes":  [
+                                            "If the Notification row doesn\u0027t exist by that exact Name -\u003e NotificationService.Notify logs error + returns Result, the calling controller does NOT propagate the error (Result is discarded except inside the Notify Action)",
+                                            "Email send failures swallowed inside EmailService"
+                                        ]
+                  }
+              ],
+    "key_files":  [
+                      {
+                          "path":  "RadarBackend/Controllers/NotificationController.cs",
+                          "role":  "Sole notification HTTP surface — 2 endpoints (POST Subscription, GET Subscriptions). No list-all-notifications, no get-by-id, no send-on-demand.",
+                          "key_lines":  "1-47 (full file)"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/NotificationService.cs",
+                          "role":  "Orchestrator: validates product/notification existence, validates email domain, fans out to EmailService. Notify(productId, name, model) is what all callers use.",
+                          "key_lines":  "22-51 (Notify), 60-85 (ManageSubscription)"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/EmailService.cs",
+                          "role":  "Renders Liquid templates (FluidParserWrapper.Parse \u0027EmailTemplates/{template}.liquid\u0027), composes MimeMessage, calls SmtpService.SendEmail. Errors caught and returned as string (not thrown).",
+                          "key_lines":  "24-53 (SendEmail), 80-91 (ValidateDomains)"
+                      },
+                      {
+                          "path":  "RadarBackend/Repositories/impl/NotificationRepository.cs",
+                          "role":  "EF queries for Notification (by id, by name) and Subscription (composite key by productId+notificationId). ManageSubscription is the CRUD branch logic (insert/update/delete in one method).",
+                          "key_lines":  "29-65 (ManageSubscription), 85-95 (GetSubscriptions left-join)"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/Notification.cs",
+                          "role":  "Catalog row (Id/Name/Subject/TemplateName); UC_Notification_Name unique index on Name.",
+                          "key_lines":  "11-43"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/Subscription.cs",
+                          "role":  "Composite-key join (NotificationId, ProductId) + Email string. ONE email field per row, parsed as comma-separated.",
+                          "key_lines":  "9-30"
+                      },
+                      {
+                          "path":  "RadarBackend/EmailTemplates/*.liquid",
+                          "role":  "Six Liquid templates: ComponentNameChange, DockerConfigChange, DockerConfigDeleted, GenericBody (used by anything passing { bodyMessage }), MilestoneChange, ProductNameChange. Notification.TemplateName matches the basename.",
+                          "key_lines":  "MilestoneChange.liquid renders {{BuildMilestone}}/{{NewBuildMilestone}}/{{Username}}/{{ProductName}}/{{ComponentName}}/{{ComponentVersion}}/{{BuildNumber}}"
+                      },
+                      {
+                          "path":  "RadarBackend/Actions/impl/Notify.cs",
+                          "role":  "The milestone-driven email action. Hard-codes notification name \u0027Milestone Change\u0027 and passes the ActionModel as the Liquid model.",
+                          "key_lines":  "9-15 (whole class)"
+                      },
+                      {
+                          "path":  "RadarBackend/Actions/impl/TriggerJob.cs",
+                          "role":  "The milestone-driven Jenkins job-trigger action. Maps JobTriggerConfig rows to Jenkins calls; on failure fires \u0027Trigger Job Failure\u0027 notification via GenericBody template.",
+                          "key_lines":  "23-44 (orchestration), 48-167 (TriggerSingleJob), 183-186 (SendFailureEmail)"
+                      },
+                      {
+                          "path":  "RadarBackend/Actions/impl/ActionFactory.cs",
+                          "role":  "Reflection-based resolver: Type.GetType(\u0027RadarBackend.Actions.impl.\u0027 + name) then serviceProvider.GetService. This is how \u0027MileStoneChangeAction\u0027 config strings become live IAction instances.",
+                          "key_lines":  "9-21"
+                      },
+                      {
+                          "path":  "RadarBackend/Actions/impl/BaseAction.cs",
+                          "role":  "Response helpers (Info/Warning/Error) that produce BuildMilestonesAction rows. Standardizes Type ∈ {Info, Warning, Error}.",
+                          "key_lines":  "27-77"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildController.cs",
+                          "role":  "Hosts the milestone-transition orchestration loop (calls ActionFactory.CreateAction per config) AND the BuildLog write/read endpoints AND the ConsoleLog Jenkins proxy. The MCP\u0027s prime event-source.",
+                          "key_lines":  "365-373 (action loop), 481-503 (BuildLog/Logs), 898-... (ConsoleLog proxy)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/BuildSystemJobController.cs",
+                          "role":  "Hosts the only true unauthenticated inbound webhook: WebhookJobTrigger. Plus the authenticated Trigger sibling.",
+                          "key_lines":  "421-442 (Trigger), 487-520 (WebhookJobTrigger)"
+                      },
+                      {
+                          "path":  "RadarBackend/Libraries/impl/BackendHelper.cs",
+                          "role":  "GetParameters() — the raw-body+query-string parser used by WebhookJobTrigger. Stuffs raw body under Parameters[\u0027payload\u0027].",
+                          "key_lines":  "342-362"
+                      },
+                      {
+                          "path":  "RadarBackend/Attributes/AllowEveryone.cs",
+                          "role":  "Marker attribute checked by AuthorizationFilter to bypass authorization (not authentication). Applied to 12 actions across Build/BuildSystemJob/Membership/Product controllers; only BuildSystemJob/WebhookJobTrigger is also un-Authorized in practice.",
+                          "key_lines":  "1-8"
+                      },
+                      {
+                          "path":  "RadarBackend/Filters/AuthorizationFilter.cs",
+                          "role":  "Custom filter for POSTs; honors AllowEveryone, ROOT group bypass, group-permission check, falls back to ProductAction filter. NOT applied class-wide here — most controllers wire this only on POST verbs.",
+                          "key_lines":  "14-62"
+                      },
+                      {
+                          "path":  "RadarBackend/Configuration/impl/RadarConfiguration.cs (+IRadarConfiguration.cs)",
+                          "role":  "Binds Radar:MileStoneChangeAction (the action-chain priority list: \u0027420,SetRetainPermanentlyFlag,orbit:20,TriggerJob,orbit:90,TagGithub,orbit:21,Notify,orbit:20,TriggerAvScan,orbit\u0027). Format is \u0027priority,ClassName,serviceList\u0027 colon-separated.",
+                          "key_lines":  "10-12"
+                      },
+                      {
+                          "path":  "RadarBackend/Middlewares/HttpRequestSummaryMiddleware.cs",
+                          "role":  "Adds UserAgent/Referer/X-Real-IP to Serilog diagnostic context — NOT a DB audit log. Combined with UseSerilogRequestLogging() this is the ONLY per-request audit trail and it lives in GCP Cloud Logging, not MSSQL.",
+                          "key_lines":  "15-26"
+                      },
+                      {
+                          "path":  "RadarBackend/Libraries/impl/BackgroundWorker.cs (+IBackgroundWorker.cs)",
+                          "role":  "Generic Channel\u003cFunc\u003cIServiceProvider,Task\u003e\u003e background queue (BackgroundService). Used ONLY by ProvisioningController. Notification sends are NOT enqueued here — they run on the request thread.",
+                          "key_lines":  "5-26"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/BuildLog.cs",
+                          "role":  "The only first-party time-series-style event store. Indexed on BuildRecordId / Level / Type / CreatedOn.",
+                          "key_lines":  "10-13 (indexes), 16-36 (columns)"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/BuildMilestonesAction.cs",
+                          "role":  "Action execution audit rows attached to milestone transitions. Type ∈ Info/Warning/Error.",
+                          "key_lines":  "12-29"
+                      },
+                      {
+                          "path":  "RadarBackend/Sql/PermissionsReset/Root.sql",
+                          "role":  "Lists every endpoint path the ROOT group sees by default. Confirms inventory: notificationcontroller/subscription, buildsystemjobcontroller/webhookjobtrigger, membershipcontroller/ssocallback are all enumerated here.",
+                          "key_lines":  "49 (webhookjobtrigger), 85 (ssocallback), 87 (notification/subscription)"
+                      },
+                      {
+                          "path":  "RadarBackend/appsettings.json",
+                          "role":  "MileStoneChangeAction priority chain, Smtp.ValidEmailDomains, Smtp.SmtpHost/Port. NO Slack/Teams/Webhook URL config keys exist.",
+                          "key_lines":  "57 (action chain), 68-76 (Smtp section)"
+                      }
+                  ],
+    "composite_tool_suggestions":  [
+                                       {
+                                           "name":  "radar_subscribe_to_build_events",
+                                           "purpose":  "The headline \u0027long-poll for build status changes\u0027 tool. Polls BuildMilestoneHistory + Logs + ConsoleLog for one BuildRecord and emits a stream of typed events until milestone reaches a terminal state (or N minutes elapse). This is the right primitive given Radar has no SignalR/SSE.",
+                                           "inputs":  "buildRecordId (int), poll_interval_seconds (default 10), terminal_milestones (list of milestone names — defaults to {RTW, Failed, Cancelled}), include_console (bool, default false), max_wait_seconds",
+                                           "internal_steps":  [
+                                                                  "GET /api/Build/BuildRecord (resolve initial milestone)",
+                                                                  "Loop: GET /api/Build/BuildMilestoneHistory?buildRecordId=X — diff against last seen, emit MilestoneChangedEvent { previous, new, username, comment, actions: [{name, type, message}] }",
+                                                                  "Loop: GET /api/Build/Logs?buildRecordId=X — diff against last seen Id, emit BuildLogEvent { type, level, stage, service, message }",
+                                                                  "If include_console: GET /api/Build/ConsoleLog?buildRecordId=X\u0026start=\u003clastByteOffset\u003e — emit ConsoleLogChunkEvent (text)",
+                                                                  "Exit when newest milestone ∈ terminal_milestones OR max_wait_seconds elapsed"
+                                                              ],
+                                           "outputs":  "Stream of {type: \u0027milestone\u0027|\u0027log\u0027|\u0027console\u0027|\u0027terminal\u0027, timestamp, ...payload}"
+                                       },
+                                       {
+                                           "name":  "radar_subscribe_to_server_provisioning",
+                                           "purpose":  "Same pattern as above but for a Server. Polls server status until \u0027ready\u0027/\u0027Error\u0027. Without this, callers have to roll their own loop after POST /Provisioning/Provision because the provisioner callback path doesn\u0027t notify Radar\u0027s API consumers — it only updates a DB row.",
+                                           "inputs":  "serverId (int), poll_interval_seconds (default 15), terminal_statuses (default {ready, Error, Destroyed}), max_wait_seconds",
+                                           "internal_steps":  [
+                                                                  "GET /api/Provisioning/Server?serverId=X every interval",
+                                                                  "Diff Server.Status; on change emit ProvisioningStatusEvent",
+                                                                  "Exit on terminal status"
+                                                              ],
+                                           "outputs":  "Stream of {timestamp, status, vmName, ip?}; final {type:\u0027terminal\u0027, status}"
+                                       },
+                                       {
+                                           "name":  "radar_setup_full_notification",
+                                           "purpose":  "Today setting up a notification is a 3-call dance with NO list-notifications endpoint. This composite lets a user say \u0027subscribe DL X to Milestone Change events for product Y\u0027 in one shot. It also surfaces what notification names actually exist by introspecting GetSubscriptions output.",
+                                           "inputs":  "product_short_name (string), notification_name (string, e.g. \u0027Milestone Change\u0027), email (string, validated against trellix.com/mcafee.com)",
+                                           "internal_steps":  [
+                                                                  "POST /api/Product/GetIdByShortName -\u003e productId",
+                                                                  "GET /api/Notification/Subscriptions?productId=X -\u003e find row where Name matches notification_name to get notificationId; if no match, return list of valid names",
+                                                                  "POST /api/Notification/Subscription { productId, notificationId, email }",
+                                                                  "Return the resulting SubscriptionDto"
+                                                              ],
+                                           "outputs":  "{ subscribed: true, productId, notificationId, notificationName, email } OR { error, available_notifications: [...] }"
+                                       },
+                                       {
+                                           "name":  "radar_trigger_job_and_track",
+                                           "purpose":  "Combines the \u0027find the job\u0027, \u0027check server is ready\u0027, \u0027POST trigger\u0027, and \u0027subscribe to the resulting build\u0027 steps. This is the QA-engineer happy path. Right now they have to call 3 separate endpoints and then either poll or click into the UI.",
+                                           "inputs":  "product_short_name, component_name, job_name, branch, parameters (dict), wait_for_completion (bool), terminal_milestones",
+                                           "internal_steps":  [
+                                                                  "GET /api/BuildSystemJob/GetBuildSystemJobIdByName?productName=\u0026componentName=\u0026jobName= -\u003e jobId",
+                                                                  "GET /api/Provisioning/Server (via product-\u003eserverId) — verify status=\u0027ready\u0027",
+                                                                  "POST /api/BuildSystemJob/Trigger { Id: jobId, Branch, Parameters } -\u003e orbitGuid + jenkinsUrl",
+                                                                  "Poll the jenkinsUrl OR poll /api/Build/GetBuildsForComponentVersion until BuildRecord with matching orbitGUID appears",
+                                                                  "If wait_for_completion: hand off to radar_subscribe_to_build_events"
+                                                              ],
+                                           "outputs":  "{ jenkinsUrl, orbitGuid, buildRecordId?, finalMilestone?, actionResults? }"
+                                       },
+                                       {
+                                           "name":  "radar_replay_milestone_actions",
+                                           "purpose":  "Given a BuildRecord, show the full execution audit of all milestone-triggered side effects (Notify, TriggerJob, TagGithub, TriggerAvScan, SetRetainPermanentlyFlag) with Info/Warning/Error per action. Useful for \u0027why didn\u0027t the downstream job fire?\u0027 debugging — currently buried inside BuildMilestoneHistory\u0027s nested Actions array.",
+                                           "inputs":  "buildRecordId (int), filter_types (default {Error, Warning})",
+                                           "internal_steps":  [
+                                                                  "GET /api/Build/BuildMilestoneHistory?buildRecordId=X",
+                                                                  "Flatten record.Actions across all milestones, attach milestone context",
+                                                                  "Filter by Type",
+                                                                  "For each Error/Warning row, attempt to correlate with a BuildLog entry within +/- 5s of Timestamp for added context"
+                                                              ],
+                                           "outputs":  "[{milestone, actionName, type, message, timestamp, correlatedBuildLogs: [...]}]"
+                                       },
+                                       {
+                                           "name":  "radar_send_webhook_trigger",
+                                           "purpose":  "First-class wrapper around the unauthenticated POST /api/BuildSystemJob/WebhookJobTrigger so test scenarios can be replayed without juggling auth. Important: caller must explicitly opt in to \u0027unauthenticated\u0027 mode — surface that as a prominent warning.",
+                                           "inputs":  "jobId (int), branch (string), parameters (dict), payload (raw body string, optional)",
+                                           "internal_steps":  [
+                                                                  "Build query string with jobId, branch, parameters",
+                                                                  "POST raw body (or empty) to /api/BuildSystemJob/WebhookJobTrigger with NO Authorization header",
+                                                                  "Return { url, orbitGuid }"
+                                                              ],
+                                           "outputs":  "{ jenkinsUrl, orbitGuid }"
+                                       },
+                                       {
+                                           "name":  "radar_audit_notification_health",
+                                           "purpose":  "Sanity-check notification wiring for a product: lists all Notification rows, shows which are subscribed (with current Email), warns on names referenced in code but missing from DB (e.g. if \u0027Trigger Job Failure\u0027 Notification row is missing the milestone chain silently no-ops on errors). Right now an operator has no way to discover this except by reading source.",
+                                           "inputs":  "product_id (or product_short_name)",
+                                           "internal_steps":  [
+                                                                  "GET /api/Notification/Subscriptions?productId=X — read catalog",
+                                                                  "Cross-reference against the hard-coded list of names emitted by the codebase: [\u0027Milestone Change\u0027, \u0027Trigger Job Failure\u0027, \u0027Component Name Change\u0027, \u0027Product Name Change\u0027, \u0027Docker Config Change\u0027, \u0027Docker Config Deleted\u0027, \u0027Delete job trigger config\u0027]",
+                                                                  "Flag any code-referenced name not present in DB",
+                                                                  "Flag any subscribed Email whose domain is not in Smtp.ValidEmailDomains (would currently still send, since validation only runs on subscribe)"
+                                                              ],
+                                           "outputs":  "{ catalog: [{name, subscribed, email}], missing_from_db: [...names], invalid_emails: [...] }"
+                                       }
+                                   ],
+    "open_questions":  [
+                           "Notification seeding: Notification rows are NOT inserted by any visible EF migration (20250808145157_InitialCreate.cs only creates the table; later migrations don\u0027t seed it either). Question: where do the seven hard-coded notification names (\u0027Milestone Change\u0027, \u0027Trigger Job Failure\u0027, \u0027Component Name Change\u0027, \u0027Product Name Change\u0027, \u0027Docker Config Change\u0027, \u0027Docker Config Deleted\u0027, \u0027Delete job trigger config\u0027) get inserted in real environments? Probably a manual DB script or a baseline DB restore step that\u0027s outside the repo.",
+                           "If \u0027Trigger Job Failure\u0027 notification name doesn\u0027t exist as a Notification row, then TriggerJob.SendFailureEmail will log \u0027notification config\u0027 NotFoundException and the calling Action will still return the original Error response — confirmed via NotificationService.Notify(). This means a misconfigured DB silently loses failure visibility. Worth verifying in real environments.",
+                           "ServerLogging is written but never read by any visible endpoint. Question: is it queried via SQL directly by an operator dashboard outside Radar? If so the MCP should add an unblessed direct-query tool.",
+                           "DockerImagesAuditLog / DockerNodesAuditLog / BuildConfigurationValuesAuditLog / BuildConfigurationGroupsAuditLog / BuildConfigurationGroupValueAuditLog: zero C# writers, zero readers. These are DB-trigger populated. Confirming there are SQL triggers (likely in a baseline schema script not committed here) — if so, exposing read-only queries on them would be useful audit material.",
+                           "BuildLog.Level values: code doesn\u0027t enumerate canonical strings (Info/Warning/Error vs Debug/Trace?). To build a Level filter for the MCP, need to either grep callers in orbit-pypeline / pipeline-common or document the de facto values.",
+                           "WebhookJobTrigger has NO HMAC signature check or shared-secret verification. The seed permission row exists (\u0027buildsystemjobcontroller/webhookjobtrigger\u0027) but with no auth gating that grant is academic. Is there an upstream WAF / IP allowlist? Worth confirming before suggesting MCP users invoke it from arbitrary networks.",
+                           "ConsoleLog incremental fetch — does Jenkins respond with an X-More-Data + X-Text-Size header that the C# proxy preserves, or does the proxy strip them? Need to test against a live instance to know whether the MCP can correctly chunk-tail.",
+                           "Does the milestone transition loop swallow per-action exceptions? BuildController.cs:365-373 has no try/catch around action.Execute — an exception thrown by one action will abort all subsequent actions AND fail the whole milestone transition request, even though the transition itself was already persisted. Worth verifying because this affects \u0027partial success\u0027 semantics that an MCP tool would need to surface.",
+                           "Notification.Notify runs SYNCHRONOUSLY on the request thread (no BackgroundWorker.Enqueue). High-volume milestone transitions could be slowed by SMTP. The BackgroundWorker exists and is wired but is only used by ProvisioningController."
+                       ]
+}

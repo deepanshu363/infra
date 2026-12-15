@@ -1,0 +1,353 @@
+// ---------------------------------------------------------------------------
+// ENS hostcommon (ENDP_GSE + GSEBladeTest) build — with EPO download workaround
+// ---------------------------------------------------------------------------
+// Temporary workaround for the EPO Artifactory download timeout is in prebuild()
+// (the `useAddOrbit == false` branch). Dev/QA ONLY — not for production releases.
+// Pinned to EPO 5.10.0 b4972 staged on files.orbit.corp.entsec.com.
+//
+// Do NOT add @Library — pipeline-common is pre-mounted as the implicit global
+// library `orbit` on every Orbit Jenkins master.
+// ---------------------------------------------------------------------------
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+env.BUILDVERSION = "26.8.0"
+properties(
+    [
+        // Parameters block - Handles the user defined parameters in the Jenkins UI.
+        parameters([
+            string(
+				defaultValue: env.BUILDVERSION,
+				description: "Build Version",
+				name: "buildVersion"
+			),
+			string(
+				defaultValue: "4972",
+				description: "EPO Build (workaround is ONLY staged for 5.10.0 b4972 on files.orbit)",
+				name: "epoBuild"
+			),
+			string(
+				defaultValue: "5.10.0",
+				description: "EPO Version",
+				name: "epoVersion"
+			),
+			string(
+				defaultValue: "",
+				description: "TEF VERSION",
+				name: "tefVersion"
+			),
+			string(
+				defaultValue: "",
+				description: "tef Override",
+				name: 'tefOverride'
+			    ),
+			string(
+				defaultValue: '5.10.0.4972',
+				description: "EPO",
+				name: 'EPO_OVERRIDE'
+		            ),
+			string(
+				defaultValue: "LATEST",
+				description: "TEF Build",
+				name: "tegBuild"
+			),
+            choice(
+                choices: [env.BRANCH_NAME],
+                description: "Git Branch",
+                name:	"branchOverride"
+            ),
+            string(
+                defaultValue: "",
+                description: """
+                        Git SHA of Branch to consume source code""",
+                name: "gitSHA"
+			),
+			booleanParam(
+				defaultValue : false,
+				description : "Run Coverity",
+				name : 'COVERITY_BUILD'
+			),
+			booleanParam(
+				defaultValue : false,
+				description : "Run Bullseye",
+				name : 'runBullseye'
+			),
+			booleanParam(
+				defaultValue : false,
+				description : "Use Orbit addOrbitBuild for EPO core (checked). Leave unchecked to use the temporary direct-download workaround for the EPO Artifactory timeout.",
+				name : 'useAddOrbit'
+			),
+        ]),
+		buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '1', daysToKeepStr: '5', numToKeepStr: '2'))
+
+    ]
+)
+env.skipECM = true
+
+env.ORBIT_JOB_TYPE = "Build"
+
+
+buildnode("w2k16_latest",[lfsRepo: 'ENS-git-lfs-local']) {
+prebuild() {
+    if (!utils.isNullOrEmptyString(params.branchOverride)) {
+        GIT_BRANCH = params.branchOverride;
+    }
+    gitbranch=env.BRANCH_NAME
+    if(!utils.isNullOrEmptyString(params.gitSHA)){
+        gitbranch=params.gitSHA
+    }
+    buildProfile.addGIT([
+        instance: "trellix",
+        project   : "/trellix-products/ENS.git",
+        branch : gitbranch,
+            lfsRepo   : "ENS-git-lfs-local"		//extensions: [
+                       // [$class: 'SparseCheckoutPaths',  sparseCheckoutPaths:[[$class:'SparseCheckoutPath', path:"hostfw/extensions/ENDP_GS"],[$class:'SparseCheckoutPath', path:'hostfw/extensions/GSEBladeTest']]]
+                //]
+        ])
+    EPODIR = "ePO";
+    TEFDIR = "TEF";
+    String EPO_PROMO = "500";
+    boolean useAddOrbit = params.useAddOrbit
+    if (useAddOrbit) {
+        buildProfile.addOrbitBuild([
+            project : 'ePO',
+            component : "EPO",
+            componentVersion : "5.10.0",
+            buildNumber     : '4972',
+            files           : "Object.zip",
+            targetLocation  : "ePO",
+            useExactMilestone : false
+        ])
+    } else {
+        // Temporary workaround for EPO Artifactory download timeout (Orbit). Dev/QA only - not for production.
+        // ONLY staged for EPO 5.10.0 b4972 on files.orbit — guard so any other requested EPO fails
+        // clearly instead of 404-ing mid-build.
+        // FIX history: land at ePO\Object.zip (mirror addOrbitBuild targetLocation:'ePO'); stream with
+        //      WebClient (IWR corrupts multi-GB downloads); drop the $targetDir GString-interpolation bug.
+        String epoVer  = params.epoVersion
+        String buildNo = params.epoBuild
+        if (epoVer != '5.10.0' || buildNo != '4972') {
+            error("EPO download workaround is only staged for 5.10.0 b4972 on files.orbit " +
+                  "(requested ${epoVer} b${buildNo}). Use addOrbitBuild once Artifactory is healthy.")
+        }
+        String epoUrl = "https://files.orbit.corp.entsec.com/EPO/${epoVer}/b${buildNo}/Object.zip"
+
+        if (isUnix()) {
+            sh "mkdir -p ePO && curl -fSL -o ePO/Object.zip '${epoUrl}'"
+        } else {
+            bat "if not exist ePO mkdir ePO"
+            powershell """
+                # Set TLS 1.2 (Required on WS2016 / PS 5.1)
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+                # Stream to disk with WebClient. Invoke-WebRequest buffers the whole body in memory
+                # and corrupts/truncates large binaries on WS2016 / PS 5.1 -> 7z Data Error on extract.
+                (New-Object System.Net.WebClient).DownloadFile('${epoUrl}', '${env.WORKSPACE}\\ePO\\Object.zip')
+            """
+        }
+        // Fail fast + clearly if the workaround download is corrupt, before utils.unzipFile
+        // (whose failure surfaces as a confusing ziputils error). 7z 't' exits non-zero on CRC/data errors.
+        bat """
+            @echo off
+            "C:\\Tools\\7-Zip\\7z.exe" t "ePO\\Object.zip"
+            if errorlevel 1 ( echo ARCHIVE CORRUPT: ePO\\Object.zip failed 7-Zip integrity test ^(staged file bad or download truncated^) & exit /b 1 )
+        """
+    }
+    // 2. Extract the contents
+    utils.unzipFile([
+		files: [[
+			fileName  : "ePO\\Object.zip",
+			targetDir : "ePO"
+		]]
+    ])
+    bat "move ePO\\Object\\release ePO\\Release"
+    if(utils.isNullOrEmptyString(params.tefOverride))
+    {
+        buildProfile.addOrbitBuild([
+            project             : 'PE-Shared',
+            component           : "EPO-TEF",
+            componentVersion    : "5.3.0",
+            files               : "Object.zip",
+            targetLocation      : "TEF",
+            useExactMilestone   : false
+        ])
+    }
+    else
+    {
+        buildProfile.addOrbit([
+            project         : 'PE-Shared',
+            component       : "EPO-TEF",
+            componentVersion: "5.3.0",
+            files           : "Object.zip",
+            buildOverride: params.tefOverride,
+            targetLocation  : "TEF",
+            useExactMilestone : false
+         ])
+    }
+    // 2. Extract the contents
+    utils.unzipFile([
+		files: [[
+			fileName  : "TEF\\Object.zip",
+			targetDir : "TEF"
+		]]
+    ])
+    // 3. Replicate the original file placement/mapping via Windows Batch
+    bat """
+        @echo off
+        if not exist "dependencies" mkdir "dependencies"
+        if not exist "${EPODIR}\\lib" mkdir "${EPODIR}\\lib"
+        if not exist "${EPODIR}\\server\\lib" mkdir "${EPODIR}\\server\\lib"
+        if not exist "${EPODIR}\\server\\bin" mkdir "${EPODIR}\\server\\bin"
+        :: Copy Binaries to EPODIR
+        copy "ePO\\Release\\naepodal.dll" "${EPODIR}\\"
+        xcopy /E /Y "ePO\\Release\\lib\\*" "${EPODIR}\\lib\\"
+        xcopy /E /Y "ePO\\Release\\server\\lib\\*" "${EPODIR}\\server\\lib\\"
+        xcopy /E /Y "ePO\\Release\\server\\bin\\*" "${EPODIR}\\server\\bin\\"
+        :: Copy ZIP Extensions to dependencies directory
+        copy "ePO\\Release\\extensions\\core\\CommonEvents.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\ComputerMgmt.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\EPOCore.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\Notifications.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\PolicyMgmt.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\RepositoryMgmt.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\core\\epoLicEnt.zip" "dependencies\\"
+        copy "ePO\\Release\\extensions\\support\\GuidedConfig.zip" "dependencies\\"
+        copy "ePO\\Release\\mfs-installer\\extensions\\console.zip" "dependencies\\"
+        copy "ePO\\Release\\mfs-installer\\extensions\\scheduler.zip" "dependencies\\"
+        :: Copy TEF dependency
+        copy "TEF\\RELEASE\\Test.zip" "dependencies\\"
+    """
+    EPOEXTFILES = "${env.WORKSPACE}\\${EPODIR}\\Server\\extensions\\installed";
+    def filesToUnzip = [[fileName:"${env.WORKSPACE}\\dependencies\\CommonEvents.zip", targetDir: "${EPOEXTFILES}\\CommonEvents"]]
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\ComputerMgmt.zip", targetDir: "${EPOEXTFILES}\\ComputerMgmt"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\EPOCore.zip", targetDir: "${EPOEXTFILES}\\EPOCore"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\Notifications.zip", targetDir: "${EPOEXTFILES}\\Notifications"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\PolicyMgmt.zip", targetDir: "${EPOEXTFILES}\\PolicyMgmt"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\RepositoryMgmt.zip", targetDir: "${EPOEXTFILES}\\RepositoryMgmt"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\epoLicEnt.zip", targetDir: "${EPOEXTFILES}\\epoLicEnt"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\GuidedConfig.zip", targetDir: "${EPOEXTFILES}\\GuidedConfig"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\console.zip", targetDir:"${EPOEXTFILES}\\console"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\scheduler.zip", targetDir:"${EPOEXTFILES}\\scheduler"])
+    filesToUnzip.add([fileName: "${env.WORKSPACE}\\dependencies\\Test.zip", targetDir:"${EPOEXTFILES}\\Test"])
+
+    ziputils.unzipFile([files : filesToUnzip])
+
+}
+EXTFILENAME_ORI = "ENDP_GS_1000.zip";
+GSEBLADETEST_ZIPFILE = "GSEBladeTest.zip";
+
+compile(){
+    String epoDir="ePO";
+    dir(env.WORKSPACE){
+        utils.searchAndReplace([fileToReplace: "hostcommon\\Extensions\\ENDP_GSE\\install\\extension.properties.cm",
+        	replacementFile: "hostcommon\\Extensions\\ENDP_GSE\\install\\extension.properties",
+        input: [
+                        "_PRODUCT_VERSION_._BUILDNUM_" : "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}"
+                ]
+        ])
+    }
+    String workspace = env.WORKSPACE.replace("\\", "\\\\\\\\")
+    dir(env.WORKSPACE){
+        utils.searchAndReplace([fileToReplace: "hostcommon\\Extensions\\ENDP_GSE\\build.properties.cm",
+        replacementFile: "hostcommon\\Extensions\\ENDP_GSE\\build.properties",
+        input: [
+                        "_EPOBINDIR_" : "${workspace}\\\\\\\\${epoDir}",
+                        "_VS2010DIR_" : "E:\\\\\\\\Tools\\\\\\\\Microsoft Visual Studio 10.0\\\\\\\\Common7\\\\\\\\IDE"
+                ]
+        ])
+    }
+    dir(env.WORKSPACE){
+        utils.searchAndReplace([fileToReplace: "hostcommon\\Extensions\\GSEBladeTest\\install\\extension.properties.cm",
+        replacementFile: "hostcommon\\Extensions\\GSEBladeTest\\install\\extension.properties",
+        input: [
+                        "_PRODUCT_VERSION_._BUILDNUM_" : "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}"
+                ]
+        ])
+    }
+    dir(env.WORKSPACE){
+        utils.searchAndReplace([fileToReplace: "hostcommon\\Extensions\\GSEBladeTest\\build.properties.cm",
+        replacementFile: "hostcommon\\Extensions\\GSEBladeTest\\build.properties",
+        input: [
+                    "_EPOBINDIR_" : "${workspace}\\\\\\\\${epoDir}"
+            ]
+        ])
+    }
+	String cmds="mkdir ${env.WORKSPACE}\\hostcommon\\Extensions\\GSEBladeTest\\sql";
+	utils.silentCmdWithStatus(cmds)
+	 List BUILD_ENV_VARS = [
+                "JAVA_HOME=E:\\Tools\\jdk1.8.0_131-x64",
+                "ANT_HOME=E:\\Tools\\ANT_194"
+      		  ]
+	withEnv(BUILD_ENV_VARS)
+	{
+
+
+	 buildKPIs([
+			buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat -Dgse.build.number=${env.ORBIT_BUILD_NUMBER}",
+			buildDir      :  env.WORKSPACE+"\\hostcommon\\Extensions\\ENDP_GSE",
+			buildLog      : "ant_endpgse.log",
+			errorString	  : "BUILD FAIL",
+			buildTarget		: "release_endpgse",
+			enableCoverity: params.COVERITY_BUILD,
+			enableBullseye:params.runBullseye
+		])
+	  	ziputils.unzipFile([
+			fileName  : "${env.WORKSPACE}\\hostcommon\\Extensions\\ENDP_GSE\\build\\${EXTFILENAME_ORI}",
+			targetDir : "${EPOEXTFILES}\\ENDP_GS_1000"
+			])
+	 buildKPIs([
+			buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat -Dgse.build.number=${env.ORBIT_BUILD_NUMBER}",
+			buildDir      :  env.WORKSPACE+"\\hostcommon\\Extensions\\GSEBladeTest",
+			buildLog      : "ant_gseblade.log",
+			errorString	  : "BUILD FAIL",
+			buildTarget		: "release_gseblade",
+			enableCoverity: params.COVERITY_BUILD,
+			enableBullseye:params.runBullseye
+		])
+
+	}
+}
+
+prepackage(){
+		newZipFile="Common ${env.BUILDVERSION} Build ${env.ORBIT_BUILD_NUMBER} (Extension).zip"
+		try{
+			signing.ePOFipsSigExtSignAFile([
+				files: ["${env.WORKSPACE}\\hostcommon\\Extensions\\ENDP_GSE\\build\\${EXTFILENAME_ORI}","${env.WORKSPACE}\\hostcommon\\Extensions\\GSEBladeTest\\build\\${GSEBLADETEST_ZIPFILE}"],
+				//serverSigning: true
+             ])
+			}catch(Exception e){
+				log.info("***EPO Signing for ${EXTFILENAME_ORI},${GSEBLADETEST_ZIPFILE} ")
+			}
+}
+packaging(){
+			String cmd1="mkdir ${env.WORKSPACE}\\cm";
+			utils.silentCmdWithStatus(cmd1)
+			String cmd2="mkdir ${env.WORKSPACE}\\TMPEXT";
+			utils.silentCmdWithStatus(cmd2)
+			String cmd3="mkdir ${env.WORKSPACE}\\TMPEXT\\agent";
+			utils.silentCmdWithStatus(cmd3)
+			def endp_gse_dir="${env.WORKSPACE}\\hostcommon\\Extensions\\ENDP_GSE\\build"
+			def gse_bladetest_dir="${env.WORKSPACE}\\hostcommon\\Extensions\\GSEBladeTest\\build"
+
+            newZipFile="Common ${env.BUILDVERSION} Build ${env.ORBIT_BUILD_NUMBER} (Extension).zip"
+            dir("${env.WORKSPACE}\\hostcommon\\Extensions\\ENDP_GSE\\build")
+            {
+                String cmds="ren \"${EXTFILENAME_ORI}\" \"${newZipFile}\""
+                utils.silentCmdWithStatus(cmds)
+            }
+			dir(endp_gse_dir)
+			{
+				buildProfile.stashForUpload([includes: newZipFile])
+			}
+
+			dir(gse_bladetest_dir)
+			{
+				buildProfile.stashForUpload([includes: GSEBLADETEST_ZIPFILE])
+			}
+
+	}
+delivery(){
+	 		buildProfile.uploadToArtifactory()
+			buildProfile.publishBuildInfo()
+	}
+}

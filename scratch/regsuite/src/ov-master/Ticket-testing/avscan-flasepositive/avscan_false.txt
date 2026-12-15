@@ -1,0 +1,39 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+
+buildnode('w2k16_latest') {
+    prebuild {
+
+	
+	
+	
+	buildProfile.addGIT([
+                project: "/daggarwa/test",
+                branch : "master",
+                server : "ssh://git@github-lvs.corpzone.internalzone.com",
+                target : "files"
+        ])
+	falsePositiveDirectory = "${env.WORKSPACE}\\files\\Ticket-testing\\avscan-flasepositive";
+	
+        println 'prebuild'
+	    utils.silentCmdWithStatus("mkdir C:\\Temp\\Dats")
+		
+      
+		dir("$falsePositiveDirectory"){
+		utils.silentCmdWithStatus("move false-positives\\avvdat-test.zip C:\\Temp\\Dats")
+		}
+			
+			
+	    utils.silentCmdWithStatus("powershell.exe \"(Get-Item C:\\Temp\\Dats\\avvdat-test.zip).LastWriteTime=\$(Get-Date)\"")
+
+	     
+    }
+    compile {
+        println 'compile'
+    }
+    delivery {
+        println 'delivery'
+    }
+}

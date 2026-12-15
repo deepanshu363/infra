@@ -1,0 +1,123 @@
+{
+  "cda_templates_present": true,
+  "template_entries": [
+    {
+      "name": "csidev-latest",
+      "value_preview": "linux-rhel7x64-csidev-orbit"
+    },
+    {
+      "name": "orbit-cm-latest",
+      "value_preview": "linux-centos6x64-orbit-cm"
+    },
+    {
+      "name": "orbit-image-builder",
+      "value_preview": "linux-centos9x64-orbit-image-builder"
+    },
+    {
+      "name": "osx10p9-ma-latest",
+      "value_preview": "osx10p9-ma-orbit"
+    },
+    {
+      "name": "osx10p11-mar-latest",
+      "value_preview": "osx10p11-mar-orbit"
+    },
+    {
+      "name": "osx10p13-x10-latest",
+      "value_preview": "osx10p13-x10-orbit"
+    },
+    {
+      "name": "osx10p14-x10-ens-latest",
+      "value_preview": "osx10p14-x10-ens-orbit"
+    },
+    {
+      "name": "osx10p14-x10-infra",
+      "value_preview": "osx10p14-x10-infra-orbit"
+    },
+    {
+      "name": "osx10p14-x10-latest",
+      "value_preview": "osx10p14-x10-orbit"
+    },
+    {
+      "name": "osx10p15-x10-latest",
+      "value_preview": "osx10p15-x10-orbit"
+    },
+    {
+      "name": "osx10p145-ma-latest",
+      "value_preview": "osx10p145-ma-orbit"
+    },
+    {
+      "name": "w2k8-latest",
+      "value_preview": "w2k8-latest-orbit"
+    },
+    {
+      "name": "w2k8-mar-stable",
+      "value_preview": "w2k8-mar-orbit"
+    },
+    {
+      "name": "w2k8-orst1026",
+      "value_preview": "w2k8-gs-orbit"
+    },
+    {
+      "name": "w2k8-stable",
+      "value_preview": "w2k8-orbit"
+    },
+    {
+      "name": "w2k8-stable-movemp",
+      "value_preview": "w2k8-movemp-orbit"
+    },
+    {
+      "name": "w2k12-latest",
+      "value_preview": "w2k12-latest-orbit"
+    },
+    {
+      "name": "w2k16-latest",
+      "value_preview": "w2k16-latest-orbit"
+    },
+    {
+      "name": "w2k16-latest-bfa",
+      "value_preview": "w2k16-bfa-orbit"
+    },
+    {
+      "name": "w2k16-stable",
+      "value_preview": "w2k16-orbit"
+    },
+    {
+      "name": "w10-echelon-latest",
+      "value_preview": "w10-echelon-orbit"
+    },
+    {
+      "name": "w10-latest",
+      "value_preview": "w10-latest-orbit"
+    },
+    {
+      "name": "w10-stable",
+      "value_preview": "w10-orbit"
+    }
+  ],
+  "mapLabel_rewrites_observed": [
+    "csidev-latest -> linux-rhel7x64-csidev-orbit",
+    "orbit-cm-latest -> linux-centos6x64-orbit-cm",
+    "orbit-image-builder -> linux-centos9x64-orbit-image-builder",
+    "osx10p9-ma-latest -> osx10p9-ma-orbit",
+    "osx10p11-mar-latest -> osx10p11-mar-orbit",
+    "osx10p13-x10-latest -> osx10p13-x10-orbit",
+    "osx10p14-x10-ens-latest -> osx10p14-x10-ens-orbit",
+    "osx10p14-x10-infra -> osx10p14-x10-infra-orbit",
+    "osx10p14-x10-latest -> osx10p14-x10-orbit",
+    "osx10p15-x10-latest -> osx10p15-x10-orbit",
+    "osx10p145-ma-latest -> osx10p145-ma-orbit",
+    "w2k8-latest -> w2k8-latest-orbit",
+    "w2k8-mar-stable -> w2k8-mar-orbit",
+    "w2k8-orst1026 -> w2k8-gs-orbit",
+    "w2k8-stable -> w2k8-orbit",
+    "w2k8-stable-movemp -> w2k8-movemp-orbit",
+    "w2k12-latest -> w2k12-latest-orbit",
+    "w2k16-latest -> w2k16-latest-orbit",
+    "w2k16-latest-bfa -> w2k16-bfa-orbit",
+    "w2k16-stable -> w2k16-orbit",
+    "w10-echelon-latest -> w10-echelon-orbit",
+    "w10-latest -> w10-latest-orbit",
+    "w10-stable -> w10-orbit"
+  ],
+  "notes": "CONFIRMED: Radar QA holds a canonical CDA_TEMPLATES list \u2014 it is the source of truth that `pipeline-common/vars/node.groovy:mapLabel(label)` consults via `config.group('CDA_TEMPLATES')`.\n\nSCRIPT: c:\\Users\\DeepanshuAggarwal\\jarvis\\.claude\\state\\get_cda_templates.py (mirrors resolve_one.py; constructs RadarConfig/AuthManager/RadarCache/AuditLogger/RadarClient against radar-qa using $env:RADAR_URL_QA + $env:RADAR_USER/RADAR_PASSWORD).\nFULL OUTPUT: c:\\Users\\DeepanshuAggarwal\\jarvis\\.claude\\state\\cda_templates_dump.txt\n\nHOW TO RUN:\n  $env:PYTHONPATH = 'c:\\Users\\DeepanshuAggarwal\\jarvis\\.claude\\mcp\\radar-mcp\\src'\n  py -V:3.14 c:\\Users\\DeepanshuAggarwal\\jarvis\\.claude\\state\\get_cda_templates.py\n(uv is not on PATH on this box; Python 3.8 in PATH is too old for radar-mcp's >=3.11 requirement. Use the launcher `py -V:3.14`.)\n\nWHAT IT RETURNED (radar-qa, 2026-06-12):\n- GET /api/BuildConfiguration/GetValues -> 200, 127 rows total.\n- Row shape: {\"Key\": str, \"Value\": str, \"Description\": str, \"Groups\": [str, ...]} \u2014 note Groups is a LIST (a single entry can belong to multiple groups), and the field is plural. node.groovy's `config.group('CDA_TEMPLATES')` likely filters rows whose Groups list contains \"CDA_TEMPLATES\".\n- 17 distinct group memberships. The big ones: PIPELINE_COMMON_CONFIG (33), CDA_TEMPLATES (23), ORBIT_PYPELINE (18), JENKINS_CONFIG (14), PIPELINE_COMMON_DOMAINS (12). Also notable: CDA_NODE_CONFIG (1) \u2014 possibly relevant to node-config questions.\n- CDA_TEMPLATES has exactly 23 entries (much smaller than the ~43 labels TriggerJobs.txt fans out across \u2014 see KEY GAP below).\n\nINTERPRETATION OF EACH CDA_TEMPLATES ENTRY:\n- Each row is a (legacy-label -> canonical-template-name) rewrite. The Key is what a Jenkinsfile/test caller asks for; the Value is the actual pod/VM template name on the build fleet.\n- Patterns visible:\n  * Linux: 3 entries (csidev-latest, orbit-cm-latest, orbit-image-builder) -> rhel7 / centos6 / centos9 orbit templates.\n  * macOS: 8 entries covering osx10p9 / 10p11 / 10p13 / 10p14 (3 variants) / 10p15 / 10p145.\n  * Windows Server 2008: 5 entries (latest, mar-stable, orst1026, stable, stable-movemp).\n  * Windows Server 2012/2016: 5 entries.\n  * Windows 10: 3 entries (echelon-latest, latest, stable).\n- Every Value ends in `-orbit` -> this is the Orbit-platform-managed template (vs. the legacy non-orbit name the Key represents). The `-orbit` suffix is the \"promoted to Orbit\" signal.\n\nKEY GAP \u2014 TriggerJobs.txt has ~43 labels but CDA_TEMPLATES has only 23:\n- The 23 entries are ONLY the rewrite shims. Labels in TriggerJobs.txt that already match a template name directly (no rewrite needed) will not appear here \u2014 they are passed through unchanged by mapLabel.\n- Therefore: CDA_TEMPLATES is NOT the full label catalog. It is the legacy-alias map. To get the full universe of valid build-node labels, also need to enumerate the actual k8s pod templates / Jenkins cloud configs.\n- SUGGESTED NEXT READS (in this order):\n  1) Diff TriggerJobs.txt (43 labels) against this CDA_TEMPLATES key set (23) \u2014 labels in TriggerJobs.txt that are NOT keys here are presumed already-canonical template names (e.g. anything ending in `-orbit`, or k8s pod template names from orbit-provisioner).\n  2) `pipeline-common/vars/node.groovy:mapLabel` source \u2014 confirm the exact pass-through behavior for labels not in CDA_TEMPLATES (does it default to the input label, or fall back to a default template?).\n  3) Read `pipeline-common/vars/utils.groovy:getCloudTemplateDetails` to see how a resolved template name is dispatched to a k8s cloud (NPS) vs a VM fleet, and what fields each template has (image, resource limits, label-also list).\n  4) Hit Jenkins QA `/computer/api/json?tree=computer[displayName,offline,labelString]` and the k8s-cloud config under `/cloud/<cloud-name>/templates/` to list every pod template the Jenkins master knows about. That + CDA_TEMPLATES + TriggerJobs.txt = the complete picture.\n  5) Look at the single CDA_NODE_CONFIG row (Group has count=1) \u2014 likely defines a default node, worth grabbing.\n\nNOTE on auth: AuthManager first tries /api/Membership/AuthenticateService (401 expected, harmless), then succeeds on /api/Membership/Authenticate. Token cached until ~T+18h. The 401 log line is normal."
+}

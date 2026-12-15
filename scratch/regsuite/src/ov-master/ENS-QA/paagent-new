@@ -1,0 +1,1225 @@
+#!/usr/bin/env groovy
+
+/**
+ * This is the Policy Auditor Agent jenkinsfile
+ * ----------------------------------------------
+ * - Build Policy Auditor Agent
+ * - ePO Libraries
+ * - buildProfile.addECM
+ * - Sign (ePO, MASIGN, Codesign for OSX) 
+ * - Upload it to artifactory
+ */
+
+// https://orbit.base.corp.mcafee.com/public/orbit/prod/
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL 		= '4'
+
+
+
+println "We are running in: " + env.ORBIT_BUILD_ENV
+
+// This lists all the parameters that are being provided from the JENKINS BUILD INTERFACE
+// Parameters block - Handles the user defined parameters in the Jenkins UI.
+// https://orbit.build.corp.mcafee.com/job/McAfee/job/Corporate_Products/job/Policy_Auditor/job/NA/job/PAServer/job/policy-auditor-agent
+properties([
+   buildDiscarder(logRotator(artifactDaysToKeepStr: '5', artifactNumToKeepStr: '5', daysToKeepStr: '30', numToKeepStr: '20')),
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobPropertyImpl', throttle: [count: 8, durationName: 'hour']],
+        parameters([
+				// Build Node
+                string(
+					defaultValue: 'w2k16-latest', 
+					description: 'Project Build Node Label', 
+					name: 'projNodeLabel'),
+                string(
+					defaultValue: 'develop',     
+					description: 'Project Build Branch', 
+					name: 'GIT_BRANCH_OVERRIDE'),
+				string(
+					defaultValue: 'develop', 
+					description: 'Project Build Branch', 
+					name: 'Phoenix_Branch_OVERRIDE'),
+				string(
+					defaultValue: 'develop', 
+					description: 'Project Build Branch', 
+					name: 'Installer_Branch_OVERRIDE'),
+				string(
+					defaultValue: 'develop', 
+					description: 'Project Build Branch', 
+					name: 'Third_Party_Branch_OVERRIDE'),
+				choice(
+                    choices: ['6.5.9'].join("\n"),
+                    description: 'Build version',
+                    name: 'Version'
+                ),
+				string(
+					defaultValue: '1.5.6.102',     
+					description: 'BoostLFU version', 
+					name: 'BOOSTLFU_OVERRIDE'),
+                choice(
+                    choices: ['Release'].join("\n"),
+                    description: 'Configuration Type',
+                    name: 'CONFIGURATION_TYPE'
+                ),
+				choice(
+                    choices: ['BuildAndPackage','PackageOnly'].join("\n"),
+                    description: 'Package Configuration Type',
+                    name: 'BuildType'
+                ),            					
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Coverity Scan?",
+                    	name: "RUN_COVERITY"
+                ),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Bullseye Scan?",
+                    	name: "RUN_BULLSEYE"
+                ),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Coverity Scan for PA-Phoenix?",
+                    	name: "RUN_COVERITY_PAPHX"
+                ),
+                string(
+					defaultValue: '',            
+					description: 'Build Comment (250 char limit): \n e.g., the reason for the build', 
+					name: 'BUILD_COMMENT'),
+				string(
+					description: 'E-mail ID to receive notification', 
+					name: 'Build_Notifications_alert')
+        ])
+])
+
+
+//globals
+    pkgOutputDir 		= "build"
+    paBuild     	    = "PAA"
+	paBuildWinX64     	= "PAAWIN-x64"
+	paBuild3rdPartyRepo	= "3RDPARTYSDK-REPO"
+	paBuildPkg			= "PAAPKG"
+    BuildLogsDir        = 'buildlogs'
+    pathSep				= "\\"
+    buildRoot           = env.WORKSPACE
+	env.EMAIL_DL 		= params.Build_Notifications_alert
+	env.BUILDVERSION 	= params.Version
+	def tokens 			= "${params.Version}".tokenize(".")
+	env.majorver 		= tokens[0]
+	env.minorver 		= tokens[1]
+	env.subminorver 	= tokens[2]
+    //orbitToolsDir     = "C:\\Tools"
+	orbitToolsDir       = "E:\\Tools"
+	buildWorkspace 		= ""
+	buildWorkspaceX64	= ""
+	buildPkgWorkspace 	= ""
+	boostIncludePath	= ""
+	boostLibPath		= ""
+	agentBuildFiles		= ""
+	agentFiles			= ""
+	//PA-Phoenix
+	paPhoenixBuild		= "PA-Phoenix"
+	buildPhoenixWorspace = ""
+	thirdPartySdkPath 	= ""
+	boostSDKRoot		= ""
+	palibsPath          = ""
+//
+
+try {
+	/* Assuming that wherever we're going to build, we have nodes labelled with
+    * "Docker" so we can have our own isolated build environment
+    */
+	buildnode(params.projNodeLabel) {
+		// Setup local variables
+		global()
+
+		buildRoot = env.WORKSPACE
+		println("buildRoot: " + buildRoot)		
+		// set the swidtag file location to build workspace
+		env.SWIDLOCATION = buildRoot	
+		
+		prebuild() {
+			println "INFO: PolicyAuditor Agent Build: prebuild()."			
+			dir(buildRoot){
+				// Pull down source code for compilation
+				// Use the BRANCH NAME specified in the JENKINS Build page
+				
+				gitCheckoutPAARepo(paBuild)
+				checkoutInstallerRepoWin()
+				
+				gitCheckoutPAARepo(paBuildWinX64)
+				gitCheckoutPAPhoenixRepo(paPhoenixBuild)				
+																	
+				checkout3rdPartyRepoNonWin() // download 3rd party libs
+				setup3rdPartyLibs() // download boost for phoenix															
+			}
+			println "INFO: Successfully checked out policy-auditor-agent git repo" 
+		}
+
+		compile() {
+				println "INFO: PolicyAuditor Agent Build: compile()."
+				//int swidStatus = swid() // https://docs.orbit.corp.entsec.com/public/orbit/prod/vars/swid.html#swidBuilder() 
+				// assert swidStatus == 0 : "Error: Failed to generate swidtag file." // used to fail a build if SWID Tag is not generated - optional.
+
+				swid()
+
+				List PA_WIN_VARS = fnSetupWindowsWorkspace();
+				buildWorkspace = buildRoot + pathSep + paBuild
+				buildWorkspaceX64 = buildRoot + pathSep + paBuildWinX64
+				buildPkgWorkspace = buildRoot + pathSep + paBuildPkg
+				buildPhoenixWorspace = buildRoot + pathSep + paPhoenixBuild
+
+						//
+				dir(buildRoot){
+					withEnv(PA_WIN_VARS) {
+						println "INFO: setting up versions..."
+							versionFilesWin(buildWorkspaceX64 + "\\Version\\windows", "version.int", "version.ver")	
+							versionFilesWin(buildWorkspaceX64 + "\\common\\include", "Common.h", "Common.h")	
+							if(true == isCovBullsEye() && false == isCovBullsEyePhx()){
+								buildTypeWindowsParallel(params.RUN_COVERITY, params.RUN_BULLSEYE)		
+										
+							}						
+							else if(isCovBullsEyePhx()){
+								// build PA-Phoenix
+								buildPaPhoenix(params.RUN_COVERITY, params.RUN_BULLSEYE)
+							}else{
+								// build x86/x64 targets for full build and package no need to run bullseye or coverity						
+								versionFilesWin(buildWorkspace + "\\Version\\windows", "version.int", "version.ver")
+								versionFilesWin(buildWorkspace + "\\common\\include", "Common.h", "Common.h")
+								buildTypeWindowsParallel(false, false)
+								buildPaPhoenix(false, false)
+							}
+										
+						}
+				}
+				
+				println "INFO: PolicyAuditor Agent finished: compile()."				         
+		}
+
+		 prepackage() {
+			// Setup the verdirExclusionsFile to use, and Execute verdir
+			dir(buildRoot){
+				List PA_WIN_VARS = fnSetupWindowsWorkspace();
+				withEnv(PA_WIN_VARS) {				
+					println "INFO: PolicyAuditor Agent Build: prepackage()"	
+					if(false == isCovBullsEye()){
+						setupPkgWin()
+					}
+				}				
+			}
+        }
+
+		packaging() {
+			// Create PolicyAuditor Agent packages
+			dir(buildRoot){
+				println "INFO: PolicyAuditor Agent Build: packaging()."
+				List PA_WIN_VARS = fnSetupWindowsWorkspace();
+				withEnv(PA_WIN_VARS) {
+					if(false == isCovBullsEye()){
+						executePkgWin()
+					}
+				}
+			}
+		}
+
+		delivery() {
+			// Archive and upload artifacts into Artifactory
+			println "INFO: PAA Build: delivery()."
+			buildProfile.uploadToArtifactory()
+			buildProfile.publishBuildInfo()
+		}
+	}
+}
+catch (exc) {
+	echo "Caught: ${exc}"
+
+	//String recipient = 'sumit_shrivastava@McAfee.com'
+	String recipient = ${env.EMAIL_DL}
+
+	mail subject: "${env.JOB_NAME} (${env.ORBIT_BUILD_NUMBER}) failed",
+			body: "It appears that ${env.BUILD_URL} is failing, needs attention!!!",
+			to: recipient,
+			replyTo: recipient,
+			from: 'noreply@orbit.mcafee.com'
+
+	/* Rethrow to fail the Pipeline properly */
+	throw exc
+}
+
+
+def executeMSVC2019Build(String builddir, String slnFile, String targetType, String logfile){
+	  dir(builddir) {				
+		visualstudio([
+				version : "16",
+				solutionFile: builddir + pathSep + slnFile,
+				targets : targetType,
+				enableCoverity: false,
+				enableBullseye: false,							
+				logName : logfile
+				])
+			}
+}
+
+
+// Build workflow
+
+//
+// Function: fnBuildWindows
+// Build Phoenix on Windows
+//
+def buildTypeWindowsParallel(boolean enableCoverity, boolean enableBullseye){
+
+	println "INFO: PAA Windows Build: buildTypeWindows()."
+
+	String errorString = "Coverity bullseye errors"
+
+	// Create the build paths
+	String buildDir32 		= buildWorkspace
+	String buildDir64 		= buildWorkspaceX64
+	String paaVSslnFile		= "PolicyAuditor.sln"	
+	String bullseyeCovFile  = "paa_bullseye_win_coverage.cov"
+
+	// Create the list of files to be backup in case we run bullseye
+	// We will backup all PAA binaries as well as unit test binaries
+	filesToBackupBullsEyeX64 = "${buildDir64}\\Release\\x64\\*.exe,  ${buildDir64}\\Release\\x64\\*.dll"
+	filesToBackupBullsEyeX86 = "${buildDir64}\\Release\\Win32\\*.exe,  ${buildDir64}\\Release\\Win32\\*.dll"
+	
+			
+	if(true != enableCoverity && true != enableBullseye){
+		visualstudio([
+					version : "16",
+					solutionFile: buildDir32 + pathSep + paaVSslnFile,
+					targets : "Release|Win32",
+					enableCoverity: false,
+					enableBullseye: false,
+					logName : "paa-windows-x86-release.log"
+					])
+						
+		println "Build visual studio x86 completed..."
+	}
+		
+		// TODO: coverity and bullseye builds execute for x64 target
+		
+		visualstudio([
+					version : "16",
+					solutionFile: buildDir64 + pathSep + paaVSslnFile,
+					targets : "Release|x64",											
+					enableCoverity: enableCoverity,
+					enableBullseye: enableBullseye,
+					bullseyeCovFile: bullseyeCovFile, 
+					filesToBackup: filesToBackupBullsEyeX64,
+					logName : "paa-windows-x64-release.log"
+					])
+							
+		println "Build visual studio x64 completed..."
+	
+	println "INFO: PAA Windows Build: buildTypeWindows() finished."
+}
+
+def buildPaPhoenix(boolean enableCoverity, boolean enableBullseye){
+	
+	dir(buildPhoenixWorspace){
+		
+		String phoenixSln = "PhoenixEngine.sln"
+
+		String bullseyeCovFile  = "paphx_bullseye_win_coverage.cov"
+
+		// Create the list of files to be backup in case we run bullseye
+		// We will backup all PAA binaries as well as unit test binaries
+		filesToBackupBullsEyeX64 = "${buildPhoenixWorspace}\\Release\\x64\\*.exe,  ${buildPhoenixWorspace}\\Release\\x64\\*.dll"
+
+		List PA_WIN_VARS = fnSetupWindowsWorkspace();	
+		withEnv(PA_WIN_VARS) {		
+			println "INFO: buildPhoenixWorspace: " + buildPhoenixWorspace			
+			UpdateVersionInfoPHX()
+			if(true != enableCoverity && true != enableBullseye){
+				println "INFO: PolicyAuditor Agent Build: buildPaPhoenix() x86"			
+					
+				visualstudio([
+						version : "16",
+						solutionFile: buildPhoenixWorspace + pathSep + phoenixSln,
+						targets : "${params.CONFIGURATION_TYPE}|x86",
+						enableCoverity: false,
+						enableBullseye: false,
+						bullseyeCovFile: "",
+						filesToBackup: "",					
+						logName : "pa-phoenix-compile-x86.log",
+						vsEdition : "Professional"
+						])
+					
+				
+				copyFile("${buildPhoenixWorspace}\\common\\config", 
+				"${buildPhoenixWorspace}\\${params.CONFIGURATION_TYPE}\\Win32", 
+				"logging.properties.phoenixengine")
+				println "INFO: PolicyAuditor Agent Build: buildPaPhoenix() x86 completed"
+			}
+			
+			
+			//
+			println "INFO: PolicyAuditor Agent Build: buildPaPhoenix() x64"
+
+				visualstudio([
+							version : "16",
+							solutionFile: buildPhoenixWorspace + pathSep + phoenixSln,
+							targets : "${params.CONFIGURATION_TYPE}|x64",
+							enableCoverity: enableCoverity,
+							enableBullseye: enableBullseye,
+							bullseyeCovFile: bullseyeCovFile,
+							filesToBackup: filesToBackupBullsEyeX64,					
+							logName : "pa-phoenix-compile-x64.log",
+							vsEdition : "Professional"
+							])
+									
+		
+			println "INFO: PolicyAuditor Agent Build: buildPaPhoenix() x64 completed"
+
+		
+			copyFile("${buildPhoenixWorspace}\\common\\config", 
+			"${buildPhoenixWorspace}\\${params.CONFIGURATION_TYPE}\\x64", 
+			"logging.properties.phoenixengine")
+		}//env		
+	}//dir	
+}
+
+// build workflow ends
+
+// helper functions
+def versionFilesWin(String path, String inputFile, String outFile){
+	// Generate required versioning files for applying version info to compiled binaries.
+				dir(path) {
+					def tokenReplacement= [
+											_MAJORVER_       : env.majorver,
+											_MINORVER_       : env.minorver,
+											_SUBMINVER_    	 : env.subminorver,
+											_BUILDNUM_       : env.ORBIT_BUILD_NUMBER,
+											_PRODUCT_VERSION_: "${env.BUILDVERSION}",											
+										]
+					
+					println "INFO: Version directory: " + path				
+					//visualstudio.updateVersionInfo("version.int", tokenReplacement, "version.ver")
+					visualstudio.updateVersionInfo(inputFile, tokenReplacement, outFile)
+
+					// _MAJORVER_
+					// _MINORVER_
+					// _SUBMINVER_
+					// _BUILDNUM_
+					// _PRODUCT_VERSION_
+			
+				}
+}
+
+def UpdateVersionInfoPHX(){
+	// Generate required versioning files for applying version info to compiled binaries.
+		/*def tokenReplacement = [_BUILDVERSION_   : env.BUILDVERSION,
+								_BUILDNUM_       : env.ORBIT_BUILD_NUMBER,
+								_BUILDNUMBER_	 : env.ORBIT_BUILD_NUMBER
+				]*/
+
+	def tokenReplacement = [_MAJORVER_       : env.majorver,
+							_MINORVER_       : env.minorver,
+							_SUBMINORVER_  	 : env.subminorver,
+							_BUILDNUM_       : env.ORBIT_BUILD_NUMBER
+						]
+
+	dir(buildPhoenixWorspace + "/common/include"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "build_version.h",
+				"replacementFile": "build_version.h",
+				"input"          : tokenReplacement
+			])
+		}
+}
+
+
+def gitCheckoutPAARepo(String targetPath){
+		println "INFO: params.GIT_BRANCH_OVERRIDE : " + params.GIT_BRANCH_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-agent",
+						branch : params.GIT_BRANCH_OVERRIDE,
+						instance: "trellix",
+						target : targetPath
+				])
+	String xercelibpath = targetPath + "\\xerces"
+	dir(targetPath){
+		println "INFO: unzip winlibs : " + targetPath
+		
+		ziputils.unzipFile([files:  [
+									[
+									fileName : "xerces\\winlibs.zip",
+									targetDir: "xerces"
+									],
+								]
+						])
+		println "INFO: unzip winlibs successful: " + targetPath
+	}
+	
+}
+
+
+def gitCheckoutPAPhoenixRepo(String targetPath){
+		println "INFO: params.Phoenix_Branch_OVERRIDE : " + params.Phoenix_Branch_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/pa-phoenix-engine",
+						branch : params.Phoenix_Branch_OVERRIDE,
+						instance: "trellix",
+						target : targetPath,
+						lfsRepo: "pa-phoenix-engine-local"
+				])
+}
+
+def checkoutInstallerRepoWin(){
+	// Pull down packageing code for compilation
+	// Use the BRANCH NAME specified in the JENKINS Build page
+	println "INFO: Policy Auditor Agent Windows package repo.: prebuild()."
+	println "INFO: params.Installer_Branch_OVERRIDE : " + params.Installer_Branch_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-agent-Installer",
+						branch : params.Installer_Branch_OVERRIDE,
+						instance: "trellix",
+						target : paBuildPkg
+				])	
+}
+
+def checkout3rdPartyRepoNonWin(){
+	// Pull down packageing code for compilation
+	// Use the BRANCH NAME specified in the JENKINS Build page
+	println "INFO: Policy Auditor Windows Agent package repo.: prebuild()."
+	println "INFO: params.Third_Party_Branch_OVERRIDE : " + params.Third_Party_Branch_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-client-repo",
+						branch : params.Third_Party_Branch_OVERRIDE,
+						instance: "trellix",
+						target : paBuild3rdPartyRepo
+				])
+}
+
+def setup3rdPartyLibs(){
+	
+	thirdPartySdkPath = buildRoot + pathSep + paBuild3rdPartyRepo
+	boostSDKRoot =  thirdPartySdkPath + pathSep + "SDK"
+
+	println "INFO: THIRDPARTYSDKPATH: " + thirdPartySdkPath
+	println "INFO: BOOSTROOT: " + boostSDKRoot
+	fnCreateDirs(boostSDKRoot)
+	// boost167/boostWin.zip
+	dir(thirdPartySdkPath){
+		ziputils.unzipFile(
+				[
+						fileName : "boost175\\boostWin.zip",
+						targetDir: boostSDKRoot + "\\win"
+				]
+		)
+	}
+	// unpack 3rd party win
+	palibsPath = thirdPartySdkPath + pathSep + "palibs"
+	palibswinPath = palibsPath + pathSep + "win"
+	dir(thirdPartySdkPath){
+		// extract win libariess
+		ziputils.unzipFile(
+				[
+						fileName : "palibs\\win\\win.zip",
+						targetDir: palibswinPath
+				]
+		)
+	}
+}
+
+def setupPkgWin(){
+	println "INFO: Policy Auditor Agent Windows setup package.: prepackage()."
+
+	println "buildPkgWorkspace: " + buildPkgWorkspace	
+	
+	String agent_zipfileName = "paa.win.${env.BUILDVERSION}.zip"
+	String baseDir = buildPkgWorkspace	 // "<buildRoot>\\PAAPKG"
+	//agentFiles = baseDir + pathSep + "Agent"
+	agentFiles = baseDir
+	fnCreateDirs(agentFiles)
+	agentBuildFiles = agentFiles + "\\BuildFiles"
+	fnCreateDirs(agentBuildFiles + "\\x64")
+	fnCreateDirs(agentBuildFiles + "\\EngineFiles")
+	fnCreateDirs(agentBuildFiles + "\\EngineFiles\\schema")
+	fnCreateDirs(agentBuildFiles + "\\EngineFiles\\x86")
+	fnCreateDirs(agentBuildFiles + "\\EngineFiles\\x64")
+	fnCreateDirs(agentBuildFiles + "\\Resources")
+	fnCreateDirs(agentBuildFiles + "\\BenchmarkEditorPrimitives")
+	fnCreateDirs(agentBuildFiles + "\\Plugins")
+
+	// # PA-Phoenix
+	String phoenixEngineFiles = agentBuildFiles + "\\PhoenixEngineFiles"
+	String phoenixEngineFilesX86 = phoenixEngineFiles + "\\x86"
+	String phoenixEngineFilesX64 = phoenixEngineFiles +  "\\x64"
+	fnCreateDirs(phoenixEngineFiles + "\\x86")
+	fnCreateDirs(phoenixEngineFiles +  "\\x64")
+	
+	 String sourceFiles = "SourceFiles.zip"
+
+ 	// copy the already generated swidtag
+	//String syscmd = "copy \"${env.SWIDLOCATION}\\*.swidtag\" ${agentBuildFiles}"
+	String syscmd = "copy \"" + env.SWIDLOCATION + "\\*.swidtag\" " + agentBuildFiles + "\\com.trellix_PAAgent.swidtag"
+	fnExecuteCmd(syscmd)
+
+	// Copy BenchmarkEditorPrimitives to Agent\Buildfiles\BenchmarkEditorPrimitives 
+
+	utils.runRobocopy([
+				 src: buildWorkspace + "\\Release\\win32\\BenchmarkEditorPrimitives",
+				 dest: agentBuildFiles + "\\BenchmarkEditorPrimitives",
+				 file: "*.*",
+				 flags: ""
+			 ])
+
+	//
+
+	def agentContentBins = [
+			"BenchmarkBuilderGenerators.dll",
+			"contentupdate.exe",			
+			"PAInterface.dll",
+			"AuditManager.dll",
+			"AuditManagerService.exe",
+			"ServiceMessages.dll",
+			"fileIntegrityMonitoring.dll",
+			"PASysTray.dll"
+	]	
+
+	copyAndSignFiles(
+				buildWorkspace + "\\Release\\win32",
+				 agentBuildFiles,
+				 agentContentBins
+			 )
+
+	def agentContentFiles = [			
+			"PASysTray.ini",
+			"040A_Strings.xml",
+			"040C_Strings.xml",
+			"0404_Strings.xml",
+			"0407_Strings.xml",
+			"0409_Strings.xml",
+			"0411_Strings.xml",
+			"0804_Strings.xml",
+			"traylogging.properties",			
+			"trxpaagent.cat"
+			]
+
+	copyFiles(
+				buildWorkspace + "\\Release\\win32",
+				 agentBuildFiles,
+				 agentContentFiles
+			 )
+
+	def configFiles = [
+				 	"logging.properties.auditmanager",
+					"logging.properties.enginemain",
+					"logging.properties.fimcli",
+	
+			 ]
+
+	copyFiles(
+				 buildWorkspace + "\\common\\config",
+				 agentBuildFiles,
+				 configFiles
+			 )
+
+	utils.runRobocopy([
+				 src: buildWorkspace + "\\Release\\win32",
+				 dest: agentBuildFiles,
+				 file: "logging.properties",
+				 flags: ""
+			 ])
+
+	// Copy All PAA Schema to PAAPKG\\buildfiles\\enginefiles\\schema
+	utils.runRobocopy([
+				 src: buildWorkspace + "\\Release\\schema",
+				 dest: agentBuildFiles + "\\EngineFiles\\schema",
+				 file: "*.*",
+				 flags: ""
+			 ]) 
+	
+	utils.runRobocopy([
+				 src: buildWorkspace + "\\Release\\win32",
+				 dest: agentBuildFiles + "\\EngineFiles",
+				 file: "logging.properties",
+				 flags: ""
+			 ])
+
+	def agentx86Files = [
+				 "common.dll",
+				 "BenchmarkBuilder.exe",				
+				 "fimcli.exe",
+				 "DebugConsole.exe"	
+			  ]
+
+	copyAndSignFiles(
+				 buildWorkspace + "\\Release\\win32",
+				 agentBuildFiles,
+				 agentx86Files
+			 )
+
+	def agentx863ppFiles = [				
+				 "boost_regex-vc142-mt-x32-1_75.dll",
+				 "log4cpp.dll",
+				 "Xalan-C_1_12.dll",
+				 "XalanMessages_1_12.dll",
+				 "xerces-c_3_2.dll"				
+			  ]
+
+	copyAndSignFiles(
+				buildWorkspace + "\\Release\\win32",
+				 agentBuildFiles,
+				 agentx863ppFiles
+			 )		 
+
+
+	// Copy 32bit engine files from PAA
+	def agentx86EngineFiles = [
+				"common.dll",
+				"content.dll",			
+				"Engine.dll",
+				"engineMain.exe",				
+				"vulnContentUpdate.exe",
+				"vulnContent.dll",
+				"PAIDriver.exe",
+				"BenchmarkTemplatesGenerator.exe"
+			]
+
+	copyAndSignFiles(
+				buildWorkspace + "\\Release\\win32",
+				agentBuildFiles + "\\EngineFiles\\x86",
+				agentx86EngineFiles
+			)
+
+	def agentx86Engine3ppFiles = [			
+				"boost_regex-vc142-mt-x32-1_75.dll",				
+				"log4cpp.dll",
+				"Xalan-C_1_12.dll",
+				"XalanMessages_1_12.dll",
+				"xerces-c_3_2.dll"			
+			]
+
+	copyAndSignFiles(
+				buildWorkspace + "\\Release\\win32",
+				agentBuildFiles + "\\EngineFiles\\x86",
+				agentx86Engine3ppFiles
+			)
+	
+	def agentx86CatFile = [	"trxpaagent.cat" ]
+	
+	copyAndSignFiles(buildWorkspace + "\\Release\\win32", agentBuildFiles + "\\EngineFiles\\x86", agentx86CatFile)
+	
+
+	// Copy 64bit binaries to PAAPKG\Buildfiles\x64 - ecm 14779.
+	def agentx64Files = [
+					"AuditManager.dll",
+					"AuditManagerService.exe",
+					"BenchmarkBuilder.exe",
+					"BenchmarkBuilderGenerators.dll",
+					"fimcli.exe",
+					"DebugConsole.exe"
+				]
+
+	copyAndSignFiles(
+				buildWorkspaceX64 + "\\Release\\x64",
+				agentBuildFiles + "\\x64",
+				agentx64Files
+			)
+			
+	
+
+	//Copy 64bit Engine files from PAA
+	def agentx64EngineFiles = [
+					"contentupdate.exe",
+					"common.dll",
+					"content.dll",				
+					"Engine.dll",
+					"engineMain.exe",				
+					"fileIntegrityMonitoring.dll",
+					"fimcli.exe",							
+					"vulnContentUpdate.exe",
+					"vulnContent.dll"
+				]
+
+	copyAndSignFiles(
+				buildWorkspaceX64 + "\\Release\\x64",
+				agentBuildFiles + "\\EngineFiles\\x64",
+				agentx64EngineFiles
+			)
+
+	def agentx64Engine3ppFiles = [				
+					"boost_regex-vc142-mt-x64-1_75.dll",					
+					"log4cpp.dll",
+					"Xalan-C_1_12.dll",
+					"XalanMessages_1_12.dll",
+					"xerces-c_3_2.dll"				
+				]
+
+	copyAndSignFiles(
+				buildWorkspaceX64 + "\\Release\\x64",
+				agentBuildFiles + "\\EngineFiles\\x64",
+				agentx64Engine3ppFiles
+			)
+			
+	def agentx64CatFile = [ "trxpaagent64.cat" ]
+
+	copyAndSignFiles(buildWorkspaceX64 + "\\Release\\x64", agentBuildFiles + "\\EngineFiles\\x64", agentx64CatFile)
+
+	def resLocaleFiles = [				
+				"040A_Strings.xml",
+				"040A_BMBuilderStrings.xml",
+				"040C_Strings.xml",
+				"040C_BMBuilderStrings.xml",
+				"0404_Strings.xml",
+				"0404_BMBuilderStrings.xml",
+				"0407_Strings.xml",
+				"0407_BMBuilderStrings.xml",
+				"0409_Strings.xml",
+				"0409_BMBuilderStrings.xml",
+				"0411_Strings.xml",
+				"0411_BMBuilderStrings.xml",
+				"0804_Strings.xml",
+				"0804_BMBuilderStrings.xml"
+				]
+
+	copyFiles(
+				buildWorkspace + "\\Release\\win32",
+				agentBuildFiles + "\\Resources",
+				resLocaleFiles
+				)
+
+				//Copy of the license folder to packagemaster
+	utils.runRobocopy([
+					src: buildWorkspace + "\\Release\\result",
+					dest: agentBuildFiles + "\\EngineFiles\\result",
+					file: "*.*",
+					flags: ""
+				])
+
+	utils.runRobocopy([
+					src: buildWorkspace + "\\Release\\license",
+					dest: agentBuildFiles + "\\EngineFiles\\license",
+					file: "*.*",
+					flags: ""
+				])
+
+	def agentPhoenixFiles = [				
+					"phoenix_engine_main.exe",					
+					"auditresult.dll",
+					"phoenix_common.dll",
+					"phoenix_engine.dll",
+					"log4cpp.dll"
+				]
+	// signing phoenix binaries
+	digitalSignBinaries(buildPhoenixWorspace + "\\Release\\Win32", agentPhoenixFiles)
+	digitalSignBinaries(buildPhoenixWorspace + "\\Release\\x64", agentPhoenixFiles)
+	// copy PA-Phoenix binaries
+	//buildPhoenixWorspace
+	// TODO: sign the binaries
+	utils.runRobocopy([
+					src: buildPhoenixWorspace + "\\Release\\Win32",
+					dest: phoenixEngineFilesX86,
+					file: "*.*",
+					flags: ""
+				])
+
+	utils.runRobocopy([
+					src: buildPhoenixWorspace + "\\Release\\x64",
+					dest: phoenixEngineFilesX64,
+					file: "*.*",
+					flags: ""
+				])
+
+
+	// delete files which we don't need for packaging 
+	deleteAfile(buildWorkspaceX64+"\\Release\\Win32\\ServiceMessages.dll")
+	deleteAfile(buildWorkspaceX64+"\\Release\\x64\\PAInterface.dll")
+
+	println "performing verDir scan "
+	println fnGetVerDirExclusionFile()
+	fnRunVerDirScan(pwd(), fnGetVerDirExclusionFile())
+	println "verDir scan completed"	
+	
+	// collecting pdb files 
+	println "creating directory for paa-pdbfiles" 
+	fnCreateDirs(agentBuildFiles + "\\pdbfiles")
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa")
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa\\win32")
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa\\x64")
+	println "creating directory for pa-phoenix-pdbfiles" 
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa-phoenix")
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa-phoenix\\win32")
+	fnCreateDirs(agentBuildFiles+ "\\pdbfiles\\paa-phoenix\\x64")
+	println "copying paa files" 
+	fnCollectPDBFiles(buildWorkspace+ "\\Release\\Win32", agentBuildFiles+"\\pdbfiles\\paa\\win32")	
+	fnCollectPDBFiles(buildWorkspace+ "\\Release\\x64", agentBuildFiles+"\\pdbfiles\\paa\\x64")	
+	println "copying pa-phoenix files" 
+	fnCollectPDBFiles(buildPhoenixWorspace + "\\Release\\Win32", agentBuildFiles+"\\pdbfiles\\paa-phoenix\\win32")	
+	fnCollectPDBFiles(buildPhoenixWorspace + "\\Release\\x64", agentBuildFiles+"\\pdbfiles\\paa-phoenix\\x64")	
+	String binariesFolder = agentBuildFiles+"\\pdbfiles"
+	println "creating zip for collected binaries" 
+	 dir(binariesFolder){
+                utils.createZip([
+                        fileName: agentBuildFiles +"\\paa-pdb-files.zip",
+                        input   : "*"
+                ])
+				}
+
+                				
+	//Copy of the Agent Engine Files to packagemaster - this will later be consumed by MNAC according to Matt T.
+	//Copy of the Phoenix Engine Files to packagemaster - this will later be consumed by MNAC according to Matt T.
+}
+
+def executePkgWin(){
+	println "INFO: Policy Auditor Windows execute package.: package()."
+	dir(buildPkgWorkspace){
+
+	String ISDIR = orbitToolsDir + "\\InstallShield 2015 SAB\\Objects";
+
+	// Modifying the Version files with current date and Build Number.
+	versionFilesWin(buildPkgWorkspace + "\\Setup\\Include", "Version.int", "Version.ver")
+	versionFilesWin(buildPkgWorkspace + "\\Immediate", "Immediate.dll.manifest.cm", "Immediate.dll.manifest")
+	versionFilesWin(buildPkgWorkspace + "\\Setup", "Setup.exe.manifest.cm", "Setup.exe.manifest")
+
+	// Agent build
+	
+	executeMSVC2019Build(buildPkgWorkspace, "\\Setup\\" + "Setup.sln", "Release|Win32", "paa-windows-installer.log")				 
+
+	def SetupFiles = [ "Immediate.dll" ]
+	//Signing of Immediate Files
+	digitalSignBinaries(buildPkgWorkspace + "\\Immediate\\Release", SetupFiles)
+		
+	// MA sign the auditmanagerservice
+	performMASign()
+				
+	// 	Installshield begin for Agent Files
+		//String version = "${env.BUILDVERSION}.${env.BUILD_NUMBER}"
+		String agentPkgFileName = "paa.win.${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip"
+		String version = "${env.BUILDVERSION}"
+		String syscmd  =  "\"" + orbitToolsDir + "\\InstallShield 2015 SAB\\System\\IsCmdBld.exe\""
+		syscmd +=  " -p MPAAgent.ism"
+		syscmd +=  " -r  ${version}"
+		syscmd +=  " -o \"" + ISDIR + "," + agentBuildFiles + "\""
+		syscmd +=  " -b \"" + agentFiles + "\\${params.CONFIGURATION_TYPE}\"" // Release - configurationtype
+
+		println "buildall:  Executing the Following Command: " + syscmd
+		fnExecuteCmd(syscmd)
+
+		String agentDISK1Dir = "${agentFiles}\\${params.CONFIGURATION_TYPE}\\MPAAgt\\${version}\\DiskImages\\DISK1"
+		// Set ePO Software ID
+		syscmd  =  "\"${agentFiles}\\StaticFiles\\SetMSIProperty.exe\""
+		syscmd +=  " \"${agentDISK1Dir}\\MPAAgt.msi\""
+		syscmd +=  " EPOSOFTWAREID"
+		syscmd +=  " POLICYAU6000"
+
+		println "buildall:  Executing the Following Command: " + syscmd
+		fnExecuteCmd(syscmd)
+
+		// Set Build Number
+		syscmd  =  "\"${agentFiles}\\StaticFiles\\SetMSIProperty.exe\""
+		syscmd +=  " \"${agentDISK1Dir}\\MPAAgt.msi\""
+		syscmd +=  " ProductBuildNumber"
+		syscmd +=  " ${env.ORBIT_BUILD_NUMBER}"
+		println "buildall:  Executing the Following Command: " + syscmd
+		fnExecuteCmd(syscmd)
+
+		//Set LANGUAGEID
+		syscmd  =  "\"${agentFiles}\\StaticFiles\\SetMSIProperty.exe\""
+		syscmd +=  " \"${agentDISK1Dir}\\MPAAgt.msi\""
+		syscmd +=  " LANGUAGEID"
+		syscmd +=  " 0000"
+		println "buildall:  Executing the Following Command: " + syscmd
+		fnExecuteCmd(syscmd)
+
+		// Set Summary Info
+		syscmd  =  "\"${agentFiles}\\StaticFiles\\SetMsiSummaryInfo.exe\""
+		syscmd +=  " \"${agentDISK1Dir}\\MPAAgt.msi\""
+		syscmd +=  " 7"
+		syscmd +=  " \";1033\""
+
+		println "buildall:  Executing the Following Command: " + syscmd
+		fnExecuteCmd(syscmd)
+
+		def MPAAgentFiles = [
+				"MPAAgt.exe",
+				"MPAAgt.msi",
+				"MPAAgt.cab"
+		
+		]
+		//Signing of MPAAgt Files
+		digitalSignBinaries("${agentDISK1Dir}", MPAAgentFiles)
+		
+		println "buildall:  Executing signing of MST files "
+		
+		def MPAmstFiles = [
+				"1028.mst",
+				"1031.mst",
+				"1033.mst",
+				"1034.mst",
+				"1036.mst",
+				"1041.mst",
+				"1042.mst",
+				"2052.mst"
+		]
+
+		//Signing of MST Files
+		digitalSignBinaries("${agentDISK1Dir}", MPAmstFiles)
+		
+		copyAndSignFiles("${agentFiles}\\Setup\\${params.CONFIGURATION_TYPE}", "${agentDISK1Dir}", ["Setup.exe"])
+		copyFile("${agentFiles}\\StaticFiles", "${agentDISK1Dir}", "PAAgentDet.McS")
+		copyFile("${agentFiles}\\StaticFiles", "${agentDISK1Dir}", "PkgCatalog.xml")
+		versionFilesWin("${agentDISK1Dir}", "PkgCatalog.xml", "PkgCatalog.xml")
+
+		// remove the Windows installer WindowsInstaller-KB893803-x86.exe file as we do not need it
+		deleteAfile("${agentDISK1Dir}\\WindowsInstaller-KB893803-x86.exe")
+	
+		epo.createEPO2048Pkg(
+                [
+                        dirToPkg       : agentDISK1Dir,
+                        epoPkgName     : agentPkgFileName,
+                        licenseType    : "LICENSED"
+                ]
+        )
+
+		 dir(agentDISK1Dir) {
+			buildProfile.stashForUpload([includes: agentPkgFileName])
+		}
+		// uploading pdb files 
+		dir(agentBuildFiles){
+			buildProfile.stashForUpload([includes: "paa-pdb-files.zip"])
+		}
+
+	}
+}
+
+def isCovBullsEye(){
+	return (true == params.RUN_COVERITY || true == params.RUN_BULLSEYE)
+}
+
+def isCovBullsEyePhx(){
+	return ((true == params.RUN_COVERITY || 
+			true == params.RUN_BULLSEYE) && 
+			true == params.RUN_COVERITY_PAPHX)
+}
+
+def moveZipFileAndStash(String filesPath, String zipDest, String zipFileName){
+	// Create the PAA Package
+	//  1. ZIP pkgPhoenix64
+	dir(filesPath){
+		String fileToStash = zipDest + pathSep + zipFileName
+		ziputils.createZip([
+				fileName: fileToStash,
+				input   : "*"
+		])
+		buildProfile.stashForUpload([includes: fileToStash])
+	}
+}
+
+def createZipFile(String filesPath, String zipDest, String zipFileName){
+	// Create the PAA Package
+	//  1. ZIP pkgPhoenix64
+	dir(filesPath){
+		ziputils.createZip([
+				fileName: zipDest + pathSep + zipFileName,
+				input   : "*"
+		])
+	}
+}
+
+def digitalSignBinaries(String path, Object filesToSign){
+	println "digitalSignBinaries started ..."
+	dir(path){
+		signing.digitalSignSHA256([
+		files: filesToSign, certConfig: "CURRENT"    // Certificate will point to Musarubra(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+		])
+	}
+	println "digitalSignBinaries finished."
+}
+
+def performMASign(){
+	println "MASign started."
+	String syscmd = buildPkgWorkspace + "\\masign\\masign.exe -prep -dir " +
+	agentBuildFiles +  " -name AuditManagerService.exe -out " + agentBuildFiles
+
+	fnExecuteCmd(syscmd)
+
+	dir(agentBuildFiles){
+	 signing.MASigning([
+     files: [
+		 		agentBuildFiles + pathSep + "ma_msgbus_auth.xml"	 	 		
+		  	],
+			certConfig: "CURRENT"  // Certificate will point(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+     ])
+	}
+
+	syscmd = buildPkgWorkspace + "\\masign\\masign.exe -prep -dir " +
+	 agentBuildFiles + "\\x64" +  " -name AuditManagerService.exe -out " + agentBuildFiles + "\\x64"
+
+	 fnExecuteCmd(syscmd)
+
+	dir(agentBuildFiles + "\\x64" ){
+	 signing.MASigning([
+     files: [		 		
+	 	 		agentBuildFiles + "\\x64" + pathSep + "ma_msgbus_auth.xml"
+		  	],
+			certConfig: "CURRENT"  // Certificate will point(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+     ])
+	}
+
+	
+	 
+	println "MASign finished."
+}
+
+def deleteAfile(String pathFileName){
+		String syscmd = "del \"${pathFileName}\" "
+		fnExecuteCmd(syscmd)
+	
+}
+
+// copy file
+def copyFile(String src, String dest, String file){
+	bat 'copy /Y /V ' + src + "\\" + file + '  ' + dest
+}
+
+// copy files
+def copyFiles(String src, String dest, Object files){
+	for (String file : files) {
+		String file_to_copy = src + "\\" + file
+		bat 'copy /Y /V ' + file_to_copy + '  ' + dest
+	}
+}
+
+def copyAndSignFiles(String src, String dest, Object files){
+	digitalSignBinaries(src, files)
+	copyFiles(src, dest, files)	
+}
+
+def copyAll(String src, String dest){
+	utils.runRobocopy([
+				 src: src,
+				 dest: dest,
+				 file: "*.*",
+				 flags: ""
+			 ])
+}
+
+//
+// Function: fnListDirectory
+// List directory files on windows / linux / macos
+// Note: On windows this function does not work any more
+def fnListDirectory(String dir){
+	if (isUnix()){
+		sh 'ls -lrt ' + dir
+	} else {
+		bat 'dir ' + dir + ' /s/b'
+	}
+}
+
+def fnCreateDirs(String dirPath) {
+	String dirToCreate = utils.formatPathForOS(dirPath)
+	String mkdirCmd = "mkdir ${dirToCreate}"
+	if(isUnix()){
+		mkdirCmd = "mkdir -pv ${dirToCreate}"
+	}
+	return utils.silentCmdWithStatus(mkdirCmd)
+}
+
+//
+// Function: fnExecuteCmd
+// Execute commands on both linux and windows
+//
+def fnExecuteCmd(String cmd){
+	// Execute command on all OS flavors
+	if (isUnix()){
+		sh cmd
+	} else {
+		bat cmd
+	}
+}
+
+//
+// Function: fnSetupWindowsWorkspace
+// Setup the windows work environment by unstashing the source code and repo
+//
+List fnSetupWindowsWorkspace(){
+	println "fnSetupWindowsWorkspace Enter"
+
+    //Use a List to track any environment vars to be returned
+	List ENV_VARS = []
+
+	//String boostPaPhxInclude = "${buildPhoenixWorspace}\\deps\\win\\repo\\Boost\\include"
+	//String boostPaPhxLib = "${buildPhoenixWorspace}\\deps\\win\\repo\\Boost\\LIB"
+	//String boostPaPhxLibX64 = "${buildPhoenixWorspace}\\deps\\win\\repo\\Boost\\libx64"
+
+	String boostPaPhxInclude = "${boostSDKRoot}\\win\\boostWin"
+	//String boostPaPhxLib = "${boostSDKRoot}\\boost\\lib"
+	//String boostPaPhxLibX64 = "${boostSDKRoot}\\boost\\libx64"
+	String boostPaPhxLib = "${boostSDKRoot}\\win\\boostWin\\libx86"
+	String boostPaPhxLibX64 = "${boostSDKRoot}\\win\\boostWin\\libx64"
+	
+	//Windows thirdparty libraries
+	String thirdpartyinc = "${palibsPath}"
+	String thirdpartylib = "${palibsPath}"
+	//setup environment variables for copperfield
+	//ENV_VARS.add("BOOST_INCLUDE_160=${boostPaPhxInclude}") 
+	//ENV_VARS.add("BOOST_LIB32_160=${boostPaPhxLib}")
+	//ENV_VARS.add("BOOST_LIB64_160=${boostPaPhxLibX64}")
+	// for Phoenix
+	ENV_VARS.add("BOOST_INCLUDE=${boostPaPhxInclude}")
+	ENV_VARS.add("BOOST_LIB=${boostPaPhxLib}")
+	ENV_VARS.add("BOOST_LIB64=${boostPaPhxLibX64}")
+	ENV_VARS.add("THIRDPP_INCLUDES=${thirdpartyinc}")
+	ENV_VARS.add("THIRDPP_LIBS=${thirdpartylib}")
+	//
+		
+	ENV_VARS.add("BOOST_INCLUDE_132=${boostPaPhxInclude}")
+	ENV_VARS.add("BOOST_LIB_132=${boostPaPhxInclude}")
+	//
+	//ENV_VARS.add("PATH+BOOST_INCLUDE_132=${boostIncludePath}+ \
+	//BOOST_LIB_132=${boostLibPath}+ \
+	//BOOST_INCLUDE=${boostPaPhxInclude}+ \
+	//BOOST_LIB=${boostPaPhxLib}+ \
+	//BOOST_LIB64=${boostPaPhxLibX64}")
+
+	println "ENV_VARS: " + ENV_VARS
+
+	println "fnSetupWindowsWorkspace Exit"
+	return ENV_VARS
+}
+//
+// fnCollectPDBFiles
+// Copy PDF files generated as part of the build
+//
+def fnCollectPDBFiles(src, dest) {
+	dir(src) {		
+		utils.runRobocopy([
+				 src: src,
+				 dest: dest,
+				 file: "*.pdb",
+				 flags: ""
+			 ])
+	}
+} 
+
+//
+// Function: fnRunVerDirScan
+// Run verdir.exe on the release folders
+//
+def fnRunVerDirScan(String workDir, String exclusionFile){
+	try{
+		// Run VerDir scan
+		dir(workDir){
+			verdir.runVerdir(
+				[
+					targetFile: exclusionFile, 
+					targetDir: pwd()
+				]
+			)
+			buildProfile.stashForUpload([includes: "verdir.log"])
+			buildProfile.stashForUpload([includes: "verdir.exclusions"])
+			archive 'verdir.log'
+		}
+	}
+	catch(err){
+		println "Verdir exclusion file not configured - " + err
+	}
+}
+
+def fnGetVerDirExclusionFile(){
+	return ("paa-win.${env.BUILDVERSION}" + "_exclusions.txt")
+}

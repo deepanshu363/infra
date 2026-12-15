@@ -1,0 +1,55 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "1.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+env.DEBUGLEVEL='4'
+properties([
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '',
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+                        name: 'payload'
+                ),
+                booleanParam(
+                    name: "EnableQwietAI",
+                    description: "Enable QwietAI Windows",
+                    defaultValue: false
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+// Define the list of node labels
+def nodeLabels = ["mlos3_latest"]
+
+// Loop through stages
+for (String label : nodeLabels) {
+    node(params.buildNodeLabel) {
+        stage("Build on ${label}") { // Added a stage for clarity
+            buildProfile.addGIT([
+                        instance : "trellix",
+                        project: "/trellix-utilities/secret-cm.git",
+                        branch : "master", // contains required VS project configs
+                    ])
+                    buildKPIs([
+                buildDir : env.WORKSPACE,
+                buildCommand:"echo Hello World! on ${label}", // Modified to show current node
+                buildLog : "test1.log",
+                enableBullseye: false,
+                enableQwietAI : true, // Hardcoded in original
+                qwietAIPathToCode: "${env.WORKSPACE}/ConsoleApplication3/ConsoleApplication3",
+            ])
+        }
+    }
+}

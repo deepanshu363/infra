@@ -1,0 +1,54 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "BasicSigningTest"
+env.DEBUGLEVEL = 4
+
+node('mlos3_latest') {
+
+
+buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+    prebuild {
+       sh 'cp test.exe SignTest.exe'
+        
+        println '>>> 1'
+        signing(files: ['SignTest.exe'])
+        println '>>> 2'
+        signing(files: ['SignTest.exe'], configuration: 'next')
+        println '>>> 3'
+        signing(files: ['SignTest.exe'], certificate: 'sha2_skyhigh')
+        println '>>> 4'
+        signing(files: ['SignTest.exe'], type: 'sha2_csph')
+        println '>>> 5'
+        signing(files: ['SignTest.exe'], certificate: 'sha2_skyhigh', configuration: 'next')
+
+        println '>>> 6'
+        signing.dualSigning(filesToSign: ['SignTest.exe'])
+        println '>>> 7'
+        signing.dualSigning(filesToSign: ['SignTest.exe'], certConfig: 'next')
+        
+        println '>>> 8'
+        signing.SignLssMcAfeeSHA2_CS(files: ['SignTest.exe'])
+        println '>>> 9'
+        signing.SignLssMcAfeeSHA2_CS(files: ['SignTest.exe'], certConfig: 'next')
+        
+        println '>>> 10'
+        signing.SignLssMcAfeeSHA2(files: ['SignTest.exe'])
+        println '>>> 11'
+        signing.SignLssMcAfeeSHA2(files: ['SignTest.exe'], certConfig: 'next')
+
+        println '>>> 12'
+        signing.digitalSignSHA256(files: ['SignTest.exe'])
+        println '>>> 13'
+        signing.digitalSignSHA256(files: ['SignTest.exe'], crossSign: true)
+        println '>>> 14'
+        signing.digitalSignSHA256(files: ['SignTest.exe'], crossSign: true, pageHash: true)
+        println '>>> 15'
+        signing.digitalSignSHA256(files: ['SignTest.exe'], customCert: 'skyhigh')
+        
+    }
+    delivery {
+        println 'This step is required to complete the build in radar'
+    }
+}

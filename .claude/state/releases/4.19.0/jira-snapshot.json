@@ -1,0 +1,239 @@
+{
+  "version": "4.19.0",
+  "refreshed_at": "pipeline-runtime",
+  "tickets": [
+    {
+      "ticket": "PDSBUIL-3293",
+      "summary": "Sync both Prod and QA Permission management",
+      "description": "As of now the permission section in Prod and QA are not synced as in they are not the same. And it was done to restrict product teams to create Jobs in QA. But ideally that should be planned differently. \n\nIf we remove ourselves from the root user, we are expecting admin level permission for any product that is given admin permission but right now that has to be done page by page.",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2025-04-10T03:25:07.165-0400",
+      "updated": "2026-04-10T11:30:39.957-0400",
+      "comments": [
+        {
+          "id": "6435140",
+          "author": "Diarmuid Lane",
+          "created": "2025-05-12T10:02:44.093-0400",
+          "body": "Add a flag to prevent users from logging in when not applicable for the environment."
+        }
+      ],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3357",
+      "summary": "Consistent code coverage results vs/ci",
+      "description": "The code coverage metrics are not being collected in the same way or even using the same tools when executing the unit tests in Visual Studio or via the continuous integration job for Radar backend.\n\nWe should find a way to collect code coverage in a consistent way.",
+      "status": "Done",
+      "assignee": "Gabriela Entcheva",
+      "components": [
+        "Radar APIs"
+      ],
+      "created": "2025-07-14T14:14:28.673-0400",
+      "updated": "2026-05-26T11:56:03.830-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3416",
+      "summary": "Provision radar server using terraform",
+      "description": "Provision radar server using terraform to include infrastructure management into the Orbit continuous delivery pipeline",
+      "status": "Done",
+      "assignee": null,
+      "components": [],
+      "created": "2025-09-08T12:12:43.891-0400",
+      "updated": "2026-05-26T09:13:51.355-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3462",
+      "summary": "Migrate Orbit reverse proxy to GCP",
+      "description": "The reverse proxy for Orbit needs to be migrated to our GCE",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2025-10-30T10:36:03.944-0400",
+      "updated": "2026-05-28T15:01:03.202-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3504",
+      "summary": "Add a danger zone to the product pages",
+      "description": "With the removal of the active flag from the launchpad product management page, there is no way for a product admin to disable their product.\n\nIf the user needs to create a Jira ticket to decommission their product they are not very likely to do it. We should give them the ability to do it, similar to how a github repository settings page has a \"danger zone\".\n\n ",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [
+        "Radar APIs",
+        "Radar UI"
+      ],
+      "created": "2025-12-23T09:40:08.709-0500",
+      "updated": "2026-05-26T15:10:20.252-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3515",
+      "summary": "[gcp-provisioner] Update the ansible CI/CD pipeline",
+      "description": "Modify the existing ansible pipeline to use the new  dotnet provisioner service.",
+      "status": "Done",
+      "assignee": "Rouslan Placella",
+      "components": [
+        "Jenkins provisioner"
+      ],
+      "created": "2025-12-29T15:25:52.912-0500",
+      "updated": "2026-05-28T15:02:07.071-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3531",
+      "summary": "Executors on Multi Master servers not getting cleaned up properly",
+      "description": "On many Product Multi Master Jenkins servers there are always many pypeline agents/jenkins executors that don't seem to correspond to any current running build job or task\n\nAttaching a screenshot of the same:\n\n![](blob:https://media.staging.atl-paas.net/?type=file&localId=null&id=145ebf0d-0f3a-4d6d-a1a0-e2a55f114d71&&collection=&height=183&occurrenceKey=null&width=200&__contextId=null&__displayType=null&__external=false&__fileMimeType=null&__fileName=null&__fileSize=null&__mediaTraceId=null&url=null)\nJenkins is trying to connect to the agents as they are being kept alive still on the cluster. \n\nThis is further hogging up resources and leading to longer queue times for builds or on the worst case build failure due to timeout.",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2026-01-21T07:42:03.194-0500",
+      "updated": "2026-05-28T15:02:41.058-0400",
+      "comments": [
+        {
+          "id": "6435106",
+          "author": "Ashwath Manimudi",
+          "created": "2026-01-21T07:43:59.188-0500",
+          "body": "There is a removeidleNodes job configured on each server that might be doing this regularly. Not sure if the job is working correctly. Location of one such job:\nhttps://jenkins.orbit.corp.entsec.com/product/ensw/job/ADMIN/job/removeIdleNodes "
+        },
+        {
+          "id": "6435113",
+          "author": "Diarmuid Lane",
+          "created": "2026-02-23T09:57:56.313-0500",
+          "body": "Being investigated as part of a switchover to an inhouse jenkins plugin for node management."
+        }
+      ],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3561",
+      "summary": "Update dockerized services to send their logs to gcp cloud logging",
+      "description": "Right now the application logs for radar, provisioner and orbit proxy are only available in the application, but we should upload them to cloud logging in gcp, so that they can be parsed and aggregated.",
+      "status": "Done",
+      "assignee": "Rouslan Placella",
+      "components": [],
+      "created": "2026-02-20T09:59:06.897-0500",
+      "updated": "2026-05-28T15:03:15.387-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3573",
+      "summary": "Remove Jira integration from Orbit",
+      "description": "After the enterprise Jira migration to the cloud instance, we should update our Jira integration to point to this new instance.\n\nInvestigate actual usage, and based on usage, we will either resolve the integration with Jira or remove it as obsolete.",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [
+        "Pipeline common",
+        "Radar APIs",
+        "Radar DB",
+        "Radar UI"
+      ],
+      "created": "2026-03-04T14:45:55.474-0500",
+      "updated": "2026-06-01T16:24:30.865-0400",
+      "comments": [
+        {
+          "id": "11763907",
+          "author": "Diarmuid Lane",
+          "created": "2026-03-09T10:55:31.721-0400",
+          "body": "Discuss whether this is required and if we can remove it as a feature."
+        },
+        {
+          "id": "11787860",
+          "author": "Rouslan Placella",
+          "created": "2026-03-24T15:08:15.721-0400",
+          "body": "@Diarmuid Lane Usage is as follows: [table] Product | Number of builds | Oldest build | Newest build | Echelon | 4714 | 2020-07-20 | 2025-10-22 | MVision EDR Client | 1577 | 2021-12-06 | 2025-01-31 | UnifiedClientWindows | 5 | 2020-07-20 | 2020-07-20 | Trellix Real Protect | 2 | 2023-07-12 | 2023-07-12"
+        },
+        {
+          "id": "11787877",
+          "author": "Rouslan Placella",
+          "created": "2026-03-24T15:32:39.148-0400",
+          "body": "@Diarmuid Lane And below is the number of builds by month that reported any Jira defects. [image: Screenshot 2026-03-24 at 15.30.54.png]"
+        },
+        {
+          "id": "11795184",
+          "author": "Diarmuid Lane",
+          "created": "2026-03-30T09:58:38.832-0400",
+          "body": "Based on the details below, we are going to remove this integration from Orbit due to lack of use."
+        },
+        {
+          "id": "11873310",
+          "author": "Rouslan Placella",
+          "created": "2026-05-28T15:10:00.519-0400",
+          "body": "For validation, let's ensure that 1. the defect information is not available in the radar ui 2. the jira api is not available in radar 3. all database views execute successfully 4. there are no regressions in the build lifecycle"
+        }
+      ],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3605",
+      "summary": "Remove IP allocation / management from radar for jenkins instances",
+      "description": "Remove IP handling of Jenkins servers from radar.   \nGCP will handle IP allocation's now that we provision all Jenkins machines into a defined subnet.   \nWhen provisioning a VM, GCP should report the IP address back to radar and we should save it in the servers table.   \n  \nDuring validation we should check that the ip address reported into Radar matches the ip address in gcp for the Jenkins machines and that the machines can be accessed via the orbit proxy at [jenkins.orbit.cor.p.entsec.com](http://jenkins.orbit.cor.p.entsec.com).",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2026-04-14T05:08:56.997-0400",
+      "updated": "2026-05-28T16:14:10.970-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3612",
+      "summary": "Orbit-provisioner rework",
+      "description": "The orbit-provisioner delivered by google could do with some refactoring. This is to remind ourselves to talk about it. ",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2026-04-17T10:44:21.434-0400",
+      "updated": "2026-05-28T15:27:01.041-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3627",
+      "summary": "Orbit provisioner update for artifactory authentication",
+      "description": "Orbit 4.18.1 shipped an update to the old golang provisioner for injecting the artifactory credentials that are required to download orbit-pypeline into jenkins.\n\nOrbit 4.19.0 must include the same fix for the new dotnet provisioner.\n\nDuring validation we should check that any newly provisioned Jenkins machine is able to execute the `orbit-pypeline` commands and pull dependencies from Artifactory. ",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2026-05-19T14:21:28.024-0400",
+      "updated": "2026-05-28T16:12:15.214-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3632",
+      "summary": "Upload jenkins application logs into gcp",
+      "description": null,
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [
+        "Jenkins templates"
+      ],
+      "created": "2026-05-21T16:49:54.609-0400",
+      "updated": "2026-06-03T15:04:00.711-0400",
+      "comments": [],
+      "error": null
+    },
+    {
+      "ticket": "PDSBUIL-3663",
+      "summary": "Provisioning error for Proteto with the latest template",
+      "description": "Due to some configuration issue we are unable to provision the Proteto Jenkins server in QA.",
+      "status": "Ready for Testing",
+      "assignee": null,
+      "components": [],
+      "created": "2026-06-08T05:46:57.848-0400",
+      "updated": "2026-06-08T16:12:02.786-0400",
+      "comments": [],
+      "error": null
+    }
+  ]
+}

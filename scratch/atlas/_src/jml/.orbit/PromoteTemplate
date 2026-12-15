@@ -1,0 +1,56 @@
+#!groovy
+
+def buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION='0.0.0'
+properties([
+  parameters([
+    string(
+      description: 'The version of the template to promote',
+      name: 'TEMPLATE_VERSION',
+    ),
+    string(
+      defaultValue: 'orbit-jenkins',
+      description: 'The name of the template to promote',
+      name: 'TEMPLATE_NAME',
+    ),
+  ])
+])
+
+if (!TEMPLATE_VERSION?.trim()) {
+  currentBuild.result = 'SUCCESS'
+  return
+}
+
+node('packer_and_gcloud') {
+
+  stage("Promote Template"){
+
+    def SANITIZED_TEMPLATE_VERSION = TEMPLATE_VERSION.replace('.', '-')
+    def JENKINS_TEMPLATE = "${TEMPLATE_NAME}-${SANITIZED_TEMPLATE_VERSION}"
+    withCredentials([
+      string(
+        credentialsId: 'gcp_promotion_service_account',
+        variable: 'GCP_PROMOTION_SERVICE_ACCOUNT_JSON',
+      ),
+    ]) {
+      // Authenticate with GCP
+      writeFile(file: 'gcp-creds.json', text: env.GCP_PROMOTION_SERVICE_ACCOUNT_JSON)
+      sh 'gcloud auth activate-service-account --key-file=gcp-creds.json'
+      sh 'gcloud config set project "svc-orbit-prod-11"'
+
+      sh "gcloud compute images create ${JENKINS_TEMPLATE} --project=svc-orbit-prod-11 --source-image=${JENKINS_TEMPLATE} --source-image-project=svc-orbit-dev-11"
+      sh "gcloud compute instance-templates create ${JENKINS_TEMPLATE} \
+        --image=${JENKINS_TEMPLATE} \
+        --machine-type=e2-medium \
+        --region=us-central1 \
+        --instance-template-region=us-central1 \
+        --project=svc-orbit-prod-11 \
+        --network=svc-orbit-prod-11-purple-localvpc1 \
+        --subnet=svc-orbit-prod-11-subnet-provision-us-central1-01 \
+        --resource-manager-tags=tagKeys/281484344845531=tagValues/281480726804098 \
+        --labels=name=${TEMPLATE_NAME},version=${SANITIZED_TEMPLATE_VERSION}"
+
+    }
+  }
+}

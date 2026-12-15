@@ -1,0 +1,656 @@
+﻿{
+    "domain":  "Server lifecycle (provisioning, configure, reboot, destroy, blue/green standby, script execution)",
+    "summary":  "A `Server` in Radar is a per-Product Jenkins-master VM whose lifecycle is brokered through RabbitMQ to `orbit-provisioner`. Radar **only publishes** (provision/configure/restart/destroy queues) and **only receives status callbacks** via `ProvisioningController.Success/Error`; it never directly talks to GCP. The state machine drives everything: at least 7 named statuses (`None`, `Configuring`, `Ready`, `Standby`, `Restarting`, `Error`, `Terminating`) gate every action. Blue/green failover is enforced by a unique index `(ProductId, Active)` and is implicit — provisioning a new `Active=true` server destroys the prior active one; provisioning `Active=false` creates a standby that gets promoted via `ProvisioningService.Activate` *internally* during `ReconfigureServer`. There is **no drift-detection job and no health endpoint** — Radar trusts the provisioner\u0027s callbacks as the source of truth.",
+    "endpoints":  [
+                      {
+                          "path":  "POST /api/Provisioning/Provision",
+                          "method":  "POST",
+                          "purpose":  "Create a new Jenkins server VM for a product. Validates template+version, validates VM size against product MaxVmsize, destroys an existing active server if Active=true, then publishes to the `provision` RabbitMQ queue. Returns the created ServerDto.",
+                          "auth":  "[Authorize] + [ProductAction(ProductIdInModel, \u0027ProductId\u0027)]",
+                          "request_shape":  "ProvisionProductModel { Active: bool, ProductId: int, TemplateName: string, TemplateVersion: string, VMSize: string }",
+                          "response_shape":  "ServerDto (Id, ServerId, ProductId, ProductShortName, ProductLongName, TemplateName, TemplateVersion, VMSize, IP, VMName, Status, Url, Active, CreatedOn, Logs[])",
+                          "common_callers":  "Radar UI (product onboarding flow); orbit-pypeline indirect via radar CLI",
+                          "prerequisite_calls":  [
+                                                     "Product must exist",
+                                                     "GET /api/Provisioning/Templates to pick a valid template/version",
+                                                     "Server status must be \u0027ready\u0027 or \u0027error\u0027 if replacing an existing Active server"
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/BulkProvision",
+                          "method":  "POST",
+                          "purpose":  "Fire-and-forget bulk provision via IBackgroundWorker.Enqueue. No response body; each item runs sequentially in a hosted background queue.",
+                          "auth":  "[Authorize] (NO ProductAction filter — broad permission)",
+                          "request_shape":  "ProvisionProductsModel { ProductIds: int[], TemplateName, TemplateVersion, VMSize, Active }",
+                          "response_shape":  "204 No Content",
+                          "common_callers":  "Radar UI admin tools",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/Destroy",
+                          "method":  "POST",
+                          "purpose":  "Tear down a server. Sets status=Terminating, runs TerminateInstance.groovy on Jenkins (quiet-down + cancel builds + remove nodes + terminate k8s pods), cancels all in-flight BuildRecords, calls NPS freeLease per cancelled build, evicts product from reverse-proxy cache, deletes the Server row, then publishes `destroy` to RabbitMQ.",
+                          "auth":  "[Authorize] + [ProductAction(ServerIdInModel, \u0027ServerId\u0027)]",
+                          "request_shape":  "ActionByServerId { ServerId: int }",
+                          "response_shape":  "204 No Content",
+                          "common_callers":  "Radar UI",
+                          "prerequisite_calls":  [
+                                                     "Server must exist and have a non-empty VmName"
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/BulkDestroy",
+                          "method":  "POST",
+                          "purpose":  "Background-worker enqueue of per-id Destroy. No ProductAction filter.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "ActionByServerIds { ServerIds: int[] }",
+                          "response_shape":  "204",
+                          "common_callers":  "Radar UI admin",
+                          "prerequisite_calls":  [
+
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/Reboot",
+                          "method":  "POST",
+                          "purpose":  "Reboot an existing server. Requires status==\u0027ready\u0027 AND both VmName and Ip populated. Publishes to `restart` RabbitMQ queue, sets status=Restarting.",
+                          "auth":  "[Authorize] + [ProductAction(ServerIdInModel, \u0027ServerId\u0027)]",
+                          "request_shape":  "ActionByServerId { ServerId }",
+                          "response_shape":  "204",
+                          "common_callers":  "Radar UI",
+                          "prerequisite_calls":  [
+                                                     "server.Status==\u0027ready\u0027",
+                                                     "server.Ip != null",
+                                                     "server.VmName != null"
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/BulkReboot",
+                          "method":  "POST",
+                          "purpose":  "Background bulk reboot.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "ActionByServerIds",
+                          "response_shape":  "204",
+                          "common_callers":  "Radar UI"
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/Reconfigure",
+                          "method":  "POST",
+                          "purpose":  "Re-apply configure.py to an existing server. If server.Active==false: promote it first by calling Activate (deletes all other servers for the product, sets server.Active=true). Then requires status in (ready, standby). Sends `configure` RabbitMQ message with Action=\u0027CONFIGURE\u0027 (if was standby) or \u0027RECONFIGURE\u0027 (if was ready). Sets status to Configuring.",
+                          "auth":  "[Authorize] + [ProductAction(ServerIdInModel, \u0027ServerId\u0027)]",
+                          "request_shape":  "ActionByServerId",
+                          "response_shape":  "204",
+                          "common_callers":  "Radar UI; also internal during ProductController.Update when product short name changes (uses Action=\u0027RENAME\u0027)",
+                          "prerequisite_calls":  [
+                                                     "server.Ip != null",
+                                                     "status in {ready, standby}"
+                                                 ]
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/BulkReconfigure",
+                          "method":  "POST",
+                          "purpose":  "Background bulk reconfigure.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "ActionByServerIds",
+                          "response_shape":  "204"
+                      },
+                      {
+                          "path":  "GET /api/Provisioning/Server",
+                          "method":  "GET",
+                          "purpose":  "Fetch one ServerDto by ServerId (NOT productId — that\u0027s ProductController.Server).",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "?serverId=\u003cint\u003e",
+                          "response_shape":  "ServerDto"
+                      },
+                      {
+                          "path":  "GET /api/Provisioning/Templates",
+                          "method":  "GET",
+                          "purpose":  "Proxies to orbit-provisioner GET {ProvisionerApiUrl}/image/all (auth: ProvisionerApiToken). Returns each VM template with separate Snapshots[] and Released[] version lists. Used by the Provision dropdown.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "(none)",
+                          "response_shape":  "VMTemplate[] { Name, Snapshots: string[], Released: string[] }"
+                      },
+                      {
+                          "path":  "GET /api/Provisioning/GetActiveVMs",
+                          "method":  "GET",
+                          "purpose":  "Return raw list of VmName strings for every Server where Active=true and VmName!=null. No product info attached — designed to be diff\u0027d against actual GCP inventory by an external tool.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "(none)",
+                          "response_shape":  "string[]"
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/Success",
+                          "method":  "POST",
+                          "purpose":  "CALLBACK FROM orbit-provisioner. Updates server Status + Ip + VmName based on a finished provisioner operation. This is the only mutation path used by the orbit-provisioner service to mark a server Ready/Standby/etc. Idempotent updates per field.",
+                          "auth":  "[Authorize] — typically called with the provisioner\u0027s service-account JWT",
+                          "request_shape":  "ProvisioningStatusModel { Id: int, Status: string (required), Operation: string (required), VmName?: string, Ip?: string }",
+                          "response_shape":  "204",
+                          "common_callers":  "orbit-provisioner (dotnet/golang service in GCP) — at the end of provision, configure, reboot, destroy operations"
+                      },
+                      {
+                          "path":  "POST /api/Provisioning/Error",
+                          "method":  "POST",
+                          "purpose":  "CALLBACK FROM orbit-provisioner — writes an Error entry to ServerLogging and then forces status=\u0027Error\u0027 via UpdateServerStatus.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "ProvisioningLogModel { Id: int, Operation: string, Message: string }",
+                          "response_shape":  "204",
+                          "common_callers":  "orbit-provisioner"
+                      },
+                      {
+                          "path":  "POST /api/Server/RunScript",
+                          "method":  "POST",
+                          "purpose":  "Run a named, pre-stored Groovy script (from `JenkinsScripts` table) on the product\u0027s Jenkins server\u0027s script console. Resolves placeholders `\u003c%paramName\u003e` from the request\u0027s Parameters dict, wraps in try/catch that JSON-encodes any exception, executes via JenkinsService.Execute -\u003e ApiUtils.JenkinsRequestApiHelperWithScript -\u003e POST to `{ReverseProxy}/product/{shortName}/scriptText`. Records JenkinsScriptRecord row.",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "ServerScriptModel { ProductId: int, ScriptName: string, Parameters: Dictionary\u003cstring,string\u003e }",
+                          "response_shape":  "JenkinsResponse { productId, error?, ... } (JSON-deserialized from Jenkins script output)",
+                          "prerequisite_calls":  [
+                                                     "Script must exist in JenkinsScripts table",
+                                                     "Product status must be \u0027ready\u0027",
+                                                     "All \u003c% placeholders must be present in Parameters"
+                                                 ]
+                      },
+                      {
+                          "path":  "GET /api/Server/GetScripts",
+                          "method":  "GET",
+                          "purpose":  "List all stored Jenkins scripts plus the parameters each one accepts (extracted via regex `\u003c%.*?\u003e` from the script body).",
+                          "auth":  "[Authorize]",
+                          "response_shape":  "JenkinsScriptDto[] { Name, Parameters: string[] }"
+                      },
+                      {
+                          "path":  "POST /api/Server/BulkRunScript",
+                          "method":  "POST",
+                          "purpose":  "Parallel.ForEach with **MaxDegreeOfParallelism=16**, one IServerService scope per thread (DbContext is not thread-safe), aggregates results into a ConcurrentBag. Exceptions are swallowed per product and returned in the response as `{error, productId}`. Same script-resolution rules as RunScript.",
+                          "auth":  "[Authorize] (no ProductAction filter)",
+                          "request_shape":  "ServersScriptModel { ScriptName, Parameters, ProductIds: int[] (min 1) }",
+                          "response_shape":  "JenkinsResponse[] — one per ProductId"
+                      },
+                      {
+                          "path":  "GET /api/Product/Server",
+                          "method":  "GET",
+                          "purpose":  "Look up the Active server for a product. (Companion to /Provisioning/Server which looks up by serverId.)",
+                          "auth":  "[Authorize]",
+                          "request_shape":  "?productId=\u003cint\u003e",
+                          "response_shape":  "ServerDto"
+                      },
+                      {
+                          "path":  "GET /api/Product/Servers",
+                          "method":  "GET",
+                          "purpose":  "Returns every ServerDto across all products. Used by the Radar UI \u0027Servers\u0027 admin grid.",
+                          "auth":  "[Authorize]",
+                          "response_shape":  "ServerDto[]"
+                      },
+                      {
+                          "path":  "POST /api/Product/CreateJobsForProduct",
+                          "method":  "POST",
+                          "purpose":  "**The Configuring-\u003eReady hand-off**. After orbit-provisioner finishes provisioning (status=Configuring), this iterates every ComponentConfig of the product, calls JenkinsService.CreateRootFolder + CreateFolder per component, then CreatePath per BuildSystemJob to materialise the Jenkins folder tree and job XMLs (from Launchpad/git_pipeline.xml etc.). Only legal when status==\u0027configuring\u0027. Does NOT change status itself — orbit-provisioner is expected to call /Provisioning/Success with Status=Ready after this completes.",
+                          "auth":  "[Authorize] + [ProductAction(ProductIdInModel, \u0027ProductId\u0027)]",
+                          "request_shape":  "ActionByProductIdModel { ProductId }",
+                          "response_shape":  "204",
+                          "prerequisite_calls":  [
+                                                     "status==\u0027configuring\u0027 (will throw InvalidServerStatusException otherwise)"
+                                                 ]
+                      }
+                  ],
+    "entities":  [
+                     {
+                         "name":  "Server",
+                         "purpose":  "One row = one Jenkins-master VM for one product. There can be at most one Active row per product (unique index IX_Servers_Active_Products on (ProductId, Active))",
+                         "source_file":  "RadarBackend/Models/Entities/Server.cs:1-72",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "Ip (45-char, nullable)",
+                                            "VmName (100-char, NOT NULL since migration ServerVmNameIsNotNull)",
+                                            "VmSize (6-char)",
+                                            "ServerImageType (=template name, 100)",
+                                            "ServerImageVersion (50)",
+                                            "Status (FK -\u003e ServerStatus.Id)",
+                                            "Active (bool)",
+                                            "Token (40-char, nullable, ASCII)",
+                                            "ProductId (FK)",
+                                            "CreatedBy/UpdatedBy/CreatedOn/UpdatedOn"
+                                        ],
+                         "foreign_keys":  [
+                                              "ProductId -\u003e Products.ProductId",
+                                              "Status -\u003e ServerStatus.Id",
+                                              "CreatedBy/UpdatedBy -\u003e Users.Id"
+                                          ],
+                         "lifecycle":  "INSERT in ProvisioningRepository.CreateServer with Status=None. UPDATE only via UpdateServerStatus (called by provisioner callback). DELETE in ProvisioningRepository.DeleteServer during DestroyServer flow. There is no soft-delete; row is fully removed. Token is set lazily by JenkinsService.GetJenkinsToken on first Jenkins call after provisioning (cached in this column until DELETE)."
+                     },
+                     {
+                         "name":  "ServerStatus",
+                         "purpose":  "Lookup table for server lifecycle states. ID-stable; rows added by migrations only.",
+                         "source_file":  "RadarBackend/Models/Entities/ServerStatus.cs:1-20",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "Status (45-char)"
+                                        ],
+                         "enums_or_statuses":  [
+                                                   "None — set at INSERT (server row exists in DB, provision message published to RabbitMQ, but provisioner hasn\u0027t started reporting back yet)",
+                                                   "Configuring — set after Reconfigure publish, OR after orbit-provisioner reports it from the configure stage. Required precondition for CreateJobsForProduct.",
+                                                   "Ready — happy steady state. Required for: Reboot, RunScript, Update product short name, replacing an Active server via new Provision",
+                                                   "Standby — server is Active=false and was provisioned as a blue/green alternate. Allowed precondition for Reconfigure (which auto-promotes via Activate)",
+                                                   "Restarting — set right after Reboot publishes the `restart` RabbitMQ message; cleared by provisioner Success callback flipping it back to Ready",
+                                                   "Error — terminal-ish; only states that allow replacement-provisioning are ready+error. Set by ProvisioningController.Error callback or by direct provisioner Success with Status=\u0027Error\u0027",
+                                                   "Terminating — set as the very first step of DestroyServer (added in migration AddTerminatingServerStatus, RadarBackend/Migrations/20260413110138_AddTerminatingServerStatus.cs:13). The row is then deleted after the DELETE message is published, so this status is briefly observable."
+                                               ],
+                         "lifecycle":  "Static; new values are added by Migration.Sql `INSERT INTO ServerStatus(Status) VALUES(...)`."
+                     },
+                     {
+                         "name":  "ServerLogging",
+                         "purpose":  "Append-only audit log per server. Every Info/Warn/Error from ProvisioningService.Log(...), plus the initial \u0027Initialized server.\u0027 entry from CreateServer.",
+                         "source_file":  "RadarBackend/Models/Entities/ServerLogging.cs:1-31",
+                         "key_fields":  [
+                                            "ServerLogId (PK)",
+                                            "Id (FK -\u003e Server.Id, named `Id` confusingly)",
+                                            "Type (Info/Warn/Error)",
+                                            "Operation (45-char: create, destroy, reboot, reconfigure, renaming, terminating)",
+                                            "Message",
+                                            "CreatedOn"
+                                        ],
+                         "foreign_keys":  [
+                                              "Id -\u003e Server.Id (cascade on parent delete unclear — see open_questions)"
+                                          ],
+                         "lifecycle":  "INSERT-only via ProvisioningRepository.UpdateProvisioningLog. Surface to UI through ServerDto.Logs (ordered descending by Timestamp)."
+                     },
+                     {
+                         "name":  "JenkinsScript",
+                         "purpose":  "Reusable Groovy scripts stored in DB, looked up by name, executed by /Server/RunScript on a product\u0027s Jenkins script console.",
+                         "source_file":  "Referenced from RadarBackend/Repositories/impl/ServerRepository.cs:41-53; entity not opened here",
+                         "key_fields":  [
+                                            "Id (PK)",
+                                            "Name",
+                                            "Script (the Groovy body, with `\u003c%param\u003e` placeholders)"
+                                        ],
+                         "lifecycle":  "Static admin-managed table. Scripts use `\u003c%name\u003e` syntax for parameters; ServerService.GetScriptParameters extracts them by regex."
+                     },
+                     {
+                         "name":  "JenkinsScriptRecord",
+                         "purpose":  "Audit log of every RunScript invocation.",
+                         "source_file":  "Referenced from RadarBackend/Services/impl/ServerService.cs:42-50",
+                         "key_fields":  [
+                                            "ServerId",
+                                            "ScriptId",
+                                            "Time"
+                                        ],
+                         "lifecycle":  "INSERT-only after a successful Jenkins script execution in RunScript."
+                     }
+                 ],
+    "flows":  [
+                  {
+                      "name":  "Provision new active server (greenfield)",
+                      "trigger":  "POST /api/Provisioning/Provision with Active=true (UI button)",
+                      "steps":  [
+                                    "ProvisioningService.ProvisionServer (RadarBackend/Services/impl/ProvisioningService.cs:187)",
+                                    "Validate template via ApiUtils.GetVmTemplates (GET {ProvisionerApiUrl}/image/all)",
+                                    "Validate VMSize \u003c= product.MaxVmsize via SystemService.GetEnumeratesByDomain",
+                                    "If existing Active server exists and its status in {ready, error}: ReverseProxyService.EvictProductFromCache, then await DestroyServer(existingServerId, username) — see Destroy flow",
+                                    "Construct vmName = \u0027orbit-jenkins-\u0027 + sanitized(productShortName) + \u0027-\u0027 + UTC timestamp",
+                                    "ProvisioningRepository.CreateServer -\u003e INSERT Servers (Status=None, Active=model.Active) + INSERT ServerLogging(\u0027Initialized server.\u0027)",
+                                    "MembershipService.GetServiceAccountForProduct -\u003e TokenService.GetToken (non-expiring service-account JWT)",
+                                    "MessageQueue.ProvisionServerAsync -\u003e RabbitMQ queue \u0027provision\u0027 with ProvisionMessage{RequestId,Id,VMName,ProductName,ProductId,VMSize,Token,Action=\u0027PROVISION\u0027,Name=TemplateName,Version=TemplateVersion,Active}",
+                                    "Return GetServerByProduct(productId) DTO (status will still be \u0027None\u0027 immediately after call)"
+                                ],
+                      "outputs":  "Server row exists with Status=None and Active=true; RabbitMQ provision message queued; orbit-provisioner is expected to call /Provisioning/Success with progressive status updates (Configuring -\u003e Ready) and finally invoke /Product/CreateJobsForProduct + /Provisioning/Success(Ready).",
+                      "failure_modes":  [
+                                            "BadRequestException: invalid template name/version, invalid VMSize, VMSize above product.MaxVmsize",
+                                            "InvalidServerStatusException if active server is not in {ready, error}",
+                                            "NotFoundException: product not found"
+                                        ]
+                  },
+                  {
+                      "name":  "Provision standby (blue/green warm spare)",
+                      "trigger":  "POST /api/Provisioning/Provision with Active=false",
+                      "steps":  [
+                                    "Same validations as above",
+                                    "Branch `if (server != null \u0026\u0026 model.Active)` evaluates FALSE — existing active server is NOT destroyed",
+                                    "INSERT new Server row with Active=false",
+                                    "Publish to RabbitMQ \u0027provision\u0027 with Active=false"
+                                ],
+                      "outputs":  "Two Server rows exist for the same ProductId — one Active=true, one Active=false (unique index allows this because the index is on (ProductId, Active) as a composite — only ONE Active=true is allowed). Standby\u0027s final reported status from orbit-provisioner is conventionally \u0027Standby\u0027.",
+                      "failure_modes":  [
+                                            "UNIQUE constraint violation if more than one Active=false row already exists (this constraint is strict, so warm-spares are at most one per product)"
+                                        ]
+                  },
+                  {
+                      "name":  "Promote standby to active (the blue/green \u0027Promote\u0027)",
+                      "trigger":  "POST /api/Provisioning/Reconfigure with a serverId whose Server.Active=false (status=Standby)",
+                      "steps":  [
+                                    "ProvisioningService.ReconfigureServer (RadarBackend/Services/impl/ProvisioningService.cs:298)",
+                                    "Detect !server.Active -\u003e call ProvisioningService.Activate(serverId, productId, username) (line 311)",
+                                    "Activate: iterate ALL other Server rows for the product (productService.GetServers) and DestroyServer each one — synchronously, one at a time (RadarBackend/Services/impl/ProvisioningService.cs:39-52)",
+                                    "After siblings destroyed, ProvisioningRepository.Activate flips this row\u0027s Active=true",
+                                    "Status precondition revalidated (must be ready or standby — now \u0027standby\u0027)",
+                                    "MessageQueue.ReconfigureServerAsync to \u0027configure\u0027 queue with Action=\u0027CONFIGURE\u0027 (because was standby)",
+                                    "UpdateServerStatus(Configuring)"
+                                ],
+                      "outputs":  "One Server row for product; was Active=false now Active=true; status transitions Standby -\u003e Configuring -\u003e Ready (last step by provisioner callback).",
+                      "failure_modes":  [
+                                            "If one of the sibling DestroyServer calls fails (VmName null, etc.), the loop aborts mid-way and the database is in an inconsistent state — manual cleanup required",
+                                            "If status is not in {ready, standby} after Activate, the reconfigure publish never happens"
+                                        ]
+                  },
+                  {
+                      "name":  "Destroy server",
+                      "trigger":  "POST /api/Provisioning/Destroy",
+                      "steps":  [
+                                    "ProvisioningService.DestroyServer (RadarBackend/Services/impl/ProvisioningService.cs:129)",
+                                    "Set status=\u0027Terminating\u0027 (via UpdateServerStatus)",
+                                    "Read Scripts/TerminateInstance.groovy from disk -\u003e JenkinsService.Execute on the product (puts Jenkins into quiet mode, cancels build queue, force-interrupts executors, terminates k8s pods, removes build nodes)",
+                                    "BuildService.CancelAllBuildsForProduct -\u003e mark in-flight BuildRecords as Cancelled",
+                                    "For each cancelled build: ApiUtils.NpsFreeLease -\u003e GET {CDA_URL}/Services/Provisioning/CDAAPI/freeLease?jobGuid=... (basic auth: integrationConfiguration.CdaUsername/Password)",
+                                    "ReverseProxyService.EvictProductFromCache -\u003e {JenkinsReverseProxy}:9999/product/{shortName}/",
+                                    "ProvisioningRepository.DeleteServer -\u003e DELETE FROM Servers (Token + ServerLogging FK references go with it depending on cascade — see open_questions)",
+                                    "MessageQueue.DestroyServerAsync -\u003e RabbitMQ queue \u0027destroy\u0027 with OperationMessage{RequestId,Id,VMName}"
+                                ],
+                      "outputs":  "Server row gone, Jenkins is quiesced/torn-down, builds cancelled, NPS leases freed, RabbitMQ destroy message published. orbit-provisioner is expected to actually delete the GCP VM and is NOT expected to call back to Radar (the row no longer exists).",
+                      "failure_modes":  [
+                                            "BadRequestException if VmName empty",
+                                            "If the row is deleted but the RabbitMQ message fails to publish, the VM is orphaned in GCP — no compensating action"
+                                        ]
+                  },
+                  {
+                      "name":  "Reconfigure existing active server",
+                      "trigger":  "POST /api/Provisioning/Reconfigure with serverId of an Active server",
+                      "steps":  [
+                                    "Status must be \u0027ready\u0027 (Standby branch handled by promote flow)",
+                                    "MessageQueue.ReconfigureServerAsync to \u0027configure\u0027 queue with Action=\u0027RECONFIGURE\u0027",
+                                    "UpdateServerStatus(Configuring)"
+                                ],
+                      "outputs":  "RabbitMQ configure message published; provisioner re-runs configure.py and callbacks Status=Ready.",
+                      "failure_modes":  [
+                                            "Ip null -\u003e BadRequest",
+                                            "Status not in {ready, standby} -\u003e InvalidServerStatusException"
+                                        ]
+                  },
+                  {
+                      "name":  "Reconfigure due to product short-name change (RENAME)",
+                      "trigger":  "POST /api/Product/Update with a new ShortName for an existing product that already has a Ready server",
+                      "steps":  [
+                                    "ProductController.Update (RadarBackend/Controllers/ProductController.cs:140) validates name changes and User_warned flag",
+                                    "JenkinsService.RenameFolder on the existing Jenkins folder",
+                                    "UpdateProduct in DB",
+                                    "ReverseProxyService.EvictProductFromCache(oldName)",
+                                    "ProvisioningService.LogInfo(\u0027renaming\u0027, ...)",
+                                    "ProvisioningService.UpdateServerStatus(Operation=\u0027renaming\u0027, Status=\u0027Configuring\u0027)",
+                                    "MessageQueue.ReconfigureServerAsync(..., Action=\u0027RENAME\u0027)"
+                                ],
+                      "outputs":  "Folder renamed on Jenkins, server status=Configuring, RabbitMQ \u0027configure\u0027 message with Action=\u0027RENAME\u0027 so provisioner can update internal mappings.",
+                      "failure_modes":  [
+                                            "ConflictException if user not warned about restart",
+                                            "InvalidServerStatusException if status not in {none, ready}"
+                                        ]
+                  },
+                  {
+                      "name":  "Reboot server",
+                      "trigger":  "POST /api/Provisioning/Reboot",
+                      "steps":  [
+                                    "Validate status==\u0027ready\u0027, VmName!=null, Ip!=null",
+                                    "MessageQueue.RebootServerAsync -\u003e \u0027restart\u0027 queue with OperationMessage{RequestId,Id,VMName}",
+                                    "UpdateServerStatus(Restarting)"
+                                ],
+                      "outputs":  "Status=Restarting; provisioner reboots VM and posts back Status=Ready via /Provisioning/Success.",
+                      "failure_modes":  [
+                                            "BadRequestException if VmName or Ip null",
+                                            "InvalidServerStatusException if status != \u0027ready\u0027 (note: stricter than Reconfigure which allows standby)"
+                                        ]
+                  },
+                  {
+                      "name":  "Provisioner -\u003e Radar status callback",
+                      "trigger":  "orbit-provisioner POST /api/Provisioning/Success (or /Error)",
+                      "steps":  [
+                                    "ProvisioningController.Success (RadarBackend/Controllers/ProvisioningController.cs:53)",
+                                    "ProvisioningService.UpdateServerStatus (RadarBackend/Services/impl/ProvisioningService.cs:78)",
+                                    "Diff-then-log: per field (Status, Ip, VmName) only logs+writes if changed",
+                                    "ProvisioningRepository.UpdateServerStatus -\u003e resolve Status text to ServerStatus.Id, UPDATE Servers"
+                                ],
+                      "outputs":  "Servers row reflects the provisioner\u0027s view of reality. ServerLogging gets one Info row per changed field.",
+                      "failure_modes":  [
+                                            "NotFoundException if server.Id doesn\u0027t exist (orbit-provisioner referencing a deleted row)",
+                                            "BadRequestException if Status is not a known value in ServerStatus lookup"
+                                        ]
+                  },
+                  {
+                      "name":  "Configuring -\u003e Ready hand-off",
+                      "trigger":  "After ProvisioningController.Success sets status=\u0027Configuring\u0027 on a freshly provisioned VM, orbit-provisioner is expected to call POST /api/Product/CreateJobsForProduct, then POST /api/Provisioning/Success with Status=\u0027Ready\u0027",
+                      "steps":  [
+                                    "ProductController.CreateJobsForProduct (RadarBackend/Controllers/ProductController.cs:318): requires status==\u0027configuring\u0027",
+                                    "ProductService.CreateJobsForProduct (RadarBackend/Services/impl/ProductService.cs:136)",
+                                    "JenkinsService.CreateRootFolder -\u003e POST {ReverseProxy}/product/{shortName}/createItem?name=... with Launchpad/folder.xml",
+                                    "For each ComponentConfig: CreateFolder + for each BuildSystemJob -\u003e CreatePath (renders job XML from Launchpad/git_pipeline.xml or github_mb_pipeline.xml or git_mb_pipeline.xml)",
+                                    "When done, orbit-provisioner posts /Provisioning/Success with Status=\u0027Ready\u0027"
+                                ],
+                      "outputs":  "Jenkins folder tree and all jobs materialised; status transitions Configuring -\u003e Ready.",
+                      "failure_modes":  [
+                                            "InvalidServerStatusException if called when status != \u0027configuring\u0027 (i.e. the provisioner forgot to set it, or called twice)",
+                                            "If a partial job-creation failure occurs, status stays Configuring forever (no automatic cleanup)"
+                                        ]
+                  },
+                  {
+                      "name":  "Run script on Jenkins script console",
+                      "trigger":  "POST /api/Server/RunScript",
+                      "steps":  [
+                                    "ServerService.RunScript (RadarBackend/Services/impl/ServerService.cs:123)",
+                                    "Resolve script by name; verify all \u003c%param\u003e placeholders are present in Parameters; substitute",
+                                    "Wrap body in try/catch that JSON-encodes any thrown exception (TryCatchScriptWrapper)",
+                                    "Verify product status == \u0027ready\u0027",
+                                    "JenkinsService.Execute -\u003e ApiUtils.JenkinsRequestApiHelperWithScript -\u003e POST {ReverseProxy}/product/{shortName}/scriptText with basic auth (uses cached server.Token via GetJenkinsToken; fetches a new one from Jenkins user/token endpoint if absent and saves to Server.Token)",
+                                    "INSERT JenkinsScriptRecord",
+                                    "Deserialize Jenkins response into JenkinsResponse; if deserialize fails, swallow into JenkinsResponse.error"
+                                ],
+                      "outputs":  "Script ran on Jenkins script console as the Orbit service account; audit row created.",
+                      "failure_modes":  [
+                                            "NotFoundException: script or product not found",
+                                            "BadRequestException: missing parameter",
+                                            "InvalidServerStatusException: status not \u0027ready\u0027",
+                                            "Unsafe-ish: script body can execute arbitrary Groovy on Jenkins master — script library is the only allow-list"
+                                        ]
+                  },
+                  {
+                      "name":  "Bulk run script (16-wide parallel)",
+                      "trigger":  "POST /api/Server/BulkRunScript",
+                      "steps":  [
+                                    "ServerController.BulkRunScript (RadarBackend/Controllers/ServerController.cs:60)",
+                                    "Parallel.ForEach with MaxDegreeOfParallelism=16",
+                                    "Per item: serviceProvider.CreateScope -\u003e resolve fresh IServerService (DbContext is not thread-safe), call RunScript, catch all exceptions into JenkinsResponse.error",
+                                    "Aggregate into ConcurrentBag, return as list"
+                                ],
+                      "outputs":  "List of JenkinsResponse, one per ProductId. Order not guaranteed (ConcurrentBag).",
+                      "failure_modes":  [
+                                            "Per-product failures appear as {error, productId} entries — request itself never throws",
+                                            "No global timeout — a hung Jenkins cluster can block up to 16 threads indefinitely"
+                                        ]
+                  }
+              ],
+    "composite_tool_suggestions":  [
+                                       {
+                                           "name":  "radar_server_safe_provision",
+                                           "purpose":  "Wrap /Provisioning/Provision with the precondition checks the UI does silently: pull templates, validate template+version+VMSize, warn the user if an existing Active server will be destroyed (with build-cancellation impact), and either fail fast or proceed. Avoids the easy mistake of triggering Destroy-by-side-effect.",
+                                           "inputs":  "productId, templateName, templateVersion?, vmSize?, active=true, confirmDestroy=false",
+                                           "internal_steps":  [
+                                                                  "GET /api/Provisioning/Templates -\u003e validate name+version (resolve \u0027latest\u0027 to highest Released[] entry if version omitted)",
+                                                                  "GET /api/Product/{id} -\u003e read MaxVmsize, default vmSize to MaxVmsize if omitted",
+                                                                  "GET /api/Product/Server?productId -\u003e if exists and active=true: count its in-flight builds (Build/RunningForProduct) and surface that count back; refuse unless confirmDestroy=true",
+                                                                  "POST /api/Provisioning/Provision",
+                                                                  "Poll GET /api/Provisioning/Server?serverId every N seconds until Status in (Ready, Error) or timeout"
+                                                              ],
+                                           "outputs":  "Final ServerDto with status, the destroyed-builds count if any, and a log tail."
+                                       },
+                                       {
+                                           "name":  "radar_server_blue_green_promote",
+                                           "purpose":  "Make the implicit promote-standby flow first-class. Single safe operation: \u0027promote the standby server for product X\u0027, with explicit verification that exactly one Standby exists and one Active exists.",
+                                           "inputs":  "productId",
+                                           "internal_steps":  [
+                                                                  "GET /api/Product/Servers (filter to productId locally — there is no productId-scoped /Servers endpoint)",
+                                                                  "Verify shape: exactly one Active=true (status=Ready) and exactly one Active=false (status=Standby). Refuse otherwise.",
+                                                                  "Call POST /api/Provisioning/Reconfigure with the Standby\u0027s ServerId — this triggers Activate internally (destroys the old active, flips standby to active, sends configure)",
+                                                                  "Poll GET /api/Provisioning/Server?serverId of the new active until status==Ready",
+                                                                  "Return summary: oldActiveServerId destroyed, newActiveServerId promoted, time-to-ready"
+                                                              ],
+                                           "outputs":  "Promotion result with both old and new server IDs and timing."
+                                       },
+                                       {
+                                           "name":  "radar_server_wait_for_status",
+                                           "purpose":  "First-class poll utility every other workflow needs. The state machine has 7 statuses and most operations are async via RabbitMQ — knowing how to wait for Ready/Standby/Error is fundamental.",
+                                           "inputs":  "serverId, targetStatuses (default [Ready, Error]), timeoutSec=600, pollSec=10",
+                                           "internal_steps":  [
+                                                                  "Loop GET /api/Provisioning/Server?serverId until Status in targetStatuses or timeout",
+                                                                  "On each poll, optionally tail ServerLogging (already returned in ServerDto.Logs)"
+                                                              ],
+                                           "outputs":  "Final ServerDto + true/false reached-target."
+                                       },
+                                       {
+                                           "name":  "radar_server_full_picture",
+                                           "purpose":  "One call that returns everything a QA engineer needs to triage a Jenkins-server issue: server, status, recent logs, raw Jenkins URL, active builds count, template+version, the corresponding Product, and a delta vs orbit-provisioner inventory (via GetActiveVMs).",
+                                           "inputs":  "productIdOrShortName",
+                                           "internal_steps":  [
+                                                                  "Resolve product via /Product/GetByShortName or /Product/{id}",
+                                                                  "GET /api/Product/Server?productId",
+                                                                  "GET /api/Provisioning/GetActiveVMs -\u003e note if this VmName is in the list",
+                                                                  "GET /api/Build/RunningForProduct (or equivalent) for in-flight build counts",
+                                                                  "ServerDto.Logs already included — sort + tail 20"
+                                                              ],
+                                           "outputs":  "{ server, recentLogs, jenkinsUrl, activeBuildCount, inProvisionerActiveSet: bool }"
+                                       },
+                                       {
+                                           "name":  "radar_server_safe_destroy",
+                                           "purpose":  "Make the destructive Destroy require a two-step confirmation: first dry-run returns \u0027these N builds will be cancelled, these K NPS leases will be freed, this Jenkins folder will go quiet\u0027. Second call with confirmToken actually destroys.",
+                                           "inputs":  "serverId, confirmToken?",
+                                           "internal_steps":  [
+                                                                  "GET /api/Provisioning/Server?serverId",
+                                                                  "If !confirmToken: gather BuildService.CancelAllBuildsForProduct preview (running builds count) + Jenkins build queue depth via /Server/RunScript with a stored \u0027getQueueDepth\u0027 script, return preview + signed confirmToken",
+                                                                  "If confirmToken matches: POST /api/Provisioning/Destroy with ActionByServerId, poll until row is 404 (i.e. deletion landed) or timeout"
+                                                              ],
+                                           "outputs":  "preview-only response OR final destruction summary."
+                                       },
+                                       {
+                                           "name":  "radar_drift_check",
+                                           "purpose":  "Fill the missing reconciliation gap. Compare Radar\u0027s Servers table (via /Product/Servers) against GET /api/Provisioning/GetActiveVMs (Radar\u0027s own list) AND optionally against the provisioner\u0027s view (/image/all is templates; would need a new endpoint or out-of-band gcloud query) to surface orphan VMs and ghost rows.",
+                                           "inputs":  "(none)",
+                                           "internal_steps":  [
+                                                                  "GET /api/Product/Servers -\u003e set of (ServerId, ProductShortName, VmName, Status, Active)",
+                                                                  "GET /api/Provisioning/GetActiveVMs -\u003e set of VmNames Radar thinks are Active",
+                                                                  "Cross-check: for each Server with Active=true, does VmName appear in GetActiveVMs?",
+                                                                  "Flag servers in non-terminal status older than threshold (Configuring \u003e 30 min, Restarting \u003e 10 min, Terminating \u003e 5 min)"
+                                                              ],
+                                           "outputs":  "{ orphans, ghosts, stuckTransitions[] }"
+                                       },
+                                       {
+                                           "name":  "radar_script_safe_invoke",
+                                           "purpose":  "Wrap /Server/RunScript with validation and a small allow-list. Today, any caller with [Authorize] can run any stored script against any product\u0027s Jenkins master — but the script library itself is the policy. Surface the catalog, validate params, and run with structured output parsing.",
+                                           "inputs":  "productId, scriptName, parameters",
+                                           "internal_steps":  [
+                                                                  "GET /api/Server/GetScripts -\u003e validate scriptName + match required params",
+                                                                  "GET /api/Product/Server?productId -\u003e verify status==Ready",
+                                                                  "POST /api/Server/RunScript",
+                                                                  "Parse JenkinsResponse: if .error present, surface as failure"
+                                                              ],
+                                           "outputs":  "Typed response or structured error."
+                                       }
+                                   ],
+    "key_files":  [
+                      {
+                          "path":  "RadarBackend/Controllers/ProvisioningController.cs",
+                          "role":  "REST surface for provision/destroy/reboot/reconfigure + provisioner Success/Error callbacks + Templates + GetActiveVMs",
+                          "key_lines":  "Provision:128, Destroy:97, Success:53, Error:67, Reboot:180, Reconfigure:210, BulkProvision:140 (uses IBackgroundWorker.Enqueue)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ServerController.cs",
+                          "role":  "Script execution surface (single + bulk parallel), GetScripts catalog",
+                          "key_lines":  "RunScript:35, GetScripts:43, BulkRunScript:60 (MaxDegreeOfParallelism=16, per-thread DI scope)"
+                      },
+                      {
+                          "path":  "RadarBackend/Controllers/ProductController.cs",
+                          "role":  "Hosts CreateJobsForProduct (Configuring-\u003eReady hand-off) and Product/Server lookup, plus the rename path that publishes Action=\u0027RENAME\u0027",
+                          "key_lines":  "Update:140 (rename path that goes through ReconfigureServerAsync with Action=\u0027RENAME\u0027), CreateJobsForProduct:318 (requires status==\u0027configuring\u0027), Server:288, Servers:338"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/ProvisioningService.cs",
+                          "role":  "All lifecycle business logic + RabbitMQ publishes + log writes",
+                          "key_lines":  "Activate:39 (destroys siblings then flips Active), ProvisionServer:187, DestroyServer:129, ReconfigureServer:298 (auto-Activate when !server.Active), RebootServer:353, UpdateServerStatus:78 (diff-then-update per field)"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/ServerService.cs",
+                          "role":  "Script execution: regex param extraction, try/catch wrapping, JenkinsService dispatch",
+                          "key_lines":  "RunScript:123, TryCatchScriptWrapper:96, GetScriptParameters:58 (regex `\u003c%.*?\u003e`)"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/JenkinsService.cs",
+                          "role":  "Reverse-proxy URL builder, Jenkins folder/job CRUD, script execution wrapper, ON-DEMAND token cache via GetJenkinsToken",
+                          "key_lines":  "GetServerUrl:28, Execute:207, GetJenkinsToken:295 (lazy: fetch + crumb + token via authConfiguration.OrbitServiceAccountName, save to Server.Token), TriggerBuild:256 (uses Scripts/ScheduleBuild.groovy)"
+                      },
+                      {
+                          "path":  "RadarBackend/Queue/impl/MessageQueue.cs",
+                          "role":  "RabbitMQ publisher — 4 queues with exact JSON shapes",
+                          "key_lines":  "WriteMessageAsync:21 (channel.QueueDeclareAsync then BasicPublishAsync, NO publisher confirms), DestroyServerAsync:37 (queue \u0027destroy\u0027), ProvisionServerAsync:62 (queue \u0027provision\u0027), RebootServerAsync:99 (queue \u0027restart\u0027), ReconfigureServerAsync:121 (queue \u0027configure\u0027)"
+                      },
+                      {
+                          "path":  "RadarBackend/Repositories/impl/ProvisioningRepository.cs",
+                          "role":  "EF data layer for Server CRUD",
+                          "key_lines":  "CreateServer:87 (forces Status=None, INSERTs initial \u0027Initialized server.\u0027 log), DeleteServer:76, UpdateServerStatus:52 (resolves status text to ServerStatus.Id), Activate:13 (just flips Active=true on a single row), GetServerStatus:35 (.ToLower() — status comparisons in code are lowercased)"
+                      },
+                      {
+                          "path":  "RadarBackend/Repositories/impl/ServerRepository.cs",
+                          "role":  "Token cache and JenkinsScript lookup",
+                          "key_lines":  "GetServerToken:13 (per product, only Active server\u0027s Token), AddTokenToServer:24"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/Server.cs",
+                          "role":  "Server entity — note `[Index(\u0027ProductId\u0027, \u0027Active\u0027, Name=\u0027IX_Servers_Active_Products\u0027, IsUnique=true)]` at line 9 is what enforces the blue/green \u00271 active per product\u0027 rule"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Entities/ServerStatus.cs",
+                          "role":  "Lookup table; values seeded outside the migration history except Terminating"
+                      },
+                      {
+                          "path":  "RadarBackend/Models/Local/Provision/Messages/ProvisionMessage.cs + OperationMessage.cs + ReconfigureMessage.cs",
+                          "role":  "Exact wire shapes published to RabbitMQ. Inheritance: OperationMessage \u003c ReconfigureMessage \u003c ProvisionMessage"
+                      },
+                      {
+                          "path":  "RadarBackend/Scripts/TerminateInstance.groovy",
+                          "role":  "The Groovy that gets run on Jenkins right before a Destroy publish — puts Jenkins into quiet-down, clears queue, interrupts executors, terminates k8s pods, removes build nodes"
+                      },
+                      {
+                          "path":  "RadarBackend/Exceptions/impl/InvalidServerStatusException.cs",
+                          "role":  "Standard 400 error for any operation called against the wrong status. Special-cases \u0027none\u0027 to \u0027no server provisioned\u0027 message"
+                      },
+                      {
+                          "path":  "RadarBackend/Migrations/20260413110138_AddTerminatingServerStatus.cs",
+                          "role":  "The only migration that seeds a ServerStatus value (Terminating). Others are pre-existing legacy data"
+                      },
+                      {
+                          "path":  "RadarBackend/Migrations/20260514181629_ServerVmNameIsNotNull.Designer.cs",
+                          "role":  "Recent migration that made VmName NOT NULL — every new server has a name from CreateServer; provisioner can update via Success callback"
+                      },
+                      {
+                          "path":  "RadarBackend/Libraries/impl/ApiUtils.cs",
+                          "role":  "HTTP wrappers, including GetVmTemplates which calls orbit-provisioner directly (not via RabbitMQ): GET {ProvisionerApiUrl}/image/all with bearer ProvisionerApiToken",
+                          "key_lines":  "GetVmTemplates:578"
+                      },
+                      {
+                          "path":  "RadarBackend/Services/impl/ReverseProxyService.cs",
+                          "role":  "Evicts a per-product entry from the reverse proxy\u0027s URL cache on port 9999",
+                          "key_lines":  "EvictProductFromCache:12"
+                      },
+                      {
+                          "path":  "RadarBackend/Dependencies.cs",
+                          "role":  "IProvisioningService, IServerService, IMessageQueue, IReverseProxyService all registered Scoped (lines 72, 73, 112, 114, 116); IMessageQueueConnectionProvider singleton"
+                      },
+                      {
+                          "path":  "RadarBackend/Libraries/impl/BackgroundWorker.cs",
+                          "role":  "IHostedService that drains a queue of Func\u003cIServiceProvider, Task\u003e work items — used by all Bulk* provisioning endpoints. Not a drift detector — just a fire-and-forget worker"
+                      }
+                  ],
+    "open_questions":  [
+                           "Where do the non-Terminating ServerStatus rows (None, Configuring, Ready, Standby, Restarting, Error) get seeded? Not in any migration in this repo. Probably pre-existing in the legacy MSSQL DB that the InitialCreate migration baselined on top of. A fresh DB created from migrations alone would only have \u0027Terminating\u0027.",
+                           "Does ServerLogging cascade-delete with its parent Server? DeleteServer calls context.Servers.Remove without explicitly removing ServerLoggings; depends on FK config in the InitialCreate migration (FK_ServerLogging_Id was not opened in this dive).",
+                           "What exactly does Jenkins return at /scriptText? RunScript expects JSON to deserialize into JenkinsResponse. Anything that prints non-JSON is caught and surfaced as JenkinsResponse.error — silently swallowing legitimate stdout. Worth verifying with a real Jenkins call.",
+                           "Server.Token caching has no invalidation. If the Jenkins server\u0027s API token is revoked externally, every subsequent Radar-\u003eJenkins call will 401 with no auto-recovery. There is no \u0027rotate token\u0027 endpoint.",
+                           "How does orbit-provisioner authenticate its callback to /Provisioning/Success and /Error? Both are [Authorize]; presumably uses a long-lived service-account JWT minted via IssueToken. Not enforced via a separate role.",
+                           "MessageQueue.WriteMessageAsync opens a NEW connection+channel per message (await using var connection = await provider.GetConnectionAsync()). Is the IMessageQueueConnectionProvider actually pooling? If not, this is one TCP handshake per provision/destroy/etc. Worth confirming MessageQueueConnectionProvider behavior.",
+                           "There is no /Server/{id}/Logs endpoint — server logs only come piggy-backed inside ServerDto.Logs. For tailing during a long-running provision, the caller must poll the full ServerDto. An efficient log-only endpoint would help the MCP.",
+                           "No status-transition validator. Code uses ad-hoc `if (status != \u0027ready\u0027)` etc. There is no central allowed-transitions table — adding a new status (e.g. for a maintenance mode) means hunting every condition in ProvisioningService + ProductController + ServerService.",
+                           "Activate\u0027s sibling-destroy loop is sequential and not transactional. If a Reconfigure-with-promote partway through fails after destroying server A but before flipping server B\u0027s Active flag, the product is left with zero servers and no automatic rollback. A dedicated \u0027Promote\u0027 endpoint with an atomic SQL transaction would be safer."
+                       ]
+}

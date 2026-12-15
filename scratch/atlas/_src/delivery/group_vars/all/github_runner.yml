@@ -1,0 +1,20 @@
+# GitHub Actions runners on the orbit proxies, which relay GitHub events to /webhook
+# Secrets (per environment, in orbit_proxy_secrets.yml):
+#   github_runner_access_token - classic PAT with admin:org on every organisation below
+#   webhook_token              - shared with the reverse proxy's WEBHOOK_TOKEN
+# Runners per organisation: github_runners_per_org in group_vars/<env>/orbit_proxy.yml
+# Optional per organisation: group (default: Default), only applied when a runner is first registered
+github_runner_orgs:
+  - name: trellix-sharedservices
+    group: orbit
+  - name: trellix-product
+    group: orbit
+  - name: trellix-research
+    group: orbit
+  - name: saasprotection
+    group: orbit
+# Runner release installed on new runners, from GitHub; sha256 as published on the GitHub release
+github_runner_version: 2.338.2
+github_runner_sha256: baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+github_runner_user: github-runner
+github_runner_home: /opt/github-runner

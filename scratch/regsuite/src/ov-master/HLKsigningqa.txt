@@ -1,0 +1,101 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+
+"rhel7.7_latest",                   
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+	def hlk_CURRENT_1="hlk_CURRENT_1.hlkx";
+	def hlk_CURRENT_2="hlk_CURRENT_2.hlkx";
+	def hlk_NEXT_1="hlk_NEXT_1.hlkx";
+	def hlk_NEXT_2="hlk_NEXT_2.hlkx";
+	def hlk_PREVIOUS_1="hlk_PREVIOUS_1.hlkx";
+	def hlk_PREVIOUS_2="hlk_PREVIOUS_2.hlkx"
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+ def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+    
+    def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+   
+
+
+    /*
+    HLK SIGNING
+    */
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_2.hlkx'
+    signing.HLKSign([files: ["hlk_CURRENT_1.hlkx", "hlk_CURRENT_2.hlkx"]])
+
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_2.hlkx'
+    signing.HLKSign([files: ["hlk_NEXT_1.hlkx", "hlk_NEXT_2.hlkx"], certConfig: "NEXT"])
+   
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_2.hlkx'
+    signing.HLKSign([files: ["hlk_PREVIOUS_1.hlkx", "hlk_PREVIOUS_2.hlkx"], certConfig: "PREVIOUS"])
+ 
+
+       buildProfile.stashForUpload([includes: hlk_CURRENT_1])  
+	buildProfile.stashForUpload([includes: hlk_CURRENT_2])  
+      
+	buildProfile.stashForUpload([includes: hlk_NEXT_1])  
+      
+	buildProfile.stashForUpload([includes: hlk_NEXT_2])  
+	buildProfile.stashForUpload([includes: hlk_PREVIOUS_1])  
+	buildProfile.stashForUpload([includes: hlk_PREVIOUS_2])  
+	
+	
+
+      
+
+      
+            println "###################################"
+			delivery() {        
+        println "Uploading the signed files..."
+       buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+         
+        }
+		
+       
+    }
+}

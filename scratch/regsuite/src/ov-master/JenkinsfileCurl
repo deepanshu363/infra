@@ -1,0 +1,75 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'linux-mlos22-orbit',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                string(
+                        defaultValue: 'https://artifactory-lvs.corpzone.internalzone.com/artifactory/ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10/',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+global()
+buildnode(params.buildNodeLabel) {
+datePart = null
+timePart = null
+    prebuild() {
+        String cmd1="mkdir ${env.WORKSPACE}\\NEW1"
+        String cmd2="mkdir ${env.WORKSPACE}\\NEW2"
+        utils.silentCmdWithStatus(cmd1)
+        utils.silentCmdWithStatus(cmd2)
+        Date datebefore = new Date()
+        datePartbefore = datebefore.format("dd/MM/yyyy")
+        timePartbefore = datebefore.format("HH:mm:ss")
+        log.info(datePartbefore+timePartbefore+"Before")
+        passwordcred=""
+        usernamecred=""
+        cmdstatus=0
+        // withCredentials([usernamePassword(credentialsId: 'AnuragCred', passwordVariable: 'Anuragpwd', usernameVariable: 'Anuraguser')]) {
+        artifacturl=params.ArtifactoryUrl
+        dir("${env.WORKSPACE}\\NEW1"){
+        String cmd3='curl https://artifactory-stage.trellix.com/artifactory/ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10/linux-headers-4.19.0-6-common.tar.gz -H "Authorization: Bearer cmVmdGtuOjAxOjE3MDQ1MzI0MjY6QmtGajZNYkJyb2J1cnNSbXVndDJjR2dRZENq" -o abc.tar.gz'
+        cmdstatus=utils.silentCmdWithStatus(cmd3)
+        String cmd4='curl https://artifactory-stage.trellix.com/artifactory/MAC_CC_WINDOWS-local/MAC_CC_Windows_8.3.6/b99/Build_8.3.6-2/WINDOWS/EPO/REL/SOLIDCOR836-2_WIN.zip -H "Authorization: Bearer cmVmdGtuOjAxOjE3MDQ1MzI0MjY6QmtGajZNYkJyb2J1cnNSbXVndDJjR2dRZENq" -o abcd.zip'
+        cmd4status=utils.silentCmdWithStatus(cmd4)
+        //}
+        }
+        if(cmdstatus==0){
+            log.info("Passed")
+        }
+        else{
+            error("Downloading failed")
+        }
+        Date dateafter = new Date()
+        datePartafter = dateafter.format("dd/MM/yyyy")
+        timePartafter = dateafter.format("HH:mm:ss")
+        log.info(datePartafter+timePartafter+"After")
+        body="{\\\"Started\\\": \\\"${datePartbefore} ${timePartbefore}\\\",\\\"Ended\\\": \\\"${datePartafter} ${timePartafter}\\\",\\\"Artifact\\\": \\\"${artifacturl}\\\"}"
+        token = "5864e05c-b9b4-4307-ba5e-32928df4f7cf"
+        server = "https://ede-splindex02.ede.bea.lab"
+        port = 8088
+        String url = "${server}:${port}/services/collector/raw"
+        String cmdcurl="curl -k ${url} -H \"Authorization:Splunk ${token}\" -d \"${body}\""
+        utils.silentCmdWithStatus(cmdcurl)
+        }
+}

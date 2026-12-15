@@ -1,0 +1,180 @@
+#!Groovy
+//Copyright (C) 2022-2026 Musarubra US LLC. All Rights Reserved.
+
+env.BUILDVERSION = "26.8.0"
+/**
+* env.DEBUGLEVEL is an integer between 0 and 4 and
+* represents the following log levels
+* 4 DEBUG
+* 3 INFO
+* 2 WARN
+* 1 ERROR
+* 0 FATAL
+*/
+env.DEBUGLEVEL = '4'
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+buildProfile = new org.mcafee.orbitbuild()
+
+def projNodeDesc = "Project Build Node Label"
+def gitProjRepo = "/trellix-products/ensl"
+def lfsProjRepo = "ensl"
+def gitSHA
+
+String fmpLiteSrcStashName = "fmpLiteCodeStash"
+String fmpLiteSrcCodeZip   = "fmplite.zip"
+String thisBranch = env.JOB_BASE_NAME.replaceAll("%2F", "/")
+
+properties(
+    [
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+        parameters(
+            [
+                string(defaultValue: "5.0.6", description: "Build Version", name: "buildVersion"),
+                string(defaultValue: "release/v26.8.0", description: "Git Branch",name:	"childBranch"),
+                string(defaultValue: "", description: "Build Number", name: "BuildNumber"),
+                string(defaultValue: "", description: "GUID Value", name: "orbitGUID"),
+                booleanParam(defaultValue: true, description: "Select to enable Kernel module sign", name: "KernelModuleSign"),
+                choice( choices: "ubuntu1804_latest_label\nubuntu1804_latest\nubuntu1804\nubuntu18_ensl_10_7_0\nubuntu12_ensl_latest\n", description: projNodeDesc, name: "NODE_LABEL")
+            ]
+        )
+    ]
+)
+def fmpliteBuildNumber = params.BuildNumber
+
+try{
+    node(params.NODE_LABEL){
+	// Check if the BuildNumber is null, empty, or literally "0", if so then terminate the same
+	if (!fmpliteBuildNumber || fmpliteBuildNumber == "0" || fmpliteBuildNumber == "") {
+		currentBuild.result = 'FAILURE'
+    		error "TERMINATING BUILD: BuildNumber is invalid or '0'. This would cause Radar sync to fail."
+	}
+
+	String amazonlinuxAacFileaccessStashName       = "amazonlinuxaacfileaccessfiles"
+    	String amazonlinuxAacFileaccessZip             = "amazonlinuxaacfileaccessfiles.zip"
+ 	String amazonlinuxNodeLabel = "ensl_amazon2_latest"
+
+	String amazonlinuxHeaderFileName   = "FMP-Lite-Headers-Amazon-linux/";
+	String amazonlinuxSymlinkName      = "amazon-linux-ensl-kernel-headers-symlink.log"
+	String amazonlinuxFileAccessModule = "amazon-linux-ensl-file-access-compile.log"
+	String amazonlinuxAacKernelModule  = "amazon-linux-ensl-aac-compile.log"
+
+        def commonConfigObject
+        def jobVersion = [:]
+        def tempBuildNumber
+        def coverageBuild
+        def coverityBuild
+        def enableThirdPartyBuild
+        def enableKernelModSign
+        def thirdPartyBuildTarFile = "FMPLiteBuilt-3rdParty.tar.gz"
+        def thirdPartyArtifactoryPath = "ENSL-TOOLS-local/thirdParty"
+        def version = env.BUILDVERSION.split("\\.")
+        // Job Version: Major.Minor.Patch
+        jobVersion.PROJECT_MAJORVERSION = version[0]
+        jobVersion.PROJECT_MINORVERSION = version[1]
+        jobVersion.PROJECT_PATCHVERSION = version[2]
+        def PRD_VERSION_INFO = "${jobVersion.PROJECT_MAJORVERSION}.${jobVersion.PROJECT_MINORVERSION}.${jobVersion.PROJECT_PATCHVERSION}"
+        def fmpLiteKModVersion = PRD_VERSION_INFO
+        env.ORBIT_JOB_TYPE = (params.JOB_TYPE == "Build and Package") ? "BuildAndPackage" : "Package"
+        enableThirdPartyBuild = (params.THIRD_PARTY_BUILD)? 1:0
+        enableKernelModSign = (params.KernelModuleSign)? 1:0
+
+        String buildSrcStashName = "buildCodeStash"
+        String buildSrcCodeZip   = "build.zip"
+        global()
+
+        prebuild() {
+            println "INFO: Entered prebuild()."
+
+            println "Checkout source code"
+            gitSHA = buildProfile.addGIT([
+		        instance: "trellix",
+                project: gitProjRepo,
+                branch : params.childBranch,
+                lfsRepo : lfsProjRepo
+            ])
+            utils.createZip(
+                [
+                    fileName: fmpLiteSrcCodeZip,
+                    input   : "${env.WORKSPACE}/FMP-Lite/"
+                ]
+            )
+            stash(includes: '**/' + fmpLiteSrcCodeZip, name: fmpLiteSrcStashName)
+
+            utils.createZip(
+                [
+                    fileName: buildSrcCodeZip,
+                    input   : "${env.WORKSPACE}/Build/"
+                ]
+            )
+            stash(includes: '**/' + buildSrcCodeZip, name: buildSrcStashName)
+            commonConfigObject = load "${env.WORKSPACE}/Build/linux/components/commonConfig.groovy"
+            if(!commonConfigObject){
+                error "commonConfig object is null"
+            }
+
+            dir ("${env.WORKSPACE}"){
+                println "Creating pkg and output folder in path ${env.WORKSPACE}"
+                utils.silentCmdWithStatus("mkdir pkg")
+                utils.silentCmdWithStatus("mkdir -p output/FMPLite-Linux")
+            }
+
+                    // 'AmazonLinux' will come in debug Orbit console logs
+                    try{
+                        println "FMP-Lite kernel module compilation on Amazon linux 2 starts "
+                        commonConfigObject.buildAacKernelNode(fmpliteBuildNumber, fmpLiteSrcStashName, buildSrcStashName, buildSrcCodeZip, fmpLiteSrcCodeZip, amazonlinuxNodeLabel, amazonlinuxAacFileaccessZip, amazonlinuxAacFileaccessStashName, amazonlinuxHeaderFileName,amazonlinuxSymlinkName, amazonlinuxAacKernelModule)
+                        println "FMP-Lite kernel module compilation on Amazon linux 2 completed "
+                    }
+                    catch(err){
+                        error "Build failed in Amazon Linux" + err
+                    }
+
+                    unstash(amazonlinuxAacFileaccessStashName)
+                    utils.unzipFile(
+                        [
+                            fileName :  amazonlinuxAacFileaccessZip,
+                            targetDir:  "${env.WORKSPACE}/output/FMPLite-Linux"
+                        ]
+                    )
+                    utils.silentCmdWithStatus("rm -rf ${amazonlinuxAacFileaccessZip}")
+	
+                // The kbuild tar files are in output/FMPLite-Linux/Release/.
+                // Move the tar files to output/FMPLite-Linux/ for packaging.
+                dir ("${env.WORKSPACE}/output/FMPLite-Linux/"){
+                    utils.silentCmdWithStatus("mv Release/** .; rm -rf Release; rm -rf Debug")
+                }
+
+           if(enableKernelModSign){
+                println "Begin Kernel module sign"	
+                commonConfigObject.signKernelModule("output/FMPLite-Linux/")
+            }
+            dir ("${env.WORKSPACE}/output/FMPLite-Linux"){
+                buildProfile.stashForUpload([includes:"*kbuild*.tar.gz", target: "Build"])
+            }
+	    delivery() {
+		println "INFO: Entering delivery for GUID sync."
+
+		retry(3) {
+			script {
+				try {
+					buildProfile.uploadToArtifactory()
+					buildProfile.publishBuildInfo()
+				} catch (err) {
+					if (err.getMessage().contains("404") || err.getMessage().contains("Radar") || msg.contains("Timeout")) {
+						echo "Radar returned 404 (GUID not ready). Retrying again in 20s..."
+						sleep 20
+						throw err // This triggers the retry(3) block
+					} else {
+						echo "Permanent error detected. Not retrying."
+						throw err 
+					}
+				}
+			}
+		}
+	    }
+    }
+
+    }
+}
+    catch (err) {
+    rethrow(err)
+    }

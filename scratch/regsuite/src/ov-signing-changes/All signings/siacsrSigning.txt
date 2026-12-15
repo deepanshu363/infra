@@ -1,0 +1,66 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+properties([
+    parameters([
+        string(
+            defaultValue: 'mlos3_latest',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        string(
+            defaultValue: '', 
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+            name: 'payload'
+        )
+    ])
+])
+
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["mlos3_latest"]
+
+for (nodeLabel in nodesList) {
+    println "Debugging:: will spawn a node with label: ${nodeLabel}"
+    
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: ${nodeLabel}"
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-utilities/daggarwa-test",
+            branch: "master",
+        ])
+        
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "Current Node Label: ${nodeLabel}"
+            
+            buildProfile.addArtifactory([
+                files : ["tychon.csr"],
+                root : "isecg-test-appbuild-local/sign_testfiles/siacsr/",            
+            ])
+            
+            def configurations = ["current"]
+            def baseFiles = ["masign_req_illumio.csr"]
+            
+            configurations.each { config ->
+                baseFiles.each { baseFile ->
+                    def configFile = "${baseFile.split('\\.')[0]}_${config}.csr"
+                    sh "cp ${baseFile} ${configFile}"
+                    
+                    signing(type: 'sia_csr_sign', configuration: config.toUpperCase(), files: [configFile])
+                    
+                    def certFile = "${configFile.split('\\.')[0]}.pem.cer"
+                    archive certFile
+                }
+            }
+        }    
+    }
+}

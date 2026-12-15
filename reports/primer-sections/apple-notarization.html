@@ -1,0 +1,265 @@
+﻿<h2 id="apple-notarization">Apple notarization â€” why Macs will not run your app until Apple says so</h2>
+
+<div class="story">
+<strong>â–¸ THE STORY</strong><br><br>
+Imagine you build a beautiful wooden chair in your workshop, brand it with your maker's mark, and ship it to a customer's house. On most operating systems, that's the end of the story â€” the customer opens the box and sits down. On modern macOS, there is one more step: a courier from Apple headquarters shows up at the customer's door, X-rays your chair for hidden razor blades, and only then hands over a small numbered sticker. Without that sticker, the chair sits in the hallway and refuses to be sat on.<br><br>
+That sticker is a <strong>notarization ticket</strong>. Around 2007 Apple built the iPhone walled garden â€” no app runs unless Apple has personally seen and blessed it through the App Store review. Starting with macOS 10.14.5 (2019) and made strict in macOS 10.15 Catalina (2019), Apple pushed the same philosophy onto the Mac: any signed <code>.dmg</code>, <code>.pkg</code>, or <code>.app</code> distributed outside the App Store will not launch quietly unless Apple's automated malware scanner has seen the exact bytes of your binary and issued a cryptographic approval. It is not the App Store review â€” no human looks at your app, no revenue share, no design gatekeeping â€” but every binary that reaches a Mac user's Downloads folder must pass through Apple's servers first.<br><br>
+For Trellix's Orbit CI/CD platform this is not academic. Every macOS release build â€” a Mac endpoint agent, a signed installer package â€” has to be uploaded to Apple, scanned, ticketed, and stapled before it can ship. When Apple's servers refuse (as happened today, 2026-07-07, with a 403 "required agreement is missing or has expired"), every Mac release job across the company blocks.
+</div>
+
+<h3>Signing vs notarization â€” the crucial distinction</h3>
+
+<p>People new to Apple's ecosystem conflate these two, but they are separate ceremonies, done by different actors, proving different things.</p>
+
+<p><strong>Code signing</strong> is <em>you</em> saying "I built this, here is my identity." You buy an Apple Developer ID Application certificate (roughly $99/year), you use it to sign your binary with <code>codesign</code>, and now the binary carries a cryptographic seal that ties it to your Apple Developer team. It does not prove the binary is safe. It only proves it hasn't been tampered with since you signed it, and that Trellix (not some attacker) put it out.</p>
+
+<p><strong>Notarization</strong> is <em>Apple</em> saying "we ran this binary through our malware scanner and did not find anything obviously bad." You upload the signed binary to Apple's servers, an automated system scans it (no humans), and if it passes Apple issues a <strong>notarization ticket</strong> â€” a small blob of signed data that says "Apple approved binary with hash <code>ab12cd34...</code> on this date."</p>
+
+<p>Modern macOS Gatekeeper wants <em>both</em>. Signing without notarization gets the dreaded "cannot be opened because Apple cannot check it for malicious software" dialog. Notarization without signing is impossible â€” you can only notarize signed binaries.</p>
+
+<table>
+<tr><th></th><th>Code signing</th><th>Notarization</th></tr>
+<tr><td><strong>Who does it</strong></td><td>You (build machine)</td><td>Apple's servers</td></tr>
+<tr><td><strong>What it proves</strong></td><td>Identity + integrity</td><td>Malware-free (per Apple's scanner)</td></tr>
+<tr><td><strong>Tool</strong></td><td><code>codesign</code></td><td><code>xcrun notarytool</code></td></tr>
+<tr><td><strong>Requires network</strong></td><td>No (offline)</td><td>Yes (uploads to Apple)</td></tr>
+<tr><td><strong>Time cost</strong></td><td>Seconds</td><td>Minutes to hours</td></tr>
+<tr><td><strong>Output</strong></td><td>Signature embedded in binary</td><td>Ticket, then stapled to binary</td></tr>
+<tr><td><strong>Introduced</strong></td><td>Mac OS X 10.5 (2007)</td><td>macOS 10.14.5 (2019)</td></tr>
+<tr><td><strong>Cost</strong></td><td>$99/year (Developer ID)</td><td>Included in Developer ID</td></tr>
+</table>
+
+<h3>The full ceremony, step by step</h3>
+
+<p>Here is the complete pipeline from source code to a <code>.dmg</code> that launches quietly on a customer's Mac.</p>
+
+<div class="diagram">
+  <span class="b">1. BUILD</span>              your.app  (unsigned, would trigger Gatekeeper)
+                            |
+                            v
+  <span class="b">2. CODE-SIGN</span>          codesign --deep --sign "Developer ID Application: Trellix"
+                            |          (embeds your identity + integrity hashes)
+                            v
+                          your.app  (signed, still would trigger Gatekeeper)
+                            |
+                            v
+  <span class="b">3. ZIP / PKG / DMG</span>    ditto -c -k --keepParent your.app your.zip
+                            |          (Apple wants a container to upload)
+                            v
+  <span class="b">4. UPLOAD to Apple</span>    xcrun notarytool submit your.zip --wait ...
+                            |          (Apple scans binary, entitlements, hardened runtime)
+                            v
+                     <span class="g">Apple servers</span>
+                            |
+                            v
+  <span class="b">5. TICKET ISSUED</span>      status: Accepted   (or Invalid, with a log URL)
+                            |
+                            v
+  <span class="b">6. STAPLE</span>              xcrun stapler staple your.app
+                            |          (attaches ticket to binary for offline verification)
+                            v
+                          your.app  (signed + notarized + stapled)
+                            |
+                            v
+  <span class="b">7. DISTRIBUTE</span>          upload to CDN, send to customer
+                            |
+                            v
+  <span class="b">8. GATEKEEPER OK</span>       user double-clicks, app launches with no scary dialog
+</div>
+
+<p>Steps 1-3 happen on the build machine (a Mac in the CI fleet). Step 4 requires network access to <code>notary-submissions.apple.com</code>. Step 5 can take anywhere from 30 seconds to 30 minutes depending on Apple's queue depth. Step 6 <em>must</em> happen after Apple accepts, because it embeds the ticket Apple issued into the binary.</p>
+
+<div class="remember">
+<strong>â˜… REMEMBER</strong><br>
+Sign â†’ Upload â†’ Wait â†’ Staple. Skipping any step or reordering them breaks Gatekeeper. Signing without notarization gives users the "cannot be opened" dialog. Notarizing without stapling means users need internet access on first launch (Gatekeeper queries Apple online).
+</div>
+
+<h3>What happens if you skip notarization</h3>
+
+<p>On macOS 10.15+ a signed-but-not-notarized app that a user downloads through Safari or Chrome gets stamped with a "quarantine" extended attribute (<code>com.apple.quarantine</code>). When they double-click, Gatekeeper checks: <em>is this app quarantined? does it have a valid Apple notarization ticket?</em> If quarantined and no ticket, the user sees:</p>
+
+<pre><code>"YourApp.app" cannot be opened because Apple cannot check it for
+malicious software.
+
+This software needs to be updated. Contact the developer for more
+information.
+
+[Move to Trash]  [Cancel]</code></pre>
+
+<p>Notice there is no "Open Anyway" button in the dialog itself. The user has to know the workaround: right-click the app in Finder and choose "Open" (which shows a slightly softer dialog with an "Open" button), or go to System Settings â†’ Privacy & Security and click "Open Anyway" for the last-blocked app. For a consumer-facing product this is a support-ticket generator. For enterprise software it looks amateur.</p>
+
+<h3>Why Apple demands it â€” the security-freedom trade-off</h3>
+
+<p>Apple's argument: macOS malware exploded in the mid-2010s (Silver Sparrow, XCSSET, various adware bundlers) precisely because Mac software distribution was the wild west compared to iOS. Users downloaded random <code>.dmg</code> files from random websites, and macOS asked politely once before running arbitrary code with the user's full permissions. Notarization forces every binary that reaches a Mac through a single automated checkpoint where Apple can scan for known malware families and, critically, <em>revoke</em> a ticket later if malware is discovered post-shipment.</p>
+
+<p>Critics point out this concentrates enormous power in Apple: they can effectively ban any developer by refusing to notarize, and every Mac software company now has a single point of failure at Apple's notarization servers. Both are true. The Orbit team feels this every time Apple's servers hiccup and every Mac release across the org grinds to a halt.</p>
+
+<h3>The xcrun notarytool command deep dive</h3>
+
+<p><code>xcrun notarytool</code> is the modern client (replaced the older <code>altool</code> in Xcode 13). <code>xcrun</code> itself is Apple's "run this Xcode command-line tool" wrapper that finds the right binary inside your installed Xcode.app.</p>
+
+<pre><code>xcrun notarytool submit /path/to/YourApp.zip \
+    --apple-id ci-notary@trellix.com \
+    --password abcd-efgh-ijkl-mnop \
+    --team-id AB12CD34EF \
+    --wait</code></pre>
+
+<p>Breaking down each flag:</p>
+
+<ul>
+<li><code>submit</code> â€” the subcommand. Others are <code>history</code> (list past submissions), <code>info</code> (status of one submission), <code>log</code> (download the JSON log), <code>store-credentials</code> (save creds to keychain).</li>
+<li><code>/path/to/YourApp.zip</code> â€” the container to upload. Must be one of <code>.zip</code>, <code>.pkg</code>, or <code>.dmg</code>. You cannot upload a bare <code>.app</code> bundle â€” wrap it in a zip first (using Apple's <code>ditto</code>, not regular <code>zip</code>, to preserve macOS metadata).</li>
+<li><code>--apple-id</code> â€” the Apple ID email of the developer account holder or a team member. For CI this is a dedicated service account, never a personal engineer's Apple ID.</li>
+<li><code>--password</code> â€” an <strong>app-specific password</strong>, not the real Apple ID password. See warning below.</li>
+<li><code>--team-id</code> â€” your Apple Developer Program team identifier, a 10-character alphanumeric like <code>AB12CD34EF</code>. Public info, not a secret. Find it at developer.apple.com under Membership.</li>
+<li><code>--wait</code> â€” block until Apple returns a final status. Without this, submit exits immediately and you must poll with <code>notarytool info &lt;submission-id&gt;</code>. For CI, <code>--wait</code> is almost always what you want.</li>
+</ul>
+
+<div class="warn">
+<strong>âš  GOTCHA â€” never use your real Apple ID password</strong><br><br>
+<code>--password</code> takes an <strong>app-specific password</strong>. These are per-app, per-Apple-ID one-time-generated 16-character strings (formatted like <code>abcd-efgh-ijkl-mnop</code>) you create at appleid.apple.com. If a CI log leaks the password, you revoke that one app-specific password without changing your Apple ID login. If you use your real password, a leak means an attacker can log into your iCloud, buy things with your credit card, and lock you out of your Mac.<br><br>
+Better yet: use <code>--keychain-profile</code>. Run <code>xcrun notarytool store-credentials MyProfile --apple-id ... --team-id ... --password ...</code> <em>once</em> interactively on the build machine, and Apple stores the creds in the macOS keychain. Every subsequent submit is <code>xcrun notarytool submit --keychain-profile MyProfile --wait ...</code> â€” no secrets on the command line, no CI env variables to leak.
+</div>
+
+<h3>Common return statuses</h3>
+
+<table>
+<tr><th>Status</th><th>Meaning</th><th>What to do</th></tr>
+<tr><td><code>Accepted</code></td><td>Passed the scan, ticket issued</td><td>Run <code>xcrun stapler staple</code> next, ship the binary</td></tr>
+<tr><td><code>In Progress</code></td><td>Apple is still scanning</td><td>Wait. If <code>--wait</code> was used you shouldn't see this as a final state; if polling with <code>info</code>, sleep 30s and re-poll</td></tr>
+<tr><td><code>Invalid</code></td><td>Failed the scan</td><td>Run <code>xcrun notarytool log &lt;submission-id&gt;</code> to download the JSON log with specific issues, fix, re-submit</td></tr>
+<tr><td><code>Rejected</code></td><td>Apple rejected the submission entirely (bad account, expired agreement, invalid team)</td><td>Not a scan failure â€” check credentials, team ID, and the developer.apple.com portal for outstanding legal agreements</td></tr>
+</table>
+
+<h3>The notarization log â€” reading Apple's verdict</h3>
+
+<p>When status is <code>Invalid</code>, <code>xcrun notarytool log</code> downloads a JSON file with an <code>issues</code> array. Each issue names a specific binary inside your bundle and why Apple rejected it. Typical entries:</p>
+
+<pre><code>{
+  "logFormatVersion": 1,
+  "jobId": "abc123-...",
+  "status": "Invalid",
+  "issues": [
+    {
+      "severity": "error",
+      "code": null,
+      "path": "YourApp.app/Contents/MacOS/helper",
+      "message": "The binary is not signed with a valid Developer ID certificate.",
+      "docUrl": "https://developer.apple.com/..."
+    },
+    {
+      "severity": "error",
+      "path": "YourApp.app/Contents/MacOS/YourApp",
+      "message": "The executable does not have the hardened runtime enabled.",
+      "docUrl": "..."
+    },
+    {
+      "severity": "warning",
+      "path": "YourApp.app/Contents/Frameworks/legacy.dylib",
+      "message": "The signature of the binary is invalid."
+    }
+  ]
+}</code></pre>
+
+<p>Common issue messages you'll see in Orbit builds: "not signed with hardened runtime," "invalid entitlements," "contains disallowed kext," "invalid signature." Every error must be fixed before Apple will accept.</p>
+
+<h3>Hardened runtime â€” the prerequisite you didn't ask for</h3>
+
+<p>Apple will not notarize a binary that doesn't have <strong>hardened runtime</strong> enabled. Hardened runtime is a set of runtime protections that macOS applies to your process:</p>
+
+<ul>
+<li>Refuses to load unsigned dynamic libraries (no <code>DYLD_INSERT_LIBRARIES</code> from arbitrary paths)</li>
+<li>Blocks <code>DYLD_*</code> environment variable injection</li>
+<li>Disables JIT (just-in-time code generation) unless the <code>com.apple.security.cs.allow-jit</code> entitlement is set</li>
+<li>Blocks unsigned executable memory</li>
+<li>Prevents debugger attachment unless <code>com.apple.security.get-task-allow</code> is set</li>
+</ul>
+
+<p>You enable it at code-sign time: <code>codesign --options runtime ...</code>. If your app legitimately needs JIT (browsers, Electron apps, JVMs), Node.js, Python with certain extensions), you also add specific entitlements â€” a plist file that grants exceptions. Apple's notarization refuses hardened-runtime bypasses that aren't explicitly entitled.</p>
+
+<h3>Industry use cases â€” everyone does this now</h3>
+
+<p>If you have installed any of these apps on a Mac since 2019, you have benefited from (or suffered through) notarization: Microsoft Office (Word, Excel, Teams), Adobe Creative Cloud (Photoshop, Illustrator), Zoom, Slack, Visual Studio Code, JetBrains IDEs, Docker Desktop, 1Password, Discord, Spotify, Chrome, Firefox. Every Electron app (which is a huge chunk of desktop software today) goes through notarization on release.</p>
+
+<p>For CI, the pattern is uniform: every merge to a release branch triggers a Mac build agent that signs, notarizes, and staples the release binary before uploading to the company's CDN. Enterprise MDM tools like Jamf Pro and Kandji <em>can</em> bypass Gatekeeper for machines they manage (they push a profile that whitelists specific developer team IDs), which is why corporate-managed Macs sometimes run software that would refuse to launch on a personal Mac. But for public shipping â€” anything a customer downloads from your website â€” notarization is non-negotiable.</p>
+
+<h3>GOTCHAs â€” the ones that will bite you</h3>
+
+<div class="warn">
+<strong>âš  GOTCHA â€” the legal agreement expires (Trellix, 2026-07-07)</strong><br><br>
+Apple periodically updates the Apple Developer Program License Agreement â€” usually once or twice a year, sometimes tied to WWDC. When they do, the notarization service starts returning HTTP 403 with a message like "You must first sign the relevant contracts online" or "The required agreement is missing or has expired." Every notarization submission fails until <em>the account holder</em> (not a team member, not a delegate â€” the single individual who owns the Apple Developer account) logs into developer.apple.com, reads the new agreement, and clicks Accept.<br><br>
+This bit the Orbit team on 2026-07-07: the Notarization_Job Jenkins job started returning 403s, every Mac release was blocked, and the developer account holder had to be tracked down mid-day to accept the new agreement. Plan for this: know who your account holder is, have a backup account holder on file, and add "check developer.apple.com for pending agreements" to your monthly ops checklist.
+</div>
+
+<div class="warn">
+<strong>âš  GOTCHA â€” Apple servers are slow and opaque</strong><br><br>
+Notarization is fast most of the time (30 seconds to 2 minutes), but Apple's queues occasionally back up â€” right after a new macOS beta, during WWDC week, or when their infrastructure has a bad day. A submission that normally finishes in 90 seconds can take 30 minutes. CI jobs need generous timeouts (at least 45 minutes for the notarize step) or they'll fail spuriously. There is no public status page granular enough to preempt this â€” you find out by watching submissions pile up.
+</div>
+
+<div class="warn">
+<strong>âš  GOTCHA â€” kexts are separate and stricter</strong><br><br>
+Kernel extensions (kexts, <code>.kext</code> bundles) â€” the kind of code Trellix's Mac endpoint agent historically shipped â€” go through a <em>different</em> and stricter approval process. Kexts require Apple to individually approve your Developer ID for kext signing, and each kext must be notarized <em>and</em> Apple has to specifically bless the bundle identifier. Since macOS 11 Big Sur, Apple has been pushing everyone off kexts toward System Extensions (a userspace framework) â€” kexts still work but require the user to reboot into recovery mode to allow them. If your Mac product ships a kext, budget serious time for the Apple approval dance beyond regular notarization.
+</div>
+
+<div class="warn">
+<strong>âš  GOTCHA â€” only macOS 10.15+ enforces this</strong><br><br>
+Notarization is required for Gatekeeper on macOS 10.15 Catalina (October 2019) and later. Older Macs will happily run signed-but-not-notarized apps. But nobody targets macOS 10.14 in 2026 â€” treat notarization as mandatory.
+</div>
+
+<h3>The notarization ticket format</h3>
+
+<div class="deep">
+<strong>â™¦ GOING DEEPER â€” what the ticket actually contains</strong><br><br>
+A notarization ticket is a small blob (a few kilobytes) of <strong>CMS-signed data</strong> (Cryptographic Message Syntax, RFC 5652) â€” the same format used for S/MIME email and Apple's provisioning profiles. Inside is a signed statement from Apple's notarization CA that includes:<br><br>
+- The <strong>code directory hash</strong> of your signed binary (a SHA-256 of the binary's code signature, which itself hashes every page of every executable in the bundle)<br>
+- A timestamp (when Apple issued the ticket)<br>
+- The team ID that submitted it<br>
+- A signature from Apple's notary service certificate, chained to Apple's root CA (which every Mac trusts by default)<br><br>
+When <code>xcrun stapler staple</code> runs, it attaches this blob into the signed binary â€” for <code>.app</code> bundles it goes into <code>Contents/CodeResources</code>; for <code>.pkg</code> and <code>.dmg</code> installers it lives in a special section of the container. This means Gatekeeper can verify the notarization <strong>offline</strong> â€” no network needed at launch time. It checks the ticket's signature against Apple's built-in trust store, then checks that the ticket's code directory hash matches the binary's actual hash. Match = launch quietly.<br><br>
+If you skip stapling, the ticket still exists on Apple's servers â€” Gatekeeper falls back to querying Apple's revocation server (<code>ocsp.apple.com</code>) at launch time. This works when online, but a customer with no internet on first launch sees the "cannot be checked" dialog. Always staple.<br><br>
+Apple can also <em>revoke</em> a ticket after issue â€” if a signed and notarized binary is later found to contain malware, Apple pushes a revocation to <code>ocsp.apple.com</code> and to every Mac's <code>XProtect</code> database. The next time the malicious binary tries to launch (even a copy already installed), Gatekeeper refuses. This kill-switch capability is precisely why notarization exists.
+</div>
+
+<h3>Real command trace from Trellix's Notarization_Job</h3>
+
+<p>Here's what a successful notarization run looks like in the Jenkins console log for Trellix's Mac release pipeline (with real identifiers replaced by placeholders):</p>
+
+<pre><code>+ xcrun notarytool submit /workspace/dist/OrbitAgent-macos-2.4.1.zip \
+    --keychain-profile TrellixNotary \
+    --wait \
+    --output-format json
+
+Conducting pre-submission checks for OrbitAgent-macos-2.4.1.zip and initiating connection to the Apple notary service...
+Submission ID received
+  id: 7f3a2c9e-1234-5678-abcd-ef0123456789
+Successfully uploaded file
+  id: 7f3a2c9e-1234-5678-abcd-ef0123456789
+  path: /workspace/dist/OrbitAgent-macos-2.4.1.zip
+Waiting for processing to complete.
+Current status: In Progress....
+Current status: In Progress........
+Current status: Accepted.........
+Processing complete
+  id: 7f3a2c9e-1234-5678-abcd-ef0123456789
+  status: Accepted
+
++ unzip -q OrbitAgent-macos-2.4.1.zip -d /tmp/staple
++ xcrun stapler staple /tmp/staple/OrbitAgent.app
+Processing: /tmp/staple/OrbitAgent.app
+Processing: /tmp/staple/OrbitAgent.app
+The staple and validate action worked!
+
++ ditto -c -k --keepParent /tmp/staple/OrbitAgent.app /workspace/dist/OrbitAgent-macos-2.4.1-notarized.zip
++ shasum -a 256 /workspace/dist/OrbitAgent-macos-2.4.1-notarized.zip
+a1b2c3d4e5f6...  OrbitAgent-macos-2.4.1-notarized.zip
+
+[Pipeline] echo
+Notarization complete. Upload to CDN.</code></pre>
+
+<p>The whole cycle took about 4 minutes: 20 seconds to upload, ~3 minutes in Apple's queue plus scanning, a few seconds each for stapling and re-zipping. On a bad day the "Current status: In Progress" lines multiply and the job runs 25 minutes. On a very bad day â€” like today, 2026-07-07 â€” the upload itself returns HTTP 403 and the whole thing dies before Apple even scans it.</p>
+
+<div class="remember">
+<strong>â˜… REMEMBER</strong><br>
+Sign with Developer ID + hardened runtime. Upload with <code>xcrun notarytool submit --wait</code>. Staple with <code>xcrun stapler staple</code>. Watch out for expired legal agreements (only the account holder can accept). Prefer <code>--keychain-profile</code> over <code>--password</code> in CI. Every mainstream Mac app you use has been through this pipeline â€” you just never saw it.
+</div>
+

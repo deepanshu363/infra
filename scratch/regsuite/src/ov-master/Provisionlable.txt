@@ -1,0 +1,31 @@
+def cloudLabels = [:]
+Jenkins.getInstance().getLabels().each { label ->
+    if (label.getClouds()) {
+        cloudLabels."${label.name}" = "untested"
+    }
+}
+
+println "Testing labels: " + cloudLabels.keySet()
+println "Testing labels: "
+
+try {
+    
+    timeout(10) {
+    
+        def test = [failFast: false]
+    
+        cloudLabels.keySet().each { label ->
+            test."${label}" = {
+                        node(label) {
+                            if (isUnix()) {
+                                sh 'echo'
+                            }
+                        }
+                    }
+        }
+        parallel test
+    }
+
+} catch (Throwable e) {
+            println e.properties
+        }

@@ -1,0 +1,522 @@
+<section class="chapter" id="jenkins">
+  <header class="chapter-head">
+    <p class="eyebrow">Chapter 3</p>
+    <h2>Jenkins controllers</h2>
+    <p class="lede">Every product team on Orbit gets its own Jenkins controller: a dedicated GCE virtual machine baked from a common image, configured at first boot from Radar, and reached through a shared reverse proxy at <code>/product/&lt;slug&gt;/</code>. This chapter covers how that VM is built, what runs on it, how it is configured, secured, sized and retired, and where it tends to break.</p>
+  </header>
+
+  <h3 id="jenkins-model">One controller per product</h3>
+  <p>A <strong>product</strong> is Orbit's top-level tenant, as registered in <strong>Radar</strong> (Orbit's web app and REST API for products, components, jobs, build records and credentials; backend in <code>radar-backend</code>, UI in <code>radar-client</code>). Each product owns at most one active Jenkins controller VM. All controllers in an environment share one DNS name and are told apart by URL path:</p>
+  <ul>
+    <li>PROD: <code>https://jenkins.orbit.corp.entsec.com/product/&lt;slug&gt;/</code></li>
+    <li>QA: <code>https://jenkins-qa.orbit.corp.entsec.com/product/&lt;slug&gt;/</code></li>
+    <li>DEV: <code>https://jenkins-dev.orbit.corp.entsec.com/product/&lt;slug&gt;/</code></li>
+  </ul>
+  <p>The <code>slug</code> is the Radar product short name, lower-cased, with spaces turned into underscores (<code>ProTeTo</code> becomes <code>proteto</code>). The same rule appears in three places that must agree: <span class="path">radar-backend/RadarBackend/Services/impl/JenkinsService.cs</span> (<code>GetServerUrl</code>), the controller's own <code>JENKINS_PREFIX</code> set by <code>configure.py</code>, and the proxy's <span class="path">orbit-reverse-proxy/src/lua/proxy.lua</span>.</p>
+  <p>Why one controller per product rather than one big shared Jenkins:</p>
+  <ul>
+    <li><strong>Blast radius.</strong> A product's runaway builds, plugin misbehaviour or heap exhaustion only takes down that product's controller.</li>
+    <li><strong>Credential isolation.</strong> Each controller's AWS Secrets Manager provider only lists secrets tagged with that product's id (<code>orbit:product:id</code>), so one team cannot see another team's credentials in the Jenkins credential store.</li>
+    <li><strong>Access control from Radar.</strong> The users who can log in and build are exactly the LDAP members of the Radar product, synced into the controller's role strategy.</li>
+    <li><strong>Independent sizing and lifecycle.</strong> Each controller has its own VM size (small/medium/large, capped per product in Radar) and can be reprovisioned, reconfigured or destroyed without touching anyone else.</li>
+  </ul>
+  <p>Controllers do no building themselves. JCasC sets <code>numExecutors: 0</code> and <code>mode: EXCLUSIVE</code>; all real work runs on ephemeral build nodes, either Kubernetes pods (via the controller's Kubernetes clouds) or VMs from <strong>NPS</strong> (Node Provisioning Service, the <code>orbit nps</code> CLI in <code>orbit-pypeline</code> that asks <strong>CDA</strong>, the ePortal Cloud Deployment API, to clone a vSphere template). Only flyweight work (the outer Pipeline program, the <code>uploadConsoleLog</code> step) runs on the controller JVM.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 920 500" role="img" aria-label="A product's Jenkins controller VM holds Jenkins, JCasC files, the plugin set, the pipeline-common library mounted from disk, orbit-pypeline and the Ops Agent; it sits behind the reverse proxy and talks to the GKE and EKS clusters, AWS Secrets Manager and LDAP">
+      <defs><marker id="ah-jenkins-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="20" y="60" width="140" height="44" rx="6"/>
+      <text class="t" x="90" y="87" text-anchor="middle">Browser / API client</text>
+      <rect class="box" x="20" y="140" width="140" height="44" rx="6"/>
+      <text class="t" x="90" y="167" text-anchor="middle">radar-backend</text>
+      <rect class="box" x="20" y="220" width="140" height="44" rx="6"/>
+      <text class="t" x="90" y="247" text-anchor="middle">GitHub webhooks</text>
+
+      <rect class="zone" x="195" y="30" width="180" height="260" rx="8"/>
+      <text class="t z" x="285" y="50" text-anchor="middle">Proxy host</text>
+      <rect class="box" x="210" y="80" width="150" height="56" rx="6"/>
+      <text class="t" x="285" y="104" text-anchor="middle">OpenResty</text>
+      <text class="t s" x="285" y="122" text-anchor="middle">orbit-reverse-proxy :443</text>
+      <rect class="box" x="210" y="200" width="150" height="44" rx="6"/>
+      <text class="t" x="285" y="227" text-anchor="middle">memcached</text>
+
+      <rect class="zone" x="410" y="20" width="490" height="300" rx="8"/>
+      <text class="t z" x="655" y="40" text-anchor="middle">Controller VM: orbit-jenkins-&lt;product&gt;-&lt;timestamp&gt; (Rocky Linux 9)</text>
+      <rect class="box hot" x="430" y="60" width="210" height="64" rx="6"/>
+      <text class="t b" x="535" y="86" text-anchor="middle">Jenkins LTS (RPM)</text>
+      <text class="t s" x="535" y="106" text-anchor="middle">:8080, prefix /product/&lt;slug&gt;/</text>
+      <rect class="box" x="665" y="60" width="215" height="64" rx="6"/>
+      <text class="t" x="772" y="86" text-anchor="middle">JCasC YAML</text>
+      <text class="t s" x="772" y="106" text-anchor="middle">/var/jenkins_config/jcasc/</text>
+      <rect class="box" x="430" y="150" width="210" height="64" rx="6"/>
+      <text class="t" x="535" y="176" text-anchor="middle">Plugins (81 + 4 Orbit)</text>
+      <text class="t s" x="535" y="196" text-anchor="middle">/var/lib/jenkins/plugins/</text>
+      <rect class="box" x="665" y="150" width="215" height="64" rx="6"/>
+      <text class="t" x="772" y="176" text-anchor="middle">pipeline-common (FSSCM)</text>
+      <text class="t s" x="772" y="196" text-anchor="middle">implicit library "orbit"</text>
+      <rect class="box" x="430" y="240" width="210" height="56" rx="6"/>
+      <text class="t" x="535" y="264" text-anchor="middle">orbit-pypeline</text>
+      <text class="t s" x="535" y="282" text-anchor="middle">/usr/local/orbit/pypeline</text>
+      <rect class="box" x="665" y="240" width="215" height="56" rx="6"/>
+      <text class="t" x="772" y="264" text-anchor="middle">Google Cloud Ops Agent</text>
+      <text class="t s" x="772" y="282" text-anchor="middle">logs + /prometheus scrape</text>
+
+      <rect class="box" x="410" y="400" width="150" height="56" rx="6"/>
+      <text class="t" x="485" y="424" text-anchor="middle">"gke" cloud</text>
+      <text class="t s" x="485" y="442" text-anchor="middle">x86 pod templates</text>
+      <rect class="box" x="580" y="400" width="150" height="56" rx="6"/>
+      <text class="t" x="655" y="424" text-anchor="middle">"eks" cloud</text>
+      <text class="t s" x="655" y="442" text-anchor="middle">ARM pod templates</text>
+      <rect class="box" x="750" y="400" width="150" height="56" rx="6"/>
+      <text class="t" x="825" y="424" text-anchor="middle">AWS Secrets Manager</text>
+      <text class="t s" x="825" y="442" text-anchor="middle">us-west-2, per product</text>
+      <rect class="box" x="210" y="400" width="150" height="56" rx="6"/>
+      <text class="t" x="285" y="424" text-anchor="middle">LDAP</text>
+      <text class="t s" x="285" y="442" text-anchor="middle">ldap-vip.corp.entsec.com</text>
+
+      <line class="edge" x1="160" y1="82" x2="208" y2="100" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="160" y1="162" x2="208" y2="116" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="160" y1="242" x2="208" y2="128" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="178" y="300" text-anchor="middle">HTTPS</text>
+      <line class="edge dash" x1="285" y1="136" x2="285" y2="198" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="300" y="172">slug to IP</text>
+      <line class="edge hot" x1="360" y1="100" x2="428" y2="92" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="394" y="82" text-anchor="middle">HTTP :8080</text>
+      <line class="edge" x1="663" y1="92" x2="642" y2="92" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="663" y1="182" x2="642" y2="120" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="535" y1="148" x2="535" y2="126" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="485" y1="320" x2="485" y2="398" marker-end="url(#ah-jenkins-1)"/>
+      <line class="edge" x1="655" y1="320" x2="655" y2="398" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="570" y="362" text-anchor="middle">K8s API; pods dial back via WebSocket</text>
+      <line class="edge" x1="825" y1="320" x2="825" y2="398" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="830" y="375">credentials</text>
+      <line class="edge" x1="430" y1="300" x2="362" y2="410" marker-end="url(#ah-jenkins-1)"/>
+      <text class="t s" x="372" y="350">login bind</text>
+    </svg>
+    <figcaption>A controller is one GCE VM running Jenkins plus files baked into the image (JCasC, plugins, pipeline-common, pypeline), reached only through the reverse proxy and using GKE/EKS, Secrets Manager and LDAP as external services.</figcaption>
+  </figure>
+
+  <h3 id="jenkins-birth">How a controller VM is born</h3>
+  <p>Provisioning has its own chapter; this is the summary needed to understand the controller.</p>
+  <ol class="steps">
+    <li><strong>Request.</strong> An Orbit admin calls Radar <code>POST /api/Provisioning/Provision</code> with product id, template name (<code>orbit-jenkins</code>), template version and VM size. Radar rejects a template/version it cannot list, an unknown size, or a size above the product's <code>MaxVmsize</code> (HTTP 400).</li>
+    <li><strong>Destroy the old one.</strong> If the product already has a server and the request is <code>Active</code>, Radar first destroys the existing controller (status must be <code>ready</code> or <code>error</code>).</li>
+    <li><strong>Create the VM.</strong> Radar names the VM <code>orbit-jenkins-&lt;product&gt;-&lt;yyyyMMddHHmmss&gt;</code>, records a <code>Servers</code> row, fetches the regional instance template <code>&lt;name&gt;-&lt;version with dots as dashes&gt;</code> and inserts a GCE instance, trying each configured zone in turn (optionally shuffled, <code>GcpShuffleZones</code>).</li>
+    <li><strong>Configure.</strong> Radar SFTPs <code>/home/orbit/payload.json</code> (environment, product, size, IP and all secrets) and runs <code>cd /home/orbit &amp;&amp; ./configure.py | tee /tmp/configure.log</code> over SSH. On success the server goes to <code>Ready</code>; with <code>Active=false</code> it stops at <code>StandBy</code> instead.</li>
+  </ol>
+  <aside class="note warn"><strong>Source conflict: who provisions.</strong> Older knowledge files (and the original brief) describe Radar publishing to RabbitMQ and the separate <code>orbit-provisioner</code> service consuming <code>provision</code>/<code>configure</code>/<code>destroy</code>/<code>restart</code> queues. That code still sits in <code>orbit-provisioner</code> master, but the path is retired and not deployed in any environment (orbit-delivery's provisioner role only stops the old units). Since PDSBUIL-3653 ("Integrated provisioner", first on PROD with Orbit 4.21.0 in September 2026) <code>radar-backend</code> provisions controllers itself: <code>ProvisioningService</code> queues work on an in-process <code>IBackgroundWorker</code>, which runs <span class="path">RadarBackend/Provisioner/GcpProvisioner.cs</span>, with multi-zone (PDSBUIL-3675), multi-region (PDSBUIL-3872), synchronous delete (PDSBUIL-3337) and hard-reset reboot (PDSBUIL-3873). A separate memory note claiming orbit-provisioner builds "build-agent VMs, not controllers" is wrong: orbit-provisioner never provisioned build agents (those come from Kubernetes pod templates or NPS), and the VM it created ran <code>configure.py</code>, which installs and configures a Jenkins controller.</aside>
+
+  <h3 id="jenkins-image">The controller image</h3>
+  <p>Every controller is cloned from a GCE image baked by <a href="https://github.trellix.com/trellix-utilities/orbit-jenkins-master-legacy">orbit-jenkins-master-legacy</a> (despite the name, it is the active pipeline). The bake has two Jenkins pipelines, both on the <code>packer_and_gcloud</code> label, which runs the <code>orbit-pipelines/packer_with_gcloud</code> image built from <span class="path">ubuntu2404/Dockerfile</span> (Packer 1.15.0, gcloud, Ansible, JDK 17).</p>
+
+  <h4>Stage 1: the Jenkins package (<span class="path">packaging/Jenkinsfile</span>)</h4>
+  <ol>
+    <li>Downloads the custom Orbit plugins (<code>*.hpi</code>) from the Radar/Artifactory component <code>Orbit Pipelines / orbit-plugins 1.0.0</code> at milestone <code>RELEASED TO WEB (RTW)</code>.</li>
+    <li><span class="path">packaging/pack.sh</span> downloads <code>jenkins-&lt;version&gt;-1.noarch.rpm</code>, its repo key and the update-center metadata through Artifactory remote repositories (<code>approved-jenkins-rpm-remote</code>, <code>approved-jenkins-updates-remote</code>; PDSBUIL-3916/3927 moved these off the Internet), then runs the upstream plugin manager CLI (<code>plugin-management-cli</code>, latest release from <code>approved-maven-jenkins-remote</code>) against <span class="path">plugins.yml</span> for that Jenkins version, which resolves transitive dependencies. Default <code>JENKINS_VERSION</code> is <code>2.580.3</code> (raised from <code>2.541.1</code> in PDSBUIL-3978, December 2026); the version a given template was built with is a build parameter and is not recorded in the repo.</li>
+    <li>Renames the custom <code>.hpi</code> files to <code>.jpi</code> into the same plugin folder and uploads everything to <code>ORBIT_TEST-local/ORBIT-JENKINS-PACKAGE-&lt;BUILD_VERSION&gt;</code>, registered as component <code>jenkins-package</code>.</li>
+  </ol>
+
+  <h4>Stage 2: the GCE image (root <span class="path">Jenkinsfile</span>)</h4>
+  <ol>
+    <li>Checks out the repo with submodules (pulls in <code>orbit-pypeline</code>), checks out <code>pipeline-common</code> at <code>PIPELINE_COMMON_VERSION</code> (default <code>development</code>) into <span class="path">roles/orbit/files/pipeline-common</span>, and pulls the <code>jenkins-package</code> of <code>JENKINS_PACKAGE_VERSION</code> into <span class="path">roles/jenkins/files</span>.</li>
+    <li>Computes the version as <code>BUILDVERSION + "." + ORBIT_BUILD_NUMBER</code>, where <code>BUILDVERSION</code> is the <code>JENKINS_PACKAGE_VERSION</code> parameter; for example <code>4.24.0</code> build 4 gives <code>4.24.0.4</code>.</li>
+    <li>Runs <code>packer build -var template_version=&lt;version&gt; packer.pkr.hcl</code>.</li>
+  </ol>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Packer setting</th><th>Value (<span class="path">packer.pkr.hcl</span>)</th></tr></thead>
+    <tbody>
+      <tr><td>Builder</td><td><code>googlecompute</code> plugin 1.2.6, plus the <code>ansible</code> provisioner</td></tr>
+      <tr><td>Project / zone</td><td><code>svc-orbit-dev-11</code>, <code>us-central1-a</code></td></tr>
+      <tr><td>Base image</td><td><code>rocky-linux-9</code> family from <code>rocky-linux-cloud</code></td></tr>
+      <tr><td>Build VM</td><td><code>e2-medium</code>, 40 GB <code>pd-balanced</code>, network <code>svc-orbit-dev-11-purple-localvpc1</code>, IAP SSH, internal IP only</td></tr>
+      <tr><td>Image</td><td><code>orbit-jenkins-&lt;version-with-dashes&gt;</code> (e.g. <code>orbit-jenkins-4-24-0-4</code>), family <code>orbit-jenkins-server</code>, label <code>released=false</code></td></tr>
+      <tr><td>Post-processor</td><td><code>gcloud compute instance-templates create</code> with the same name in <code>us-central1</code>, labels <code>name=orbit-jenkins,version=&lt;dashed version&gt;</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Radar lists templates by reading those labels: any regional instance template with <code>name</code> and <code>version</code> labels and no <code>deprecated</code> label shows up, grouped by name, versions sorted numerically on up to five dot-separated parts. A version such as <code>4.24.1.2</code> therefore maps to template <code>orbit-jenkins-4-24-1-2</code>.</p>
+
+  <h4>Promotion, archive and cleanup</h4>
+  <ul>
+    <li><span class="path">.orbit/PromoteTemplate</span> copies the image from <code>svc-orbit-dev-11</code> into <code>svc-orbit-prod-11</code> and creates a matching instance template there (credential <code>gcp_promotion_service_account</code>). Promotion is a copy into the PROD project; the <code>released=false</code> label is never flipped and Radar no longer reads it.</li>
+    <li><span class="path">.orbit/ArchiveTemplate</span> deletes a version's template and image from the PROD project.</li>
+    <li><span class="path">.orbit/CleanupTemplates</span> runs daily (<code>H 0 * * *</code>) and deletes <code>orbit-jenkins</code> templates and images older than 90 days from the DEV project (PDSBUIL-3882), with a <code>DRY_RUN</code> option.</li>
+  </ul>
+
+  <h4>What Ansible bakes in (<span class="path">playbook.yml</span>, role order)</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>#</th><th>Role</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>centos</code></td><td>Creates the <code>orbit</code> user (passwordless sudo, Orbit public key also on root), installs git, <code>java-21-openjdk</code>, <code>python3-cryptography</code>, <code>python3-jinja2</code>, <code>python3-requests</code>, rsync, unzip and chkconfig from the distro repos (PDSBUIL-3978 removed EPEL, pip packages, cifs/nfs utils and the <code>jenkins</code> user's mount/umount sudo in December 2026); opens 8080/tcp (internal zone) and 50000/tcp (internal and public zones) and whitelists the management/proxy subnet, the Orbit 1 and CDA build-node VLANs (3700, 3732, 3696, 3600) and the GCP dev/prod subnets; disables IPv6; installs the corporate CA chain from <code>files.orbit.corp.entsec.com</code>.</td></tr>
+      <tr><td>2</td><td><code>compliance</code></td><td>Installs McAfee Agent 5.8.0-161 and imports the McAfee LLC RPM key.</td></tr>
+      <tr><td>3</td><td><code>jenkins</code></td><td>Creates the <code>jenkins</code> user, log folder and logrotate, installs the packaged RPM, preseeds <code>updates/update-center.json</code>, rsyncs the plugin folder into <code>/var/lib/jenkins/plugins/</code>, creates <code>/var/jenkins_config/jcasc/</code> and <code>/var/jenkins_config/jobs/</code>.</td></tr>
+      <tr><td>4</td><td><code>agent</code></td><td>Installs Google Cloud Ops Agent and its config: Jenkins log ingestion with Java multiline parsing and severity mapping, plus a Prometheus scrape of <code>localhost:8080/prometheus</code> every 30 s.</td></tr>
+      <tr><td>5</td><td><code>geerlingguy.jenkins</code></td><td>Community role; writes the systemd override with <code>JAVA_OPTS</code>, <code>JENKINS_HOME=/var/lib/jenkins</code>, port 8080, log path and <code>CASC_JENKINS_CONFIG=/var/jenkins_config/jcasc/</code>.</td></tr>
+      <tr><td>6</td><td><code>orbit</code></td><td>Copies JCasC templates and job scripts to <code>/home/orbit/jenkins_config/</code>, <code>configure.py</code> and <code>scripts/*.py</code> to <code>/home/orbit/</code>, a <code>netrc</code> template for Artifactory, pipeline-common to <code>/var/jenkins_config/pipeline-common/</code> (read-only, <code>.git</code> excluded, version string patched into <code>vars/global.groovy</code>), and the orbit-pypeline wrapper to <code>/usr/local/orbit/pypeline/orbit</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The baked <code>JAVA_OPTS</code> (current master) are <code>-Xms2g -Xmx2g</code>, G1GC with <code>AlwaysPreTouch</code>, <code>ParallelRefProcEnabled</code>, <code>ExplicitGCInvokesConcurrent</code>, <code>UseStringDeduplication</code>, setup wizard and usage stats off, <code>permissive-script-security.enabled=no_security</code>, <code>com.sun.jndi.ldap.connect.pool.protocol=ssl</code> (PDSBUIL-4010, December 2026: this disables JNDI connection pooling for plain <code>ldap://</code>; it replaced the earlier <code>referral=ignore</code> and 600 s pool timeout from PDSBUIL-3879), plus two placeholders patched at boot: <code>hudson.TcpSlaveAgentListener.hostName</code> and <code>casc.reload.token</code>. The image is deliberately built with <code>DISABLE_CSRF_PROTECTION=true</code>; <code>configure.py</code> strips it.</p>
+  <aside class="note"><strong>Product-agnostic image.</strong> A VM started from the template without <code>configure.py</code> is a DEV-flavoured Jenkins with no secrets, no users, no clouds and no jobs. Everything product-specific comes from <code>payload.json</code> and Radar at first boot.</aside>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 920 340" role="img" aria-label="The bake pipeline packages Jenkins and plugins, Packer and Ansible build a GCE image and instance template in the dev project, PromoteTemplate copies it to prod, then Radar creates an instance and runs configure.py">
+      <defs><marker id="ah-jenkins-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="900" height="130" rx="8"/>
+      <text class="t z" x="460" y="40" text-anchor="middle">Bake (orbit-jenkins-master-legacy pipelines on packer_and_gcloud)</text>
+      <rect class="box" x="25" y="60" width="200" height="70" rx="6"/>
+      <text class="t b" x="125" y="84" text-anchor="middle">pack.sh</text>
+      <text class="t s" x="125" y="102" text-anchor="middle">Jenkins RPM + plugins.yml</text>
+      <text class="t s" x="125" y="118" text-anchor="middle">+ orbit-plugins *.hpi</text>
+      <rect class="box" x="250" y="60" width="200" height="70" rx="6"/>
+      <text class="t b" x="350" y="84" text-anchor="middle">Artifactory</text>
+      <text class="t s" x="350" y="102" text-anchor="middle">ORBIT-JENKINS-PACKAGE-&lt;v&gt;</text>
+      <text class="t s" x="350" y="118" text-anchor="middle">component jenkins-package</text>
+      <rect class="box hot" x="475" y="60" width="200" height="70" rx="6"/>
+      <text class="t b" x="575" y="84" text-anchor="middle">Packer + Ansible</text>
+      <text class="t s" x="575" y="102" text-anchor="middle">rocky-linux-9, 6 roles</text>
+      <text class="t s" x="575" y="118" text-anchor="middle">+ pipeline-common checkout</text>
+      <rect class="box" x="700" y="60" width="200" height="70" rx="6"/>
+      <text class="t b" x="800" y="84" text-anchor="middle">GCE image + template</text>
+      <text class="t s" x="800" y="102" text-anchor="middle">orbit-jenkins-4-24-0-4</text>
+      <text class="t s" x="800" y="118" text-anchor="middle">svc-orbit-dev-11</text>
+
+      <rect class="zone" x="10" y="180" width="900" height="140" rx="8"/>
+      <text class="t z" x="460" y="200" text-anchor="middle">Release and runtime</text>
+      <rect class="box" x="700" y="225" width="200" height="70" rx="6"/>
+      <text class="t b" x="800" y="249" text-anchor="middle">PromoteTemplate</text>
+      <text class="t s" x="800" y="267" text-anchor="middle">copy image + template</text>
+      <text class="t s" x="800" y="283" text-anchor="middle">to svc-orbit-prod-11</text>
+      <rect class="box" x="475" y="225" width="200" height="70" rx="6"/>
+      <text class="t b" x="575" y="249" text-anchor="middle">Radar Provision</text>
+      <text class="t s" x="575" y="267" text-anchor="middle">GetInstanceTemplate +</text>
+      <text class="t s" x="575" y="283" text-anchor="middle">Insert instance per zone</text>
+      <rect class="box" x="250" y="225" width="200" height="70" rx="6"/>
+      <text class="t b" x="350" y="249" text-anchor="middle">configure.py</text>
+      <text class="t s" x="350" y="267" text-anchor="middle">payload.json over SFTP</text>
+      <text class="t s" x="350" y="283" text-anchor="middle">secrets, auth, JCasC, jobs</text>
+      <rect class="box" x="25" y="225" width="200" height="70" rx="6"/>
+      <text class="t b" x="125" y="249" text-anchor="middle">Ready controller</text>
+      <text class="t s" x="125" y="267" text-anchor="middle">/product/&lt;slug&gt;/</text>
+      <text class="t s" x="125" y="283" text-anchor="middle">jobs created from Radar</text>
+
+      <line class="edge" x1="225" y1="95" x2="248" y2="95" marker-end="url(#ah-jenkins-3)"/>
+      <line class="edge" x1="450" y1="95" x2="473" y2="95" marker-end="url(#ah-jenkins-3)"/>
+      <line class="edge" x1="675" y1="95" x2="698" y2="95" marker-end="url(#ah-jenkins-3)"/>
+      <line class="edge" x1="800" y1="130" x2="800" y2="223" marker-end="url(#ah-jenkins-3)"/>
+      <text class="t s" x="808" y="170">PROD only</text>
+      <line class="edge dash" x1="700" y1="140" x2="640" y2="223" marker-end="url(#ah-jenkins-3)"/>
+      <text class="t s" x="640" y="170" text-anchor="end">DEV/QA use dev project</text>
+      <line class="edge" x1="700" y1="260" x2="677" y2="260" marker-end="url(#ah-jenkins-3)"/>
+      <line class="edge hot" x1="475" y1="260" x2="452" y2="260" marker-end="url(#ah-jenkins-3)"/>
+      <line class="edge" x1="250" y1="260" x2="227" y2="260" marker-end="url(#ah-jenkins-3)"/>
+    </svg>
+    <figcaption>The image is packaged, baked in the dev GCP project, copied to the prod project for PROD use, and turned into a working controller only when Radar creates an instance and runs configure.py.</figcaption>
+  </figure>
+  <p>The dashed arrow is an inference: the bake writes only to <code>svc-orbit-dev-11</code>, and the QA GKE cluster (<code>orbit-qa-cluster</code>) lives in that project, so DEV and QA controllers are presumably created there. The <code>GcpProjectId</code> per Radar environment is configuration and is not in the repo.</p>
+
+  <h3 id="jenkins-configure">Boot-time configuration: configure.py</h3>
+  <p><span class="path">roles/orbit/files/configure.py</span> reads <code>payload.json</code> (via <span class="path">scripts/payload.py</span>, which rejects environments other than <code>dev|qa|prod</code> and sizes other than <code>small|medium|large</code>, and sets <code>skip_jobs</code> for <code>RENAME</code> and <code>RECONFIGURE</code>). The payload fields are <code>action</code>, <code>orbit_environment</code>, <code>ip_address</code>, <code>product_id</code>, <code>product_name</code>, <code>vm_size</code> and <code>secrets</code> (AWS key pair, CDA user/token, eCM credential, JCasC reload token, GKE/EKS tokens and CA certificates, LDAP bind user, BMPM account, pypeline Artifactory user, a Radar token for the product's service account, SendGrid key and sender, signing-service and Trellix signing-server credentials).</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>#</th><th>Function</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>configureSecrets()</code></td><td>Copies JCasC, job scripts and <code>netrc</code> from <code>/home/orbit/jenkins_config</code> to <code>/var/jenkins_config</code>, replaces every <code>%TOKEN%</code> with the payload secret, locks <code>netrc</code>, generates a fresh RSA-4096 key pair for <code>orbit_node_ssh</code> / <code>orbit_node_public_ssh</code>.</td></tr>
+      <tr><td>2</td><td><code>fixJavaOptions()</code></td><td>Removes the CSRF-disable flag, sets <code>TcpSlaveAgentListener.hostName</code> to the VM IP, sets the real <code>casc.reload.token</code>.</td></tr>
+      <tr><td>3</td><td><code>configureHeapSize()</code></td><td>Rewrites <code>-Xms/-Xmx</code> to 3g, 8g or 16g by size (PDSBUIL-3952; small was cut from 4g to 3g in PDSBUIL-3995, December 2026).</td></tr>
+      <tr><td>4</td><td><code>configureAuthMatrix()</code></td><td>Pulls product users and ROOT-group users from Radar and patches them into <code>authorization.yaml</code>.</td></tr>
+      <tr><td>5</td><td><code>configureUrlAndUrlPrefix()</code></td><td>Sets <code>JENKINS_PREFIX=/product/&lt;slug&gt;/</code> and the root URL in <code>jenkins.yaml</code>.</td></tr>
+      <tr><td>6</td><td><code>configureOpsAgentMetricsPath()</code></td><td>Moves the Ops Agent scrape path to <code>/product/&lt;slug&gt;/prometheus/</code> and restarts the agent; without it the agent silently scrapes a 404.</td></tr>
+      <tr><td>7</td><td><code>configureJenkins()</code></td><td>Fetches Radar config group <code>JENKINS_CONFIG</code>, renders <code>kubernetes.j2</code> and <code>artifactory.j2</code>, fills <code>zuul.yaml</code> from <code>ZUUL_*_&lt;SIZE&gt;</code> keys, fills product id and environment into <code>aws-secrets.yaml</code>, replaces remaining tokens, deletes the <code>.j2</code> files.</td></tr>
+      <tr><td>8</td><td><code>restartJenkins()</code></td><td><code>systemctl daemon-reload</code> + <code>restart jenkins</code>, then polls <code>http://localhost:8080/product/&lt;slug&gt;/</code> every 20 s, 30 tries (10 minutes). On <code>RECONFIGURE</code> it instead POSTs <code>reload-configuration-as-code/?casc-reload-token=...</code>.</td></tr>
+      <tr><td>9</td><td><code>configureJobs()</code></td><td>Calls Radar <code>POST /api/product/createJobsForProduct</code>; skipped on RENAME/RECONFIGURE.</td></tr>
+      <tr><td>10</td><td><code>installPypeline()</code></td><td>Reads <code>ORBIT_PYPELINE_VERSION</code> from Radar and runs <code>/usr/local/orbit/pypeline/orbit version</code> with <code>NETRC=/var/jenkins_config/netrc</code> to install it.</td></tr>
+      <tr><td>11</td><td><code>deleteAuthMatrix()</code></td><td>Deletes <code>authorization.yaml</code> once Jenkins has loaded it.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Stale step list.</strong> <span class="path">orbit-jenkins-masters.md</span> documents a 10-step flow starting with <code>extendDisk()</code>. Disk extension was removed in PDSBUIL-3638 (disk size now comes from the instance request: 200/400/600 GB), and heap sizing and Ops Agent path steps were added. The 11-step list above is from current master.</aside>
+  <p>The older <a href="https://github.trellix.com/trellix-utilities/orbit-ansible-template-configuration">orbit-ansible-template-configuration</a> role contains an earlier copy of these scripts (GPG-decrypted secret files, <code>limits.py</code> with 2g/3g/6g heaps). The controller image ships its own copy in <span class="path">roles/orbit/files/scripts/</span>; that copy is the one that runs.</p>
+
+  <h3 id="jenkins-jcasc">JCasC: what it configures</h3>
+  <p>Jenkins Configuration as Code (the <code>configuration-as-code</code> plugin) loads every YAML file in <code>CASC_JENKINS_CONFIG=/var/jenkins_config/jcasc/</code> at startup. Templates are baked with <code>%PLACEHOLDER%</code> tokens; three sources fill them: the payload secrets, Radar's <code>JENKINS_CONFIG</code> group (URLs, container caps, Zuul knobs, GitHub API URLs) and two Jinja2 renders from Radar data.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>File</th><th>Configures</th></tr></thead>
+    <tbody>
+      <tr><td><code>jenkins.yaml</code></td><td>System message linking the PDS Confluence home, 0 executors, <code>EXCLUSIVE</code> mode, label <code>MasterBuildNode</code>, role-based project naming strategy, root URL, admin address (SendGrid sender).</td></tr>
+      <tr><td><code>security.yaml</code></td><td>LDAP realm, CSRF crumb issuer, SSHD off (<code>port: -1</code>), agent port 50000, remoting security, raw HTML markup, Job DSL script security off, git host key verification off, EnvInject settings, API token policy.</td></tr>
+      <tr><td><code>authorization.yaml</code></td><td>Role strategy with roles <code>admin</code> and <code>product_user</code>; user entries injected at boot, file deleted afterwards.</td></tr>
+      <tr><td><code>appearance.yaml</code></td><td>Theme manager with a light/dark pair (<code>light: noOp</code>, <code>dark: dark</code>, from the <code>dark-theme</code> plugin, PDSBUIL-3855/3978; user themes allowed) and a login notice: lowercase usernames, employees use their email, service accounts their username.</td></tr>
+      <tr><td><code>env.yaml</code></td><td>Global env vars <code>defaultRadarURLBase</code>, <code>RADAR_API</code>, <code>ORBIT_PYPELINE_VERSION</code>.</td></tr>
+      <tr><td><code>git.yaml</code></td><td>Git identity "Orbit Core Team" and the <code>Default</code> git tool.</td></tr>
+      <tr><td><code>github.yaml</code></td><td>Two GitHub API endpoints, "McAfee GitHub" and "Trellix GitHub", with credential ids <code>mcafee_github_api_token</code> and <code>trellix_github_api_token</code>.</td></tr>
+      <tr><td><code>mail.yaml</code></td><td>Mailer and email-ext via <code>smtp.sendgrid.net:587</code> with TLS (PDSBUIL-3786), credential <code>sendgrid_smtp_cred</code>.</td></tr>
+      <tr><td><code>ssh-credentials.yaml</code></td><td><code>orbit_node_ssh</code> (user <code>orbit</code>, key generated per VM).</td></tr>
+      <tr><td><code>string-credentials.yaml</code></td><td><code>kubernetes_token_gke</code>, <code>kubernetes_token_eks</code>, <code>orbit_node_public_ssh</code>.</td></tr>
+      <tr><td><code>username-password-credentials.yaml</code></td><td><code>bmpm_cred</code>, <code>ecm_local_cred</code>, <code>orbit_radar_cred</code>, <code>cda_cred</code>, <code>trellix_signing_server</code>, <code>signing_service_credential</code>, <code>orbit_pypeline_artifactory</code>, <code>sendgrid_smtp_cred</code>.</td></tr>
+      <tr><td><code>aws-secrets.yaml</code></td><td>AWS Secrets Manager provider in <code>us-west-2</code>, listing secrets tagged <code>orbit:product:id</code> = this product id, stripping the <code>&lt;env&gt;/&lt;productId&gt;/</code> prefix from names, cached.</td></tr>
+      <tr><td><code>admin-jobs.yaml</code></td><td>Job DSL seeds for the <code>ADMIN</code> folder (see below).</td></tr>
+      <tr><td><code>zuul.yaml</code></td><td>Zuul admission controller knobs per VM size.</td></tr>
+      <tr><td><code>kubernetes.j2</code></td><td>Rendered to <code>kubernetes.yaml</code>: the <code>gke</code> and <code>eks</code> clouds with one pod template per Radar Docker image.</td></tr>
+      <tr><td><code>artifactory.j2</code></td><td>Rendered to <code>artifactory.yaml</code>: one JFrog instance per Radar <code>ArtifactoryInstance/getAll</code> row, using credentials plugin ids.</td></tr>
+      <tr><td><code>shared-libraries.j2</code></td><td>Rendered at bake time: the implicit global library <code>orbit</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Product-owned credentials (the ones a Jenkinsfile names in <code>withCredentials</code>, such as <code>artifactory_trellix_cred</code> or <code>ghe_trellix_ssh</code>) are not in the JCasC files; they come through the Secrets Manager provider. The GitHub API token ids in <code>github.yaml</code> are also not defined in JCasC, so they presumably arrive the same way (not verified).</p>
+
+  <h3 id="jenkins-plugins">The plugin set</h3>
+  <p><a href="https://github.trellix.com/trellix-utilities/orbit-jenkins-master-legacy/blob/master/plugins.yml">plugins.yml</a> on master lists <strong>81</strong> community plugins (82 until PDSBUIL-3987 removed <code>blueocean</code> on 2026-12-11, so templates baked before that still carry Blue Ocean); the installation manager adds their dependencies, and four custom Orbit plugins are dropped in alongside. The knowledge base says 85 or 86: that count predates PDSBUIL-3672 ("Remove unused plugins"), which dropped <code>cvs</code>, <code>subversion</code>, <code>thinBackup</code> and <code>Office-365-Connector</code>, and the later additions of <code>blackduck-security-scan</code> (PDSBUIL-3803) and <code>dark-theme</code> (PDSBUIL-3855).</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Purpose</th><th>Plugins</th></tr></thead>
+    <tbody>
+      <tr><td>Configuration as code, job generation (4)</td><td>configuration-as-code, job-dsl, configurationslicing, envinject</td></tr>
+      <tr><td>Security, authorization, script approval (8)</td><td>ldap, role-strategy, matrix-auth, authorize-project, pam-auth, mask-passwords, script-security, permissive-script-security</td></tr>
+      <tr><td>Credentials, SSH agents (3)</td><td>aws-secrets-manager-credentials-provider, ssh-agent, ssh-slaves</td></tr>
+      <tr><td>SCM and branch handling (7)</td><td>filesystem_scm, git-server, ghprb, branch-api, basic-branch-build-strategies, pipeline-github, pipeline-githubnotify-step</td></tr>
+      <tr><td>Pipeline steps and loaders (6)</td><td>pipeline-utility-steps, pipeline-maven, pipeline-npm, pipeline-multibranch-defaults, pipeline-dependency-walker, workflow-remote-loader</td></tr>
+      <tr><td>Build tools (5)</td><td>ant, gradle, groovy, jdk-tool, ansible</td></tr>
+      <tr><td>Containers and cloud agents (6)</td><td>kubernetes, docker-workflow, docker-build-publish, docker-java-api, amazon-ecr, windocks-start-container</td></tr>
+      <tr><td>Node, workspace, resources (6)</td><td>lockable-resources, external-workspace-manager, node-iterator-api, build-timeout, ws-cleanup, cloudbees-disk-usage-simple</td></tr>
+      <tr><td>Artifacts (3)</td><td>artifactory, artifact-promotion, artifactdeployer</td></tr>
+      <tr><td>Quality, coverage, scanning (8)</td><td>clover, cobertura, jacoco, robot, codesonar, performance, log-parser, blackduck-security-scan</td></tr>
+      <tr><td>Monitoring and metrics (6)</td><td>monitoring (JavaMelody, <code>/monitoring</code>), prometheus (<code>/prometheus</code>, configured in PDSBUIL-3641), influxdb, metrics-graphite, logstash, external-monitor-job</td></tr>
+      <tr><td>Notification (1)</td><td>email-ext</td></tr>
+      <tr><td>UI, views, themes (10)</td><td>build-monitor-plugin, build-pipeline-plugin, delivery-pipeline-plugin, pipeline-aggregator-view, simple-theme-plugin, login-theme, dark-theme, ansicolor, buildtriggerbadge, timestamper</td></tr>
+      <tr><td>Job utilities and admin (8)</td><td>rebuild, run-condition, run-selector, scriptler, startup-trigger-plugin, jobConfigHistory, compress-buildlog, mapdb-api</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Notable absences.</strong> <code>junit</code> is not listed, so do not design reporting around the <code>junit</code> step or <code>/testReport</code>; it may arrive as a transitive dependency on some controllers, which has not been verified, and the regression-suite work uses archived JSON instead. <code>Office-365-Connector</code> was removed, so Teams connector notifications no longer work. <code>git</code>, <code>github-branch-source</code>, <code>workflow-aggregator</code> and <code>credentials-binding</code> are not listed by name; they are pulled in as dependencies (Radar's multibranch XML uses <code>GitHubSCMSource</code>, and the custom branch-strategy plugin depends on <code>github-branch-source</code>). There is no YAD (Yet Another Docker) plugin in the controller image even though older docs describe Docker build nodes through it.</aside>
+  <p>Two security-relevant choices travel together: <code>-Dpermissive-script-security.enabled=no_security</code> and Job DSL <code>useScriptSecurity: false</code>. Pipeline scripts and Job DSL run without in-process script approval prompts. Isolation relies on the per-product controller and on who has <code>Job/Configure</code>.</p>
+
+  <h3 id="jenkins-custom-plugins">Custom Orbit plugins</h3>
+  <p><a href="https://github.trellix.com/trellix-utilities/orbit-jenkins-plugins">orbit-jenkins-plugins</a> holds four Maven plugin projects (Jenkins baseline 2.528.3, package root <code>com.entsec.corp.orbit</code>), published as the <code>orbit-plugins</code> component and baked by <code>pack.sh</code>.</p>
+  <dl class="terms">
+    <dt>clean-log</dt>
+    <dd>Adds <code>cleanLogText/progressiveText</code> to every run (a <code>TransientActionFactory&lt;Run&gt;</code>). Same contract as <code>logText/progressiveText</code> (<code>?start=</code>, <code>X-Text-Size</code>, <code>X-More-Data</code>) but with Jenkins <code>ConsoleNote</code> annotations stripped, for Radar and scripts that need plain text.</dd>
+    <dt>github-branch-build-strategies</dt>
+    <dd>Branch build strategy <code>SkipInitialBuildWhenGithubChecksAreSuccessful</code>: on a branch or PR's first build only, query GitHub check status for the head SHA and skip the build if it is already <code>SUCCESS</code>. Later pushes always build. Radar can select it per job.</dd>
+    <dt>orbit-log-uploader</dt>
+    <dd>Pipeline step <code>uploadConsoleLog(job, build, url, credentialsId)</code> that runs on the controller with no node, waits for the build log to close, streams it to Artifactory with an HTTP/1.1 chunked <code>PUT</code>, strips console notes, redacts every secret the job can see (plus about 20 variations of each: upper and lower case, Base64 at three offsets, shell quoting, URL and JSON escaping; matched with Aho-Corasick) as <code>[REDACTED]</code>, and verifies the SHA-256 Artifactory reports. JCasC block <code>orbitLogUploader</code>: 5 attempts, 60 s delay, 15 min upload timeout, 5 min log-close timeout, 10 concurrent uploads by default. Replaces the old heap-hungry sandboxed script (PDSBUIL-3958).</dd>
+    <dt>zuul</dt>
+    <dd>Build-start admission controller via <code>QueueTaskDispatcher.canRun()</code>, built to survive the boot storm when a controller comes back with hundreds of queued builds. Four gates in order: concurrency cap, 1-minute load average, <code>MemAvailable</code> floor, and a token-bucket start rate with burst window. Pipeline <code>node{}</code> sub-tasks bypass all gates to avoid deadlock. Live dashboard at <code>/product/&lt;slug&gt;/zuul</code> (one hour of history). Per-size values come from Radar keys <code>ZUUL_CONCURRENCY_&lt;SIZE&gt;</code>, <code>ZUUL_RATE_*</code>, <code>ZUUL_LOAD_*</code>, <code>ZUUL_BURST_*</code>, <code>ZUUL_MEMORY_*</code>, <code>ZUUL_LOG</code>; a missing key becomes 0 (gate disabled).</dd>
+  </dl>
+  <p>Which template version first shipped <code>orbit-log-uploader</code> and <code>zuul</code> is not documented; both are wired into master of the image repo as of December 2026. A build sitting in the queue with a "Why is this build waiting?" reason naming concurrency, load, memory or rate is Zuul at work, not a broken node.</p>
+
+  <h3 id="jenkins-kubernetes">Kubernetes clouds and pod templates</h3>
+  <p><code>kubernetes.j2</code> defines two clouds, both in namespace <code>default</code>, with <code>webSocket: true</code> (agents connect back over WebSocket through the proxy at <code>/product/&lt;slug&gt;/wsagents</code> instead of raw TCP 50000), <code>jenkinsUrl</code> set to the public proxy URL, and <code>containerCap</code> / <code>maxRequestsPerHost</code> from Radar.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Cloud</th><th>Credential</th><th>Takes Radar NodeKeys</th><th>nodeSelector</th><th>Init image</th></tr></thead>
+    <tbody>
+      <tr><td><code>gke</code></td><td><code>kubernetes_token_gke</code></td><td><code>centos</code>, <code>rhel</code>, <code>linux-amd64</code>, and any unknown key (with a warning)</td><td><code>nodeType=linux-amd64</code></td><td><code>orbit-slave/k8-init-tools:latest</code></td></tr>
+      <tr><td><code>eks</code></td><td><code>kubernetes_token_eks</code></td><td><code>arm-rh</code>, <code>arm-al</code>, <code>linux-arm64</code></td><td><code>nodeType=linux-arm64</code></td><td><code>orbit-slave/k8-init-tools-arm:latest</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Despite the names, both clusters are self-managed kubeadm pools (x86 and ARM), not managed GKE/EKS. For each row of Radar <code>GET /api/dockerImage/images?productName=&lt;product&gt;</code>, <span class="path">scripts/jcasc.py</span> emits one pod template: name = the row's <code>Labels</code>, label = <code>kubernetes_agent &lt;Labels&gt;</code>, image <code>artifactory.trellix.com/orbit-docker-local/&lt;Image&gt;</code> (the <code>orbit-slave/pypeline:latest</code> row is pinned to the Radar <code>ORBIT_PYPELINE_VERSION</code> tag). Each pod has:</p>
+  <ul>
+    <li><code>build-container</code>: privileged, UID 1000, <code>sleep 9999999</code>, always pull, requests 1 CPU / 2 Gi / 5 Gi ephemeral, <code>no_proxy</code> for corporate domains.</li>
+    <li><code>jnlp</code> (auto-injected agent): requests 200m / 256 Mi / 1 Gi ephemeral.</li>
+    <li>Init container <code>init-tools</code> that copies orbit-pypeline into a shared <code>emptyDir</code> mounted at <code>/usr/local/orbit/pypeline</code>.</li>
+    <li><code>activeDeadlineSeconds: 172800</code> (48 h) and image pull secret <code>artifactorycred</code>.</li>
+  </ul>
+  <p>These templates decide routing. pipeline-common's <code>utils.getCloudTemplateDetails(label)</code> (development) searches every <code>KubernetesCloud</code> on the controller for a template whose label list contains the requested label; a hit means a K8s pod, a miss means NPS. The templates are rendered from Radar Docker image rows at configure time, so adding an image in Radar only reaches a controller after a reconfigure or reprovision.</p>
+  <aside class="note warn"><strong>Correction.</strong> The memory note on provisioning routing says pod templates are "managed via Jenkins UI, not config-as-code in any repo" and that the lookup targets a cloud named <code>kubernetes</code>. Both are outdated: templates come from <code>kubernetes.j2</code> plus Radar, and the clouds are named <code>gke</code> and <code>eks</code>.</aside>
+
+  <h3 id="jenkins-folders">Folder layout and Radar-created jobs</h3>
+  <p>Inside a controller, items mirror Radar's model exactly: <code>&lt;Product&gt;/&lt;Component&gt;/&lt;Job&gt;</code>, spaces replaced with underscores. For QA ProTeTo this gives <code>https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/&lt;job&gt;/</code>; leaving out the <code>/job/ProTeTo</code> segment returns a Jenkins 404, not an auth error. The root <code>/api/json</code> of the host returns 404 by design because there is no Jenkins at <code>/</code>. Next to the product folder sits the <code>ADMIN</code> folder.</p>
+  <p>Radar creates and edits jobs through <span class="path">RadarBackend/Services/impl/JenkinsService.cs</span>, always via the proxy URL:</p>
+  <ol class="steps">
+    <li><strong>createJobsForProduct.</strong> Called by <code>configure.py</code> on provision (or by an admin). <code>ProductService.CreateJobsForProduct</code> creates the root folder (<code>createItem</code> with <span class="path">Launchpad/folder.xml</span>), then one folder per component config, then one item per build-system job.</li>
+    <li><strong>Pick an XML template.</strong> <code>JobConfigHelper.LoadXml</code>: if the job's SCM provider is <code>github</code>, always <span class="path">Launchpad/github_mb_pipeline.xml</span> (multibranch with <code>GitHubSCMSource</code>); else type <code>pipeline</code> gives <span class="path">git_pipeline.xml</span> (pipeline-from-SCM with <code>GitSCM</code>, lightweight checkout, 30-day build retention); otherwise <span class="path">git_mb_pipeline.xml</span>.</li>
+    <li><strong>Fill tokens.</strong> <code>ScriptPath</code> = Radar <code>ScmScriptPath</code> (the Jenkinsfile path, often a <code>.txt</code> file such as <code>All signings/android.txt</code>); <code>RepositoryOwner/Name</code>; <code>ScmIncludes/Excludes</code> (wildcard branch filter, or the branch spec for plain pipelines); <code>Disabled</code> = not Active; <code>AuthToken</code> = remote trigger token. From the Radar <strong>GitHub instance</strong>: <code>GithubApi</code>, <code>RepositoryUrl</code> (from its clone URL pattern), <code>TokenCredentialId</code> (multibranch) and <code>SshCredentialId</code> (plain git).</li>
+    <li><strong>Apply traits.</strong> Discovery (<code>branches</code>, <code>tags</code> or <code>both</code>; GitHub branch discovery uses <code>strategyId 3</code>), origin and fork PR discovery, a <code>PeriodicFolderTrigger</code> from the instance's polling interval (only Jenkins-legal values: 1, 2, 3, 5 ... 15 ... minutes up to 4 weeks), <code>NoTriggerBranchProperty</code> for one named branch, and a build strategy: <code>SkipInitialBuildOnFirstBranchIndexing</code>, <code>SkipInitialBuildWhenGithubChecksAreSuccessful</code>, or by default "any of branch, change request, tag" so tags build too.</li>
+    <li><strong>POST.</strong> <code>createItem?name=&lt;job&gt;</code> for new jobs, or <code>config.xml</code> to update. Other operations: <code>confirmRename</code> and <code>doDelete</code> on folders, <code>MoveJob.groovy</code> via the script console to move a job between components with history, <code>api/json</code> to read parameters and multibranch branch names.</li>
+  </ol>
+  <p>Radar is the source of truth: a job edited by hand in Jenkins is overwritten the next time Radar pushes its config, and a reprovisioned controller gets back exactly what Radar holds. For job enumeration and <code>ScmScriptPath</code> lookups, query Radar (<code>BuildSystemJob</code> endpoints) rather than crawling Jenkins <code>config.xml</code>.</p>
+
+  <h3 id="jenkins-library">pipeline-common as the implicit library orbit</h3>
+  <p><code>pipeline-common</code> (the shared Groovy library behind <code>buildnode()</code>, <code>signing()</code>, <code>radar.*</code> and the rest) is not fetched from git at build time. It is copied into the image at <code>/var/jenkins_config/pipeline-common</code> (mode 555/444) and registered by <code>shared-libraries.yml</code>:</p>
+  <pre class="code"><code>unclassified:
+  globalLibraries:
+    libraries:
+    - name: "orbit"
+      implicit: true
+      defaultVersion: "&lt;PIPELINE_COMMON_VERSION at bake time&gt;"
+      retriever:
+        legacySCM:
+          scm:
+            filesystem:
+              path: "/var/jenkins_config/pipeline-common"</code></pre>
+  <p>Every build console shows <code>Loading library orbit@Pipeline-common-2.x.y</code> followed by <code>FSSCM.checkout /var/jenkins_config/pipeline-common</code>. Consequences:</p>
+  <ul>
+    <li><strong>Never write <code>@Library('pipeline-common...')</code>.</strong> That name is not registered and the build fails with <code>Could not find any definition of libraries [pipeline-common@development]</code>. The library is implicit; if an annotation is ever needed, the name is <code>orbit</code>.</li>
+    <li><strong>The library version is the image version.</strong> The filesystem retriever ignores the requested version, so changing pipeline-common on a controller means baking a new template and reprovisioning. A reconfigure does not change it.</li>
+    <li><strong>pipeline-common shadows core steps.</strong> Its <code>node</code> override needs a label, so declarative <code>agent any</code> or bare <code>node { }</code> fails with <code>No signature of method: node.call() ... (CpsClosure2)</code>.</li>
+  </ul>
+
+  <h3 id="jenkins-proxy">Reverse proxy and path multiplexing</h3>
+  <p>The controllers have no public addresses of their own. Each environment has one proxy host (<code>jenkins[-qa|-dev].orbit.corp.entsec.com</code>) running <a href="https://github.trellix.com/trellix-utilities/orbit-reverse-proxy">orbit-reverse-proxy</a> (OpenResty: nginx plus Lua, image <code>orbit-docker-local/orbit-reverse-proxy</code>) and a <code>memcached:1.6.40-alpine</code> container, both deployed by <code>orbit-delivery</code> as systemd units. TLS ends at the proxy (Sectigo certificate); the hop to the controller is plain HTTP on 8080.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 900 470" role="img" aria-label="A request for /product/proteto goes to OpenResty, which looks the slug up in memcached, on a miss asks Radar getProductByShortName for the IP, caches it for four hours, then proxies to the controller on port 8080">
+      <defs><marker id="ah-jenkins-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box" x="30" y="30" width="120" height="44" rx="6"/>
+      <text class="t" x="90" y="57" text-anchor="middle">Browser / Radar</text>
+      <rect class="box hot" x="210" y="30" width="120" height="44" rx="6"/>
+      <text class="t" x="270" y="57" text-anchor="middle">proxy.lua</text>
+      <rect class="box" x="390" y="30" width="120" height="44" rx="6"/>
+      <text class="t" x="450" y="57" text-anchor="middle">memcached</text>
+      <rect class="box" x="570" y="30" width="120" height="44" rx="6"/>
+      <text class="t" x="630" y="57" text-anchor="middle">Radar API</text>
+      <rect class="box" x="750" y="30" width="120" height="44" rx="6"/>
+      <text class="t" x="810" y="57" text-anchor="middle">Controller :8080</text>
+      <line class="edge dash" x1="90" y1="74" x2="90" y2="420"/>
+      <line class="edge dash" x1="270" y1="74" x2="270" y2="420"/>
+      <line class="edge dash" x1="450" y1="74" x2="450" y2="420"/>
+      <line class="edge dash" x1="630" y1="74" x2="630" y2="420"/>
+      <line class="edge dash" x1="810" y1="74" x2="810" y2="420"/>
+
+      <line class="edge" x1="90" y1="110" x2="268" y2="110" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="180" y="102" text-anchor="middle">1. GET /product/proteto/job/...</text>
+      <line class="edge" x1="270" y1="150" x2="448" y2="150" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="360" y="142" text-anchor="middle">2. get("proteto")</text>
+      <line class="edge dash" x1="450" y1="185" x2="272" y2="185" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="360" y="177" text-anchor="middle">3. miss</text>
+      <line class="edge" x1="270" y1="225" x2="628" y2="225" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="450" y="217" text-anchor="middle">4. getProductByShortName?shortName=proteto</text>
+      <line class="edge dash" x1="630" y1="260" x2="272" y2="260" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="450" y="252" text-anchor="middle">5. 200 { Ip } (404 = no_product, null Ip = no_server)</text>
+      <line class="edge" x1="270" y1="295" x2="448" y2="295" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="360" y="287" text-anchor="middle">6. set(proteto, ip, 14400 s)</text>
+      <line class="edge hot" x1="270" y1="335" x2="808" y2="335" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="540" y="327" text-anchor="middle">7. proxy_pass http://&lt;ip&gt;:8080/product/proteto/job/...</text>
+      <line class="edge dash" x1="810" y1="375" x2="92" y2="375" marker-end="url(#ah-jenkins-2)"/>
+      <text class="t s" x="450" y="367" text-anchor="middle">8. response (Jenkins already serves under /product/proteto/)</text>
+      <text class="t s" x="270" y="445" text-anchor="middle">Uppercase or %20 in slug: 301 to lowercase_with_underscores</text>
+    </svg>
+    <figcaption>The proxy resolves the URL slug to a controller IP through memcached, falling back to Radar on a miss, and forwards the unchanged path to that controller.</figcaption>
+  </figure>
+
+  <h4>Routing rules</h4>
+  <ul>
+    <li><strong>Slug extraction.</strong> Strip <code>/product/</code>, take up to the next <code>/</code>. Uppercase or <code>%20</code> triggers a redirect to the canonical lowercase/underscore form.</li>
+    <li><strong>Radar lookup.</strong> <span class="path">src/lua/radar.lua</span> turns underscores back into <code>%20</code> (PDSBUIL-413) and calls <code>${RADAR_URL}/api/product/getProductByShortName</code> with the proxy's Radar token; the response's <code>Ip</code> field is the controller IP Radar stored at provision time.</li>
+    <li><strong>Path preserved.</strong> The full <code>/product/&lt;slug&gt;/...</code> path goes to the controller unchanged, which is why each controller runs with <code>JENKINS_PREFIX=/product/&lt;slug&gt;/</code>.</li>
+    <li><strong>WebSocket agents.</strong> <code>location ~ ^/product/[^/]+/wsagents</code> adds the Upgrade headers and 3600 s read/send timeouts. Every other <code>/product/</code> request uses nginx's default 60 s read timeout.</li>
+    <li><strong>Error pages.</strong> <code>no_product</code> (404), <code>no_server</code> (404, product exists but no IP), <code>radar_error</code> (500), <code>memcached_error</code> (500); each also sets the <code>X-Orbit-Error</code> header.</li>
+    <li><strong>Cache management.</strong> Port 9999 with a flush token: <code>GET /all</code> flushes everything, <code>GET /product/&lt;slug&gt;/</code> evicts one entry. Radar calls the per-product eviction (<code>ReverseProxyService.EvictProductFromCache</code>) after destroying a server and when a product is renamed. A reprovision with a new IP relies on the destroy step's eviction; if that fails, the proxy sends traffic to the old IP for up to 4 hours.</li>
+    <li><strong>GitHub webhook relay.</strong> <code>POST /webhook</code> (PDSBUIL-3815) receives github.com events relayed by a self-hosted Actions runner, asks Radar <code>GET /api/Product/GetProductsByRepo</code> (not cached) which products build the repo, and forwards the payload to each product's <code>/product/&lt;slug&gt;/github-webhook/</code> through the normal route.</li>
+  </ul>
+  <p>Required container env vars: <code>DNS_RESOLVER</code>, <code>RADAR_URL</code>, <code>RADAR_TOKEN</code>, <code>FLUSH_TOKEN</code>, <code>WEBHOOK_TOKEN</code>. Forwarded headers: <code>Host</code> (with port), <code>X-Real-IP</code>, <code>X-Forwarded-For</code>, <code>X-Forwarded-Proto</code>.</p>
+
+  <h3 id="jenkins-security">Security realm, roles, CSRF and service accounts</h3>
+  <h4>Authentication</h4>
+  <p>The realm is LDAP against <code>ldap-vip.corp.entsec.com</code>, root DN <code>OU=Enterprise,DC=corp,DC=entsec,DC=com</code>, bound with the <code>LDAP_BIND_USERNAME</code> from the payload. The user search accepts either <code>sAMAccountName</code> or <code>mail</code> and excludes <code>A-*</code> admin accounts; groups come from <code>memberOf</code>; user and group ids are case-insensitive; a 100-entry, 300 s cache. Hence the login hint: employees sign in with their lowercase email, service accounts with their username (for example <code>svc-jenkins-orbit</code>).</p>
+  <h4>Authorization and role sync from Radar</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Role</th><th>Scope</th><th>Permissions</th><th>Members</th></tr></thead>
+    <tbody>
+      <tr><td><code>admin</code></td><td>global <code>.*</code></td><td>Everything including <code>Overall/Administer</code>, credentials, agents, Scriptler</td><td>LDAP users of Radar group <code>ROOT</code></td></tr>
+      <tr><td><code>product_user</code></td><td>global</td><td><code>Overall/Read</code>, <code>Job/Read</code>, <code>Agent/Build</code>, view create/configure/delete/read</td><td>LDAP users of the Radar product</td></tr>
+      <tr><td><code>product_user</code></td><td>items <code>^(?!ADMIN).*$</code></td><td><code>Job/Build</code>, <code>Job/Cancel</code>, <code>Job/Read</code>, <code>Run/Replay</code></td><td>same</td></tr>
+    </tbody>
+  </table></div>
+  <p>Product users can build, cancel and replay anything outside <code>ADMIN</code>, but cannot configure or create jobs; that is Radar's job. Membership is synced twice: at boot (<code>configureAuthMatrix</code> reads <code>Membership/UsersInProduct</code> and <code>membership/group?name=ROOT</code>, keeping <code>type == LDAP</code> users by <code>buildSystemLogin</code>), and live when a Radar admin adds or removes product users (<code>MembershipController</code> calls <code>JenkinsService.UpdateUserRoles</code>, which POSTs <code>role-strategy/strategy/assignRole</code> or <code>unassignRole</code> for both project and global roles). Radar refuses that live sync with "Invalid server status" unless the controller is <code>ready</code>.</p>
+  <h4>CSRF crumbs</h4>
+  <p>The image is baked with CSRF protection disabled so Packer and Ansible can drive it; <code>fixJavaOptions()</code> removes the flag and JCasC enables the standard crumb issuer (<code>crumbIssuer: standard</code>, default settings; the explicit <code>excludeClientIPFromCrumb: true</code> was dropped in PDSBUIL-3978, December 2026). Scripted POSTs need either an API token in basic auth or a crumb from <code>/product/&lt;slug&gt;/crumbIssuer/api/json</code> used with the same session cookie. Replays via REST (<code>POST &lt;build&gt;/replay/run</code>) need both <code>mainScript</code> and a <code>json</code> form field.</p>
+  <h4>Service accounts used by automation</h4>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Account / credential</th><th>Used by</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td><code>svc-orbit-radar</code> (Radar <code>OrbitServiceAccountName</code>)</td><td>radar-backend, for every Jenkins call</td><td>First call does the cookie-plus-crumb dance and mints a Jenkins API token, stored per server (<code>Server.Token</code>); later calls use basic auth with that token.</td></tr>
+      <tr><td>Product service account in Radar</td><td>configure.py, and pipelines through <code>orbit_radar_cred</code></td><td>Radar issues a token for it at configure time; it becomes <code>RADAR_TOKEN</code> in the payload and the <code>orbit_radar_cred</code> credential.</td></tr>
+      <tr><td><code>svc-pdsval-test</code></td><td>QA validation tooling (<code>jenkins-job</code> skill, master runner)</td><td>One API token works on every controller in QA and PROD. It has no <code>/me/api/json</code>; use <code>/whoAmI/api/json</code>.</td></tr>
+      <tr><td>LDAP bind user</td><td>The LDAP realm</td><td>From the payload; not redacted by the log uploader.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Radar triggers builds by running <span class="path">Scripts/ScheduleBuild.groovy</span> through the script console (<code>/scriptText</code>) rather than POSTing to the job, so the build cause shows the real user (it creates the Jenkins user if needed) instead of the service account.</p>
+
+  <h3 id="jenkins-heap">Heap sizing and monitoring</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Size</th><th>Machine type</th><th>Boot disk</th><th>Heap (-Xms = -Xmx)</th></tr></thead>
+    <tbody>
+      <tr><td>small</td><td><code>n2-standard-2</code> (2 vCPU, 8 GB)</td><td>200 GB</td><td>3g (4g before PDSBUIL-3995)</td></tr>
+      <tr><td>medium</td><td><code>n2-standard-4</code> (4 vCPU, 16 GB)</td><td>400 GB</td><td>8g</td></tr>
+      <tr><td>large</td><td><code>n2-standard-8</code> (8 vCPU, 32 GB)</td><td>600 GB</td><td>16g</td></tr>
+    </tbody>
+  </table></div>
+  <p>PDSBUIL-3952 (November 2026) set the heap to half of RAM; PDSBUIL-3995 (2026-12-08) then lowered small to 3g, so the 4g small figure below applies only to templates baked before that change. Before PDSBUIL-3952 every size ran 2g. To check a controller read-only, fetch <code>/product/&lt;slug&gt;/monitoring</code> (JavaMelody), strip HTML, and look for <code>Java memory used: X Mb / Y Mb</code> (Y is the max heap), the <code>-Xm[sx]</code> JVM arguments, total physical memory and core count. Enumerate controllers with Radar <code>GET /api/Product/Servers</code>, which returns VM size and template version. On 2026-12-01: QA template 4.24.0.4 had the fix (2 large at 16g, 7 small at 4g, ProTeTo reprovisioned to medium at 8g); PROD template 4.23.0.9 (106 small, 8 medium, 10 large) still ran 2g everywhere, with one PROD controller at 1,824 of 2,048 MB.</p>
+  <p>Other monitoring: the Ops Agent ships <code>/var/log/jenkins/*.log</code> to Cloud Logging and scrapes <code>/product/&lt;slug&gt;/prometheus/</code> every 30 s; Zuul has <code>/zuul</code>. There are no dashboards or alerts built on these; see the observability chapter.</p>
+
+  <h3 id="jenkins-lifecycle">Lifecycle: upgrade, reconfigure, rename, reboot, destroy</h3>
+  <p>All operations go through Radar <code>/api/Provisioning/*</code> (single and bulk forms) and are checked against the server status.</p>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Operation</th><th>Allowed from</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>Provision / upgrade</td><td>existing server <code>ready</code> or <code>error</code></td><td>There is no in-place upgrade. A new template version means a new VM: Radar destroys the old controller, creates a new one and runs a full <code>CONFIGURE</code>. The code creates one boot disk from the template and deletes the old instance, so <code>JENKINS_HOME</code> (build history, workspaces) does not carry over; jobs come back from Radar and logs survive only in Artifactory. A freshly rebuilt QA instance shows <code>no-builds</code> everywhere.</td></tr>
+      <tr><td>Provision with <code>Active=false</code></td><td>any</td><td>New VM left in <code>StandBy</code> next to the live one. A later Reconfigure activates it, destroys the product's other servers, then runs <code>CONFIGURE</code>. This allows pre-staging an upgrade.</td></tr>
+      <tr><td>Reconfigure</td><td><code>ready</code> or <code>standby</code></td><td>Re-uploads the payload and runs <code>configure.py</code> with <code>RECONFIGURE</code>: fresh secrets, user list, pod templates, Artifactory instances and Zuul values, applied by JCasC hot reload; no job creation and no Jenkins restart.</td></tr>
+      <tr><td>Rename</td><td><code>ready</code></td><td>Triggered by changing the product short name. Radar renames the root folder (<code>confirmRename</code>), evicts the old slug from the proxy cache, and runs <code>configure.py</code> with <code>RENAME</code>, which sets the new prefix and URL and restarts Jenkins. Bookmarks to the old slug get <code>no_product</code>.</td></tr>
+      <tr><td>Reboot</td><td><code>ready</code></td><td>GCE hard reset (PDSBUIL-3873). Jenkins restarts from the existing systemd override.</td></tr>
+      <tr><td>Destroy</td><td><code>ready</code>, <code>error</code> or <code>terminating</code></td><td>Status <code>Terminating</code>; Radar runs <span class="path">Scripts/TerminateInstance.groovy</span> (quiet down, clear queue, abort busy executors, terminate K8s agent pods, remove all nodes), marks the product's running builds cancelled, frees their NPS leases through CDA, then <code>Destroying</code>: deletes the GCE instance (a missing instance is only a warning), deletes the <code>Servers</code> row and evicts the proxy cache. If the graceful part fails, deletion still proceeds.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note warn"><strong>Reconfigure does not apply JVM changes.</strong> <code>RECONFIGURE</code> still rewrites heap and Java options in the systemd override but only hot-reloads JCasC, so those changes wait for the next reboot or restart. It also re-reads JCasC templates and pipeline-common from the image, so neither a new library version nor a new plugin can be delivered by reconfigure.</aside>
+
+  <h3 id="jenkins-admin">ADMIN jobs on each controller</h3>
+  <p><code>admin-jobs.yaml</code> seeds the <code>ADMIN</code> folder with Job DSL. Both jobs are <code>pipelineJob</code>s whose script is read through filesystem SCM from <code>/var/jenkins_config/jobs</code>. Product users cannot see into <code>ADMIN</code> (the items-role regex excludes it).</p>
+  <dl class="terms">
+    <dt><code>ADMIN/uploadConsoleTextToArtifactory</code></dt>
+    <dd>Keeps 100 builds. Parameters <code>ArtifactoryUrl</code>, <code>BuildNumber</code>, <code>BuildRecordId</code>, <code>CredentialId</code>, <code>JobName</code>. pipeline-common's <code>radar.markBuildComplete()</code> triggers it with <code>quietPeriod: 60</code>, <code>wait: false</code>, inside <code>retry(5)</code>, unless <code>env.skipUploadConsoleTextToArtifactory</code> is set. The script calls <code>uploadConsoleLog</code> and, on failure, writes a <code>Console_log_upload</code> error to the Radar build record.</dd>
+    <dt><code>ADMIN/removeIdleNodes</code></dt>
+    <dd>Cron <code>H */2 * * *</code>, keeps 30 builds. Removes every agent that has been offline for at least one hour via pipeline-common <code>agent.RemoveNode</code>, cleaning up NPS <code>DumbSlave</code>s left by failed builds.</dd>
+  </dl>
+  <p><code>ADMIN/Protex/Protex_Scan</code> is special-cased in pipeline-common (<span class="path">vars/git.groovy</span> skips BOM reporting when <code>env.JOB</code> is that name), so a Protex scan job is expected under <code>ADMIN</code>. It is not seeded by the image's JCasC, and how it is created is not documented.</p>
+
+  <h3 id="jenkins-envs">QA vs PROD instances</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th></th><th>QA</th><th>PROD</th></tr></thead>
+    <tbody>
+      <tr><td>Proxy host</td><td><code>jenkins-qa.orbit.corp.entsec.com</code></td><td><code>jenkins.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>Radar</td><td><code>radar-qa.orbit.corp.entsec.com</code></td><td><code>radar.orbit.corp.entsec.com</code></td></tr>
+      <tr><td>GCP project for templates</td><td><code>svc-orbit-dev-11</code> (inferred, shared with DEV)</td><td><code>svc-orbit-prod-11</code> (via PromoteTemplate)</td></tr>
+      <tr><td>Template listing in Radar</td><td>every non-deprecated version baked</td><td>only versions promoted to the prod project</td></tr>
+      <tr><td>Template in use (2026-12-01)</td><td>4.24.0.4</td><td>4.23.0.9</td></tr>
+      <tr><td>Fleet</td><td>about 10 controllers</td><td>124 controllers</td></tr>
+      <tr><td>Write policy for QA tooling</td><td>automation may trigger builds</td><td>every trigger needs explicit human approval</td></tr>
+    </tbody>
+  </table></div>
+  <p>Radar ids differ between environments for the same product (ProTeTo is product 365 on QA and 250 on PROD), so always re-resolve ids when cloning jobs across. Windows NPS labels are mostly not registered in QA CDA, which matters when choosing a controller to test on.</p>
+
+  <h3 id="jenkins-webhooks">Multibranch webhooks and auto-fire</h3>
+  <p>Multibranch jobs discover branches two ways: a <code>PeriodicFolderTrigger</code> (often <code>H/15 * * * *</code>) and GitHub webhooks hitting <code>/product/&lt;slug&gt;/github-webhook/</code> (GHE directly where configured, github.com via the proxy relay). A new branch matched by the job's wildcard include filter gets an automatic build #1. <code>SkipInitialBuildOnFirstBranchIndexing</code> only suppresses builds during the job's very first indexing; it does not suppress builds of branches discovered later. Radar's default strategy additionally builds tags.</p>
+  <p>The catalog in <span class="path">.claude/knowledge/multibranch-watchers-orbit-validation.md</span> audited every multibranch job pointed at <code>trellix-utilities/orbit-validation</code>: on PROD, 4 watchers of which 3 (<code>GeneralTesting/BasicAnyNodeTestGITHUB</code>, <code>GeneralTesting/pdsbuil-2677</code>, <code>orbit4-7-0/AndroidSign</code>) include <code>*</code> and fire on any new branch; on QA, 20 watchers of which 15 fire. Only include filters (<code>master</code>, <code>daragh</code>, <code>lfs-test</code>) protect the rest, and <code>SupressTrigger</code> only suppresses <code>master</code>.</p>
+  <aside class="note warn"><strong>Pushing a branch is a PROD trigger.</strong> A sandbox branch pushed to orbit-validation started PROD <code>BasicAnyNodeTestGITHUB</code> build #2 (Radar build record 2029073) in June 2026. No branch name escapes a <code>*</code> include. Use a personal fork, or replay an existing QA build with a scratch script.</aside>
+
+  <h3 id="jenkins-failures">Known failure modes</h3>
+  <div class="table-wrap"><table class="spec">
+    <thead><tr><th>Symptom</th><th>Cause</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td><code>Could not find any definition of libraries [pipeline-common@development]</code></td><td>Jenkinsfile uses <code>@Library('pipeline-common...')</code>; the library is called <code>orbit</code> and is implicit.</td><td>Remove the annotation.</td></tr>
+      <tr><td><code>No signature of method: node.call() ... (CpsClosure2)</code> at <code>AnyScript.run</code></td><td><code>agent any</code> or bare <code>node {}</code> hits pipeline-common's label-only <code>node</code> override.</td><td>Use <code>agent { label '...' }</code> or <code>node('label')</code>.</td></tr>
+      <tr><td>HTTP 500 carrying <code>(504) Gateway Time-out</code> after exactly about 60 s from <code>WebhookJobTrigger</code></td><td>Radar runs <code>ScheduleBuild.groovy</code> through <code>/scriptText</code>; on a saturated controller it exceeds the proxy's default 60 s read timeout on <code>/product/</code>. The build may still have been queued.</td><td>Check the job before retrying (double-trigger risk); size the controller up.</td></tr>
+      <tr><td>Proxy page <code>no_server</code></td><td>Product exists in Radar but has no IP (destroyed, failed, or never provisioned).</td><td>Check <code>/api/Provisioning/Server</code> status; reprovision.</td></tr>
+      <tr><td>Proxy page <code>no_product</code> after a rename</td><td>Old slug no longer resolves in Radar.</td><td>Use the new slug.</td></tr>
+      <tr><td>Traffic reaching a dead or wrong controller after reprovision</td><td>Stale memcached entry (4 h TTL) when the destroy-time eviction failed.</td><td>Call the port-9999 per-product flush.</td></tr>
+      <tr><td>Builds sit in the queue with a Zuul reason, especially just after boot</td><td>Zuul concurrency, load, memory or rate gate.</td><td>Expected during boot storms; check <code>/zuul</code> and the <code>ZUUL_*</code> Radar keys.</td></tr>
+      <tr><td><code>Waiting for next available executor on '&lt;k8s label&gt;'</code> for a long time</td><td>The pod template's cluster capacity or <code>containerCap</code> is reached (on QA only about 3 <code>mlos3_latest</code> pods ran at once).</td><td>Throttle per label; external stall guards must count this as queue time.</td></tr>
+      <tr><td>Adding users in Radar fails with "Invalid server status"</td><td>Live role sync requires the controller to be <code>ready</code>.</td><td>Wait for <code>Ready</code> or reconfigure.</td></tr>
+      <tr><td>Provision fails in every zone</td><td>Template <code>&lt;name&gt;-&lt;version&gt;</code> missing in the region of the configured zones (bake and promote create it only in <code>us-central1</code>), or a quota or IAM error.</td><td>Check the Radar provisioning log and the GCP project.</td></tr>
+      <tr><td>Configure fails after <code>restartJenkins</code></td><td>Jenkins did not answer within 30 x 20 s, or a JCasC file referenced a plugin or token that failed to resolve.</td><td>Read <code>/tmp/configure.log</code> and <code>/var/log/jenkins/jenkins.log</code> on the VM.</td></tr>
+      <tr><td>Controller slow or OOM; heap near max on <code>/monitoring</code></td><td>Template before 4.24 runs a 2g heap regardless of size.</td><td>Reprovision on a 4.24+ template.</td></tr>
+      <tr><td>Console log missing in Artifactory; Radar shows a <code>Console_log_upload</code> error</td><td><code>uploadConsoleLog</code> failed all attempts (timeout, credential, SHA mismatch) or the log did not close within 5 minutes.</td><td>Read the <code>ADMIN/uploadConsoleTextToArtifactory</code> build; loggers under <code>com.entsec.corp.orbit.loguploader</code>.</td></tr>
+      <tr><td>A pod-template label suddenly provisions through NPS (or fails)</td><td>The label is missing from the controller's <code>gke</code>/<code>eks</code> templates because the Radar Docker image row changed after the last configure.</td><td>Reconfigure the controller.</td></tr>
+      <tr><td>Unexpected PROD builds after a push to orbit-validation</td><td>Wildcard multibranch watchers.</td><td>Do not push sandbox branches there.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="jenkins-sources">Source notes</h3>
+  <ul>
+    <li>Image repo facts are from <code>origin/master</code> of <code>orbit-jenkins-master-legacy</code> (Dec 2026); the local checkout and <span class="path">orbit-jenkins-masters.md</span> are older (85-plugin list, <code>extendDisk</code> step, 2g heap, Office 365 and Gmail SMTP).</li>
+    <li>Provisioning runs inside <code>radar-backend</code> (development branch) since PDSBUIL-3653 (PROD from Orbit 4.21.0); the RabbitMQ to <code>orbit-provisioner</code> path in older docs is retired and not deployed anywhere.</li>
+    <li>Several image facts changed on 2026-12-08 to 2026-12-11 (PDSBUIL-3978, 3987, 3995, 4010): plugin count 81, default Jenkins 2.580.3, small heap 3g, slimmer base packages, LDAP pool flag, crumb issuer and theme settings. Controllers on older templates still show the previous values.</li>
+    <li>Template promotion is a copy from <code>svc-orbit-dev-11</code> to <code>svc-orbit-prod-11</code>; the <code>released</code> image label is unused, which answers an open question in the masters knowledge file.</li>
+    <li>The proxy now sets a 3600 s timeout on the <code>wsagents</code> route and has a <code>/webhook</code> relay; <span class="path">orbit-networking.md</span> predates both.</li>
+    <li>The controller-side Prometheus endpoint is configured and scraped (PDSBUIL-3641), so the architecture doc's "monitoring plugins installed but unconfigured" no longer holds for <code>prometheus</code>.</li>
+  </ul>
+</section>

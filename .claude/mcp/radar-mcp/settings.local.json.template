@@ -1,0 +1,41 @@
+{
+  "_comment": "Snippet to merge into .claude/settings.local.json under 'mcpServers'. Replace <RADAR_USER> and <RADAR_PASSWORD> with values from vault entry 'orbit_radar_cred'. DO NOT commit secrets.",
+  "mcpServers": {
+    "radar-qa": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "C:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp",
+        "run",
+        "python",
+        "-m",
+        "radar_mcp"
+      ],
+      "env": {
+        "RADAR_BASE_URL": "https://radar-qa.orbit.corp.entsec.com:8080/v1",
+        "RADAR_USER": "<RADAR_USER>",
+        "RADAR_PASSWORD": "<RADAR_PASSWORD>",
+        "RADAR_AUTH_MODE": "auto",
+        "RADAR_LOG_LEVEL": "INFO"
+      }
+    },
+    "radar-prod": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "C:/Users/DeepanshuAggarwal/jarvis/.claude/mcp/radar-mcp",
+        "run",
+        "python",
+        "-m",
+        "radar_mcp"
+      ],
+      "env": {
+        "RADAR_BASE_URL": "https://radar.orbit.corp.entsec.com:8080/v1",
+        "RADAR_USER": "<RADAR_USER>",
+        "RADAR_PASSWORD": "<RADAR_PASSWORD>",
+        "RADAR_AUTH_MODE": "auto",
+        "RADAR_LOG_LEVEL": "INFO"
+      }
+    }
+  }
+}

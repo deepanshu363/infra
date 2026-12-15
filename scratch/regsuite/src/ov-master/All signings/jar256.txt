@@ -1,0 +1,68 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+ def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+     /*
+    JARSIGN256
+    */
+    sh 'cp testfile1.zip jarsigner_CURRENT_1.zip'
+    sh 'cp testfile1.zip jarsigner_CURRENT_2.zip'
+    signing.jarSign256([files: ["jarsigner_CURRENT_1.zip", "jarsigner_CURRENT_2.zip"]])
+    archive 'jarsigner_CURRENT_1.zip'
+    archive 'jarsigner_CURRENT_2.zip'
+    sh 'cp testfile1.zip jarsigner_NEXT_1.zip'
+    sh 'cp testfile1.zip jarsigner_NEXT_2.zip'
+    signing.jarSign256([files: ["jarsigner_NEXT_1.zip", "jarsigner_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'jarsigner_NEXT_1.zip'
+    archive 'jarsigner_NEXT_2.zip'
+    sh 'cp testfile1.zip jarsigner_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip jarsigner_PREVIOUS_2.zip'
+    signing.jarSign256([files: ["jarsigner_PREVIOUS_1.zip", "jarsigner_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'jarsigner_PREVIOUS_1.zip'
+    archive 'jarsigner_PREVIOUS_2.zip'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

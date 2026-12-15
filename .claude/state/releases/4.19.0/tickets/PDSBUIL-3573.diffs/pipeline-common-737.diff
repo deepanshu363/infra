@@ -1,0 +1,28 @@
+diff --git a/vars/git.groovy b/vars/git.groovy
+index 11993d980..859f0ba0d 100644
+--- a/vars/git.groovy
++++ b/vars/git.groovy
+@@ -5,7 +5,7 @@ import com.mcafee.orbit.Utils.StringUtils
+  * <h4>Sample usage:</h4>
+  * <pre>
+  * git.gitMain(
+- *   branch: "jira/BAAS-480",
++ *   branch: "main",
+  *   project: "trellix-utilities/pipeline-common",
+  *   instance: "trellix",
+  *   tag: "MFS-Supersonic.AAA.1.0.0.135",
+diff --git a/vars/radar.groovy b/vars/radar.groovy
+index 7ebe513fc..15f69223e 100644
+--- a/vars/radar.groovy
++++ b/vars/radar.groovy
+@@ -30,9 +30,6 @@ private def call() {
+     def splitFullJobName = env.JOB_NAME.split('/')
+     def payload = [
+         Branch: branch,
+-        BugTrackingComponents: env.BugTrackingComponents,
+-        BugTrackingProjectName: env.BugTrackingProjectName,
+-        BugTrackingProjectVersion: env.BugTrackingProjectVersion,
+         BuildMilestone: 'Queued',
+         BuildSystemJobName: splitFullJobName[2],
+         BuildSystemNumber: env.BUILD_NUMBER,
+

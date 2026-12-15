@@ -1,0 +1,907 @@
+diff --git a/RadarBackend/Configuration/IIntegrationConfiguration.cs b/RadarBackend/Configuration/IIntegrationConfiguration.cs
+index 315f9e245..832a4a0df 100644
+--- a/RadarBackend/Configuration/IIntegrationConfiguration.cs
++++ b/RadarBackend/Configuration/IIntegrationConfiguration.cs
+@@ -4,8 +4,6 @@ public interface IIntegrationConfiguration
+     {
+         string JenkinsReverseProxy { get; }
+         string JenkinsReverseProxyAuth { get; }
+-        string JiraPass { get; }
+-        string JiraUrl { get; }
+         string TagGithubStatus { get; }
+         string ProvisionerApiToken { get; }
+         string ProvisionerApiUrl { get; }
+diff --git a/RadarBackend/Configuration/impl/IntegrationConfiguration.cs b/RadarBackend/Configuration/impl/IntegrationConfiguration.cs
+index 4f6eee7c8..7d115e45e 100644
+--- a/RadarBackend/Configuration/impl/IntegrationConfiguration.cs
++++ b/RadarBackend/Configuration/impl/IntegrationConfiguration.cs
+@@ -4,8 +4,6 @@ public class IntegrationConfiguration : IIntegrationConfiguration
+     {
+         public required string JenkinsReverseProxy { get; set; }
+         public required string JenkinsReverseProxyAuth { get; set; }
+-        public required string JiraPass { get; set; }
+-        public required string JiraUrl { get; set; }
+         public required string TagGithubStatus { get; set; }
+         public required string ProvisionerApiToken { get; set; }
+         public required string ProvisionerApiUrl { get; set; }
+diff --git a/RadarBackend/Controllers/BuildController.cs b/RadarBackend/Controllers/BuildController.cs
+index 9dc1e06e4..3d0934a13 100644
+--- a/RadarBackend/Controllers/BuildController.cs
++++ b/RadarBackend/Controllers/BuildController.cs
+@@ -41,7 +41,6 @@ public class BuildController(
+         IRadarConfiguration radarConfiguration,
+         ILoggerWrapper<BuildController> logger,
+         IJenkinsService jenkinsService,
+-        IJiraService jiraService,
+         IMapperFactory mapperFactory,
+         IProductService productService,
+         IProvisioningService provisioningService,
+@@ -119,32 +118,11 @@ public void ArtifactoryUrl([Required] ArtifactoryUrlModel model)
+         [ProductAction(AuthorizationArgumentsType.ProductNameInModel, "Product")]
+         public BuildNumberDto<string> BuildRecord([Required] BuildRecordModel model)
+         {
+-            bool setJiraDefects = true;
+-            string jiraComponents = model.BugTrackingComponents;
+-
+             if (string.IsNullOrEmpty(model.KickOffComment))
+             {
+                 model.KickOffComment = " ";
+             }
+ 
+-            if (string.IsNullOrEmpty(model.BugTrackingProjectName))
+-            {
+-                model.BugTrackingProjectName = " ";
+-                setJiraDefects = false;
+-            }
+-
+-            if (string.IsNullOrEmpty(model.BugTrackingProjectVersion))
+-            {
+-                model.BugTrackingProjectVersion = " ";
+-                setJiraDefects = false;
+-            }
+-
+-            if (string.IsNullOrEmpty(model.BugTrackingComponents))
+-            {
+-                model.BugTrackingComponents = " ";
+-                jiraComponents = "";
+-            }
+-
+             //Set build number to a meaningful value so we minimize the locked code section
+             bool generateBuildNumber;
+             bool generatePackageNumber;
+@@ -231,47 +209,6 @@ public BuildNumberDto<string> BuildRecord([Required] BuildRecordModel model)
+                 newBuildRecordId = buildService.AddNewBuildRecord(model, generateBuildNumber, generatePackageNumber);
+             }
+ 
+-            bool defectsUpdated = true;
+-            if (setJiraDefects)
+-            {
+-                try
+-                {
+-                    if (string.IsNullOrEmpty(jiraComponents))
+-                    {
+-                        jiraService.SetJiraDefectsByProjectNameAndVersion(
+-                            model.BugTrackingProjectName,
+-                            model.BugTrackingProjectVersion,
+-                            newBuildRecordId
+-                        );
+-                    }
+-                    else
+-                    {
+-                        jiraService.SetJiraDefectsByProjectNameAndVersionComponents(
+-                            model.BugTrackingProjectName,
+-                            model.BugTrackingProjectVersion,
+-                            model.BugTrackingComponents,
+-                            newBuildRecordId
+-                        );
+-                    }
+-                }
+-                catch (Exception ex)
+-                {
+-                    logger.Warn("Failed to update product defects from Jira.", ex);
+-                    defectsUpdated = false;
+-                }
+-
+-                if (defectsUpdated)
+-                {
+-                    try
+-                    {
+-                        jiraService.SetJiraOpenDefects(newBuildRecordId);
+-                    }
+-                    catch (Exception ex)
+-                    {
+-                        logger.Warn("Failed to update defect totals.", ex);
+-                    }
+-                }
+-            }
+             var build = buildService.GetBuildRecordByBuildRecordId(newBuildRecordId);
+             return new BuildNumberDto<string>
+             {
+diff --git a/RadarBackend/Controllers/JiraController.cs b/RadarBackend/Controllers/JiraController.cs
+deleted file mode 100644
+index ca2c4f50e..000000000
+--- a/RadarBackend/Controllers/JiraController.cs
++++ /dev/null
+@@ -1,34 +0,0 @@
+-?using System.ComponentModel.DataAnnotations;
+-using Microsoft.AspNetCore.Authorization;
+-using Microsoft.AspNetCore.Mvc;
+-using RadarBackend.Models.Output;
+-using RadarBackend.Models.Output.Build;
+-using RadarBackend.Models.Output.Jira;
+-using RadarBackend.Services;
+-using Swashbuckle.AspNetCore.Annotations;
+-
+-namespace RadarBackend.Controllers
+-{
+-    /// <summary>
+-    /// Jira controller.
+-    /// </summary>
+-    [Authorize]
+-    [Route("api/[controller]")]
+-    [Produces("application/json")]
+-    public class JiraController(IBuildService buildService, IJiraService jiraService) : BaseController
+-    {
+-        /// <summary>
+-        /// Get the Jira defects for a build.
+-        /// </summary>
+-        /// <param name="buildRecordId">The build record id.</param>
+-        /// <returns>The list of Jira defects.</returns>
+-        [HttpGet("GetDefectsByBuildRecordId")]
+-        [ProducesResponseType(typeof(IEnumerable<JiraDefectDto>), 200)]
+-        [SwaggerResponse(404, "Build not found", typeof(ErrorResponse))]
+-        public IEnumerable<JiraDefectDto> GetDefectsByBuildRecordId([Required] int buildRecordId)
+-        {
+-            buildService.AssertBuildRecordExists(buildRecordId);
+-            return jiraService.GetDefects(buildRecordId);
+-        }
+-    }
+-}
+diff --git a/RadarBackend/Dependencies.cs b/RadarBackend/Dependencies.cs
+index 09f6607e6..c0f99e4ab 100644
+--- a/RadarBackend/Dependencies.cs
++++ b/RadarBackend/Dependencies.cs
+@@ -49,8 +49,6 @@ public static void Register(WebApplicationBuilder builder, bool mocked_database)
+ 
+             builder.Services.AddScoped(typeof(ILoggerWrapper<>), typeof(LoggerWrapper<>));
+ 
+-            builder.Services.AddSingleton<JiraInstance>();
+-
+             builder.Services.AddSingleton<AwsBatchCredentials>();
+             builder.Services.AddSingleton<AwsSecretServiceCredentials>();
+             builder.Services.AddScoped<IAwsBatchJob, AwsBatchJob>();
+@@ -67,7 +65,6 @@ public static void Register(WebApplicationBuilder builder, bool mocked_database)
+             builder.Services.AddScoped<IFileUtils, FileUtils>();
+             builder.Services.AddScoped<IFluidParserWrapper, FluidParserWrapper>();
+             builder.Services.AddScoped<IGraphHelper, CompleteGraphHelper>();
+-            builder.Services.AddScoped<IJiraClientWrapper, JiraClientWrapper>();
+             builder.Services.AddScoped<IJobConfigBuilder, JobConfigBuilder>();
+             builder.Services.AddScoped<IJobConfigHelper, JobConfigHelper>();
+             builder.Services.AddScoped<IJobConfigTraits, JobConfigTraits>();
+@@ -108,7 +105,6 @@ public static void Register(WebApplicationBuilder builder, bool mocked_database)
+             builder.Services.AddScoped<IGithubInstanceService, GithubInstanceService>();
+             builder.Services.AddScoped<IInterOpService, InterOpService>();
+             builder.Services.AddScoped<IJenkinsService, JenkinsService>();
+-            builder.Services.AddScoped<IJiraService, JiraService>();
+             builder.Services.AddScoped<IJobTriggerConfigService, JobTriggerConfigService>();
+             builder.Services.AddScoped<IMembershipService, MembershipService>();
+             builder.Services.AddScoped<INotificationService, NotificationService>();
+@@ -139,7 +135,6 @@ public static void Register(WebApplicationBuilder builder, bool mocked_database)
+             builder.Services.AddScoped<IDockerImageRepository, DockerImageRepository>();
+             builder.Services.AddScoped<IGithubInstanceRepository, GithubInstanceRepository>();
+             builder.Services.AddScoped<IInterOpRepository, InterOpRepository>();
+-            builder.Services.AddScoped<IJiraRepository, JiraRepository>();
+             builder.Services.AddScoped<IJobTriggerConfigRepository, JobTriggerConfigRepository>();
+             builder.Services.AddScoped<ILdapConfigRepository, LdapConfigRepository>();
+             builder.Services.AddScoped<IMembershipRepository, MembershipRepository>();
+diff --git a/RadarBackend/Libraries/IJiraClientWrapper.cs b/RadarBackend/Libraries/IJiraClientWrapper.cs
+deleted file mode 100644
+index 1137205f7..000000000
+--- a/RadarBackend/Libraries/IJiraClientWrapper.cs
++++ /dev/null
+@@ -1,16 +0,0 @@
+-?using RadarBackend.Models.Entities;
+-
+-namespace RadarBackend.Libraries
+-{
+-    public interface IJiraClientWrapper
+-    {
+-        void SetMaxIssuesPerRequest(int maxIssues);
+-        IEnumerable<JiraDefect> GetDefectsByProjectNameAndVersion(string projectName, string version, int buildRecordId);
+-        IEnumerable<JiraDefect> GetDefectsByProjectNameAndVersionComponents(
+-            string projectName,
+-            string version,
+-            string components,
+-            int buildRecordId
+-        );
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/JiraClientWrapper.cs b/RadarBackend/Libraries/impl/JiraClientWrapper.cs
+deleted file mode 100644
+index a90322273..000000000
+--- a/RadarBackend/Libraries/impl/JiraClientWrapper.cs
++++ /dev/null
+@@ -1,111 +0,0 @@
+-?using RadarBackend.Configuration;
+-using RadarBackend.Models.Entities;
+-
+-namespace RadarBackend.Libraries.impl
+-{
+-    public class JiraClientWrapper(JiraInstance jira, IIntegrationConfiguration configuration) : IJiraClientWrapper
+-    {
+-        /// <summary>
+-        /// Gets the jira defects for a given project name and version
+-        /// <summary>
+-        /// <param name="projectName">The name of the Jira project</param>
+-        /// <param name="version">The affected version in Jira</param>
+-        /// <param name="buildRecordId">The id of the associated build record</param>
+-        /// <returns>A list of jira defects</returns>
+-        public IEnumerable<JiraDefect> GetDefectsByProjectNameAndVersion(string projectName, string version, int buildRecordId)
+-        {
+-            var client = jira.GetClient();
+-            var defects = new List<JiraDefect>();
+-            var jiraComponents = new List<string>();
+-            var issues =
+-                from i in client.Issues.Queryable
+-                where
+-                    i.Project == projectName
+-                    && i.AffectsVersions == version
+-                    && i.Type == "Bug"
+-                    && i.Status != "Closed"
+-                    && i.Status != "Done"
+-                select i;
+-            foreach (var i in issues)
+-            {
+-                jiraComponents.AddRange(i.Components.Select(a => a.Name));
+-                jiraComponents.Sort();
+-                var defect = new JiraDefect();
+-                defect.JiraKey = i.Key.ToString();
+-                defect.BuildRecordId = buildRecordId;
+-                defect.Title = i.Summary;
+-                defect.Components = string.Join(", ", jiraComponents);
+-                defect.Priority = i.Priority.ToString();
+-                defect.Status = i.Status.ToString();
+-                defect.Link = configuration.JiraUrl + "/browse/" + i.Key;
+-                defects.Add(defect);
+-                jiraComponents.Clear();
+-            }
+-            return defects;
+-        }
+-
+-        /// <summary>
+-        /// Gets the jira defects for a given project name, version and components
+-        /// <summary>
+-        /// <param name="projectName">The name of the Jira project</param>
+-        /// <param name="version">The affected version in Jira</param>
+-        /// <param name="components">The components in Jira, comma separated</param>
+-        /// <param name="buildRecordId">The id of the assosciated build record</param>
+-        /// <returns>A list of jira defects</returns>
+-        public IEnumerable<JiraDefect> GetDefectsByProjectNameAndVersionComponents(
+-            string projectName,
+-            string version,
+-            string components,
+-            int buildRecordId
+-        )
+-        {
+-            var client = jira.GetClient();
+-            var defects = new List<JiraDefect>();
+-            var jiraComponents = new List<string>();
+-            var componentList = components.Split(',').Select(l => l.Trim()).ToList();
+-            componentList.Sort();
+-            var issues =
+-                from i in client.Issues.Queryable
+-                where
+-                    i.Project == projectName
+-                    && i.AffectsVersions == version
+-                    && i.Type == "Bug"
+-                    && i.Status != "Closed"
+-                    && i.Status != "Done"
+-                select i;
+-            foreach (var i in issues)
+-            {
+-                jiraComponents.AddRange(i.Components.Select(a => a.Name));
+-                jiraComponents.Sort();
+-                foreach (var component in componentList)
+-                {
+-                    if (jiraComponents.Contains(component))
+-                    {
+-                        var defect = new JiraDefect();
+-                        defect.JiraKey = i.Key.ToString();
+-                        defect.BuildRecordId = buildRecordId;
+-                        defect.Title = i.Summary;
+-                        defect.Components = string.Join(", ", jiraComponents);
+-                        defect.Priority = i.Priority.ToString();
+-                        defect.Status = i.Status.ToString();
+-                        defect.Link = configuration.JiraUrl + "/browse/" + i.Key;
+-                        defects.Add(defect);
+-                        break;
+-                    }
+-                }
+-                jiraComponents.Clear();
+-            }
+-            return defects;
+-        }
+-
+-        /// <summary>
+-        /// Sets the max issues that can be returned from the jira rest client
+-        /// </summary>
+-        /// <param name="maxIssues">The max issues allowed</param>
+-        public void SetMaxIssuesPerRequest(int maxIssues)
+-        {
+-            var client = jira.GetClient();
+-            client.Issues.MaxIssuesPerRequest = maxIssues;
+-        }
+-    }
+-}
+diff --git a/RadarBackend/Libraries/impl/JiraInstance.cs b/RadarBackend/Libraries/impl/JiraInstance.cs
+deleted file mode 100644
+index 136a9e3e9..000000000
+--- a/RadarBackend/Libraries/impl/JiraInstance.cs
++++ /dev/null
+@@ -1,20 +0,0 @@
+-?using Atlassian.Jira;
+-using Atlassian.Jira.Remote;
+-using RadarBackend.Configuration;
+-
+-namespace RadarBackend.Libraries.impl
+-{
+-    public class JiraInstance(IIntegrationConfiguration configuration)
+-    {
+-        private static Jira? instance;
+-
+-        public Jira GetClient()
+-        {
+-            if (instance == null)
+-            {
+-                instance = Jira.CreateRestClient(new JiraRestClient(configuration.JiraUrl, configuration.JiraPass));
+-            }
+-            return instance;
+-        }
+-    }
+-}
+diff --git a/RadarBackend/Mocks/JiraMocks.cs b/RadarBackend/Mocks/JiraMocks.cs
+deleted file mode 100644
+index deb0be612..000000000
+--- a/RadarBackend/Mocks/JiraMocks.cs
++++ /dev/null
+@@ -1,40 +0,0 @@
+-?using RadarBackend.Models.Entities;
+-using RadarBackend.Models.Output.Jira;
+-
+-namespace RadarBackend.Mocks
+-{
+-    public class JiraMocks
+-    {
+-        public static JiraDefect GetJiraDefect(int id = 4601, int build_id = 3401) =>
+-            new JiraDefect
+-            {
+-                JiraDefectId = id,
+-                JiraKey = $"JiraKey-{id}",
+-                BuildRecordId = build_id,
+-                Title = $"Title {id}",
+-                Components = $"components {id}",
+-                Priority = $"priority {id}",
+-                Link = $"link {id}",
+-                Status = $"status {id}",
+-            };
+-
+-        public static IEnumerable<JiraDefect> GetJiraDefects(int defect_id = 4601, int next_build_id = 3402) =>
+-            [GetJiraDefect(defect_id++), GetJiraDefect(defect_id++), GetJiraDefect(defect_id++, next_build_id)];
+-
+-        public static JiraDefectDto GetJiraDefectDto(int id = 4601, int build_id = 3401) =>
+-            new JiraDefectDto
+-            {
+-                JiraDefectId = id,
+-                JiraKey = $"JiraKey-{id}",
+-                BuildRecordId = build_id,
+-                Title = $"Title {id}",
+-                Components = $"components {id}",
+-                Priority = $"priority {id}",
+-                Link = $"link {id}",
+-                Status = $"status {id}",
+-            };
+-
+-        public static IEnumerable<JiraDefectDto> GetJiraDefectDtos(int defect_id = 4601, int next_build_id = 3402) =>
+-            [GetJiraDefectDto(defect_id++), GetJiraDefectDto(defect_id++), GetJiraDefectDto(defect_id++, next_build_id)];
+-    }
+-}
+diff --git a/RadarBackend/Mocks/MockContext.cs b/RadarBackend/Mocks/MockContext.cs
+index e9c14d6de..f2b25e8c9 100644
+--- a/RadarBackend/Mocks/MockContext.cs
++++ b/RadarBackend/Mocks/MockContext.cs
+@@ -34,7 +34,6 @@ public MockContext()
+         BuildRecords.AddRange(BuildRecordMocks.GetBuildRecords());
+         SourceCodes.AddRange(SourceCodeMocks.GetSourceCodes());
+         QwietAiScans.AddRange(QwietAiMocks.GetQwietAiScans());
+-        JiraDefects.AddRange(JiraMocks.GetJiraDefects());
+         Certificates.AddRange(SigningMocks.GetCertificates());
+         SigningServices.AddRange(SigningMocks.GetSigningServices());
+         SigningTypes.AddRange(SigningMocks.GetSigningTypes());
+diff --git a/RadarBackend/Mocks/README.md b/RadarBackend/Mocks/README.md
+index 326ac528d..a89f60a48 100644
+--- a/RadarBackend/Mocks/README.md
++++ b/RadarBackend/Mocks/README.md
+@@ -37,7 +37,7 @@
+ 43xx - Job trigger
+ 44xx - Job trigger parameter
+ 45xx - ProtexResult
+-46xx - JiraDefect
++46xx - [UNUSED]
+ 47xx - ScannedArtifact
+ 48xx - CoverityResults
+ 49xx - CoverityFailure
+diff --git a/RadarBackend/Models/Output/Jira/JiraDefectDto.cs b/RadarBackend/Models/Output/Jira/JiraDefectDto.cs
+deleted file mode 100644
+index da8eafc81..000000000
+--- a/RadarBackend/Models/Output/Jira/JiraDefectDto.cs
++++ /dev/null
+@@ -1,31 +0,0 @@
+-?using RadarBackend.Models.Entities;
+-
+-namespace RadarBackend.Models.Output.Jira
+-{
+-    public class JiraDefectDto : Dto<int>
+-    {
+-        public int JiraDefectId { get; set; }
+-        public int BuildRecordId { get; set; }
+-        public string Title { get; set; }
+-        public string Components { get; set; }
+-        public string JiraKey { get; set; }
+-        public string Priority { get; set; }
+-        public string Link { get; set; }
+-        public string Status { get; set; }
+-
+-        public override int Identity() => JiraDefectId;
+-
+-        public static JiraDefectDto Create(JiraDefect defect) =>
+-            new JiraDefectDto
+-            {
+-                JiraDefectId = defect.JiraDefectId,
+-                BuildRecordId = defect.BuildRecordId,
+-                Title = defect.Title,
+-                Components = defect.Components,
+-                JiraKey = defect.JiraKey,
+-                Priority = defect.Priority,
+-                Link = defect.Link,
+-                Status = defect.Status,
+-            };
+-    }
+-}
+diff --git a/RadarBackend/RadarBackend.csproj b/RadarBackend/RadarBackend.csproj
+index 6cc6246d7..256e3fb4c 100644
+--- a/RadarBackend/RadarBackend.csproj
++++ b/RadarBackend/RadarBackend.csproj
+@@ -59,7 +59,6 @@
+     </ItemGroup>
+ 
+     <ItemGroup>
+-        <PackageReference Include="Atlassian.SDK" Version="13.0.0" />
+         <PackageReference Include="AWSSDK.Batch" Version="4.0.0.5" />
+         <PackageReference Include="AWSSDK.SecretsManager" Version="4.0.0.5" />
+         <PackageReference Include="Fluid.Core" Version="2.24.0" />
+diff --git a/RadarBackend/Repositories/IJiraRepository.cs b/RadarBackend/Repositories/IJiraRepository.cs
+deleted file mode 100644
+index f5d00ea46..000000000
+--- a/RadarBackend/Repositories/IJiraRepository.cs
++++ /dev/null
+@@ -1,11 +0,0 @@
+-?using RadarBackend.Models.Entities;
+-
+-namespace RadarBackend.Repositories
+-{
+-    public interface IJiraRepository
+-    {
+-        IEnumerable<JiraDefect> GetDefects(int buildRecordId);
+-        void SetJiraDefects(IEnumerable<JiraDefect> defects);
+-        void SetJiraOpenDefects(int buildRecordId);
+-    }
+-}
+diff --git a/RadarBackend/Repositories/impl/JiraRepository.cs b/RadarBackend/Repositories/impl/JiraRepository.cs
+deleted file mode 100644
+index 90c7b0cf0..000000000
+--- a/RadarBackend/Repositories/impl/JiraRepository.cs
++++ /dev/null
+@@ -1,41 +0,0 @@
+-?using Microsoft.EntityFrameworkCore;
+-using RadarBackend.Data;
+-using RadarBackend.Models.Entities;
+-
+-namespace RadarBackend.Repositories.impl
+-{
+-    public class JiraRepository(BaseContext context) : IJiraRepository
+-    {
+-        /// <summary>
+-        /// Get all the Jira defects for a job
+-        /// </summary>
+-        /// <param name="buildRecordId">The ID of the build to get the defects for</param>
+-        /// <returns> A list of Jira defects</returns>
+-        public IEnumerable<JiraDefect> GetDefects(int buildRecordId)
+-        {
+-            return context.JiraDefects.AsNoTracking().Where(jd => jd.BuildRecordId == buildRecordId).ToList();
+-        }
+-
+-        /// <summary>
+-        /// Sets the given jira defects
+-        /// </summary>
+-        /// <param name="defects">A list of jira defects to set</param>
+-        public void SetJiraDefects(IEnumerable<JiraDefect> defects)
+-        {
+-            context.JiraDefects.AddRange(defects);
+-            context.SaveChanges();
+-        }
+-
+-        /// <summary>
+-        /// Sets the number of open Jira defects for a build.
+-        /// </summary>
+-        /// <param name="buildRecordId">The build record id</param>
+-        public void SetJiraOpenDefects(int buildRecordId)
+-        {
+-            var defects = context.JiraDefects.Count(jd => jd.BuildRecordId == buildRecordId);
+-            var record = context.BuildRecords.Single(br => br.BuildRecordId == buildRecordId);
+-            record.OpenProjectDefects = defects;
+-            context.SaveChanges();
+-        }
+-    }
+-}
+diff --git a/RadarBackend/Services/IJiraService.cs b/RadarBackend/Services/IJiraService.cs
+deleted file mode 100644
+index c9888d964..000000000
+--- a/RadarBackend/Services/IJiraService.cs
++++ /dev/null
+@@ -1,12 +0,0 @@
+-?using RadarBackend.Models.Output.Jira;
+-
+-namespace RadarBackend.Services
+-{
+-    public interface IJiraService
+-    {
+-        IEnumerable<JiraDefectDto> GetDefects(int buildRecordId);
+-        void SetJiraDefectsByProjectNameAndVersion(string projectName, string version, int buildRecordId);
+-        void SetJiraDefectsByProjectNameAndVersionComponents(string projectName, string version, string components, int buildRecordId);
+-        void SetJiraOpenDefects(int buildRecordId);
+-    }
+-}
+diff --git a/RadarBackend/Services/impl/JiraService.cs b/RadarBackend/Services/impl/JiraService.cs
+deleted file mode 100644
+index 24157429b..000000000
+--- a/RadarBackend/Services/impl/JiraService.cs
++++ /dev/null
+@@ -1,58 +0,0 @@
+-?using RadarBackend.Libraries;
+-using RadarBackend.Models.Output.Jira;
+-using RadarBackend.Repositories;
+-
+-namespace RadarBackend.Services.impl
+-{
+-    public class JiraService(IJiraRepository jiraRepository, IJiraClientWrapper jiraClient) : IJiraService
+-    {
+-        /// <summary>
+-        /// Get the list of defects for a build.
+-        /// </summary>
+-        /// <param name="buildRecordId">The build record id</param>
+-        /// <returns>The list of defects</returns>
+-        public IEnumerable<JiraDefectDto> GetDefects(int buildRecordId) =>
+-            jiraRepository.GetDefects(buildRecordId).Select(JiraDefectDto.Create);
+-
+-        /// <summary>
+-        /// Gets the active Jira defects and calls jira repository to set them in the DB, given a product name, version, and comma separated list of componenets
+-        /// </summary>
+-        /// <param name="buildRecordId">The ID of the build to set the defects for</param>
+-        /// <param name="projectName">The Jira project name to get the defects for</param>
+-        /// <param name="version">The Affected version in Jira</param>
+-        /// <param name="components">A list of components attached to the Jira</param>
+-        public void SetJiraDefectsByProjectNameAndVersionComponents(
+-            string projectName,
+-            string version,
+-            string components,
+-            int buildRecordId
+-        )
+-        {
+-            jiraClient.SetMaxIssuesPerRequest(int.MaxValue);
+-            var defects = jiraClient.GetDefectsByProjectNameAndVersionComponents(projectName, version, components, buildRecordId);
+-            jiraRepository.SetJiraDefects(defects);
+-        }
+-
+-        /// <summary>
+-        /// Gets the active Jira defects and calls jira repository to set them in the DB, given a product name, and version.
+-        /// </summary>
+-        /// <param name="buildRecordId">The ID of the build to set the defects for</param>
+-        /// <param name="projectName">The Jira project name to get the defects for</param>
+-        /// <param name="version">The Affected version in Jira</param>
+-        public void SetJiraDefectsByProjectNameAndVersion(string projectName, string version, int buildRecordId)
+-        {
+-            jiraClient.SetMaxIssuesPerRequest(int.MaxValue);
+-            var defects = jiraClient.GetDefectsByProjectNameAndVersion(projectName, version, buildRecordId);
+-            jiraRepository.SetJiraDefects(defects);
+-        }
+-
+-        /// <summary>
+-        /// Sets the number of open defects for a build.
+-        /// </summary>
+-        /// <param name="buildRecordId">The build record id</param>
+-        public void SetJiraOpenDefects(int buildRecordId)
+-        {
+-            jiraRepository.SetJiraOpenDefects(buildRecordId);
+-        }
+-    }
+-}
+diff --git a/RadarBackend/appsettings.json b/RadarBackend/appsettings.json
+index 790898cbd..74295d116 100644
+--- a/RadarBackend/appsettings.json
++++ b/RadarBackend/appsettings.json
+@@ -38,8 +38,6 @@
+     "Integrations": {
+         "JenkinsReverseProxy": "jenkins-dev.orbit.corp.entsec.com",
+         "JenkinsReverseProxyAuth": "",
+-        "JiraPass": "",
+-        "JiraUrl": "https://jira.trellix.com",
+         "ProvisionerApiToken": "",
+         "ProvisionerApiUrl": "https://radar-dev.orbit.corp.entsec.com/provisioner/",
+         "ProvisionerMessageQueueHostname": "rabbitmq.service",
+diff --git a/RadarTests/Controllers/BuildControllerTest.cs b/RadarTests/Controllers/BuildControllerTest.cs
+index 93fc194ba..c2c607e16 100644
+--- a/RadarTests/Controllers/BuildControllerTest.cs
++++ b/RadarTests/Controllers/BuildControllerTest.cs
+@@ -36,7 +36,6 @@ private class TestBundle
+             public required IRadarConfiguration RadarConfiguration { get; set; }
+             public required ILoggerWrapper<BuildController> Logger { get; set; }
+             public required IJenkinsService JenkinsService { get; set; }
+-            public required IJiraService JiraService { get; set; }
+             public required IMapperFactory MapperFactory { get; set; }
+             public required IProductService ProductService { get; set; }
+             public required IProvisioningService ProvisioningService { get; set; }
+@@ -59,7 +58,6 @@ private static TestBundle GetBundle()
+             var radarConfiguration = Dependencies.GetInstance<IRadarConfiguration>();
+             var logger = Dependencies.GetInstance<ILoggerWrapper<BuildController>>();
+             var jenkinsService = Dependencies.GetInstance<IJenkinsService>();
+-            var jiraService = Dependencies.GetInstance<IJiraService>();
+             var mapperFactory = Dependencies.GetInstance<IMapperFactory>();
+             var productService = Dependencies.GetInstance<IProductService>();
+             var provisioningService = Dependencies.GetInstance<IProvisioningService>();
+@@ -79,7 +77,6 @@ private static TestBundle GetBundle()
+                 RadarConfiguration = radarConfiguration,
+                 Logger = logger,
+                 JenkinsService = jenkinsService,
+-                JiraService = jiraService,
+                 MapperFactory = mapperFactory,
+                 ProductService = productService,
+                 ProvisioningService = provisioningService,
+@@ -98,7 +95,6 @@ private static TestBundle GetBundle()
+                     radarConfiguration,
+                     logger,
+                     jenkinsService,
+-                    jiraService,
+                     mapperFactory,
+                     productService,
+                     provisioningService,
+diff --git a/RadarTests/Controllers/JiraControllerTest.cs b/RadarTests/Controllers/JiraControllerTest.cs
+deleted file mode 100644
+index da186cfd4..000000000
+--- a/RadarTests/Controllers/JiraControllerTest.cs
++++ /dev/null
+@@ -1,40 +0,0 @@
+-?using NSubstitute;
+-using RadarBackend.Controllers;
+-using RadarBackend.Mocks;
+-using RadarBackend.Services;
+-
+-namespace RadarTests.Controllers
+-{
+-    public class JiraControllerTest
+-    {
+-        private class TestBundle
+-        {
+-            public required IJiraService Service { get; set; }
+-            public required IBuildService BuildService { get; set; }
+-            public required JiraController Controller { get; set; }
+-        }
+-
+-        private static TestBundle GetBundle()
+-        {
+-            var jiraService = Dependencies.GetInstance<IJiraService>();
+-            var buildService = Dependencies.GetInstance<IBuildService>();
+-            return new TestBundle
+-            {
+-                Service = jiraService,
+-                BuildService = buildService,
+-                Controller = new JiraController(buildService, jiraService),
+-            };
+-        }
+-
+-        #region Unit Tests for GetDefectsByBuildRecordId [GET]
+-        [Test]
+-        public void GetDefectsSuccess()
+-        {
+-            var bundle = GetBundle();
+-            var actual = bundle.Controller.GetDefectsByBuildRecordId(3401);
+-            JsonAssert.AreEqual(JiraMocks.GetJiraDefectDtos(), actual);
+-            bundle.BuildService.Received().AssertBuildRecordExists(3401);
+-        }
+-        #endregion
+-    }
+-}
+diff --git a/RadarTests/Dependencies.cs b/RadarTests/Dependencies.cs
+index b67b68695..f8ba95bdd 100644
+--- a/RadarTests/Dependencies.cs
++++ b/RadarTests/Dependencies.cs
+@@ -72,7 +72,6 @@ public static ServiceProvider Register()
+             services.AddTransient<QwietAiRepository>();
+             services.AddTransient<SigningRepository>();
+             services.AddTransient<ProtexRepository>();
+-            services.AddTransient<JiraRepository>();
+ 
+             // Loggers
+             services.AddSingleton(Substitute.For<ILoggerWrapper<BackendHelper>>());
+@@ -340,10 +339,6 @@ public static ServiceProvider Register()
+             interopRepository.GetInterOpTestRecordByBuildRecordId(3401).Returns([InteropMocks.GetTestRecord()]);
+             services.AddSingleton(interopRepository);
+ 
+-            var jiraRepository = Substitute.For<IJiraRepository>();
+-            jiraRepository.GetDefects(3401).Returns(JiraMocks.GetJiraDefects());
+-            services.AddSingleton(jiraRepository);
+-
+             var jobTriggerConfigRepository = Substitute.For<IJobTriggerConfigRepository>();
+             jobTriggerConfigRepository
+                 .getJobTriggerConfigs(Arg.Any<Expression<Func<FlatTrigger, bool>>>())
+@@ -813,10 +808,6 @@ public static ServiceProvider Register()
+             jenkinsService.Execute(Arg.Any<string>(), Arg.Any<string>()).Returns("{\"result\":\"OK\", \"productId\":1501}");
+             services.AddSingleton(jenkinsService);
+ 
+-            var jiraService = Substitute.For<IJiraService>();
+-            jiraService.GetDefects(3401).Returns(JiraMocks.GetJiraDefectDtos());
+-            services.AddSingleton(jiraService);
+-
+             var jobTriggerConfigService = Substitute.For<IJobTriggerConfigService>();
+             jobTriggerConfigService.Exists(3901).Returns(true);
+             jobTriggerConfigService.createJobTriggerConfig(Arg.Any<CreateTriggerModel>()).Returns(JobTriggerMocks.GetMockTriggerDto());
+@@ -1173,15 +1164,6 @@ public static ServiceProvider Register()
+             var jobConfigBuilder = Substitute.For<IJobConfigBuilder>();
+             services.AddSingleton(jobConfigBuilder);
+ 
+-            var jiraClientWrapper = Substitute.For<IJiraClientWrapper>();
+-            jiraClientWrapper
+-                .GetDefectsByProjectNameAndVersion("test project", "test version", 3401)
+-                .Returns(JiraMocks.GetJiraDefects().ToList());
+-            jiraClientWrapper
+-                .GetDefectsByProjectNameAndVersionComponents("test project", "test version", "test components", 3401)
+-                .Returns(JiraMocks.GetJiraDefects().ToList());
+-            services.AddSingleton(jiraClientWrapper);
+-
+             var mapperFactory = Substitute.For<IMapperFactory>();
+             mapperFactory.CreateInstance("EcmMapper").Returns(Substitute.For<ITaxonomyMapper>());
+             services.AddSingleton(mapperFactory);
+diff --git a/RadarTests/Repositories/JiraRepositoryTest.cs b/RadarTests/Repositories/JiraRepositoryTest.cs
+deleted file mode 100644
+index b1943f790..000000000
+--- a/RadarTests/Repositories/JiraRepositoryTest.cs
++++ /dev/null
+@@ -1,47 +0,0 @@
+-?using RadarBackend.Mocks;
+-using RadarBackend.Repositories.impl;
+-
+-namespace RadarTests.Repositories
+-{
+-    public class JiraRepositoryTest
+-    {
+-        #region JiraDefects
+-        [Test]
+-        public void GetDefectsTestSuccess()
+-        {
+-            var repo = Dependencies.GetInstance<JiraRepository>();
+-            var actual = repo.GetDefects(3401);
+-            Assert.AreEqual(2, actual.Count());
+-            Assert.AreEqual(3401, actual.First().BuildRecordId);
+-        }
+-
+-        [Test]
+-        public void GetDefectsTestNotFound()
+-        {
+-            var repo = Dependencies.GetInstance<JiraRepository>();
+-            var actual = repo.GetDefects(1504);
+-            Assert.IsEmpty(actual);
+-        }
+-
+-        [Test]
+-        public void SetDefectsTestSuccess()
+-        {
+-            var repo = Dependencies.GetInstance<JiraRepository>();
+-            var defects = JiraMocks.GetJiraDefects(4605, 3403);
+-            repo.SetJiraDefects(defects);
+-            var actual = repo.GetDefects(3401);
+-            Assert.AreEqual(4, actual.Count());
+-            Assert.AreEqual(3401, actual.First().BuildRecordId);
+-            var next = repo.GetDefects(3403);
+-            Assert.AreEqual(1, next.Count());
+-        }
+-
+-        [Test]
+-        public void SetOpenDefectsTestSuccess()
+-        {
+-            var repo = Dependencies.GetInstance<JiraRepository>();
+-            Assert.DoesNotThrow(() => repo.SetJiraOpenDefects(3401));
+-        }
+-        #endregion
+-    }
+-}
+diff --git a/RadarTests/Services/JiraServiceTest.cs b/RadarTests/Services/JiraServiceTest.cs
+deleted file mode 100644
+index b3f7ec7ee..000000000
+--- a/RadarTests/Services/JiraServiceTest.cs
++++ /dev/null
+@@ -1,75 +0,0 @@
+-?using NSubstitute;
+-using RadarBackend.Libraries;
+-using RadarBackend.Mocks;
+-using RadarBackend.Models.Entities;
+-using RadarBackend.Repositories;
+-using RadarBackend.Services.impl;
+-
+-namespace RadarTests.Services
+-{
+-    public class JiraServiceTest
+-    {
+-        private class TestBundle
+-        {
+-            public required IJiraRepository Repository { get; set; }
+-            public required IJiraClientWrapper ClientWrapper { get; set; }
+-            public required JiraService Service { get; set; }
+-        }
+-
+-        private static TestBundle GetBundle()
+-        {
+-            var jiraRepo = Dependencies.GetInstance<IJiraRepository>();
+-            var jiraClientWrapper = Dependencies.GetInstance<IJiraClientWrapper>();
+-            return new TestBundle
+-            {
+-                Repository = jiraRepo,
+-                ClientWrapper = jiraClientWrapper,
+-                Service = new JiraService(jiraRepo, jiraClientWrapper),
+-            };
+-        }
+-
+-        #region Unit Tests for GetDefects [GET]
+-        [Test]
+-        public void GetDefectsSuccess()
+-        {
+-            var bundle = GetBundle();
+-            var actual = bundle.Service.GetDefects(3401);
+-            JsonAssert.AreEqual(JiraMocks.GetJiraDefectDtos(), actual);
+-        }
+-        #endregion
+-
+-        #region Unit Tests for SetJiraDefectsByProjectNameAndVersion [SET]
+-        [Test]
+-        public void SetJiraDefectsByProjectNameAndVersionSuccess()
+-        {
+-            var bundle = GetBundle();
+-            bundle.Service.SetJiraDefectsByProjectNameAndVersion("test project", "test version", 3401);
+-            bundle
+-                .Repository.Received()
+-                .SetJiraDefects(Arg.Is<List<JiraDefect>>(defects => defects.Count == 3 && defects[0].JiraDefectId == 4601));
+-        }
+-        #endregion
+-
+-        #region Unit Tests for SetJiraDefectsByProductNameAndVersionComponents [SET]
+-        [Test]
+-        public void SetJiraDefectsByProjectNameAndVersionComponentsSuccess()
+-        {
+-            var bundle = GetBundle();
+-            bundle.Service.SetJiraDefectsByProjectNameAndVersionComponents("test project", "test version", "test components", 3401);
+-            bundle
+-                .Repository.Received()
+-                .SetJiraDefects(Arg.Is<List<JiraDefect>>(defects => defects.Count == 3 && defects[0].JiraDefectId == 4601));
+-        }
+-        #endregion
+-
+-        #region Unit Tests for SetJiraOpenDefects [SET]
+-        [Test]
+-        public void SetJiraOpenDefects()
+-        {
+-            var bundle = GetBundle();
+-            bundle.Service.SetJiraOpenDefects(3401);
+-            bundle.Repository.Received().SetJiraOpenDefects(3401);
+-        }
+-        #endregion
+-    }
+-}
+

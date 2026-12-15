@@ -1,0 +1,150 @@
+{
+  "_comment": "Path-pattern → validation-job mapping for Orbit release validation. Patterns are anchored ECMAScript-flavored regex (also valid in PowerShell). Match against full repo-relative paths. Job URLs are placeholders against QA Jenkins ProTeTo folder structure — verify against /index-jenkins output before relying on them.",
+  "_to_extend": "Add a new entry to rules[]. Run with --plan-only to sanity-check the mapping before relying on it.",
+  "_owner": "QA Validation team (Deepanshu et al.)",
+  "version": 1,
+  "rules": [
+    {
+      "id": "radar-build-api",
+      "pattern": "^repos/radar-backend/RadarBackend/(Controllers|Services|Repositories)/Build",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/RadarValidation/", "name": "Radar Validation" },
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/BomLifecycle/", "name": "BOM Lifecycle" }
+      ],
+      "confidence": 90,
+      "why": "Build controller/service/repository changes — exercise Radar Build API end-to-end + BOM record lifecycle"
+    },
+    {
+      "id": "radar-bom-api",
+      "pattern": "^repos/radar-backend/RadarBackend/(Controllers|Services|Repositories)/Bom",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/BomLifecycle/", "name": "BOM Lifecycle" }
+      ],
+      "confidence": 90,
+      "why": "BOM controller/service changes — exercise BOM CRUD + CodeExport + dependency posting"
+    },
+    {
+      "id": "radar-credential-vault",
+      "pattern": "^repos/radar-backend/RadarBackend/(Controllers|Services|Aws)/Credential|^repos/radar-backend/RadarBackend/Aws/impl/AwsSecret",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/VaultValidation/", "name": "Vault Validation" }
+      ],
+      "confidence": 85,
+      "why": "Credential controller or AWS Secrets Manager integration changed — validate Vault read/write"
+    },
+    {
+      "id": "radar-provisioning-controller",
+      "pattern": "^repos/radar-backend/RadarBackend/(Controllers|Services)/Provisioning",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/JenkinsServerProvisioning/", "name": "Jenkins Server Provisioning" }
+      ],
+      "confidence": 85,
+      "why": "Server-provisioning controller changed — verify RabbitMQ publishing + provisioner callback handling"
+    },
+    {
+      "id": "radar-membership-auth",
+      "pattern": "^repos/radar-backend/RadarBackend/(Controllers|Services)/Membership|^repos/radar-backend/RadarBackend/Middlewares",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/AuthValidation/", "name": "Auth & SSO Validation" }
+      ],
+      "confidence": 80,
+      "why": "Auth or SAML/LDAP path changed — re-verify login + JWT issuance + product-permission filter"
+    },
+    {
+      "id": "radar-frontend-ui",
+      "pattern": "^repos/radar-client/src/routes/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/RadarUiSmoke/", "name": "Radar UI Smoke" }
+      ],
+      "confidence": 75,
+      "why": "Radar UI route changed — run UI smoke tests + manual visual check (out of scope for v1)"
+    },
+    {
+      "id": "radar-frontend-vault-ui",
+      "pattern": "^repos/radar-client/src/routes/Product/Vault/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/VaultValidation/", "name": "Vault Validation" }
+      ],
+      "confidence": 85,
+      "why": "Vault UI specifically changed — pair with VaultValidation (covers both backend + UI surface)"
+    },
+    {
+      "id": "pipeline-common-radar",
+      "pattern": "^repos/pipeline-common/vars/(radar|bom|orbitbuild|signing)\\.groovy$",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/", "name": "NPS_Tests (all OS templates)" }
+      ],
+      "confidence": 90,
+      "why": "Core pipeline-common step changed — smoke a build on every OS template to catch Radar/BOM integration regressions"
+    },
+    {
+      "id": "pipeline-common-other",
+      "pattern": "^repos/pipeline-common/vars/.+\\.groovy$",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/PipelineCommonSpock/", "name": "pipeline-common Spock tests" }
+      ],
+      "confidence": 75,
+      "why": "Non-core pipeline-common step changed — run the Spock unit tests"
+    },
+    {
+      "id": "orbit-pypeline-nps",
+      "pattern": "^repos/orbit-pypeline/orbit_pypeline/lib/nps/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/", "name": "NPS_Tests (all OS templates)" }
+      ],
+      "confidence": 95,
+      "why": "NPS provisioning code changed — full NPS_Tests suite is the canonical validation"
+    },
+    {
+      "id": "orbit-pypeline-radar",
+      "pattern": "^repos/orbit-pypeline/orbit_pypeline/lib/radar/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/GeneralTesting/job/HttpBridgeRegression/", "name": "http bridge regression" },
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/NPS_Tests/", "name": "NPS_Tests (smoke)" }
+      ],
+      "confidence": 85,
+      "why": "pypeline Radar client changed — exercise the http bridge + smoke NPS_Tests"
+    },
+    {
+      "id": "orbit-pypeline-signing",
+      "pattern": "^repos/orbit-pypeline/orbit_pypeline/lib/signing/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/AllSigningJob/", "name": "All Signing jobs" }
+      ],
+      "confidence": 90,
+      "why": "Signing CLI changed — run the full signing job tree (Windows/Mac/Linux/Android)"
+    },
+    {
+      "id": "orbit-provisioner-gcp",
+      "pattern": "^repos/orbit-provisioner/Provisioner/(GCP|Libraries/Gce)/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/JenkinsServerProvisioning/", "name": "Jenkins Server Provisioning" }
+      ],
+      "confidence": 85,
+      "why": "GCP-side provisioner changed — verify a fresh Jenkins-server can be provisioned + configured end-to-end"
+    },
+    {
+      "id": "orbit-provisioner-processor",
+      "pattern": "^repos/orbit-provisioner/Provisioner/Processors/",
+      "jobs": [
+        { "job_url": "https://jenkins-qa.orbit.corp.entsec.com/product/proteto/job/ProTeTo/job/Generic_Tests/job/JenkinsServerProvisioning/", "name": "Jenkins Server Provisioning" }
+      ],
+      "confidence": 90,
+      "why": "RabbitMQ processor changed — exercise the full message-queue → SSH → configure.py path"
+    },
+    {
+      "id": "orbit-validation-self",
+      "pattern": "^repos/orbit-validation/",
+      "jobs": [],
+      "confidence": 100,
+      "why": "Changes to the validation suite itself — usually means the test catalog changed. No jobs auto-added; the changed tests will surface in their respective triggers via baseline + LLM pass."
+    },
+    {
+      "id": "orbit-templates",
+      "pattern": "^repos/orbit-templates/",
+      "jobs": [],
+      "confidence": 100,
+      "why": "Sample templates only — no runtime impact; no jobs needed. Tagged here so the path doesn't drop into unmatched_files."
+    }
+  ]
+}
