@@ -1,0 +1,178 @@
+#!Groovy
+/*
+ * MA Mac build script.
+*/
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+env.ORBIT_JOB_TYPE = "Build"
+env.BUILDVERSION = "child_job"
+
+properties([
+	buildDiscarder(logRotator(artifactDaysToKeepStr: '',artifactNumToKeepStr: '30',daysToKeepStr: '30',numToKeepStr: '30')),
+	parameters([
+        string(defaultValue: 'release-5.8.3', description: 'Source Branch Override', name: 'Branch_Override'),
+		string(defaultValue: '', description: 'Version Details', name: 'Version'),
+		string(defaultValue: '', description: 'Build Number', name: 'Build_Number'),
+		string(defaultValue: '', description: 'Build config', name: 'Config_Details'),
+		string(defaultValue: '5.8.3,79', description: "MA Tools override in Orbit format. Ex: 5.7.5,159", name: 'MATOOLS_OVERRIDE'),
+        booleanParam(defaultValue: false, description: "Run QwietAI?", name: "QWIET_STATIC_SCAN"),
+		string(defaultValue: '', description: 'Optional Parameter for GUID dont put any value here', name: "orbitGUID")
+    ])
+])
+
+buildnode('osx11p23-x11-orbit') {
+    env.BUILDVERSION = Version
+	env.ORBIT_BUILD_NUMBER = Build_Number
+    env.ORBIT_BUILD_NUMBER_ONLY = Build_Number
+	Map macProperties = [:]
+	def commonUtilsObj
+
+    prebuild() {
+        log.info("Prebuild::Checkout source, populate props, and download dependencies.")
+        CheckOutTestRepo()
+        buildProfile.addGIT([
+            project    : "/trellix-products/ma",
+            branch     : params.Branch_Override,
+            instance   : "trellix",
+            target     : pwd() + "/MA"
+        ])
+        macProperties.PLATFORM        = "MAC"
+        macProperties.LOCALROOT       = env.WORKSPACE
+        macProperties.CONFIGTYPE      = params.Config_Details
+        macProperties.UNIXPLATFORM    = "Darwin"
+        macProperties.ARCHTYPE        = "intel"
+        macProperties.CRYPTO          = "openssl"
+        macProperties.TOOLSET         = "/usr/bin"
+        macProperties.MATOOLSPKG      = "ma_tools_Darwin_intel_64_all.tar.gz"
+        macProperties.BITTYPE         = "64"
+        macProperties.LOGFILE         = "Compiled_${macProperties.PLATFORM}.log"
+        macProperties.UNZFILE         = "build/makefiles/release/64/unz"
+        macProperties.FILES_TO_MASIGN = ["build/packager/data/ma_msgbus_auth.xml", "tools/beacon/build/packager/data/ma_msgbus_auth.xml"]
+
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/ma-common"
+        commonUtilsObj=load loadpath
+        commonUtilsObj.updateBeaconAndMcsFiles()
+    }
+
+    compile() {
+        log.info("Compile::Setup Mac workspace, compile, and run packager script.")
+        
+        List ENV_VARS = commonUtilsObj.fnSetupNWWorkspace(macProperties)
+        withEnv(ENV_VARS) {
+            commonUtilsObj.fnRunBuildSh(macProperties)
+        }
+
+        dir("${env.WORKSPACE}/MA/build/makefiles/release/") {
+                String macbin_tar = "tar -czvf MAC_BIN.tar.gz --exclude=64/libppupdater* 64/"
+                utils.silentCmdWithStatus(macbin_tar)
+                log.info("sign the binaries")
+                //pypeline.signing("fireeye","mac_osx_bin_sign",["MAC_BIN.tar.gz"])  
+                  signing([
+                                    type: 'mac_osx_bin_sign',
+                                    configuration: 'CURRENT',
+                                    customCert: 'fireeye',
+                                    files: ["MAC_BIN.tar.gz"]
+                        ])
+
+            if(fileExists("${env.WORKSPACE}/MA/build/makefiles/release/64")) {
+                    utils.silentCmdWithStatus("rm -rf ${env.WORKSPACE}/MA/build/makefiles/release/64")
+                }
+                println "untar the files"
+            utils.silentCmdWithStatus("tar -xvf ${env.WORKSPACE}/MA/build/makefiles/release/MAC_BIN.tar.gz")
+        }
+        
+
+        log.info("Executing MAC MASign script")
+
+        withEnv(ENV_VARS) {
+            commonUtilsObj.fnRunMacMasignSh(macProperties)
+        }
+        
+               
+        withEnv(ENV_VARS) {   
+            commonUtilsObj.fnRunPackagerSh(macProperties)
+        }
+
+        dir("${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/"){
+            log.info("tar the lib64 directory")
+            String macdstroot_tar = "tar -czvf MAC_DSTROOT.tar.gz lib64/"
+            utils.silentCmdWithStatus(macdstroot_tar)
+            log.info("sign the libs in dstroot")
+            //pypeline.signing("fireeye","mac_osx_bin_sign",["MAC_DSTROOT.tar.gz"]) 
+                              signing([
+                                    type: 'mac_osx_bin_sign',
+                                    configuration: 'CURRENT',
+                                    customCert: 'fireeye',
+                                    files: ["MAC_DSTROOT.tar.gz"]
+                        ])
+           
+            if(fileExists("${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/lib64")) {
+                    utils.silentCmdWithStatus("rm -rf ${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/lib64")
+                }
+            println "untar the files under DSTROOT"
+            utils.silentCmdWithStatus("tar -xvf ${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/MAC_DSTROOT.tar.gz")    
+             
+            if(fileExists("${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/MAC_DSTROOT.tar.gz")) {
+                    utils.silentCmdWithStatus("rm -rf ${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/MAC_DSTROOT.tar.gz")
+                }
+        }
+
+        log.info("creating ma_updater zip")
+         sh "mkdir ${env.WORKSPACE}/mac"
+         dir("${env.WORKSPACE}/MA/build/makefiles/release/64") {
+           log.info("copying ma_updater binary")
+           utils.silentCmdWithStatus("cp -rvf ma_updater ${env.WORKSPACE}/mac")
+         }  
+         dir("${env.WORKSPACE}/MA/package/release/DSTROOT/Library/McAfee/agent/lib/lib64/tools/"){
+            log.info("copying libcurl tool")
+            utils.silentCmdWithStatus("cp -rvf libcurl.4.dylib ${env.WORKSPACE}/mac")
+         }
+        ziputils.createZip([fileName: "ma_updatertools_MAC.zip", input: "${env.WORKSPACE}/mac"])
+        buildProfile.stashForUpload([includes: "ma_updatertools_MAC.zip", target: "${macProperties.PLATFORM}"])
+
+        withEnv(ENV_VARS) {
+            commonUtilsObj.fnRunMACPackagerSh(macProperties)
+        }
+        
+         withEnv(ENV_VARS) {
+            commonUtilsObj.fnRunMACDmgPackagerSh(macProperties)
+        }
+
+        dir("${env.WORKSPACE}/MA/package/release/DSTROOT/"){
+            if(fileExists("${env.WORKSPACE}/MA/package/release/DSTROOT")){
+                utils.silentCmdWithStatus("rm -rf ${env.WORKSPACE}/MA/package/release/DSTROOT")
+            }
+        }
+        
+        
+        dir("${macProperties.PLATFORM}_artifacts") {
+            stash(includes: "release/**", name: "NotarizationFiles")
+            buildProfile.stashForUpload([includes: "**", target:"${macProperties.PLATFORM}"])
+        }
+        log.info("Compile::Complete.")
+    }
+
+    delivery() {
+        log.info("Delivery::Upload to Artifactory and trigger notarization for Mac packages.")
+        buildProfile.publishBuildInfo()
+        buildProfile.uploadToArtifactory()
+        unstash "NotarizationFiles"
+        signing.notarizeFiles(
+                files: "release/ma.pkg,release/ma.x86_64.dmg,release/McAfeeSmartInstall.app.zip,release/cma_raw.pkg",
+                mailDL: 'anurag.pattanayak@trellix.com',
+                wait: true
+            )
+        //signing.notarizeFiles([files: "release/ma.pkg,release/ma.x86_64.dmg,release/McAfeeSmartInstall.app.zip,release/cma_raw.pkg"])
+    }
+    
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}

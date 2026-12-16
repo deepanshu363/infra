@@ -1,0 +1,102 @@
+#!Groovy
+
+properties([
+    parameters([
+        string(
+            defaultValue: '2',
+            description: 'Number of copies per file',
+            name: 'COPIES_PER_FILE'
+        ),
+        string(defaultValue: '', 
+        description: 'Orbit GUID',
+        name: 'orbitGUID'
+        )
+    ])
+])
+
+buildProfile = new org.mcafee.orbitbuild()
+//env.EMAIL_DL = "deepanshu.aggarwal@trellix.com"
+env.BUILDVERSION = "1.1.1"
+env.DEBUGLEVEL = '4'
+env.ORBIT_TEST_JOB = true
+env.skipECM=true
+
+// Use the COPIES_PER_FILE parameter
+def numberOfCopies = params.COPIES_PER_FILE.toInteger()
+
+buildnode("mlos3_latest") {
+    prebuild() {
+        log.info("Testing from inside of prebuild().")
+        buildProfile.addGIT([
+                instance : "trellix",
+                project: "/trellix-utilities/daggarwa-test.git",
+                branch : "master",
+        ])
+         
+        // Download the specific file from Artifactory
+        buildProfile.addArtifactory([
+            files : ["HelloWorld.zip"], 
+            root : "isecg-test-appbuild-local/b10/",
+            target : "${env.WORKSPACE}\\downloaded"
+        ])
+        // Create multiple copies with diverse file names
+        def fileNames = [
+            "normal_file.zip",
+            "file with spaces.zip",
+            "file#with#hash.zip",
+            "multiple.extensions.zip",
+            'file_with_%_sign.zip',
+            "混合语言file名.zip",
+            "emojifile.zip",
+            "very_long_file_length.zip",
+            "file_with_#%_signs.zip",
+            "file with spaces and #hash.zip",
+            "file_with_%20_encoded_space.zip",
+            "file_with_&_and_#_signs.zip",
+            "#file_starting_with_hash.zip",
+            "file_ending_with_hash#.zip",
+            "file#with#multiple#hashes.zip",
+            "file_#_with_#_spaced_#_hashes.zip",
+            "%file_starting_with_percent.zip",
+            "file_ending_with_percent%.zip",
+            "file%with%multiple%percent_signs.zip",
+            "file_%_with_%_spaced_%_percents.zip",
+            "mix#of#hash#and%percent%signs.zip",
+            "#%#%alternating#%#%signs.zip",
+            "file_with_#_%_adjacent_signs.zip",
+            "####file_with_many_leading_hashes.zip",
+            "%%%%file_with_many_leading_percents.zip",
+            "file_with_many_trailing_hashes####.zip",
+            "file_with_many_trailing_percents%%%%.zip",
+            "#file#name#with#hashes#throughout#.zip",
+            "%file%name%with%percents%throughout%.zip",
+            "file_#1_%2_#3_%4_numbered.zip",
+            "#_%_#_%_#_%_pattern.zip",
+            "strange##%%##%%file%%##%%##.zip",
+            "MA-WIN%205.8.2%20Build%201010%20Package%20#1%20(ENU-LICENSED-RELEASE-MAIN-EMBEDDED).zip",
+            "TIEServerMgmt_3.4.0_Build_174_Package_%231_%28ENU-LICENSED-RELEASE-MAIN%29.zip"
+        ]
+        dir("multiple_copies") {
+            fileNames.each { fileName ->
+                // Create copies of each file with unique names
+                for (int i = 1; i <= numberOfCopies; i++) {
+                    def newFileName = fileName.replaceFirst(/\.zip$/, "_${i}.zip")
+                    sh "cp '${env.WORKSPACE}/downloaded/HelloWorld.zip' '${newFileName}'"
+                }
+            }
+        }
+        dir("multiple_copies"){
+            buildProfile.stashForUpload([includes: "**"])
+        }
+        buildProfile.uploadToArtifactory()
+    }
+    compile() {
+        log.info("Testing from inside of compile().")
+    }
+    prepackage() {
+        log.info("Testing from inside of prepackage().")
+    }
+    delivery() {
+        log.info("Testing from inside of delivery().")
+    }
+}

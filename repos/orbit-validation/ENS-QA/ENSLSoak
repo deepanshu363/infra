@@ -1,0 +1,287 @@
+#!Groovy
+//Copyright (C) 2022-2024 Musarubra US LLC. All Rights Reserved.
+
+env.BUILDVERSION = "10.7.18"
+/**
+* env.DEBUGLEVEL is an integer between 0 and 4 and
+* represents the following log levels
+* 4 DEBUG
+* 3 INFO
+* 2 WARN
+* 1 ERROR
+* 0 FATAL
+*/
+env.DEBUGLEVEL = '4'
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+buildProfile = new org.mcafee.orbitbuild()
+
+def projNodeDesc = "Project Build Node Label"
+def gitProjRepo = "/trellix-products/ensl"
+def lfsProjRepo = "ensl"
+
+String fmpLiteSrcStashName = "fmpLiteCodeStash"
+String fmpLiteSrcCodeZip   = "fmplite.zip"
+
+properties(
+    [
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+        parameters(
+            [
+                string(defaultValue: "5.0.6", description: "Build Version", name: "buildVersion"),
+                string(defaultValue: "release/v10.7.18", description: "Git Branch",name:	"childBranch"),
+                string(defaultValue: "", description: "Build Number", name: "BuildNumber"),
+                string(defaultValue: "", description: "GUID Value", name: "orbitGUID"),
+                booleanParam(defaultValue: true, description: "Select to enable Kernel module sign", name: "KernelModuleSign"),
+                choice( choices: "ubuntu1804_latest_label\nubuntu1804_latest\nubuntu1804\nubuntu18_ensl_10_7_0\nubuntu12_ensl_latest\n", description: projNodeDesc, name: "NODE_LABEL")
+            ]
+        )
+    ]
+)
+def fmpliteBuildNumber = params.BuildNumber
+
+// Function to create file access and Aac kernel modules for RHEL, OEL and Debian distributions
+def buildFileAndAacKernelNode(def fmpliteBuildNumber, String fmpLiteSrcStashName, String buildSrcStashName, String buildSrcCodeZip, String fmpLiteSrcCodeZip, String nodeLabel, String nodeZip, String nodeStash, String headerFileName, String symlinkName, String fileAccessModule, String aacKernelModule){
+    buildnode(nodeLabel){
+        unstash(fmpLiteSrcStashName)
+        utils.unzipFile(
+        [
+            fileName : fmpLiteSrcCodeZip,
+            targetDir: "${env.WORKSPACE}"
+        ]
+        )
+
+        unstash(buildSrcStashName)
+        utils.unzipFile(
+        [
+        fileName : buildSrcCodeZip,
+        targetDir: "${env.WORKSPACE}"
+        ]
+        )
+
+        commonConfigObject = load "${env.WORKSPACE}/Build/linux/components/commonConfig.groovy"
+        if(!commonConfigObject)
+        {
+            error "commonConfig object is null"
+        }
+
+        dir ("${env.WORKSPACE}"){
+            println "Creating pkg and output folder in path ${env.WORKSPACE}"
+            utils.silentCmdWithStatus("mkdir pkg")
+            utils.silentCmdWithStatus("mkdir -p output/FMPLite-Linux")
+        }
+
+        commonConfigObject.createKernelHeaderSymLink("ENSL-TOOLS-local/" + headerFileName, symlinkName)
+        commonConfigObject.buildFileAccessModule(fileAccessModule, fmpliteBuildNumber)
+        commonConfigObject.buildAacKernelModule(aacKernelModule, fmpliteBuildNumber)
+            utils.createZip(
+            [
+            fileName: nodeZip,
+                input   : "${env.WORKSPACE}/output/*tar.gz*"
+            ]
+            )
+            stash(includes: '**/' + nodeZip, name: nodeStash)
+    }
+}
+
+try{
+    buildnode(params.NODE_LABEL){
+        String rhel6AacFileaccessStashName       = "rhel6aacfileaccessfiles"
+        String rhel6AacFileaccessZip             = "rhel6aacfileaccessfiles.zip"
+
+        String rhel72AacFileaccessStashName       = "rhel72aacfileaccessfiles"
+        String rhel72AacFileaccessZip             = "rhel72aacfileaccessfiles.zip"
+
+        String rhel83AacFileaccessStashName       = "rhel83aacfileaccessfiles"
+        String rhel83AacFileaccessZip             = "rhel83aacfileaccessfiles.zip"
+
+        String rhel9AacFileaccessStashName       = "rhel9aacfileaccessfiles"
+        String rhel9AacFileaccessZip             = "rhel9aacfileaccessfiles.zip"
+
+        String rhel6NodeLabel = "ensl_centos6"
+        String rhel72NodeLabel = "ensl_rhel7_latest"
+        String rhel83NodeLabel = "rhel81_ensl_latest"
+        String rhel9NodeLabel = "ensl_rhel9"
+        
+        String rhel6HeaderFileName   = "FMP-Lite-Headers-RHEL-6/";
+        String rhel6SymlinkName      = "rhel-6-ensl-kernel-headers-symlink.log"
+        String rhel6FileAccessModule = "rhel-6-ensl-file-access-compile.log"
+        String rhel6AacKernelModule  = "rhel-6-ensl-aac-compile.log"
+
+        String rhel72HeaderFileName   = "FMP-Lite-Headers-RHEL-7-2/";
+        String rhel72SymlinkName      = "rhel-7-2-ensl-kernel-headers-symlink.log"
+        String rhel72FileAccessModule = "rhel-7-2-ensl-file-access-compile.log"
+        String rhel72AacKernelModule  = "rhel-7-2-ensl-aac-compile.log"
+
+        String rhel83HeaderFileName   = "FMP-Lite-Headers-RHEL-8-3/";
+        String rhel83SymlinkName      = "rhel-8-3-ensl-kernel-headers-symlink.log"
+        String rhel83FileAccessModule = "rhel-8-3-ensl-file-access-compile.log"
+        String rhel83AacKernelModule  = "rhel-8-3-ensl-aac-compile.log"
+
+        String rhel9HeaderFileName   = "FMP-Lite-Headers-RHEL-9/";
+        String rhel9SymlinkName      = "rhel-9-ensl-kernel-headers-symlink.log"
+        String rhel9FileAccessModule = "rhel-9-ensl-file-access-compile.log"
+        String rhel9AacKernelModule  = "rhel-9-ensl-aac-compile.log"
+
+        def commonConfigObject
+        def jobVersion = [:]
+        def tempBuildNumber
+        def coverageBuild
+        def coverityBuild
+        def enableThirdPartyBuild
+        def enableKernelModSign
+        def thirdPartyBuildTarFile = "FMPLiteBuilt-3rdParty.tar.gz"
+        def thirdPartyArtifactoryPath = "ENSL-TOOLS-local/thirdParty"
+        def version = env.BUILDVERSION.split("\\.")
+        // Job Version: Major.Minor.Patch
+        jobVersion.PROJECT_MAJORVERSION = version[0]
+        jobVersion.PROJECT_MINORVERSION = version[1]
+        jobVersion.PROJECT_PATCHVERSION = version[2]
+        def PRD_VERSION_INFO = "${jobVersion.PROJECT_MAJORVERSION}.${jobVersion.PROJECT_MINORVERSION}.${jobVersion.PROJECT_PATCHVERSION}"
+        def fmpLiteKModVersion = PRD_VERSION_INFO
+        env.ORBIT_JOB_TYPE = (params.JOB_TYPE == "Build and Package") ? "BuildAndPackage" : "Package"
+        enableThirdPartyBuild = (params.THIRD_PARTY_BUILD)? 1:0
+        enableKernelModSign = (params.KernelModuleSign)? 1:0
+
+        String buildSrcStashName = "buildCodeStash"
+        String buildSrcCodeZip   = "build.zip"
+        global()
+
+        prebuild() {
+            println "INFO: Entered prebuild()."
+
+            println "Checkout source code"
+            gitSHA = buildProfile.addGIT([
+                instance: "trellix",
+                project: gitProjRepo,
+                branch : params.childBranch,
+                lfsRepo : lfsProjRepo
+            ])
+
+            utils.createZip(
+                [
+                    fileName: fmpLiteSrcCodeZip,
+                    input   : "${env.WORKSPACE}/FMP-Lite/"
+                ]
+            )
+            stash(includes: '**/' + fmpLiteSrcCodeZip, name: fmpLiteSrcStashName)
+
+            utils.createZip(
+                [
+                    fileName: buildSrcCodeZip,
+                    input   : "${env.WORKSPACE}/Build/"
+                ]
+            )
+            stash(includes: '**/' + buildSrcCodeZip, name: buildSrcStashName)
+            commonConfigObject = load "${env.WORKSPACE}/Build/linux/components/commonConfig.groovy"
+            if(!commonConfigObject){
+                error "commonConfig object is null"
+            }
+
+            dir ("${env.WORKSPACE}"){
+                println "Creating pkg and output folder in path ${env.WORKSPACE}"
+                utils.silentCmdWithStatus("mkdir pkg")
+                utils.silentCmdWithStatus("mkdir -p output/FMPLite-Linux")
+            }
+                    // 'RHEL6' will come in debug Orbit console logs
+                    try{
+                        println "FMP-Lite kernel module compilation on RHEL 6 starts "
+                        buildFileAndAacKernelNode(fmpliteBuildNumber, fmpLiteSrcStashName, buildSrcStashName, buildSrcCodeZip, fmpLiteSrcCodeZip, rhel6NodeLabel, rhel6AacFileaccessZip, rhel6AacFileaccessStashName, rhel6HeaderFileName, rhel6SymlinkName, rhel6FileAccessModule, rhel6AacKernelModule)
+                        println "FMP-Lite kernel module compilation on RHEL 6 completed "
+                    }
+                    catch(err){
+                        error "Build failed in DEB 10" + err
+                    }
+
+                    // 'RHEL7' will come in debug Orbit console logs
+                    try{
+                        println "FMP-Lite kernel module compilation on RHEL 7 starts "
+                        buildFileAndAacKernelNode(fmpliteBuildNumber, fmpLiteSrcStashName, buildSrcStashName, buildSrcCodeZip, fmpLiteSrcCodeZip, rhel72NodeLabel, rhel72AacFileaccessZip, rhel72AacFileaccessStashName, rhel72HeaderFileName,rhel72SymlinkName, rhel72FileAccessModule, rhel72AacKernelModule)
+                        println "FMP-Lite kernel module compilation on RHEL 7 completed "
+                    }
+                    catch(err){
+                        error "Build failed in RHEL 7" + err
+                    }
+
+                    // 'RHEL8' will come in debug Orbit console logs
+                    try{
+                        println "FMP-Lite kernel module compilation on RHEL 8 starts "
+                        buildFileAndAacKernelNode(fmpliteBuildNumber, fmpLiteSrcStashName, buildSrcStashName, buildSrcCodeZip, fmpLiteSrcCodeZip, rhel83NodeLabel, rhel83AacFileaccessZip, rhel83AacFileaccessStashName, rhel83HeaderFileName,rhel83SymlinkName, rhel83FileAccessModule, rhel83AacKernelModule)
+                        println "FMP-Lite kernel module compilation on RHEL 8 completed "
+                    }
+                    catch(err){
+                        error "Build failed in RHEL 8" + err
+                    }
+
+                    // 'RHEL9' will come in debug Orbit console logs
+                    try{
+                        println "FMP-Lite kernel module compilation on RHEL 9 starts "
+                        buildFileAndAacKernelNode(fmpliteBuildNumber, fmpLiteSrcStashName, buildSrcStashName, buildSrcCodeZip, fmpLiteSrcCodeZip, rhel9NodeLabel, rhel9AacFileaccessZip, rhel9AacFileaccessStashName, rhel9HeaderFileName,rhel9SymlinkName, rhel9FileAccessModule, rhel9AacKernelModule)
+                        println "FMP-Lite kernel module compilation on RHEL 9 completed "
+                    }
+                    catch(err){
+                        error "Build failed in RHEL9" + err
+                    }
+
+
+                    unstash(rhel6AacFileaccessStashName)
+                    utils.unzipFile(
+                        [
+                            fileName :  rhel6AacFileaccessZip,
+                            targetDir:  "${env.WORKSPACE}/output/FMPLite-Linux"
+                        ]
+                    )
+                    utils.silentCmdWithStatus("rm -rf ${rhel6AacFileaccessZip}")
+
+                    unstash(rhel72AacFileaccessStashName)
+                    utils.unzipFile(
+                        [
+                            fileName :  rhel72AacFileaccessZip,
+                            targetDir:  "${env.WORKSPACE}/output/FMPLite-Linux"
+                        ]
+                    )
+                    utils.silentCmdWithStatus("rm -rf ${rhel72AacFileaccessZip}")
+
+                    unstash(rhel83AacFileaccessStashName)
+                    utils.unzipFile(
+                        [
+                            fileName :  rhel83AacFileaccessZip,
+                            targetDir:  "${env.WORKSPACE}/output/FMPLite-Linux"
+                        ]
+                    )
+                    utils.silentCmdWithStatus("rm -rf ${rhel83AacFileaccessZip}")
+
+                    unstash(rhel9AacFileaccessStashName)
+                    utils.unzipFile(
+                        [
+                            fileName :  rhel9AacFileaccessZip,
+                            targetDir:  "${env.WORKSPACE}/output/FMPLite-Linux"
+                        ]
+                    )
+                    utils.silentCmdWithStatus("rm -rf ${rhel9AacFileaccessZip}")
+            
+                // The kbuild tar files are in output/FMPLite-Linux/Release/.
+                // Move the tar files to output/FMPLite-Linux/ for packaging.
+                dir ("${env.WORKSPACE}/output/FMPLite-Linux/"){
+                    utils.silentCmdWithStatus("mv Release/** .; rm -rf Release; rm -rf Debug")
+                }
+
+           if(enableKernelModSign){
+		println "Begin Kernel module sign"	
+		commonConfigObject.signKernelModule("output/FMPLite-Linux/")
+            }
+            dir ("${env.WORKSPACE}/output/FMPLite-Linux"){
+                buildProfile.stashForUpload([includes:"*kbuild*.tar.gz", target: "Build"])
+            }
+            delivery() {
+            println "INFO: Entered delivery()."
+
+            buildProfile.uploadToArtifactory()
+            buildProfile.publishBuildInfo()
+        }
+    }
+
+    }
+}
+    catch (err) {
+    rethrow(err)
+    }

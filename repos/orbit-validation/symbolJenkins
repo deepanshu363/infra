@@ -1,0 +1,116 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+env.ORBIT_TEST_JOB = 'true'
+env.BUILDVERSION = "test"
+env.DEBUGLEVEL = "4"
+env.EMAIL_ON_STARTED = true
+env.CAUSECHAIN_ENABLED = 'false'
+env.skipECM = 'true'
+env.packageNumber = '1'
+
+properties(
+        [
+                buildDiscarder(
+                        logRotator(
+                                artifactDaysToKeepStr: "2",
+                                artifactNumToKeepStr: "",
+                                daysToKeepStr: "",
+                                numToKeepStr: ""
+                        )
+                ),
+                [
+                        $class         : "RebuildSettings",
+                        autoRebuild    : false,
+                        rebuildDisabled: false
+                ],
+                parameters(
+                        [
+                                choice(
+                                        choices: "BUILD_AND_PACKAGE\nPACKAGE\nWHQL_PACKAGE\n",
+                                        description: 'Configuration type, default BUILD_AND_PACKAGE\n ' +
+                                                'Default JOB TYPE FOR VSCORE. For AMCore we allow for \n' +
+                                                'BUILD_AND_PACKAGE\n or PACKAGE',
+                                        name: "PACKAGE_TYPE"
+                                ),
+                                string(
+                                        defaultValue: "w2k16-latest-orbit",
+                                        description: "Orbit Build Node Label. Change this value to fix builds to run" +
+                                                "on a specific build node",
+                                        name: "buildNodeLabel"
+                                ),
+                        ]
+                )
+        ]
+)
+
+node(params.buildNodeLabel) {
+
+    global()
+    int checkSymbolLog = 0
+    String symbolsUploadLogFile = "orbitUploadSymbolsResult.log"
+    String symbolsUploadLogFull = "orbitUploadSymbolsComplete.log"
+    String symbolFolder = "testbranch"
+
+    String packageType = params.PACKAGE_TYPE ?: "BUILD_AND_PACKAGE"
+
+    if (packageType == "PACKAGE") {
+        assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "Must provide build number for package"
+        env.packageType = "PACKAGE"
+        env.ORBIT_JOB_TYPE = "PACKAGE"
+    } else {
+        env.packageType = "Build and package"
+        env.ORBIT_JOB_TYPE = "BUILDANDPACKAGE"
+    }
+
+    prebuild() {
+
+        Map localSymbolLocation = ["${symbolFolder} ${env.ORBIT_BUILD_NUMBER_ONLY}.${env.packageNumber} x86": "SDK\\release\\debug\\",
+                                   "${symbolFolder} ${env.ORBIT_BUILD_NUMBER_ONLY}.${env.packageNumber} x64": "SDK\\amd64rel\\debug\\"
+        ]
+        
+         buildProfile.addArtifactory([
+            root : "VSCORE-ORBIT-local/VSCORE_24.7.0/b1.1/VSCore SDK.24.7.0.zip",
+            target : "SymbolStore\\"
+        ])
+     
+
+        utils.unzipFile([
+                fileName : "SymbolStore\\VSCore SDK.24.7.0.zip",
+                targetDir: pwd()
+        ])
+
+
+        stage("Testing for uploadSymbols with 2 file location upload to symstore.") {
+            try {
+                symbols.uploadSymbols(localSymbolLocation)
+            } catch (err) {
+                utils.getErrorMessage(err.getMessage())
+            } finally {
+                checkSymbolLog = bat(script: "${global.path.GNU_GREP} -q \"Number of errors = 0\" ${symbolsUploadLogFile}", returnStatus: true)
+                assert !(checkSymbolLog == 0): "Failed to upload symbols."
+            }
+
+        }
+        stage("Testing for uploadSymbols with 1 file location upload to symstore.") {
+            try {
+                symbols.uploadSymbols(localSymbolLocation)
+            } catch (err) {
+                utils.getErrorMessage(err.getMessage())
+            } finally {
+                checkSymbolLog = bat(script: "${global.path.GNU_GREP} -q \"Number of errors = 0\" ${symbolsUploadLogFile}", returnStatus: true)
+                assert !(checkSymbolLog == 0): "Failed to upload symbols."
+            }
+
+        }
+        stage("Checking if the complete log has been generated.") {
+            String fullLog = readFile encoding: 'UTF-8', file: symbolsUploadLogFull
+            assert 4 == fullLog.count("Number of errors = 0")
+        }
+
+        stage("Checking if the single transaction log has been cleared.") {
+            String partialLog = readFile encoding: 'UTF-8', file: symbolsUploadLogFile
+            assert utils.isNullOrEmptyString(partialLog)
+        }
+
+    }
+}

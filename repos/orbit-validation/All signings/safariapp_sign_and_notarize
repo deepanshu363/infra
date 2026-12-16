@@ -1,0 +1,123 @@
+// Single Orbit Jenkinsfile: Mac OSX sign SafariApp.app, archive it,
+// then send the signed .zip for Apple notarization.
+//
+//   source file : trellix-utilities/orbit-validation @ master
+//                 trellix_osx_sign/codesign/SafariApp.app.zip
+//   ref jobs    : "All signings/mac_osx_signing" (signing) +
+//                 "notarizationSigning.txt" (notarize)
+//   ticket      : PDSX-383
+//
+// Flow: unzip the .app.zip -> sign the nested Mach-O binaries -> re-zip -> notarize.
+// (Orbit's signer signs FILES, not the .app directory — see prepackage note.)
+//
+// NOTE: no @Library line — pipeline-common is pre-mounted as the implicit `orbit` lib.
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION       = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB     = 'true'
+env.skipECM            = true
+env.ORBIT_JOB_TYPE     = "default"
+
+properties([
+    parameters([
+        string(
+            defaultValue: 'mlos3_latest',
+            description: 'Build Node Label',
+            name: 'buildNodeLabel'
+        ),
+        choice(
+            choices: ['4', '3', '2', '1', '0'].join("\n"),
+            description: 'Debug Level',
+            name: 'debuglevel'
+        ),
+        booleanParam(
+            defaultValue: true,
+            description: 'Trigger Notarization Job',
+            name: 'triggerAutomatedNotarization'
+        ),
+        string(
+            defaultValue: '',
+            description: 'The JSON payload sent via a POST request by the GitHub Web Hook',
+            name: 'payload'
+        )
+    ])
+])
+env.DEBUGLEVEL = params.debuglevel
+
+def CERT     = 'fireeye'
+def SRC_DIR  = 'trellix_osx_sign/codesign'
+def SRC_ZIP  = 'SafariApp.app.zip'   // as shipped in git
+def APP_DIR  = 'SafariApp.app'       // top-level bundle inside the zip
+def signedRel = null                 // workspace-relative signed .zip, for notarizeFiles
+
+buildnode("mlos3_latest") {
+
+    // 1. Pull the repo that holds SafariApp.app.zip
+    prebuild() {
+        buildProfile.addGIT([
+            instance: "trellix",
+            project : "/trellix-utilities/orbit-validation",
+            branch  : "master"
+        ])
+    }
+
+    buildProfile.skipStage("Compile")
+
+    // 2. Unzip -> sign the nested Mach-O binaries -> re-zip + archive
+    prepackage() {
+        dir("${env.WORKSPACE}/${SRC_DIR}") {
+
+            // Unpack the .app bundle (preserve symlinks / perms)
+            sh "set -eux; rm -rf ${APP_DIR}; unzip -oq ${SRC_ZIP}"
+
+            // Orbit's signer only accepts FILES (os.path.isfile), never a .app
+            // directory -> sign the nested Mach-O executables individually,
+            // deepest-first, sign the outer app binary LAST so its bundle seal
+            // covers the already-signed extensions.
+            signing(
+                type         : 'mac_osx_bin_sign',
+                configuration: 'CURRENT',
+                customCert   : CERT,
+                files        : [
+                    "${APP_DIR}/Contents/PlugIns/SafariExtension.appex/Contents/MacOS/SafariExtension",
+                    "${APP_DIR}/Contents/PlugIns/SafariWebExtension.appex/Contents/MacOS/SafariWebExtension",
+                ]
+            )
+            signing(
+                type         : 'mac_osx_bin_sign',
+                configuration: 'CURRENT',
+                customCert   : CERT,
+                files        : ["${APP_DIR}/Contents/MacOS/SafariApp"]
+            )
+
+            // 3. Re-zip. Inner dir name MUST match the .zip basename or the
+            //    downstream `stapler staple` returns 66 (failure-modes.md row 23).
+            def signedApp = "${CERT}_${APP_DIR}"          // fireeye_SafariApp.app
+            def signedZip = "${CERT}_${SRC_ZIP}"          // fireeye_SafariApp.app.zip
+            sh """
+                set -eux
+                rm -rf '${signedApp}' '${signedZip}'
+                mv '${APP_DIR}' '${signedApp}'
+                zip -qry '${signedZip}' '${signedApp}'
+            """
+
+            archiveArtifacts artifacts: signedZip, fingerprint: true
+            signedRel = "${SRC_DIR}/${signedZip}"          // workspace-relative for notarizeFiles
+        }
+    }
+
+    // 4. Send the signed .zip for notarization (uploads to Artifactory + triggers MAC_Notarization)
+    delivery() {
+        if (params.triggerAutomatedNotarization) {
+            log.info("Notarizing the signed bundle: ${signedRel}")
+            signing.notarizeFiles([
+                files : signedRel,
+                mailDL: "deepanshu.aggarwal@trellix.com"
+            ], true)
+        } else {
+            log.info("Skipping notarization (triggerAutomatedNotarization=false)")
+        }
+    }
+}

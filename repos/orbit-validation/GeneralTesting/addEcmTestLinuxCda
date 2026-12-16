@@ -1,0 +1,129 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+
+"linux-RHELS9x64-orbit-image-builder",
+
+
+
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+
+    
+
+
+       
+     for(int i=0;i<1;i++){
+     		
+	  buildProfile.addECM([
+        
+                project      : "EPO",
+                version      : "5.2.0",
+                configType   : "Release",
+                files        : [("\\Release\\naepodal.dll"): "epo\\"]
+        ])	
+     }
+
+	buildProfile.addECM([
+            project      : 'MA',
+            version      : "6.0.0",
+            buildNumber  : "351",
+            packageNumber: "4",
+            language     : 'English',
+            releaseType  : "GIT",
+            files        : [
+                    ("\\SDK\\ma_sdk500_GenLinux.tar"): "${env.WORKSPACE}",
+                    ("MA-GENLNX**.zip")              : "${env.WORKSPACE}"
+
+            ]
+    ])
+    buildProfile.addECM([
+                              buildOverride: "",
+                              project      : 'EPO',
+                              version      : "4.6.0",
+                              buildNumber  : "1224",
+			      files : [
+						    ("\\Release\\naepodal.dll") : "${env.WORKSPACE}",
+						    ("\\Release\\server\\**") : "${env.WORKSPACE}",
+						    ("\\Release\\extensions\\core\\ComputerMgmt.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\extensions\\core\\EPOCore.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\extensions\\core\\PolicyMgmt.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\extensions\\core\\RepositoryMgmt.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\extensions\\core\\DataChannel.zip") : "${env.WORKSPACE}",
+						    ("\\Release\\extensions\\product\\rsd.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\mfs-installer\\extensions\\console.zip") : "${env.WORKSPACE}",
+					        ("\\Release\\mfs-installer\\extensions\\issue.zip") : "${env.WORKSPACE}",
+						    ("\\Release\\mfs-installer\\extensions\\rs.zip") : "${env.WORKSPACE}",
+						    ("\\Release\\mfs-installer\\extensions\\ldap.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\mfs-installer\\extensions\\scheduler.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\docs\\EPOInternalSDKDocs.zip") : "${env.WORKSPACE}",
+				      		("\\Release\\mfs-installer\\extensions\\response.zip") : "${env.WORKSPACE}"
+					      ]
+		       ])
+		       
+	buildProfile.addECM([
+                //buildOverride: env.EPO_OVERRIDE,
+                project      : "AVEngine",
+                version      : "6700",
+                buildNumber  : "10077",
+                //packageNumber: "1",
+                //configType   : "Release",
+                files        : [("**"): "epo"]
+        ])  
+        
+        buildProfile.addECM(
+        [
+            project       : "RAPTORCLNT",
+            version       : "1.1.0",
+            buildNumber   : "8600",
+            packageNumber : "1",
+            files         : [
+                ("**"): "MATools"
+            ]
+        ]
+    )	       
+    
+       
+	  
+		
+		
+   
+
+      
+            println "###################################"
+         
+        }    
+       
+    }
+}

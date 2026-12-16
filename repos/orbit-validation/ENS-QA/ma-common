@@ -1,0 +1,387 @@
+#!Groovy
+/*
+ * MA Common Utils script, contains common functions
+*/
+
+void updateBeaconAndMcsFiles() {
+    List splitVersion = env.BUILDVERSION.split('\\.')
+    Map tokenReplacement = ["_MAJORVER_" : splitVersion[0], "_MINORVER_" : splitVersion[1], "_SUBMINVER_": splitVersion[2], "_BUILDNUM_" : env.ORBIT_BUILD_NUMBER, "_PRODUCT_"  : "Trellix Agent"]
+    utils.searchAndReplace([fileToReplace: "${env.WORKSPACE}/MA/include/ma/internal/version.int", replacementFile: "${env.WORKSPACE}/MA/include/ma/internal/version.ver",
+        input: tokenReplacement
+    ])
+    Map tokenReplacement2 = ["_BUILDVERSION_" : env.BUILDVERSION, "_BUILD_NUMBER_" : env.ORBIT_BUILD_NUMBER]
+    utils.searchAndReplace([fileToReplace: "${env.WORKSPACE}/MA/tools/beacon/include/c/bc/bc_strdef.h", input: tokenReplacement2])
+    utils.searchAndReplace([fileToReplace: "${env.WORKSPACE}/MA/tools/beacon/include/cxx/bc/bc_strdef.hxx", input: tokenReplacement2])
+    dir("MA/nonwinmcsfiles") {
+        sh "cp ${env.WORKSPACE}/MA/src/compat/mue/common/mue/scripts/MSA/UpdateMain.McS ."
+        sh "cp ${env.WORKSPACE}/MA/src/compat/mue/common/mue/scripts/MSA/InstallMain.McS ."
+
+        Map mcsTokenReplacement = ["_AGENT_VERSION_" : "${env.BUILDVERSION}", "_BUILD_NUMBER_" : "${env.ORBIT_BUILD_NUMBER}"]
+        utils.searchAndReplace([fileToReplace: "InstallMain.McS", replacementFile: "InstallMain.McS", input: mcsTokenReplacement])
+        utils.searchAndReplace([fileToReplace: "UpdateMain.McS", replacementFile: "UpdateMain.McS", input: mcsTokenReplacement])
+        signing.epoSign46([signType:"encrypt", fileToEncrypt: "InstallMain.McS"])
+        signing.epoSign46([signType:"encrypt", fileToEncrypt: "UpdateMain.McS"])
+    }
+}
+
+List fnSetupNWWorkspace(Map properties) {
+    List ENV_VARS = [] //Use a List to track any environment vars to be returned
+        CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath
+    log.info("Download and extract MA Tools zip file")
+    addOrbitBuild1=([
+        buildOverride: params.MATOOLS_OVERRIDE,
+        project      : "MA",
+        component    : "MATools",
+        componentVersion : '5.8.3',
+        buildNumber  : '79',
+        useExactMilestone: false,
+        files        : properties.MATOOLSPKG,
+        targetLocation : pwd() + "/ma_tools${properties.BITTYPE}"
+    ])
+    soak_common.download_artifact(addOrbitBuild1)
+    sh "tar -xvf ${pwd()}/ma_tools${properties.BITTYPE}/${properties.MATOOLSPKG} -C ${pwd()}/ma_tools${properties.BITTYPE}"
+    ENV_VARS.add("MA_TOOLS=${pwd()}/ma_tools${properties.BITTYPE}")
+
+     //if (properties.PLATFORM.equals("GENLNX32")) {
+     //    ENV_VARS.add("BOOST_BASE=${pwd()}/ma_tools/boost${properties.BITTYPE}")
+    // }
+    return ENV_VARS
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}
+
+def fnRunBuildSh(Map properties) {
+    properties.BUILDSH = "${properties.LOCALROOT}/MA/build/build.sh"
+    String setExecutePermissions = "find ${properties.LOCALROOT}/ -type f -iname \"*.sh\" -exec chmod +x {} \\;"
+    List bldCmdList = ["${setExecutePermissions} && ${properties.BUILDSH}"]
+    bldCmdList.add("-v ${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}")
+    bldCmdList.add("-c ${properties.CONFIGTYPE}")
+    bldCmdList.add("-p ${properties.UNIXPLATFORM}")
+    bldCmdList.add("-a ${properties.ARCHTYPE}")
+    bldCmdList.add("-b ${properties.BITTYPE}")
+    bldCmdList.add("-C ${properties.CRYPTO}")
+    //bldCmdList.add("-T ${properties.TOOLSET}")
+	if (properties.PLATFORM == "ARMLNX") {
+		bldCmdList.add("-T ${properties.TOOLSET}")
+	}
+    if (properties.PLATFORM == "MAC") {
+        bldCmdList.add ("-d /Volumes/CODE_SIGN10-9/${env.ORBIT_BUILD_NUMBER}-${properties.BITTYPE}")
+        utils.searchAndReplace([fileToReplace: "${properties.LOCALROOT}/MA/src/compat/mue/common/bootstrap/unix/bootstrap/English.lproj/MainMenu.xib", input: ["_AGENT_VERSION_": env.BUILDVERSION]])
+        utils.searchAndReplace([fileToReplace: "${properties.LOCALROOT}/MA/src/compat/mue/common/bootstrap/unix/bootstrap/Base.lproj/MainMenu.xib", input: ["_AGENT_VERSION_": env.BUILDVERSION]])
+        utils.searchAndReplace([fileToReplace: "${properties.LOCALROOT}/MA/build/packager/unix/dmg/ma_raw.pkgproj", input: ["_AGENT_VERSION_": env.BUILDVERSION, "_BUILD_NUMBER_": env.ORBIT_BUILD_NUMBER]])
+    }
+    bldCmdList.add(">> ${properties.LOGFILE} 2>&1")
+    String BldCmd = bldCmdList.join(" ")
+    try {
+        log.info("Compiling for ${properties.PLATFORM}")
+        simpleworkflow([
+                buildCommand:   "${BldCmd}",
+                buildLog:       "${properties.LOGFILE}",
+                errorString:    "Error occured while compilation",
+        ])
+    } catch (err) {
+        error "Compilation failed for : ${properties.PLATFORM}" + err
+    } finally {
+        archiveArtifacts("**/Compiled*.log")
+    }
+
+    List masign_files = properties.FILES_TO_MASIGN ?: []
+    dir("${properties.LOCALROOT}/MA/") {
+        if (masign_files.size() > 0) {
+            signing.MASigning([files: masign_files, certConfig: params.CERT_CONFIG])
+        }
+    }				
+    if(!utils.isNullOrEmptyString(properties.FILETOCOPY)) {
+        try {
+            dir("${properties.LOCALROOT}/${properties.PLATFORM}_artifacts") {
+                utils.silentCmd("cp ${properties.LOCALROOT}" + "/MA/build/makefiles/ma_out_dir/${properties.FILETOCOPY} ./")
+                if (!utils.isNullOrEmptyString(properties.FILETORELEASE)) {
+                    utils.silentCmd("mv ${properties.FILETOCOPY} ${properties.FILETORELEASE}")
+                }
+            }
+        } catch (err) {
+            error "build.sh artifact not found for : ${properties.PLATFORM}" + err
+        }
+    }
+}
+
+
+def fnRunMacMasignSh(Map properties) {
+    properties.BUILDSH = "${properties.LOCALROOT}/MA/build/macmasign.sh"
+    String setExecutePermissions = "find ${properties.LOCALROOT}/ -type f -iname \"*.sh\" -exec chmod +x {} \\;"
+    List bldCmdList = ["${setExecutePermissions} && ${properties.BUILDSH}"]
+    bldCmdList.add("-v ${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}")
+    bldCmdList.add("-c ${properties.CONFIGTYPE}")
+    bldCmdList.add("-p ${properties.UNIXPLATFORM}")
+    bldCmdList.add("-a ${properties.ARCHTYPE}")
+    bldCmdList.add("-b ${properties.BITTYPE}")
+    bldCmdList.add("-C ${properties.CRYPTO}")
+    bldCmdList.add("-T ${properties.TOOLSET}")
+
+    if (properties.PLATFORM == "MAC") {
+        bldCmdList.add ("-d /Volumes/CODE_SIGN10-9/${env.ORBIT_BUILD_NUMBER}-${properties.BITTYPE}")   
+    }
+    bldCmdList.add(">> MACMasign_${properties.LOGFILE} 2>&1")
+    String BldCmd = bldCmdList.join(" ")
+    try {
+        log.info("MAsign for ${properties.PLATFORM}")
+        simpleworkflow([
+                buildCommand:   "${BldCmd}",
+                buildLog:       "MACMasign_${properties.LOGFILE}",
+                errorString:    "Error occured while MA signing",
+        ])
+    } catch (err) {
+        error "signing failed for : ${properties.PLATFORM}" + err
+    } finally {
+        archiveArtifacts("**/MACMasign*.log")
+    }
+
+    List masign_files = properties.FILES_TO_MASIGN ?: []
+    dir("${properties.LOCALROOT}/MA/") {
+        if (masign_files.size() > 0) {
+            signing.MASigning([files: masign_files, certConfig: params.CERT_CONFIG])
+        }
+    }				
+    if(!utils.isNullOrEmptyString(properties.FILETOCOPY)) {
+        try {
+            dir("${properties.LOCALROOT}/${properties.PLATFORM}_artifacts") {
+                utils.silentCmd("cp ${properties.LOCALROOT}" + "/MA/build/makefiles/ma_out_dir/${properties.FILETOCOPY} ./")
+                if (!utils.isNullOrEmptyString(properties.FILETORELEASE)) {
+                    utils.silentCmd("mv ${properties.FILETOCOPY} ${properties.FILETORELEASE}")
+                }
+            }
+        } catch (err) {
+            error "macmasign.sh artifact not found for : ${properties.PLATFORM}" + err
+        }
+    }
+}
+
+
+
+
+def fnRunPackagerSh(Map properties) {
+    properties.PACKAGERSH = "${properties.LOCALROOT}/MA/build/packager/unix/ma_packager.sh"
+    List packagerCmdList = ["${properties.PACKAGERSH}"]
+    packagerCmdList.add("-v ${env.BUILDVERSION}")
+    packagerCmdList.add("-n ${env.ORBIT_BUILD_NUMBER}")
+    packagerCmdList.add("-c ${properties.CONFIGTYPE}")
+    packagerCmdList.add("-p ${properties.UNIXPLATFORM}")
+    packagerCmdList.add("-b ${properties.BITTYPE}")
+    packagerCmdList.add("-C ${properties.CRYPTO}")
+    packagerCmdList.add("-o ${properties.LOCALROOT}/MA/package")
+    packagerCmdList.add("-m ${properties.LOCALROOT}" + "/MA/nonwinmcsfiles")
+    packagerCmdList.add(">> packager_${properties.PLATFORM}.log 2>&1")
+    String pkgCmd = packagerCmdList.join(" ")
+    try {
+        utils.silentCmd(pkgCmd)
+    } catch (err) {
+        error "${properties.PLATFORM}:ma_packager.sh failed to complete: ${err} "
+    } finally {
+        archiveArtifacts("**/packager*.log")
+    }
+    try {
+        if(!utils.isNullOrEmptyString(properties.UNZFILE)) {
+            if (properties.PLATFORM.equals("MAC")) {
+                utils.silentCmd("cp ${properties.LOCALROOT}/MA/${properties.UNZFILE} ${properties.LOCALROOT}/MA/package/${properties.CONFIGTYPE}/")
+            } else {
+                 if (properties.PLATFORM.equals("GENLNX")){
+					utils.silentCmd("cp ${properties.LOCALROOT}/MA/${properties.UNZFILE} ${properties.LOCALROOT}/MA/package/32/${properties.CONFIGTYPE}/")
+				 	utils.silentCmd("cp ${properties.LOCALROOT}/MA/${properties.UNZFILE} ${properties.LOCALROOT}/MA/package/64/${properties.CONFIGTYPE}/")
+				}
+				 else{
+					utils.silentCmd("cp ${properties.LOCALROOT}/MA/${properties.UNZFILE} ${properties.LOCALROOT}/MA/package/${properties.BITTYPE}/${properties.CONFIGTYPE}/")
+				}
+            }
+        }
+    } catch (err) {
+        error "${properties.PLATFORM}:unz file could not be copied: ${err}"
+    }
+    try {
+        List masign_files = properties.FILES_TO_MASIGN ?: []
+        dir("${properties.LOCALROOT}/MA/") {
+            for (int i = 0; i < masign_files.size(); i++) {
+                String xmlFile = "${masign_files[i]}"
+                if (properties.PLATFORM.equals("MAC")) {
+                   // sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/release/"
+                   println "do nothing here"
+                } else {
+                    if (properties.PLATFORM.equals("GENLNX")) {
+						if (xmlFile.equals("build/packager/data/ma_msgbus_auth.xml")) {
+							sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/32/release/ma_msgbus_auth.xml"
+						}
+						else {
+							sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/64/release/ma_msgbus_auth.xml"
+						}
+						if (xmlFile.equals("build/packager/unix/data/arm64_artifacts/ma_msgbus_auth_arm64_beacon.xml")) {
+							sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/64/release/ma_msgbus_auth_arm64_beacon.xml"
+						}
+					}
+					else {
+						sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/${properties.BITTYPE}/release/"
+					}
+                }
+                String sigFile = xmlFile.replaceAll(/\.xml/, ".sig")
+                if (properties.PLATFORM.equals("MAC")) {
+                   // sh "cp ${sigFile} ${properties.LOCALROOT}/MA/package/release/"
+                   println "do nothing here"
+                } else {
+					if (properties.PLATFORM.equals("GENLNX")) {
+						if (sigFile.equals("build/packager/data/ma_msgbus_auth.sig")){
+							sh "cp ${sigFile} ${properties.LOCALROOT}/MA/package/32/release/ma_msgbus_auth.sig"
+						}
+						else {
+							sh "cp ${sigFile} ${properties.LOCALROOT}/MA/package/64/release/ma_msgbus_auth.sig"
+						}
+					}
+					else {
+						sh "cp ${sigFile} ${properties.LOCALROOT}/MA/package/${properties.BITTYPE}/release/"
+					}
+                }
+            }
+        }
+    } catch(err){
+        error "${properties.PLATFORM}: could not copy ma sign files: ${err} "
+    }
+    try {
+        dir("${properties.LOCALROOT}/${properties.PLATFORM}_artifacts") {
+            utils.silentCmd("cp -r ${properties.LOCALROOT}/MA/package/* ./")
+        }
+    } catch (err) {
+        error "${properties.PLATFORM}: could not copy package folder: ${err} "
+    }
+}
+
+def fnRunMACPackagerSh(Map properties) {
+    properties.PACKAGERSH = "${properties.LOCALROOT}/MA/build/packager/unix/mac_packager.sh"
+    List packagerCmdList = ["${properties.PACKAGERSH}"]
+    packagerCmdList.add("-v ${env.BUILDVERSION}")
+    packagerCmdList.add("-n ${env.ORBIT_BUILD_NUMBER}")
+    packagerCmdList.add("-c ${properties.CONFIGTYPE}")
+    packagerCmdList.add("-p ${properties.UNIXPLATFORM}")
+    packagerCmdList.add("-b ${properties.BITTYPE}")
+    packagerCmdList.add("-C ${properties.CRYPTO}")
+    packagerCmdList.add("-o ${properties.LOCALROOT}/MA/package")
+    packagerCmdList.add("-m ${properties.LOCALROOT}" + "/MA/nonwinmcsfiles")
+    packagerCmdList.add(">> packager_${properties.PLATFORM}.log 2>&1")
+    String pkgCmd = packagerCmdList.join(" ")
+    try {
+        utils.silentCmd(pkgCmd)
+        
+    } catch (err) {
+        error "${properties.PLATFORM}:ma_packager.sh failed to complete: ${err} "
+    } finally {
+        archiveArtifacts("**/packager*.log")
+    }
+    try {
+        println "sign ma pkg"
+        if (properties.PLATFORM.equals("MAC")) {
+                    
+                     dir("${properties.LOCALROOT}/MA/package/release/pkg_sign_files/sign_out/"){
+                          sh "ls -la ${properties.LOCALROOT}/MA/package/release/pkg_sign_files/sign_out/"
+                           def filepath = ["ma.pkg"]
+                          //  pypeline.signing("fireeye","mac_osx_pkg_sign",filepath)
+                            signing([
+                                    type: 'mac_osx_pkg_sign',
+                                    configuration: 'CURRENT',
+                                    customCert: 'fireeye',
+                                    files: filepath
+                                 ])
+
+                            utils.silentCmdWithStatus("cp -rvf ${properties.LOCALROOT}/MA/package/release/pkg_sign_files/sign_out/ma.pkg ${properties.LOCALROOT}/MA/package/release/cma_raw.pkg")
+                    }
+                    dir("${properties.LOCALROOT}/MA/package/release") {
+                         println "sign verification"
+                         sh "pkgutil --check-signature ${properties.LOCALROOT}/MA/package/release/cma_raw.pkg"
+                    }
+
+                     dir("${properties.LOCALROOT}/MA/package/release/pkg_sign_files_dist/sign_out/"){
+                          sh "ls -la ${properties.LOCALROOT}/MA/package/release/pkg_sign_files_dist/sign_out/"
+                            def filepath = ["ma.pkg"]
+                           // pypeline.signing("fireeye","mac_osx_pkg_sign",filepath)
+                              signing([
+                                    type: 'mac_osx_pkg_sign',
+                                    configuration: 'CURRENT',
+                                    customCert: 'fireeye',
+                                    files: filepath
+                                 ])
+                                 
+                            utils.silentCmdWithStatus("cp -rvf ${properties.LOCALROOT}/MA/package/release/pkg_sign_files_dist/sign_out/ma.pkg ${properties.LOCALROOT}/MA/package/release/ma.pkg")
+                    }
+                    dir("${properties.LOCALROOT}/MA/package/release") {
+                         println "sign verification"
+                         sh "pkgutil --check-signature ${properties.LOCALROOT}/MA/package/release/ma.pkg"
+                    }
+                }
+    }
+    catch (err) {
+        error "${properties.PLATFORM}: could not sign ma.pkg ${err} "
+    }
+    
+    try {
+        dir("${properties.LOCALROOT}/${properties.PLATFORM}_artifacts") {
+            utils.silentCmd("cp -r ${properties.LOCALROOT}/MA/package/* ./")
+        }
+    } catch (err) {
+        error "${properties.PLATFORM}: could not copy package folder: ${err} "
+    }
+}
+
+
+def fnRunMACDmgPackagerSh(Map properties) {
+    properties.PACKAGERSH = "${properties.LOCALROOT}/MA/build/packager/unix/dmgmac_packager.sh"
+    List packagerCmdList = ["${properties.PACKAGERSH}"]
+    packagerCmdList.add("-v ${env.BUILDVERSION}")
+    packagerCmdList.add("-n ${env.ORBIT_BUILD_NUMBER}")
+    packagerCmdList.add("-c ${properties.CONFIGTYPE}")
+    packagerCmdList.add("-p ${properties.UNIXPLATFORM}")
+    packagerCmdList.add("-b ${properties.BITTYPE}")
+    packagerCmdList.add("-C ${properties.CRYPTO}")
+    packagerCmdList.add("-o ${properties.LOCALROOT}/MA/package")
+    packagerCmdList.add("-m ${properties.LOCALROOT}" + "/MA/nonwinmcsfiles")
+    packagerCmdList.add(">> packager_${properties.PLATFORM}.log 2>&1")
+    String pkgCmd = packagerCmdList.join(" ")
+    try {
+        utils.silentCmd(pkgCmd)
+        
+    } catch (err) {
+        error "${properties.PLATFORM}:dmgmac_packager.sh failed to complete: ${err} "
+    } finally {
+        archiveArtifacts("**/packager*.log")
+    } 
+    try {
+        List masign_files = properties.FILES_TO_MASIGN ?: []
+        dir("${properties.LOCALROOT}/MA/") {
+            for (int i = 0; i < masign_files.size(); i++) {
+                String xmlFile = "${masign_files[i]}"
+                if (properties.PLATFORM.equals("MAC")) {
+                    sh "cp ${xmlFile} ${properties.LOCALROOT}/MA/package/release/"
+                } 
+                String sigFile = xmlFile.replaceAll(/\.xml/, ".sig")
+                if (properties.PLATFORM.equals("MAC")) {
+                    sh "cp ${sigFile} ${properties.LOCALROOT}/MA/package/release/"
+                } 
+            }
+        }
+    } catch(err){
+        error "${properties.PLATFORM}: could not copy ma sign files: ${err} "
+    }
+     try {
+        dir("${properties.LOCALROOT}/${properties.PLATFORM}_artifacts") {
+            utils.silentCmd("cp -r ${properties.LOCALROOT}/MA/package/* ./")
+        }
+    } catch (err) {
+        error "${properties.PLATFORM}: could not copy package folder: ${err} "
+    }
+}
+
+
+return this;

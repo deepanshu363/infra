@@ -1,0 +1,129 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+env.BUILDVERSION = "1.0.0"
+properties([
+        parameters([
+                choice(
+                    choices: ["develop"],
+                        description: 'Git branch for building all components',
+                        name: 'gitBranch'
+                ),
+                string( defaultValue: '',
+                        description: 'Git SHA of Branch for building all components',
+                        name: 'gitSHA'
+                ),	
+                booleanParam	(
+                        defaultValue	: false, 
+                        description	: 'Trigger EPO Package Job(Any 1 packaging Job)', 
+                        name		: "triggerEPOPackage"
+                ),
+                booleanParam	(
+                        defaultValue	: false, 
+                        description	: 'Trigger EPO Package Job', 
+                        name		: "triggerMFSPackage(Any 1 packaging Job)"
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+buildnode("mlos3_latest") {
+
+    String mfsJobPath = "your MFS job path"
+	String epoJobPath="epo job path"
+
+    prebuild() {
+        if(utils.isNullOrEmptyString(gitSHA))
+        {
+            gitSHA = params.gitBranch
+        }
+        log.info("Using GIT branch : " + branch + " with GIT SHA : "+gitSHA+" for sub-builds and checkout")
+       
+    }
+
+    if(params.triggerEPOPackage){
+        stage("Sequence EPOPackage", [time: 2, unit:'HOURS']){        
+        String epoPackageStatus=""
+        try {
+            parallel(
+                'EPOPackage': {
+                    def buildDetails = build job: epoJobPath,
+                            wait: true,
+                            parameters: [						
+                                    string(name: 'gitSHA', value: gitSHA),
+                                    string(name: 'HOSTCOMMON_TO_CONSUME',       value: "$hostCommonBuildVersionComma"),
+                                    string(name: 'HostAV_TO_CONSUME',           value: "$hostAvBuildVersionComma"),
+                                    string(name: 'HostAV_Extension_TO_CONSUME', value: "$amExtensionBuildVersion"),
+                                    string(name: 'HostFW_TO_CONSUME', value: "$hostFwBuildVersion"),
+                                    string(name: 'HostFW_Extension_TO_CONSUME', value: "$fwExtensionBuildVersion"),
+                                    string(name: 'HostWP_TO_CONSUME', value: "$saeBuildVersion"),
+                                    string(name: 'HostWP_Extension_TO_CONSUME', value: "$wpExtensionBuildVersion"),
+                                    string(name: 'HostATP_TO_CONSUME', value: "$hostAtpBuildVersion"),
+                                    string(name: 'HostATP_Extension_TO_CONSUME', value: "$atpExtensionBuildVersion"),
+                                    string(name: 'ADR_Extension_TO_CONSUME', value: "$adrExtensionBuildVersion"),
+                                    string(name: 'GS_Extension_TO_CONSUME', value: "$gseExtensionBuildVersion"),
+                                    string(name: 'buildVersion', value: "${env.BUILDVERSION}"),
+                                    string(name: 'buildNodeLabel', value: "${params.buildNodeLabelEP}"),
+                                    booleanParam(name: "BULLSEYE_BUILD",value: bullseye_buildparam),
+                                    booleanParam(name: "COVERITY_BUILD",value: params.COVERITY_BUILD),
+                            ]
+                    epoPackageStatus = buildDetails.displayName
+                },
+            failFast: false)
+            if (utils.isNullOrEmptyString(epoPackageStatus)) {
+                error "ERROR : EPOPackage failed to compile."
+            }
+        } catch (err) {
+            error("EPOPackage Job Failed : " + err.properties)
+        }
+	}
+    }
+
+   if(params.triggerMFSPackage){
+        stage("Sequence MFSPackage", [time: 2, unit:'HOURS']){        
+        String mfsPackageStatus=""
+        try {
+            parallel(
+                'MFSPackage': {
+                    def buildDetails = build job: mfsJobPath,
+                            wait: true,
+                            parameters: [						
+                                    string(name: 'gitSHA', value: gitSHA),
+                                    string(name: 'HOSTCOMMON_TO_CONSUME',       value: "$hostCommonBuildVersionComma"),
+                                    string(name: 'HostAV_TO_CONSUME',           value: "$hostAvBuildVersionComma"),
+                                    string(name: 'HostAV_Extension_TO_CONSUME', value: "$amExtensionBuildVersion"),
+                                    string(name: 'HostFW_TO_CONSUME', value: "$hostFwBuildVersion"),
+                                    string(name: 'HostFW_Extension_TO_CONSUME', value: "$fwExtensionBuildVersion"),
+                                    string(name: 'HostWP_TO_CONSUME', value: "$saeBuildVersion"),
+                                    string(name: 'HostWP_Extension_TO_CONSUME', value: "$wpExtensionBuildVersion"),
+                                    string(name: 'HostATP_TO_CONSUME', value: "$hostAtpBuildVersion"),
+                                    string(name: 'HostATP_Extension_TO_CONSUME', value: "$atpExtensionBuildVersion"),
+                                    string(name: 'ADR_Extension_TO_CONSUME', value: "$adrExtensionBuildVersion"),
+                                    string(name: 'GS_Extension_TO_CONSUME', value: "$gseExtensionBuildVersion"),
+                                    string(name: 'buildVersion', value: "${env.BUILDVERSION}"),
+                                    string(name: 'buildNodeLabel', value: "${params.buildNodeLabelEP}"),
+                                    booleanParam(name: "BULLSEYE_BUILD",value: bullseye_buildparam),
+                                    booleanParam(name: "COVERITY_BUILD",value: params.COVERITY_BUILD),
+                            ]
+                    mfsPackageStatus = buildDetails.displayName
+                },
+            failFast: false)
+            if (utils.isNullOrEmptyString(mfsPackageStatus)) {
+                error "ERROR : MFSPackage failed to compile."
+            }
+        } catch (err) {
+            error("MFSPackage Job Failed : " + err.properties)
+        }
+	}
+    } 
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        log.info("Executing closure inside of delivery().")
+    }
+}

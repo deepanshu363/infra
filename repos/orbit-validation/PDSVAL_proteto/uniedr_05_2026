@@ -1,0 +1,368 @@
+#!Groovy
+
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION                    = '50.3.0'
+env.REPO_NAME                       = 'XClientInstaller'
+env.ORBIT_JOB_TYPE                  = 'BuildAndPackage'
+env.DEBUGLEVEL                      = '4'
+
+library(
+    identifier: 'UEDRBuildLib@main',
+    retriever: modernSCM(
+        $class: 'GitSCMSource',
+        credentialsId: 'git_trellix_cred',
+        id: '8856466c-6306-4ca2-aa7f-71598f66b389',
+        remote: 'https://github.trellix.com/unified-agent/UEDRBuildLib.git',
+    )
+)
+
+// Job properties
+properties(
+    [
+        parameters([
+            choice(choices            : 'RelWithDebInfo\nDebug',
+                    description       : 'Choose debug or relwithdebinfo build',
+                    name              : 'BUILD_TYPE'),
+            string(defaultValue       : 'UnifiedAgent',
+                    description       : 'Conan package user',
+                    name              : 'CONAN_USER_NAME'),
+            string(defaultValue       : 'anurag.pattanayak@trellix.com',
+                    description       : 'Enter an email address to receive a notification if there is a build failure',
+                    name              : 'SEND_EMAIL'),
+            string(defaultValue       : '',
+                    description       : 'Build Comment (250 char limit): \n e.g. the reason for the build',
+                    name              : 'BUILD_COMMENT'),
+        ])
+    ]
+)
+
+// Job notifications email address (comma seperated)
+env.EMAIL_DL                            = params.SEND_EMAIL
+env.EMAIL_ON_STARTED                    = false
+env.EMAIL_ONLY_ON_FAILURE               = true
+env.CAUSECHAIN_ENABLED                  = true
+env.KickOffComment                      = params.BUILD_COMMENT
+
+/* *************************************************************************************************
+     ORBIT Job Steps
+     1. Set up job variables
+     2. Prebuild stage [MANDATORY]
+     3. Compile stage
+     4. Prepackage stage
+     5. Testing stage
+     5. Packaging stage
+     6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+buildnode('w2k16-unifiedendpoint-orbit') {
+    // Make Orbit global variables available
+    global()
+
+    // Prepare git repo info for PR builds
+    String gitOrg = env.CHANGE_FORK ?: 'unified-agent'
+    String gitBranch = env.CHANGE_BRANCH ?: env.BRANCH_NAME
+    String gitSHA = ''
+    echo 'branch name is :' + env.BRANCH_NAME
+    
+    env.BUILD_TYPE                      = params.BUILD_TYPE
+
+    String buildNumber                  = params.BUILD_NUMBER_OVERRIDE ?: env.ORBIT_BUILD_NUMBER_ONLY
+    env.BUILD_NUMBER_VERSION            = buildNumber
+    println buildNumber
+
+    env.BUILD_NODE_ID                   = utils.getBuildNodeID()
+
+    //parse the buildversion number, getting major, minor and subminor version numbers
+    parseVersion(env.BUILDVERSION)
+
+    echo 'env - ORBIT BUILD NUMBER ONLY : ' + env.ORBIT_BUILD_NUMBER_ONLY
+
+    def List ENV_VARS = []
+    ENV_VARS.add("JAVA_HOME=C:\\tools\\java\\8")
+    ENV_VARS.add('CMAKE_PATH=E:\\Tools\\cmake-3.25.3')
+    ENV_VARS.add('SEVENZIP_PATH=E:\\Tools\\7-Zip')
+    ENV_VARS.add('VCINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC')
+    ENV_VARS.add('EPO_PATH=E:\\Tools\\eposign46')
+    ENV_VARS.add('VC_PATH=C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC')
+    ENV_VARS.add('HTTP_PROXY=http://proxy.ess.gslb.entsec.com:9090')
+    ENV_VARS.add('HTTPS_PROXY=http://proxy.ess.gslb.entsec.com:9090')
+    ENV_VARS.add('https_proxy=http://proxy.ess.gslb.entsec.com:9090')
+    ENV_VARS.add('http_proxy=http://proxy.ess.gslb.entsec.com:9090')
+    ENV_VARS.add('CONAN_EXE=C:\\uvenv\\Scripts\\conan.exe')
+    env.PATH = env.PATH + ';C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\Common7\\IDE;'
+
+    env.SOURCE_DIR      = env.WORKSPACE + '\\source'
+    env.BUILD_DIR       = env.WORKSPACE + '\\build'
+    env.CONANFILE_DIR   = env.SOURCE_DIR
+
+    // Conan-specific variables
+    env.CONAN_EXE            = 'C:\\uvenv\\Scripts\\conan.exe'
+    env.CONAN_PACKAGE_NAME   = 'XClientInstaller'
+    env.CONAN_CHANNEL        = 'production'
+    env.CONAN_REMOTE         = 'unified-conan-dev-local'
+    env.PROFILE_STRING       = "Windows-x86_64-${env.BUILD_TYPE}"
+    env.USER_CHANNEL_STRING  = "${params.CONAN_USER_NAME}/${env.CONAN_CHANNEL}"
+    env.PACKAGE_REFERENCE    = "${env.CONAN_PACKAGE_NAME}/${env.BUILDVERSION}@${env.USER_CHANNEL_STRING}"
+    env.GITHUB_CONTEXT       = "${env.CONAN_PACKAGE_NAME} ${env.PROFILE_STRING} Build"
+    
+    //Ant variables
+    String WIN_ANT_DIR       = "E:\\Tools\\ant-1.9.6_with_contrib\\bin\\Ant.bat"
+    String BUILD_PARAMETERS  = " -DeCMBuild=true -Dforce=true -DbuildNumber=" + buildNumber + " -Dbuild.number=" + buildNumber + " -DbuildType=" + "${env.BUILD_TYPE}"
+    def ant_build_xc_utility = WIN_ANT_DIR + " build_xc-utility" + BUILD_PARAMETERS
+
+    /*
+    * **********************************************************************************************
+         PREBUILD STAGE
+         1. Checkout source code
+       *********************************************************************************************
+    */
+
+    prebuild {
+        log.info('INFO: Start prebuild().')
+
+        log.info('INFO: Checkout source code - XClientInstaller')
+        gitSHA = buildProfile.addGIT(
+            [
+                instance                : 'trellix',
+                project                 : "/${gitOrg}/XClientInstaller",
+                branch                  : gitBranch,
+                target                  : 'source'
+            ]
+        )
+        updateGitHubStatus([
+                    state   : 'pending',
+                    desc    : 'Starting build...',
+                    context : env.GITHUB_CONTEXT,
+                    gitSHA  : gitSHA])
+
+        withEnv(ENV_VARS)
+        {
+            log.info('INFO: Creating build directory')
+            bat "md ${env.BUILD_DIR}"
+
+            if (conanSetup()) {
+                updateGitHubStatus([
+                    state: 'failure',
+                    desc: 'Failed to install Conan profile or log into Artifactory',
+                    context: env.GITHUB_CONTEXT,
+                    gitRepo: env.REPO_NAME,
+                    gitSHA: gitSHA])
+                error('Failed to set up Conan!')
+            }
+        }
+    }
+
+    /*
+    * **********************************************************************************************
+         COMPILE STAGE
+         Run the following if the Job Type == "BuildAndPackage"
+         1. Update version.ver
+         2. Run Standard/Coverity/Bullseye builds in parallel
+       *********************************************************************************************
+    */
+    compile {
+        log.info('INFO: Start Compile - Build XClientInstaller')
+        updateGitHubStatus([
+                    state   : 'pending',
+                    desc    : 'Building...',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+
+        withEnv(ENV_VARS)
+        {
+            echo "PATH: ${env.PATH}"
+            echo "ENV_VARS: ${env.ENV_VARS}"
+            echo "SOURCE_DIR: ${env.SOURCE_DIR}"
+
+            log.echo('Running Conan install...')
+            dir(env.BUILD_DIR) {
+                if (conanInstall()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : 'Failed to install dependencies',
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error('Failed to install dependencies!')
+                }
+            }
+
+            log.echo('Linking Conan packages in Orbit')
+            try {
+                parseConanPackageInfo("${env.WORKSPACE}/conan_install.json", buildProfile)
+            }
+            catch (err) {
+                // Note the error in the logs, but do not fail the build for this
+                log.error("Failed to link packages: ${err}")
+            }
+
+            log.echo('Running Conan build...')
+            dir(env.BUILD_DIR) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'orbit_radar_cred',
+                        usernameVariable: 'UNUSED',
+                        passwordVariable: 'RADAR_TOKEN',
+                    ),
+                    usernamePassword(
+                        credentialsId: 'trellix_signing_server',
+                        usernameVariable: 'SIGNING_SERVER_USER',
+                        passwordVariable: 'SIGNING_SERVER_PASS',
+                    ),
+                    usernamePassword(
+                        credentialsId: 'signing_service_credential',
+                        usernameVariable: 'SIGNING_SERVICE_USERNAME',
+                        passwordVariable: 'SIGNING_SERVICE_PASSWORD',
+                    ),
+                ]) {
+                    if(conanBuild()) {
+                        updateGitHubStatus([
+                            state   : 'failure',
+                            desc    : "Failed to build ${env.CONAN_PACKAGE_NAME}",
+                            context : env.GITHUB_CONTEXT,
+                            gitRepo : env.REPO_NAME,
+                            gitSHA  : gitSHA])
+                        error('Failed to build!')
+                    }
+                }
+            }
+
+            if (generateMetadataFile('XINST', env.REPO_NAME, gitOrg, gitSHA, buildProfile)) {
+                log.error('Error: Failed to generate bill of materials file')
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to generate bill of materials',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+            }
+
+            log.info('INFO: END compile().')
+        }
+    }
+
+    /*
+       *********************************************************************************************
+         PACKAGING STAGE
+         1. Create any remaining zip files
+         2. Stash the required build artifacts for upload to Artifactory
+       *********************************************************************************************
+    */
+    packaging {
+        withEnv(ENV_VARS)
+        {
+            // Set up artifacts to upload to Artifactory in Delivery stage
+            log.info('INFO: Package any remaining artifacts required here')
+            dir(env.BUILD_DIR + '\\install')
+            {
+                buildProfile.stashForUpload([includes : '**'])
+            }
+            dir(env.WORKSPACE)
+            {
+                buildProfile.stashForUpload([includes : 'conan_install.json'])
+            }
+            dir(env.BUILD_DIR)
+            {
+                symsZip = "XClientDebugSymbols_WIN_${env.BUILDVERSION}.${buildNumber}.zip"
+                ziputils.createZip([
+                    fileName : symsZip,
+                    input: 'symbols'
+                ])
+                buildProfile.stashForUpload([includes : symsZip])
+                buildProfile.stashForUpload([includes : 'XClientInstaller*.json'])
+            }
+            
+            dir(env.BUILD_DIR + "\\test_client")
+            {
+                buildProfile.stashForUpload([includes : '*.zip'])
+            }
+
+            dir(env.BUILD_DIR + '\\bin')
+            {
+                artifacts_zip = "BuildArtifacts_${env.BUILDVERSION}.${buildNumber}.zip"
+                ziputils.createZip([
+                        fileName : "BuildArtifacts_${env.BUILDVERSION}.${buildNumber}.zip",
+                        input: '.'
+                    ])
+
+                buildProfile.stashForUpload([includes : artifacts_zip])
+            }
+
+            // Create ePO package for installer
+            try {
+                bat "mkdir ${env.SOURCE_DIR}\\ePO_Package"
+                bat "copy /Y ${env.SOURCE_DIR}\\package\\win\\PkgCatalog.xml ${env.SOURCE_DIR}\\ePO_Package"
+                bat "copy /Y ${env.SOURCE_DIR}\\package\\win\\XClientDet.McS ${env.SOURCE_DIR}\\ePO_Package"
+                bat "copy /Y ${env.SOURCE_DIR}\\package\\win\\XClientInst.McS ${env.SOURCE_DIR}\\ePO_Package"
+                bat "copy /Y ${env.BUILD_DIR}\\install\\xclient*.msi ${env.SOURCE_DIR}\\ePO_Package"
+
+                dir(env.SOURCE_DIR + '\\ePO_Package')
+                {
+                    String epo_package_zip = "Trellix_Windows_ePO_client_installer_${env.BUILDVERSION}.${buildNumber}.zip"
+
+                    bat 'dir'
+                    println 'DEBUG: producing ePOSign46'
+
+                    for (each in bat(script: '@dir /b *.mcs', returnStdout: true).tokenize('\n')) {
+                        println 'ePOSign46 Encrypting ' + each
+                        signing.epoSign46(
+                            [
+                                signType    : 'encrypt',
+                                fileToEncrypt: each
+                            ]
+                        )
+                    }
+
+                    signing.epoSign46(
+                        [
+                            signType        : 'autopackage',
+                            fileToEncrypt   : '.mcs',
+                            xmlName         : 'PkgCatalog.xml'
+                        ]
+                    )
+                    println 'INFO: Finishing ePOSign46Signed'
+                    bat 'dir'
+
+                    ziputils.createZip([
+                        fileName : epo_package_zip,
+                        input: '.'
+                    ])
+
+                    buildProfile.stashForUpload([includes : epo_package_zip])
+                }
+            }
+            catch (err) {
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to create ePO package',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('ERROR: Failed to create ePO package')
+            }
+        }
+    }
+
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+    delivery {
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+
+        updateGitHubStatus([
+            state   : 'success',
+            desc    : 'Orbit build is complete',
+            context : env.GITHUB_CONTEXT,
+            gitRepo : env.REPO_NAME,
+            gitSHA  : gitSHA])
+    }
+}

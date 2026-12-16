@@ -1,0 +1,169 @@
+#!Groovy
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true
+env.BUILDVERSION = "5.1.1"
+env.DEBUGLEVEL = 4
+env.CAUSECHAIN_ENABLED = false
+env.skipECM = true
+env.ORBIT_BUILD_TYPE = "BUILD"
+env.EMAIL_ONLY_ON_FAILURE = true
+
+Boolean shaSet = false
+def sha
+def name
+int version
+// This data is POST'ed back to the specified branch on GitHub
+def notifyMap = [
+    account      : 'trellix-utilities',
+    credentialsId: "github_trellix_cred",
+    gitApiUrl    : 'https://github.trellix.com/api/v3/',
+    repo         : 'pipeline-common',
+    status       : 'PENDING',
+    targetUrl    : Jenkins.instance.getItemByFullName(env.JOB_NAME).getAbsoluteUrl() + env.BUILD_NUMBER
+]
+
+properties(
+    [
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobRestrictionProperty'],
+        parameters(
+            [
+                string(
+                    defaultValue: 'w2k16-latest',
+                    description: 'Project Build Node Label',
+                    name: 'projNodeLabel'
+                ),
+                string(
+                    defaultValue: '2015',
+                    description: 'Version of Visual Studio to compile with. e.g 2015, 2017 etc',
+                    name: 'vs_version'
+                ),
+                string(
+                    defaultValue: 'Professional',
+                    description: 'Edition of Visual Studio. Applies only to 2017 and newer',
+                    name: 'vs_edition'
+                ),
+                string(
+                    defaultValue: '',
+                    description: 'Commit hash',
+                    name: 'sha',
+                ),
+                string(
+                    defaultValue: '',
+                    description: 'Branch being tested',
+                    name: 'branch',
+                ),
+                string(
+                    defaultValue: '',
+                    description: 'Job name',
+                    name: 'name',
+                )
+            ]
+        ),
+        pipelineTriggers([])
+    ]
+)
+
+
+buildnode(params.projNodeLabel) {
+    try {
+        global()
+        version = params.vs_version.toInteger() ?: 2015
+        String vs_edition = params.vs_edition
+
+        prebuild() {
+            String buildDescription = currentBuild.description +
+                "\nNode: " + params.projNodeLabel +
+                "\nVS Version: ${version} ${vs_edition}"
+
+            if (
+            params.sha &&
+                params.name &&
+                params.vs_version
+            )
+            {
+                sha = params.sha
+                name = params.name
+
+                // Add the new hash to the notify map for GitHub
+                notifyMap += [
+                    sha        : sha,
+                    context    : "Windows HW on ${params.projNodeLabel} Visual Studio ${version}",
+                    description: parseName(name)
+                ]
+
+                echo 'INFO: githubNotify Pending: ' + notifyMap.entrySet()
+                githubNotify notifyMap
+
+                // Set the distribution name in the build description
+                buildDescription += "\n${params.branch} >> ${params.sha.substring(0, 8)}"
+
+                shaSet = true
+            }
+            currentBuild.description = "${buildDescription}"
+
+
+            buildProfile.addGIT([
+                instance : "trellix",
+                project: "/trellix-utilities/secret-cm.git",
+                branch : "2f5abcf34a8f6d193d02b9562c36a31786fa3cfc", // contains required VS project configs
+            ])
+        }
+
+        compile() {
+            // Compile source code and generate required artifacts
+            log.info("Testing from inside of compile().")
+
+            // Run Bullseye and Coverity analysis in parallel to the standard build
+            visualstudio([
+                version     : "${version}",
+                solutionFile: pwd() + "\\Windows\\VS${version}.sln",
+                targets     : "RELEASE|Win32",
+                enableQwietAI:true,
+                logName     : "helloWorld_windows.log",
+                vsEdition   : vs_edition,
+                language    : "csharp",
+                pathToCode  :env.WORKSPACE
+            ])
+        }
+
+        prepackage() {
+            // Tasks prior to packaging and delivery e.g. signing files
+            log.info("Testing from inside of prepackage().")
+
+            String version_name = version >= 2017 ? '-2017' : ''
+            def filesToSign = ["Windows\\Release\\SecretCMProject${version_name}.exe"]
+
+        }
+
+        packaging() {
+            // Package artifacts for consumption or release
+            log.info("Testing from inside of packaging().")
+
+            ziputils.createZip([
+                fileName: "Windows\\Release\\output.zip",
+                input   : "Windows\\Release\\*"
+            ])
+        }
+
+        delivery() {
+            log.info("Testing from inside of delivery().")
+        }
+    }
+    finally {
+        if (shaSet) {
+            notifyMap.status = currentBuild.currentResult
+            echo 'INFO: githubNotify Result: ' + notifyMap.entrySet()
+            githubNotify notifyMap
+        }
+    }
+}
+
+def static parseName(String name) {
+    String parsedName = ""
+    name.tokenize("_").each {
+        parsedName += it + " "
+    }
+
+    return parsedName
+}

@@ -1,0 +1,69 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+        buildProfile.addECM(
+    project: 'BoostLFU',
+    buildNumber: '222',
+    version: '1.4.8',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'BoostLFU',
+    buildNumber: '222',
+    version: '1.4.8',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'MA',
+    buildNumber: '550',
+    packageNumber: '1',
+    version: '5.0.6',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'VSCORE',
+    buildNumber: '601',
+    packageNumber: '12',
+    version: '15.7.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '2428',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'McTray',
+    buildNumber: '615',
+    packageNumber: '2',
+    version: '2.2.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '3335',
+    version: '5.10.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

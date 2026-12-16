@@ -1,0 +1,513 @@
+// Create an Orbit build object
+// This is mandatory
+buildProfile = new org.mcafee.orbitbuild()
+
+// Global Jenkins variables
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+env.BUILDVERSION = "12.1.0"
+
+// Log debug level (in decresing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+env.DEBUGLEVEL = "4"
+
+env.CAUSECHAIN_ENABLED = 'true'
+
+// Job notifications email address (comma seperated)
+//env.EMAIL_DL = "shashikirankr_holla@mcafee.com,surya_palaniappan@mcafee.com"
+
+// Send notification email only when Job fails
+env.EMAIL_ONLY_ON_FAILURE = false
+
+// Bugzilla information
+// See https://confluence-lvs.prod.mcafee.com/display/ORBIT/How+to+include+Bugzilla+in+jenkinsfile
+env.BugTrackingProductName    = ""
+env.BugTrackingProductVersion = ""
+env.BugTrackingComponents     = ""
+def branchOverride    = "Source branch to use instead of trunk e.g. branch_name for "
+// Job properties
+properties(
+        [
+                // Job parameters
+                parameters(
+                        [
+                                choice(
+                                        choices: ['release', 'debug'].join("\n"),
+                                        description: 'Configuration ?',
+                                        name: 'configType'
+                                ),
+
+                                choice(
+                                        choices    : "REGULAR\nCUSTOM\n",
+                                        description: "Select the type of dats you want to consume: Regular or Custom",
+                                        name       : "BUILD_TYPE"
+                                ),
+
+                                // Stinger branch Override
+                                string(
+                                        defaultValue: "master",
+                                        description : branchOverride+ "Stinger ",
+                                        name        : "STINGER_BRANCH_OVERRIDE"
+                                ),
+                                // Release Build
+                                booleanParam(
+                                        defaultValue: true,
+                                        description : "Create a Release Build",
+                                        name        : "RELEASE_BUILD"
+                                ),
+
+                                // Coverity Build
+                                booleanParam(
+                                        defaultValue: false,
+                                        description : "Create a Coverity Build",
+                                        name        : "COVERITY_BUILD"
+                                ),
+
+                                // Bullseye Build
+                                booleanParam(
+                                        defaultValue: false,
+                                        description : "Create a Bullseye Build",
+                                        name        : "BULLSEYE_BUILD"
+                                ),
+
+                                // Build Node
+                                string(
+                                        defaultValue: "w2k8-latest",
+                                        description : "Orbit Build Node Label. Change this value to fix builds to run on a specific build node",
+                                        name        : "buildNodeLabel"
+                                ),
+                        ]
+                ),
+        ]
+)
+
+/* *************************************************************************************************
+     ORBIT Job Steps
+     1. Set up job variables
+     2. Prebuild stage [MANDATORY]
+     3. Compile stage
+     4. Prepackage stage
+     5. Packaging stage
+     6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+buildnode(params.buildNodeLabel)
+        {
+            // Make Orbit global variables available
+            global()
+            // Job variables
+            def job = [:]
+
+            // Split build version numbers
+            def version = env.BUILDVERSION.split("\\.")
+            def buildRoot = env.WORKSPACE
+            // Job Version: Major.Minor.Patch
+            job.PROJECT_MAJORVERSION = version[0]
+            job.PROJECT_MINORVERSION = version[1]
+            job.PROJECT_PATCHVERSION = version[2]
+
+            /*
+            * **********************************************************************************************
+                 PREBUILD STAGE
+                 1. Add this job's build artifacts to consume if Job Type == "Package"
+                 2. Add eCM dependencies
+                 3. Add SVN dependencies
+                 4. Unzip dependencies
+               *********************************************************************************************
+            */
+            prebuild()
+                    {
+                        // Pull project source from GitHub
+                        buildProfile.addGIT([
+                                project: "/trellix-products/Stinger",
+                                branch : "d3b5fdf6b1c133dffd17b38d411f27de07555927",
+                                instance:"trellix"
+                        ])
+
+                        def DAT_RP_PATH = buildRoot + "\\DAT_RP"
+                        def return_status = utils.silentCmdWithStatus("mkdir " + DAT_RP_PATH)
+                        if(return_status != 0)
+                        {
+                            println("Directory creation for DATS and RP failed");
+                        }
+                        else
+                        {
+                            println("Directory creation for DATS and RP successfully");
+                        }
+                        //Pull required file from Stinger_Files project
+                        buildProfile.addGIT([
+                                project: "/mcafee/Stinger_Files",
+                                branch : "release_branch",
+                                server : "ssh://git@github-lvs.corpzone.internalzone.com" ,
+                                target : DAT_RP_PATH
+                        ])
+
+                        // Copying Regular or Custom DATS based on the user selection
+                        if(params.BUILD_TYPE == "REGULAR")
+                        {
+                            utils.runRobocopy(
+                                    [
+                                            src         : DAT_RP_PATH + "\\Regular_DATS",
+                                            dest        : buildRoot + "\\dats",
+                                            file        : "*.dat",
+                                            flags       : "/mt /R:5 /W:60 /v /s",
+                                            replaceFlags: true
+                                    ]
+                            )
+                        }
+                        else if(params.BUILD_TYPE == "CUSTOM")
+                        {
+                            utils.runRobocopy(
+                                    [
+                                            src         : DAT_RP_PATH + "\\Custom_DATS",
+                                            dest        : buildRoot + "\\dats",
+                                            file        : "*.dat",
+                                            flags       : "/mt /R:5 /W:60 /v /s",
+                                            replaceFlags: true
+                                    ]
+                            )
+                        }
+
+                        utils.runRobocopy(
+                                [
+                                        src         : DAT_RP_PATH + "\\RealProtect",
+                                        dest        : buildRoot + "\\raptor",
+                                        file        : "*.exe",
+                                        flags       : "/mt /R:5 /W:60 /v /s",
+                                        replaceFlags: true
+                                ]
+                        )
+
+                    }
+
+            /*
+            * **********************************************************************************************
+                 COMPILE STAGE
+                 Run the following if the Job Type == "BuildAndPackage"
+                 1. Update version.ver
+                 2. Run Standard/Coverity/Bullseye builds in parallel
+               *********************************************************************************************
+            */
+            compile()
+                    {
+
+                        dir(buildRoot)
+                                {
+                                    returnStatus = utils.silentCmdWithStatus("prep_build.bat " + buildRoot + " " + env.ORBIT_BUILD_NUMBER )
+                                    if(returnStatus != 0)
+                                    {
+                                        println("Version updation failed")
+                                    }
+                                    else
+                                    {
+                                        println("Version updation successfully")
+                                    }
+                                }
+
+                        Boolean enableCoverity = params.COVERITY_BUILD == true
+                        Boolean enableBullseye = params.BULLSEYE_BUILD == true
+
+                        // Bullseye files to backup
+                        String filesToBackup = ""
+
+                        if (enableBullseye) {
+                            filesToBackup = "bullseye.cov"
+                        }
+
+                        try{
+                            visualstudio(
+                                    [
+                                            version        : "12",
+                                            solutionFile   : buildRoot + "\\engine\\build\\Stinger.sln",
+                                            targets        : "Release|Win32",
+                                            enableCoverity : enableCoverity, // if true,run Coverity build in parallel
+                                            enableBullseye : enableBullseye, // if true,run Bullseye build in parallel
+                                            filesToBackup  : filesToBackup,
+                                            logName        : "Compiledx86.log"
+                                    ]
+                            )
+                        }
+                        catch (er)
+                        {
+                            error er
+                        }
+
+                        try{
+                            visualstudio(
+                                    [
+                                            version        : "12",
+                                            solutionFile   : buildRoot + "\\engine\\build\\Stinger.sln",
+                                            targets        : "Release|x64",
+                                            enableCoverity : enableCoverity, // if true,run Coverity build in parallel
+                                            enableBullseye : enableBullseye, // if true,run Bullseye build in parallel
+                                            filesToBackup  : filesToBackup,
+                                            logName        : "Compiledx64.log"
+                                    ]
+                            )
+                        }
+                        catch (er)
+                        {
+                            error er
+                        }
+                    }
+
+            /*
+            * **********************************************************************************************
+                 PREPACKAGE STAGE
+                 Run the following if the Job Type == "BuildAndPackage"
+                 1. Run VerDir & Signing
+                 2. Zip necessary files into BUILD.zip
+                 3. Stash the build zip file for upload to Artifactory
+               *********************************************************************************************
+            */
+            prepackage()
+                    {
+
+                        //Compressing stinger.exe using mpress tool from the source repository.
+                        def STINGERx86_BINPATH= buildRoot + "\\engine\\build\\x86\\Release\\stinger.exe";
+                        def STINGERx64_BINPATH= buildRoot + "\\engine\\build\\x64\\Release\\stinger.exe";
+
+                        dir(buildRoot + "\\tools")
+                                {
+                                    returnStatus = utils.silentCmdWithStatus("mpress.exe -q " + STINGERx86_BINPATH )
+                                    if(returnStatus != 0)
+                                    {
+                                        println("Compressing of 32bit exe failed")
+                                    }
+                                    else
+                                    {
+                                        println("Compressing of 32bit exe successfully")
+                                    }
+
+                                    returnStatus = utils.silentCmdWithStatus("mpress.exe -q -x " + STINGERx64_BINPATH )
+
+                                    if(returnStatus != 0)
+                                    {
+                                        println("Compressing of 64bit exe failed")
+                                    }
+                                    else
+                                    {
+                                        println("Compressing of 64bit exe successfully")
+                                    }
+                                }
+
+                        EXE_SIGN_LIST = [STINGERx86_BINPATH , STINGERx64_BINPATH ]
+
+
+                        signing.SignLssMcAfeeSHA2([
+                                files: EXE_SIGN_LIST
+                        ])
+
+                        try {
+                            dir(env.WORKSPACE) {
+                                verdir.runVerdir(
+                                        [
+                                                targetFile: "stinger_12.1.0_exclusions.txt",
+                                                targetDir : env.WORKSPACE
+                                        ]
+                                )
+                            }
+                        }
+                        catch (err) {
+                            println "Verdir error: " + err
+                        }
+
+
+                    }
+
+            /*
+            ************************************************************************************************
+                 PACKAGING STAGE
+                 1. Zip notional packageable files into PKG.zip
+                 2. Stash the package zip file for upload to Artifactory
+            ************************************************************************************************
+            */
+            packaging()
+                    {
+
+
+                        dir(buildRoot)
+                                {
+                                    def TOOLS_DIR = " E:\\Tools"
+                                    returnStatus = utils.silentCmdWithStatus("package.bat " + buildRoot + " Stinger " + env.ORBIT_BUILD_NUMBER + TOOLS_DIR )
+                                    if(returnStatus != 0)
+                                    {
+                                        println("Version updation failed")
+                                    }
+                                    else
+                                    {
+                                        println("Version updation successfully")
+                                    }
+                                }
+
+                        def buildFilename_W32 = "Stinger32_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + ".zip"
+                        def buildFilename_W64 = "Stinger64_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + ".zip"
+                        def buildPDBname_W32 = "Stinger32_PDB_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + ".zip"
+                        def buildPDBname_W64 = "Stinger64_PDB_" + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + ".zip"
+
+                        dir(buildRoot + "\\BUILD_OUT")
+                                {
+                                    println "Inside BUILD_OUT Directory"
+                                    utils.createZip([
+                                            fileName: buildFilename_W32,
+                                            input   : buildRoot + "\\engine\\build\\x86\\Release\\stinger.exe"
+                                    ])
+
+                                    utils.createZip([
+                                            fileName: buildFilename_W64,
+                                            input   : buildRoot + "\\engine\\build\\x64\\Release\\stinger.exe"
+                                    ])
+                                    utils.createZip([
+                                            fileName: buildPDBname_W32,
+                                            input   : buildRoot + "\\engine\\build\\x86\\Release\\stinger.pdb"
+                                    ])
+
+                                    utils.createZip([
+                                            fileName: buildPDBname_W64,
+                                            input   : buildRoot + "\\engine\\build\\x64\\Release\\stinger.pdb"
+                                    ])
+                                }
+
+                        returnStatus = utils.silentCmdWithStatus("mkdir EPO32PACKAGE")
+                        if(returnStatus != 0)
+                        {
+                            println("Directory creation for EPO32PACKAGE failed")
+                        }
+                        else
+                        {
+                            println("Directory creation for EPO32PACKAGE successfully")
+                        }
+
+                        ziputils.unzipFile([
+                                fileName : buildRoot + "\\BUILD_OUT\\STIN_W329001.zip" ,
+                                targetDir: buildRoot + "\\EPO32PACKAGE"
+                        ])
+
+                        dir(buildRoot + "\\EPO32PACKAGE\\" )
+                                {
+                                    println "Signing PkgCatalog.z"
+                                    bat global.path.WIN_EPO46_EPOSIGNSE_EXE + ' /sign PkgCatalog.z /RSA2048:' + global.path.WIN_EPO46_EPOSIGNSE_DIR + '\\sm2048McAfee.zip /DSA1024:' + global.path.WIN_EPO46_EPOSIGNSE_DIR + '\\smMcAfee.zip'
+                                }
+
+                        returnStatus = utils.silentCmdWithStatus("mkdir EPO64PACKAGE")
+                        if(returnStatus != 0)
+                        {
+                            println("Directory creation for EPO64PACKAGE failed")
+                        }
+                        else
+                        {
+                            println("Directory creation for EPO64PACKAGE successfully")
+                        }
+
+                        ziputils.unzipFile([
+                                fileName : buildRoot + "\\BUILD_OUT\\STIN_W649001.zip" ,
+                                targetDir: buildRoot + "\\EPO64PACKAGE"
+                        ])
+
+                        dir(buildRoot + "\\EPO64PACKAGE\\" )
+                                {
+                                    bat global.path.WIN_EPO46_EPOSIGNSE_EXE + ' /sign PkgCatalog.z /RSA2048:' + global.path.WIN_EPO46_EPOSIGNSE_DIR + '\\sm2048McAfee.zip /DSA1024:' + global.path.WIN_EPO46_EPOSIGNSE_DIR + '\\smMcAfee.zip'
+                                }
+
+                        dir(buildRoot + "\\EPO32PACKAGE" )
+                                {
+                                    utils.createZip([
+                                            fileName: "STIN_W329001.zip",
+                                            input   : "."
+                                    ])
+
+                                    dir(buildRoot + "\\BUILD_OUT")
+                                            {
+                                                if(fileExists("STIN_W329001.zip"))
+                                                {
+                                                    returnStatus = utils.silentCmdWithStatus("del STIN_W329001.zip")
+                                                    if(returnStatus != 0)
+                                                    {
+                                                        println("STIN_W329001 zip file deletion failed.")
+                                                    }
+                                                    else
+                                                    {
+                                                        println("STIN_W329001 zip file deletion successfully.")
+                                                    }
+                                                }
+                                            }
+                                }
+
+                        dir(buildRoot + "\\EPO64PACKAGE" )
+                                {
+                                    utils.createZip([
+                                            fileName: "STIN_W649001.zip",
+                                            input   : "."
+                                    ])
+
+                                    dir(buildRoot + "\\BUILD_OUT")
+                                            {
+                                                if(fileExists("STIN_W649001.zip"))
+                                                {
+                                                    returnStatus = utils.silentCmdWithStatus("del STIN_W329001.zip")
+                                                    if(returnStatus != 0)
+                                                    {
+                                                        println("STIN_W649001 zip file deletion failed.")
+                                                    }
+                                                    else
+                                                    {
+                                                        println("STIN_W649001 zip file deletion successfully.")
+                                                    }
+                                                }
+                                            }
+                                }
+
+                        utils.runRobocopy(
+                                [
+                                        src         : buildRoot + "\\EPO64PACKAGE",
+                                        dest        : buildRoot + "\\BUILD_OUT",
+                                        file        : "*.zip",
+                                        flags       : "/mt /R:5 /W:60 /v /s",
+                                        replaceFlags: true
+                                ]
+                        )
+
+                        println "EPO64 package copied to build out for uploading"
+
+                        utils.runRobocopy(
+                                [
+                                        src         : buildRoot + "\\EPO32PACKAGE",
+                                        dest        : buildRoot + "\\BUILD_OUT",
+                                        file        : "*.zip",
+                                        flags       : "/mt /R:5 /W:60 /v /s",
+                                        replaceFlags: true
+                                ]
+                        )
+
+                        println "EPO32 package copied to build out for uploading"
+
+
+
+                        dir(buildRoot + "\\BUILD_OUT") {
+                            buildProfile.stashForUpload([includes: "**"])
+                        }
+
+
+                    }
+
+            /* *********************************************************************************************
+                 DELIVERY STAGE
+                 1. Upload job artifacts
+                 2. Update Radar with job data
+                 (Orbit also runs AV scans in this stage)
+               *********************************************************************************************
+            */
+            delivery()
+                    {
+                        // Upload stashed artifacts to Artifactory
+                        //buildProfile.uploadToArtifactory()
+                        // Publish job info in Artifactory & update Radar
+                        buildProfile.publishBuildInfo()
+                    }
+        }

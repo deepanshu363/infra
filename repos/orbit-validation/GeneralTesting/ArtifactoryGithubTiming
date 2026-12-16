@@ -1,0 +1,87 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'linux-mlos22-orbit',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                string(
+                        defaultValue: 'ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+global()
+buildnode("mlos3_latest") {
+datePart = null
+timePart = null
+    prebuild() {
+        String cmd1="mkdir ${env.WORKSPACE}\\NEW1"
+        String cmd2="mkdir ${env.WORKSPACE}\\NEW2"
+        utils.silentCmdWithStatus(cmd1)
+        utils.silentCmdWithStatus(cmd2)
+        Date datebefore = new Date()
+        datePartbefore = datebefore.format("dd/MM/yyyy")
+        timePartbefore = datebefore.format("HH:mm:ss")
+        log.info(datePartbefore+timePartbefore+"Before")
+        passwordcred=""
+        usernamecred=""
+        cmdstatus=0
+
+        artifacturl=params.ArtifactoryUrl
+ buildProfile.addArtifactory([
+            root    : artifacturl,
+            target  : "${env.WORKSPACE}\\NEW1"
+        ])        
+        if(cmdstatus==0){
+            log.info("Passed")
+        }
+        else{
+            error("Downloading failed")
+        }
+        Date dateafter = new Date()
+        datePartafter = dateafter.format("dd/MM/yyyy")
+        timePartafter = dateafter.format("HH:mm:ss")
+        log.info(datePartafter+timePartafter+"After")
+
+         buildProfile.addGIT([
+            instance: "trellix",
+            project: "/trellix-products/ENS.git",
+            branch: 'develop',
+            target: "ENS",
+            lfsRepo: "ENS-git-lfs-local",
+        ])
+
+        Date dateaftergithub = new Date()
+        datePartaftergithub = dateaftergithub.format("dd/MM/yyyy")
+        timePartaftergithub = dateaftergithub.format("HH:mm:ss")
+        log.info(datePartaftergithub+timePartaftergithub+"After")
+
+
+        // body="{\\\"Started\\\": \\\"${datePartbefore} ${timePartbefore}\\\",\\\"Ended\\\": \\\"${datePartafter} ${timePartafter}\\\",\\\"Artifact\\\": \\\"${artifacturl}\\\"}"
+        // token = "5864e05c-b9b4-4307-ba5e-32928df4f7cf"
+        // server = "https://ede-splindex02.ede.bea.lab"
+        // port = 8088
+        // String url = "${server}:${port}/services/collector/raw"
+        // String cmdcurl="curl -k ${url} -H \"Authorization:Splunk ${token}\" -d \"${body}\""
+        // utils.silentCmdWithStatus(cmdcurl)
+        }
+}

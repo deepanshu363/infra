@@ -1,0 +1,74 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+    def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+    prebuild() {
+        println "Testing form inside of Prebuild()"
+    }
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+    }
+
+    packaging() {
+        println "Testing form inside of packaging()"
+        def startTime = System.currentTimeMillis()
+
+        // List of ZIP files to be signed
+        def zipFiles = ["testfile1.zip"]
+
+        // Determine configuration-specific file names
+        def currentFiles = zipFiles.collect { "${it.split('\\.')[0]}_epofipssigext_current.${it.split('\\.')[1]}" }
+        def nextFiles = zipFiles.collect { "${it.split('\\.')[0]}_epofipssigext_NEXT.${it.split('\\.')[1]}" }
+        def previousFiles = zipFiles.collect { "${it.split('\\.')[0]}_epofipssigext_PREVIOUS.${it.split('\\.')[1]}" }
+
+        // Copy files with custom names
+        currentFiles.each { fileName -> sh "cp testfile1.zip ${fileName}" }
+        nextFiles.each { fileName -> sh "cp testfile1.zip ${fileName}" }
+        previousFiles.each { fileName -> sh "cp testfile1.zip ${fileName}" }
+
+        // Sign files with different configurations
+        signing.ePOFipsSigExtSignAFile([files: currentFiles])
+        signing.ePOFipsSigExtSignAFile([files: nextFiles, certConfig: "NEXT"])
+        signing.ePOFipsSigExtSignAFile([files: previousFiles, certConfig: "PREVIOUS"])
+
+        // Archive signed files
+        currentFiles.each { fileName -> archive fileName }
+        nextFiles.each { fileName -> archive fileName }
+        previousFiles.each { fileName -> archive fileName }
+
+        def endTime = System.currentTimeMillis()
+        // Calculate the elapsed time in milliseconds
+        def elapsedTime = endTime - startTime
+        // Convert milliseconds to seconds for readability
+        def elapsedTimeInSeconds = elapsedTime / 1000
+        // Print the elapsed time
+        println "Elapsed time: ${elapsedTimeInSeconds} seconds"
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+}

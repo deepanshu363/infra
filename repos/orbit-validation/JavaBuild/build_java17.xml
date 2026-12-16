@@ -1,0 +1,28 @@
+<project name="Java17Project" default="compile">
+    <property name="src.dir" value="src"/>
+    <property name="build.dir" value="build"/>
+    <property name="classes.dir" value="${build.dir}/classes"/>
+    <property name="java.home" value="${env.JAVA_17_HOME}"/>  <target name="clean">
+        <delete dir="${build.dir}"/>
+    </target>
+
+    <target name="init" depends="clean">
+        <mkdir dir="${build.dir}"/>
+        <mkdir dir="${classes.dir}"/>
+    </target>
+
+    <target name="compile" depends="init">
+        <javac srcdir="${src.dir}" destdir="${classes.dir}" source="17" target="17" bootclasspath="${java.home}/jmods">
+            <compilerarg name="-Xlint:all"/>
+        </javac>
+    </target>
+
+    <target name="jar" depends="compile">
+      <jar destfile="${build.dir}/java17_app.jar" basedir="${classes.dir}"/>
+    </target>
+
+     <target name="run" depends="jar">
+      <java jar="${build.dir}/java17_app.jar" fork="true"/>
+    </target>
+
+</project>

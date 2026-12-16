@@ -1,0 +1,753 @@
+/*
+Base jenkins file for triggering Windows builds for TIE Server
+*/
+
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+LOG_IDENT = "TIE-Dev"
+//env.ORBIT_TEST_JOB = true
+env.DEBUGLEVEL = '4'
+env.OrbitUseProdDependencies = true
+
+/*
+Note - This will upload the build objects to the specified artifactory repository.
+If ORBIT_TEST_JOB is set to true, then the repository is set to a "test" repo.
+ */
+//env.artifactory_repository_override="TIE_SERVER_BUILD-local"
+
+
+// Build node to be used
+BUILD_NODE="w2k16_latest"
+LFS_REPO="detect_tie_server_lfs_local"
+// Build version of TIE Server
+DEFAULT_BUILD_VERSION="4.6.0"
+DEFAULT_TIE_GIT_BRANCH="develop_onprem"
+// Folder name of the JRE
+DEFAULT_JRE_FOLDER="zulu8.73.0.12"
+// ePO version to user
+DEFAULT_EPO_VERSION="5.10.0.4280"
+// DXL Version to use
+DEFAULT_DXL_VERSION="6.0.4.642.1"
+splitDXLVer=DEFAULT_DXL_VERSION.split('\\.')
+DEFAULT_DXL_MAJOR_VERSION=splitDXLVer[0]
+DEFAULT_DXL_MINOR_VERSION=splitDXLVer[1]
+DEFAULT_DXL_PATCH_VERSION=splitDXLVer[2]
+// DXL Tools version to use
+DEFAULT_DXLTOOLS_VERSION="1.1.0.161"
+// MA version to use
+DEFAULT_MA_VERSION="5.8.1.313.1"
+splitMAVer=DEFAULT_MA_VERSION.split('\\.')
+DEFAULT_MA_MAJOR_VERSION=splitMAVer[0]
+DEFAULT_MA_MINOR_VERSION=splitMAVer[1]
+DEFAULT_MA_PATCH_VERSION=splitMAVer[2]
+// MA Tools version to use
+DEFAULT_MATOOLS_VERSION="5.0.0.1177"
+DEFAULT_OVA_DISK_SIZE="120"
+
+/*
+    Properties for the build
+    Keep it similar to the rootBuild properties as the same properties will be passed as params.
+*/
+properties([
+    parameters([
+        string(
+            defaultValue: DEFAULT_BUILD_VERSION,
+            description: 'TIE Version to build',
+            name: 'tieBuildVersion'
+        ),
+        choice(
+            choices: ["Main","Hotfix","Branch","CMTest"].join("\n"),
+            description: "Release Type",
+            name: "releaseType"
+        ),
+        string(
+            defaultValue: DEFAULT_TIE_GIT_BRANCH,
+            description: "Git Branch",
+            name: "gitBranch"
+        ),
+        string(
+            defaultValue: "English",
+            description: "Language",
+            name: "buildLanguage"
+        ),
+        string(
+            defaultValue: DEFAULT_EPO_VERSION,
+            description: "ePO Version",
+            name: "epoOverride"
+        ),
+        string(
+            defaultValue: DEFAULT_DXL_VERSION,
+            description: "DXL Version",
+            name: "dxlOverride"
+        ),
+        string(
+            defaultValue: DEFAULT_DXLTOOLS_VERSION,
+            description: "DXL Tools Version",
+            name: "dxlToolsOverride"
+        ),
+        string(
+            defaultValue: DEFAULT_MA_VERSION,
+            description: "MA Version",
+            name: "maOverride"
+        ),
+        string(
+            defaultValue: DEFAULT_MATOOLS_VERSION,
+            description: "MA Tools Version",
+            name: "maToolsOverride"
+        ),
+        string(
+            defaultValue: DEFAULT_JRE_FOLDER,
+            description: 'Folder name of TIE JRE',
+            name: 'tieJREFolder'
+        ),
+        string(
+            defaultValue: "${env.ORBIT_BUILD_NUMBER}",
+            description: "Build Number. DO NOT CHANGE!",
+            name: "buildNumber"
+        ),
+        booleanParam(
+            defaultValue: false,
+            description: 'Include TIE SDK docs?',
+            name: 'includeSdkDocs'
+        ),
+        /*
+            Do NOT modify or change the below params when triggering builds or in the code. Required for triggering jobs
+            via the rootBuild job.
+        */
+        string(
+            defaultValue: "",
+            description: "Optional Parameter for GUID. Don't put any value here.",
+            name: "orbitGUID"
+        ),
+        booleanParam(
+            defaultValue: true,
+            description: 'Build Windows artifacts. Do NOT modify!',
+            name: 'buildWindows'
+        ),
+        booleanParam(
+            defaultValue: false,
+            description: 'Build MLOS artifacts. Do NOT modify!',
+            name: 'buildMlos'
+        ),
+        booleanParam(
+            defaultValue: false,
+            description: 'Create OVA',
+            name: "createOVA"
+        ),
+        string(
+            defaultValue: DEFAULT_OVA_DISK_SIZE,
+            description: "OVA disk size",
+            name: "ovaDiskSize"
+        ),
+        booleanParam(
+            defaultValue: false,
+            description: 'Build MLOS ISO?',
+            name: 'buildISO'
+        )
+    ])
+])
+
+/*
+Main function starts here
+*/
+env.BUILDVERSION=params.tieBuildVersion
+env.ORBIT_JOB_TYPE = "Default"
+main()
+def main(){
+    log.info("${LOG_IDENT}: Inside main function.")
+    def splitJobName = utils.splitJenkinsJobName()
+    log.info("${LOG_IDENT}: Jenkins job name: " + splitJobName)
+    String product = splitJobName.product
+    String component = splitJobName.component
+    GIT_BRANCH="${gitBranch}"
+    log.info("${LOG_IDENT}: Product is: " + product)
+    log.info("${LOG_IDENT}: Component is: " + component)
+    log.info("${LOG_IDENT}: Workspace: ${env.WORKSPACE}")
+    log.info("${LOG_IDENT}: tieBuildVersion: ${tieBuildVersion}")
+    log.info("${LOG_IDENT}: Env Orbit build number: ${env.ORBIT_BUILD_NUMBER}")
+    log.info("${LOG_IDENT}: Orbit build number received: ${buildNumber}")
+    log.info("${LOG_IDENT}: gitBranch: ${GIT_BRANCH}")
+    log.info("${LOG_IDENT}: Attempting to build node: ${BUILD_NODE}")
+
+    buildnode(BUILD_NODE, [lfsRepo: LFS_REPO]) {
+
+        log.info("${LOG_IDENT}: Inside Windows build node: ${BUILD_NODE}")
+        log.info("${LOG_IDENT}: Params: ${params}")
+        prebuild() {
+            log.info("${LOG_IDENT}: Inside prebuild stage")
+            preBuildWindows(env.WORKSPACE)
+            log.info("${LOG_IDENT}: Done with prebuild stage.")
+        }
+
+        compile() {
+            log.info("${LOG_IDENT}: Inside compile stage.")
+            compileWindows(env.WORKSPACE)
+            log.info("${LOG_IDENT}: Done with compile stage.")
+        }
+
+        prepackage() {
+            log.info("${LOG_IDENT}: Inside prepackage stage.")
+            prePackageWindows(env.WORKSPACE, "release", env.releaseType)
+            log.info("${LOG_IDENT}: Done with prepackage stage.")
+        }
+
+        packaging() {
+            log.info("${LOG_IDENT}: Inside packaging stage.")
+            packageWindows(env.WORKSPACE, "release", env.releaseType)
+            log.info("${LOG_IDENT}: Done with packaging stage.")
+        }
+
+        delivery() {
+            log.info("${LOG_IDENT}: Inside delivery stage.")
+            deliverWindows(env.WORKSPACE, "release")
+            log.info("${LOG_IDENT}: Done with delivery stage.")
+        }
+    }
+
+    log.info("${LOG_IDENT}: Main method ended.")
+}
+
+def showFilesInPath(String pathToDisplay) {
+    log.info("********************************************************************************************************")
+    log.info("${LOG_IDENT}: Showing contents of ${pathToDisplay}")
+    String lsCmd = "dir /b /s /a ${pathToDisplay}"
+    utils.silentCmdWithStatus(lsCmd)
+    log.info("********************************************************************************************************")
+}
+
+def preBuildWindows(String workspacePath) {
+    log.info("${LOG_IDENT}: Pre-Building Windows platform")
+    log.info("${LOG_IDENT}: Received workspace as: ${workspacePath}")
+    setupWorkspaceWindows(workspacePath)
+    log.info("${LOG_IDENT}: Done with Windows platform pre-build.")
+}
+
+def setupWorkspaceWindows(String workspacePath) {
+    log.info("${LOG_IDENT}: Setting up workspace for Windows build. Path: ${workspacePath}.")
+    log.info("${LOG_IDENT}: Creating checkout directory: ${workspacePath}\\JTI_Server")
+    String defaultCheckoutPath="${workspacePath}\\JTI_Server"
+    createCmd = "mkdir ${defaultCheckoutPath}"
+    String retStatus = utils.silentCmdWithStatus(createCmd)
+    log.info("${LOG_IDENT}: mkdir status: ${retStatus}")
+    log.info("${LOG_IDENT}: Checkout path: ${defaultCheckoutPath}")
+
+    cloneTIERepo(defaultCheckoutPath)
+    // Get map of dependencies and their versions
+    Map dependencyMatrix = getDependencies(defaultCheckoutPath)
+    String sdkPath = setupDependenciesWindows(defaultCheckoutPath)
+    /*
+    At this point all the dependencies are copied into workspace\JTI_Server\sdk folder from
+    the workspace\JTI_Server\<dep_name> folder of respective dependency name.
+    We then need to alter the various build.property files so that build/compilation happens.
+    */
+    updatePropertyFiles(defaultCheckoutPath, sdkPath, dependencyMatrix)
+    log.info("${LOG_IDENT}: Workspace setup for Windows build completed.")
+}
+
+// Clone the TIE Repo to the path mentioned
+def cloneTIERepo(String checkoutPath){
+    log.info("${LOG_IDENT}: Cloning TIE Repository branch: " + GIT_BRANCH + " to path: " + checkoutPath)
+    String commitSha = buildProfile.addGIT(
+            instance    : "trellix",
+            project     : "trellix-products/TIE_Server",
+            branch      : "${GIT_BRANCH}",
+            target      : checkoutPath,
+            lfsRepo     : "detect_tie_server_lfs_local"
+    )
+    log.info("${LOG_IDENT}: Cloned TIE Repository. Commit ID: ${commitSha}")
+}
+
+def getDependencies(String workspacePath) {
+    log.info("${LOG_IDENT}: Getting dependencies...")
+
+    // Create map of dependencies and its version and return it.
+    def dependencyMatrix = [:]
+
+    // EPO Dependency
+    // Download the ePO dependencies to /JTI_Server/epo folder
+    log.info("${LOG_IDENT}: Getting EPO dependencies...")
+    String[] _epoOverride = "${params.epoOverride}".split('\\.')			//edge case for splitting by '.'
+    String _epoVer = _epoOverride[0..<-1].join('.')
+    String _epoBuildVer = _epoOverride[-1]
+    String _epoDownloadPath = "\\JTI_Server\\epo"
+    log.info("${LOG_IDENT}: Creating epo folder path in ${workspacePath}")
+    String createCmd = "mkdir ${_epoDownloadPath}"
+    utils.silentCmdWithStatus(createCmd)
+    log.info("${LOG_IDENT}: EPO Version : " + _epoOverride)
+    buildProfile.addECM([
+        project			: 'EPO',
+        version			: _epoVer,
+        buildNumber		: _epoBuildVer,
+        buildOverride	: _epoOverride.join('.'),
+        files : [
+            ("\\Release\\naepodal.dll") : "${_epoDownloadPath}",
+            ("\\Release\\server\\**") : "${_epoDownloadPath}\\server\\",
+            ("\\Release\\extensions\\core\\ComputerMgmt.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\extensions\\core\\EPOCore.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\extensions\\core\\PolicyMgmt.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\extensions\\core\\RepositoryMgmt.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\extensions\\core\\DataChannel.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\mfs-installer\\extensions\\console.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\mfs-installer\\extensions\\scheduler.zip") : "${_epoDownloadPath}\\dependencies",
+            ("\\Release\\mfs-installer\\extensions\\rs.zip") : "${_epoDownloadPath}\\dependencies"
+        ]
+    ])
+    
+    dependencyMatrix["epo"] = _epoOverride
+
+    // DXL Dependency
+    // Download DXL artifacts to /JTI_Server/downloads/dxl folder
+    log.info("${LOG_IDENT}: Getting DXL dependencies...")
+    String _dxlDownloadPath = "JTI_Server\\downloads\\DXL"          // Do not add a leading \\ here. Path is relative from workspace.
+    log.info("${LOG_IDENT}: Creating DXL folder path in ${workspacePath}")
+    createCmd = "mkdir ${_dxlDownloadPath}"
+    utils.silentCmdWithStatus(createCmd)
+
+    // Try to get the DXL build from Orbit first, else fallback to eCM. DXL 6.0.4 onwards builds in Orbit and earlier in eCM.
+    String[] _dxlOverride = "${params.dxlOverride}".split('\\.')
+    log.info("${LOG_IDENT}: DXL Version : " + _dxlOverride)
+
+    try {
+        CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath
+        log.info("${LOG_IDENT}: Attempting to get DXL build from Orbit...")
+        String _dxlComponentVer = _dxlOverride[0] + "." + _dxlOverride[1] + "." + _dxlOverride[2]   // 6.0.4
+        String _dxlBuildVer = _dxlOverride[3]
+        String _dxlPckgVer = _dxlOverride[-1]
+
+        addOrbit1=[
+            project         : "DXL",
+            component       : "DXL-BROKER",
+            componentVersion: _dxlComponentVer,
+            buildNumber     : _dxlBuildVer,
+            jobType         : "Package",
+            packageNumber   : _dxlPckgVer,
+            useExactMilestone: false,
+            files           : "**",
+            targetLocation  : "${_dxlDownloadPath}"
+        ]
+        def dxlOrbit = soak_common.download_artifact(addOrbit1)
+        
+        log.info("${LOG_IDENT}: DXL Orbit result: ${dxlOrbit}")
+    } catch (Exception ex) {
+        log.info("${LOG_IDENT}: EXCEPTION raised -> ${ex.toString()}")
+        log.info("${LOG_IDENT}: FALLBACK -> Attempting to get DXL build from eCM now...")
+        String _dxlVer = _dxlOverride[0..<-1].join('.')
+        String _dxlBuildVer = _dxlOverride[-1]
+
+        buildProfile.addECM([
+            project         : 'DXL',
+            version         : _dxlVer,
+            buildNumber     : _dxlBuildVer,
+            buildOverride   : _dxlOverride.join('.'),
+            files : [
+                ("**") : "${_dxlDownloadPath}"
+            ]
+        ])
+        log.info("${LOG_IDENT}: Downloaded DXL via eCM.")
+    }
+    dependencyMatrix["DXL"] = _dxlOverride
+
+    // DXL Tools dependency
+    // Download DXL tools artifacts to /JTI_Server/downloads/DXL_Tools folder
+    log.info("${LOG_IDENT}: Getting DXL Tools dependencies...")
+    String[] _dxlToolsOverride = "${params.dxlToolsOverride}".split('\\.')
+    String _dxlToolsVer = _dxlToolsOverride[0..<-1].join('.')
+    String _dxlToolsBuildVer = _dxlToolsOverride[-1]
+    String _dxlToolsDownloadPath = "\\JTI_Server\\downloads\\DXL_Tools"
+    log.info("${LOG_IDENT}: Creating DXL Tools folder path in ${workspacePath}")
+    createCmd = "mkdir ${_dxlToolsDownloadPath}"
+    utils.silentCmdWithStatus(createCmd)
+    log.info("${LOG_IDENT}: DXL Tools Version : " + _dxlToolsOverride)
+    buildProfile.addECM([
+        project			: 'DXL_Tools',
+        version			: _dxlToolsVer,
+        buildNumber		: _dxlToolsBuildVer,
+        language		: 'English',
+        releaseType		: "Main",
+        buildOverride	: _dxlToolsOverride.join('.'),
+        files : [
+            ("**") : "\\${_dxlToolsDownloadPath}\\"
+        ]
+    ])
+    dependencyMatrix["DXL_Tools"] = _dxlToolsOverride
+
+    // MA dependency
+    // Download MA artifacts to /JTI_Server/downloads/MA folder
+    log.info("${LOG_IDENT}: Getting MA dependencies...")
+    String[] _maOverride = "${params.maOverride}".split('\\.')
+    String _maComponentVer = _maOverride[0] + "." + _maOverride[1] + "." + _maOverride[2]	// 5.7.8
+    String _maBuildVer = _maOverride[3]
+    String _maPckgVer = _maOverride[-1]
+    String _maDownloadPath = "JTI_Server\\downloads\\MA"			// Do not add a leading \\ here. Path is relative from workspace.
+    log.info("${LOG_IDENT}: Creating MA folder path in ${workspacePath}")
+    createCmd = "mkdir ${_maDownloadPath}"
+    utils.silentCmdWithStatus(createCmd)
+    addOrbit2=[
+        project			: "MA",
+        component		: "MA",
+        componentVersion: _maComponentVer,
+        buildNumber		: _maBuildVer,
+        jobType			: "Package",
+        packageNumber	: _maPckgVer,
+        useExactMilestone: false,
+        files			: "**",
+        targetLocation  : "${_maDownloadPath}"
+    ]
+    def maOrbit = soak_common.download_artifact(addOrbit2)
+    log.info("${LOG_IDENT}: MA Version : " + _maOverride)
+    log.info("${LOG_IDENT}: MAOrbit result: ${maOrbit}")
+    dependencyMatrix["MA"] = _maOverride
+
+    // MA Tools dependency
+    // Download MA Tools artifacts to /JTI_Server/downloads/MATools folder
+    log.info("${LOG_IDENT}: Getting MA Tools dependencies...")
+    String[] _maToolsOverride = "${params.maToolsOverride}".split('\\.')
+    String _maToolsVer = _maToolsOverride[0..<-1].join('.')
+    String _maToolsBuildVer = _maToolsOverride[-1]
+    String _maToolsDownloadPath = "\\JTI_Server\\downloads\\MATools"
+    log.info("${LOG_IDENT}: Creating MA Tools folder path in ${workspacePath}")
+    createCmd = "mkdir ${_maToolsDownloadPath}"
+    utils.silentCmdWithStatus(createCmd)
+    buildProfile.addECM([
+        project			: 'MATools',
+        version			: _maToolsVer,
+        buildNumber		: _maToolsBuildVer,
+        language		: 'English',
+        releaseType		: "Main",
+        buildOverride	: _maToolsOverride.join('.'),
+        files : [
+            ("**") : "\\${_maToolsDownloadPath}\\"
+        ]
+    ])
+    dependencyMatrix["MATools"] = _maToolsOverride
+
+    log.info("${LOG_IDENT}: Completed getting dependencies.")
+    // Return the dependency matrix for further usage
+    return dependencyMatrix
+}
+
+def setupDependenciesWindows(String workspacePath) {
+    log.info("${LOG_IDENT}: Setting up Windows dependencies...")
+
+    // Create the sdk dir to be used later on.
+    String sdkPath = "${workspacePath}\\sdk"
+    log.info("${LOG_IDENT}: Creating SDK directory in path: ${sdkPath}")
+    String cmd="mkdir ${sdkPath}"
+    utils.silentCmdWithStatus(cmd)
+
+    log.info("${LOG_IDENT}: Unzipping ePO files...")
+    String epoDownloadPath = "${workspacePath}\\epo\\dependencies"
+    String epoExtFiles = "${workspacePath}\\epo\\Server\\extensions\\installed"
+    def filesToUnzip = [[fileName: "${epoDownloadPath}\\ComputerMgmt.zip", targetDir: "${epoExtFiles}\\ComputerMgmt\\1.0"]]
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\EPOCore.zip", targetDir: "${epoExtFiles}\\EPOCore\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\PolicyMgmt.zip", targetDir: "${epoExtFiles}\\PolicyMgmt\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\RepositoryMgmt.zip", targetDir: "${epoExtFiles}\\RepositoryMgmt\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\DataChannel.zip", targetDir: "${epoExtFiles}\\DataChannel\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\console.zip", targetDir:"${epoExtFiles}\\console\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\scheduler.zip", targetDir:"${epoExtFiles}\\scheduler\\1.0"])
+    filesToUnzip.add([fileName: "${epoDownloadPath}\\rs.zip", targetDir:"${epoExtFiles}\\rs\\1.0"])
+    ziputils.unzipFile([files : filesToUnzip])
+    log.info("${LOG_IDENT}: Unzipped ePO files successfully.")
+
+    // Copy DXL dependencies to SDK folder
+    def dxlCopyList = ["*.zip", "DXLClientJava.zip", "libdxlclientjni.so"]
+    log.info("${LOG_IDENT}: Copying DXL files to SDK folder...")
+    for (String file in dxlCopyList) {
+        log.info("${LOG_IDENT}: Copying file ${file} to destination...")
+        utils.runRobocopy([
+            src: "${workspacePath}\\downloads\\DXL",
+            dest: "${sdkPath}",
+            file: "${file}"
+        ])
+    }
+
+    // Copy DXL extn zip files inside /downloads/DXL/extensions folder to sdk folder path. Required for compiling TIEMgmt extn.
+    def dxlExtnCopyList = ["DXLBrokerMgmtExt*.zip", "DXLCiscoPxGridExt*.zip", "DXLClientExt*.zip", "DXLClientMgmtExt*.zip", "help_dxl*.zip"]
+    log.info("${LOG_IDENT}: Copying DXLBroker extension .zip files inside ${workspacePath}\\downloads\\DXL to ${sdkPath}")
+    for (String file in dxlExtnCopyList) {
+        log.info("${LOG_IDENT}: Copying file ${file} to destination...")
+        utils.runRobocopy([
+            src: "${workspacePath}\\downloads\\DXL",
+            dest: "${sdkPath}",
+            file: "${file}"
+        ])
+    }
+
+    // Copy DXL Tools dependencies to SDK folder
+    log.info("${LOG_IDENT}: Copying DXL Tools files to SDK folder...")
+    utils.runRobocopy([
+        src: "${workspacePath}\\downloads\\DXL_Tools",
+        dest: "${sdkPath}"
+    ])
+
+    // Copy MA dependencies to SDK folder
+    log.info("${LOG_IDENT}: Copying MA files to SDK folder...")
+    utils.runRobocopy([
+        src: "${workspacePath}\\downloads\\MA",
+        dest: "${sdkPath}"
+    ])
+
+    // Copy MA Tools dependencies to SDK folder
+    log.info("${LOG_IDENT}: Copying MATools files to SDK folder...")
+    utils.runRobocopy([
+        src: "${workspacePath}\\downloads\\MATools",
+        dest: "${sdkPath}"
+    ])
+    log.info("${LOG_IDENT}: Done setting up Windows dependencies.")
+    log.info("${LOG_IDENT}: Showing contents of SDK folder...")
+    showFilesInPath("${sdkPath}")
+    return sdkPath
+}
+
+def updatePropertyFiles(String workspacePath, String sdkPath, Map dependencyMatrix) {
+    log.info("${LOG_IDENT}: Updating property files...")
+
+    log.info("${LOG_IDENT}: SDK path: ${sdkPath}")
+    log.info("${LOG_IDENT}: Showing dependency matrix")
+    dependencyMatrix.eachWithIndex{key, value, i -> println "$i $key: $value"}
+
+    // Update various .property files
+    // Version of TIE Server that is being built
+    tieSplitVersion = "${env.BUILDVERSION}".split('\\.');
+    String tieMajorVer=tieSplitVersion[0];
+    String tieMinorVer=tieSplitVersion[1];
+    String tiePatchVer=tieSplitVersion[2];
+    String tieBuildVer="${params.buildNumber}"
+    log.info("${LOG_IDENT}: TIE version: ${tieSplitVersion}")
+    log.info("${LOG_IDENT}: TIE build version: ${tieBuildVer}")
+
+    // OVA Disk size to build
+    String ovaDiskSize = "${params.ovaDiskSize}"
+    log.info("${LOG_IDENT}: ovaDiskSize: ${ovaDiskSize}")
+
+    // Get the current date and time for updating in the property file
+    def todaysDate = new Date()
+    String datePart = todaysDate.format("MM-dd-yy")
+    String timePart = todaysDate.format("HH:mm")
+    String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+    String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+    String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+    log.info("${LOG_IDENT}: Current date: ${datePart} Current time: ${timePart}")
+    log.info("${LOG_IDENT}: Month: ${thisMonth} Day: ${thisDay} Year: ${thisYear}")
+
+    // Get the versions of products from dependency matrix
+    // Don't know why the multiple \'s work, but it works.
+    String VS2010Dir = "E:\\\\\\\\tools\\\\\\\\Microsoft Visual Studio 10.0\\\\\\\\Common7\\\\\\\\IDE"
+    String workspace = workspacePath.replace("\\", "\\\\\\\\")
+    String SDK_DIR = "${workspace}\\\\\\\\sdk"
+    String EPO_DIR = "${workspace}\\\\\\\\epo"
+    String ePOBuild = dependencyMatrix["epo"][3]
+    String dxlVer = dependencyMatrix["DXL"][0..<-2].join('.')
+    String dxlBld = dependencyMatrix["DXL"][3]
+    String dxlPkg = dependencyMatrix["DXL"][4]
+    String maVer = dependencyMatrix["MA"][0..<-2].join('.')
+    String maBld = dependencyMatrix["MA"][3]
+    String maPkg = dependencyMatrix["MA"][4]
+
+    log.info("${LOG_IDENT}: SDK_DIR: ${SDK_DIR} EPO_DIR: ${EPO_DIR}")
+    log.info("${LOG_IDENT}: DXLVer: ${dxlVer} MAVer:${maVer}")
+
+    // Update the various build.property files
+    log.info("${LOG_IDENT}: Replacing root build.properties.cm...")
+    utils.searchAndReplace([
+        fileToReplace: "${workspacePath}\\build.properties.cm",
+        replacementFile: "${workspacePath}\\build.properties",
+        input: [
+            "_MAJORVER_":"${tieMajorVer}",
+            "_MINORVER_":"${tieMinorVer}",
+            "_PATCHNUM_":"${tiePatchVer}",
+            "_BUILDNUM_":"${tieBuildVer}",
+            "_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_":"${tieMajorVer}"+"."+"${tieMinorVer}"+"."+"${tiePatchVer}"+"."+"${tieBuildVer}",
+            "_MAJORVER_._MINORVER_":"${tieMajorVer}"+"."+"${tieMinorVer}",
+            "_DATE_":"${thisMonth}/${thisDay}/${thisYear}",
+            "_SDKDIR_":"${SDK_DIR}",
+            "ORION_HOME":"${EPO_DIR}",
+            "_VS2010DIR_":"${VS2010Dir}",
+            "_EPOBUILD_":"${ePOBuild}",
+            "_DXL_VERSION_":"${dxlVer}",
+            "_DXL_BUILD_":"${dxlBld}",
+            "_DXL_PACKAGE_":"${dxlPkg}",
+            "sign.extensions = true":"sign.extensions = false",
+            "sign.binaries = true":"sign.binaries = false",
+            "sign.packages = true":"sign.packages = false"
+        ]
+    ])
+    log.info("${LOG_IDENT}: Showing root build.properties")
+    utils.displayFile("${workspacePath}\\build.properties")
+
+    log.info("${LOG_IDENT}: Replacing appliance build.properties.cm...")
+    utils.searchAndReplace([
+        fileToReplace: "${workspacePath}\\appliance\\build.properties.cm",
+        replacementFile: "${workspacePath}\\appliance\\build.properties",
+        input: [
+            "_OVA_DISK_SIZE_":"${ovaDiskSize}",
+            "_DXL_VERSION_":"${dxlVer}",
+            "_DXL_BUILD_":"${dxlBld}",
+            "_DXL_PACKAGE_":"${dxlPkg}",
+            "_MAVER_":"${maVer}",
+            "_MABLD_":"${maBld}",
+            "_MAPKG_":"${maPkg}",
+            '\\$\\{major.version\\}':"${tieMajorVer}",
+            '\\$\\{minor.version\\}':"${tieMinorVer}",
+            '\\$\\{patch.number\\}':"${tiePatchVer}",
+            '\\$\\{build.number\\}':"${tieBuildVer}",
+            '\\$\\{sdk.dxl.version\\}':"${dxlVer}",
+            '\\$\\{sdk.dxl.build\\}':"${dxlBld}",
+            "MM-dd-yy_HH-mm":"${datePart}_${timePart}"
+        ]
+    ])
+    log.info("${LOG_IDENT}: Showing appliance build.properties")
+    utils.displayFile("${workspacePath}\\appliance\\build.properties")
+
+    log.info("${LOG_IDENT}: Replacing extension build.properties.cm...")
+    utils.searchAndReplace([
+        fileToReplace: "${workspacePath}\\extensions\\build.properties.cm",
+        replacementFile: "${workspacePath}\\extensions\\build.properties",
+        input: [
+            "_DXL_VERSION_":"${dxlVer}",
+            "_DXL_BUILD_":"${dxlBld}",
+            "_DXL_PACKAGE_":"${dxlPkg}"
+        ]
+    ])
+    log.info("${LOG_IDENT}: Showing extensions root build.properties")
+    utils.displayFile("${workspacePath}\\extensions\\build.properties")
+
+    log.info("${LOG_IDENT}: Replacing TIEServerMgmt extn build.xml...")
+    utils.searchAndReplace([
+        fileToReplace: "${workspacePath}\\extensions\\TIEServerMgmt\\build.xml",
+        replacementFile: "${workspacePath}\\extensions\\TIEServerMgmt\\build.xml",
+        input: [
+            '<antcall target="sign-binaries-target"/>':" "
+        ]
+    ])
+
+    log.info("${LOG_IDENT}: Replacing TIEDeveloperTools extn build.xml...")
+    utils.searchAndReplace([
+        fileToReplace: "${workspacePath}\\extensions\\TIEDeveloperTools\\build.xml",
+        replacementFile: "${workspacePath}\\extensions\\TIEDeveloperTools\\build.xml",
+        input: [
+            '<antcall target="sign-extension"/>':" "
+        ]
+    ])
+    log.info("${LOG_IDENT}: Done updating property files.")
+}
+
+def compileWindows(String workspacePath) {
+    log.info("${LOG_IDENT}: Compiling Windows platform")
+    log.info("${LOG_IDENT}: Received workspace as: ${workspacePath}")
+
+    // Compile the Windows artifacts of TIE Server
+    List TIE_WIN_VARS = [
+        "JAVA_HOME=E:\\tools\\jdk1.8.0_131-x64\\bin",
+        "VISTASDK=E:\\tools\\MSSDK_VISTA\\Bin",
+        "GRAPHVIZ_DOT=E:\\tools\\graphviz-2.38\\release\\bin\\dot.exe"
+    ]
+    String ANT_PATH = "E:\\tools\\ANT_197\\bin\\ant.bat"
+    String SDK_PATH = "${workspacePath}\\JTI_Server\\sdk"
+
+    log.info("${LOG_IDENT}: ANT_PATH: ${ANT_PATH} SDK_PATH: ${SDK_PATH}")
+    log.info("${LOG_IDENT}: TIE_WIN_VARS: ${TIE_WIN_VARS}")
+
+    log.info("${LOG_IDENT}: Inside compileWindows()")
+
+    log.info("${LOG_IDENT}: Doing ant dist-cm-win call...")
+    log.info("${LOG_IDENT}: Should include SDK docs? => ${params.includeSdkDocs}")
+    withEnv(TIE_WIN_VARS) {
+        buildKPIs([
+            buildCommand  : "${ANT_PATH} -Ddownload.tie.sdk=${params.includeSdkDocs} -Dcm.build=true -Dsdk.dir=${SDK_PATH} dist-cm-win",
+            buildDir      : "${workspacePath}\\JTI_Server",
+            buildLog      : "ant-dist-cm-win.log",
+            enableCoverity : false,
+            errorString   : "BUILD FAIL"
+        ])
+    }
+    log.info("${LOG_IDENT}: Showing results for ant dist-cm-win call.")
+    showFilesInPath("${workspacePath}\\JTI_Server\\build")
+
+    log.info("${LOG_IDENT}: Done with Windows platform compilation.")
+}
+
+def prePackageWindows(String workspacePath, String configType, String releaseType) {
+    log.info("${LOG_IDENT}: Pre-packaging Windows build artifacts.")
+    log.info("${LOG_IDENT}: Received workspacePath as: ${workspacePath}")
+
+    // Version of TIE Server that is being built
+    def tieSplitVersion = "${env.BUILDVERSION}".split('\\.');
+    String tieMajorVer=tieSplitVersion[0];
+    String tieMinorVer=tieSplitVersion[1];
+    String tiePatchVer=tieSplitVersion[2];
+    String tieBuildVer="${params.buildNumber}"
+    log.info("${LOG_IDENT}: TIE version: ${tieSplitVersion}")
+    log.info("${LOG_IDENT}: TIE build version: ${tieBuildVer}")
+
+    // Copy the TIE SDK to build folder
+    log.info("${LOG_IDENT}: Copying TIE SDK to build folder.")
+    String cmdscopy="XCOPY ${workspacePath}\\JTI_Server\\tie_sdk-${tieMajorVer}.${tieMinorVer}.${tiePatchVer}.zip \"${workspacePath}\\JTI_Server\\build\\${configType}\"/I"
+    utils.silentCmdWithStatus(cmdscopy)
+
+    // Rename TIEMgmtExtn file to format as per eCM builds.
+    // Format - "TIEServerMgmt_4.0.0_Build_369_Package_#1_(ENU-LICENSED-RELEASE-MAIN)"
+    /*
+        Note - Don't keep spaces in the file names. It causes issues when signing the artifacts. Tried everything
+        and it just does not handle spaces in file names. Save some brain cells. Been there, done that.
+    */
+    String tieMgmtExtFilePath = "${workspacePath}\\JTI_Server\\build\\${configType}\\TIEServerMgmt.zip"
+    String newTieMgmtFileName = "TIEServerMgmt_${tieMajorVer}.${tieMinorVer}.${tiePatchVer}_Build_${tieBuildVer}_Package_#1_(ENU-LICENSED-${configType.toUpperCase()}-${releaseType.toUpperCase()}).zip"
+    log.info("${LOG_IDENT}: Renaming TIEServerMgmt.zip to: ${newTieMgmtFileName}")
+    String renameCmd = "REN ${tieMgmtExtFilePath} \"${newTieMgmtFileName}\""
+    utils.silentCmdWithStatus(renameCmd)
+
+    log.info("${LOG_IDENT}: Done Pre-packaging Windows build artifacts.")
+}
+
+def packageWindows(String workspacePath, String configType, String releaseType) {
+    log.info("${LOG_IDENT}: Packaging Windows build artifacts.")
+    log.info("${LOG_IDENT}: Received workspacePath as: ${workspacePath}")
+
+    String signerPath = "E:\\tools\\J2SDK_160_00\\bin\\jarsigner.exe"
+    // Version of TIE Server that is being built
+    def tieSplitVersion = "${env.BUILDVERSION}".split('\\.');
+    String tieMajorVer=tieSplitVersion[0];
+    String tieMinorVer=tieSplitVersion[1];
+    String tiePatchVer=tieSplitVersion[2];
+    String tieBuildVer="${params.buildNumber}"
+    log.info("${LOG_IDENT}: TIE version: ${tieSplitVersion}")
+    log.info("${LOG_IDENT}: TIE build version: ${tieBuildVer}")
+
+    // Sign the TIE Server Mgmt extn
+    String tieMgmtFileName = "TIEServerMgmt_${tieMajorVer}.${tieMinorVer}.${tiePatchVer}_Build_${tieBuildVer}_Package_#1_(ENU-LICENSED-${configType.toUpperCase()}-${releaseType.toUpperCase()}).zip"
+    String tieMgmtExtFilePath = "${workspacePath}\\JTI_Server\\build\\${configType}\\${tieMgmtFileName}"
+    log.info("${LOG_IDENT}: Signing the TIEServerMgmt extn. Path: ${tieMgmtExtFilePath}")
+    signing.ePOFipsSigExtSignAFile([
+        files: ["$tieMgmtExtFilePath"]
+    ])
+
+    log.info("${LOG_IDENT}: Done packaging Windows build artifacts.")
+}
+
+def deliverWindows(String workspacePath, String configType) {
+    log.info("${LOG_IDENT}: Delivering Windows build artifacts.")
+    log.info("${LOG_IDENT}: Received workspacePath as: ${workspacePath}")
+    String buildPath = "${workspacePath}\\JTI_Server\\build\\${configType}"
+    log.info("${LOG_IDENT}: Stashing for upload. Build Path: ${buildPath}")
+    dir("${buildPath}")
+    {
+        buildProfile.stashForUpload([includes: "**", target:"Object\\${configType}"])
+    }
+    log.info("${LOG_IDENT}: Uploading to artifactory...")
+    buildProfile.uploadToArtifactory()
+    log.info("${LOG_IDENT}: Publishing build info...")
+    buildProfile.publishBuildInfo()
+    log.info("${LOG_IDENT}: Done delivering Windows build artifacts.")
+}
+def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}

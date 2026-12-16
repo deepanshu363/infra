@@ -1,0 +1,70 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+//env.artifactory_repository_override="test1-local"
+//env.ORBIT_JOB_TYPE="BuildAndPackage"
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import java.net.URL
+
+properties([
+
+        parameters([
+               choice(
+                        choices: ['mlos3_latest','rhel72_latest','centos6', 'w2k16_latest', 'w10_echelon_latest', 'ubuntu1804_latest','osx10p15_x10_latest','osx10p145_ma_latest'].join("\n"),
+                        description: 'Select the build node',
+                        name: 'node'
+                ),
+                               string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),choice(
+                        choices: ['TRELLIX_PROD','MCAFEE_PROD'].join("\n"),
+                        description: 'Choose the artifactory instance.',
+                        name: 'instance'
+                ),
+                 choice(
+                choices: ["Build","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                )
+        ])
+])
+def CheckOutTestRepo() {
+    buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])
+}
+
+env.DEBUGLEVEL = '4'
+buildnode("mlos3_latest") {
+CheckOutTestRepo()
+loadpath="${env.WORKSPACE}/ENS-QA/soakCommon.groovy"
+soak_common=load loadpath
+    prebuild() {
+        def data = [
+                            buildOverride   : "5.8.2,118,1",
+		            project : "MA",
+                            component : "MA",
+                            componentVersion:"5.8.2",
+		            buildNumber :"118",
+                            packageNumber:"1",
+		            jobType : "Package",
+                            files : "**",
+		            targetLocation  : "MA",
+                            useExactMilestone:false
+                        ]
+        
+        soak_common.download_artifact(data)
+        println "Download complete"
+    }
+}

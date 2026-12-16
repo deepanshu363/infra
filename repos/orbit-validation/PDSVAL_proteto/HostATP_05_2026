@@ -1,0 +1,787 @@
+#!Groovy
+
+/* *************************************************************************************************
+     Sample Orbit Jenkinsfile
+     for Job Types: "BuildAndPackage" or "Package"
+     (Job Type Info https://confluence-lvs.prod.mcafee.com/pages/viewpage.action?pageId=37300576)
+   *************************************************************************************************
+*/
+
+// Create an Orbit build object
+// This is mandatory
+buildProfile = new org.mcafee.orbitbuild()
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+
+// Global Jenkins variables
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+env.BUILDVERSION = "26.8.0"
+
+// Log debug level (in decresing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+env.DEBUGLEVEL = "3"
+
+// Job notifications email address (comma seperated)
+
+// Send notification email only when Job fails
+
+env.SUBMIT_BUILD_AGENT_INFO_TO_RADAR = true
+env.CAUSECHAIN_ENABLED = 'true'
+
+env.SWIDFILE        = "com.mcafee_Adaptive_Threat_Protection.swidtag"
+env.SWIDPRODUCTID   = "Adaptive_Threat_Protection"
+
+// Bugzilla information
+// See https://confluence-lvs.prod.mcafee.com/display/ORBIT/How+to+include+Bugzilla+in+jenkinsfile
+env.BugTrackingProductName    = ""
+env.BugTrackingProductVersion = ""
+env.BugTrackingComponents     = ""
+
+
+
+WINDOWS_PATH_SEPARATOR    = "\\"
+PATH                      = [:]
+
+def CheckOutENSRepo() {
+    buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])
+	gitbranch=params.GITBRANCH
+	if(!utils.isNullOrEmptyString(params.gitSHA)){
+	gitbranch=params.gitSHA
+	}
+    def checkoutFolder = "${PATH.absolute_source_dir}\\ENS\\${env.BUILD_RECORD_ID}"
+    def sha = buildProfile.addGIT([
+				instance: "trellix",
+                project   : "/trellix-products/ENS.git",
+                branch    : gitbranch,
+                target    : checkoutFolder,
+                lfsRepo   : "ENS-git-lfs-local"
+            ])
+    
+    return [path : checkoutFolder, git_sha: sha]
+}
+
+
+
+def SetLogLevel(String level) {
+    switch (level) {
+        case "Debug":
+            env.DEBUGLEVEL = 4
+            log.debug("Setting log level to Debug")
+            break
+        case "Info":
+            env.DEBUGLEVEL = 3
+            log.info("Setting log level to Info")
+            break
+        case "Warn":
+            env.DEBUGLEVEL = 2
+            log.warn("Setting log level to Warn")
+            break
+        case "Error":
+            env.DEBUGLEVEL = 1
+            break
+        case "Fatal":
+            env.DEBUGLEVEL = 0
+            break;
+    }
+}
+
+def PopulateVersionInfo() {
+    def common_config
+
+    dir("${ens_common.COMMON_PATHS.buildscripts_dir}") {
+        common_config = readJSON file: "common_config.json"
+        log.info(common_config)
+    }
+    def versionMap = ens_common.VersionStringToMap(env.BUILDVERSION)
+    log.info("versionInfo env.HC_DEPENDENT_BULDNUM_ONLY: ${env.HC_DEPENDENT_BULDNUM_ONLY}")
+    log.info("versionInfo env.TP_DEPENDENT_BULDNUM_ONLY: ${env.TP_DEPENDENT_BULDNUM_ONLY}")
+
+
+    def versionInfo = [
+        _MAJORVER_ : versionMap.major,
+        _MINORVER_ : versionMap.minor,
+		 _SUBMINVER_: versionMap.patch,
+		 _SUBMINORVER_: versionMap.patch,
+        _BUILDNUM_ : env.ORBIT_BUILD_NUMBER_ONLY,
+		_PACKAGENUM_: env.ORBIT_PACKAGE_NUMBER,
+	    _AMCOREVER_ : common_config.core_components.amcore.version,
+	    _GWYRVER_ : common_config.core_components.gwyr.version,
+        _HCBUILD_: env.HC_DEPENDENT_BULDNUM_ONLY,
+        _TPBUILD_: env.TP_DEPENDENT_BULDNUM_ONLY,
+        _PRODUCTVERSION_: env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER_ONLY
+    ]
+    log.info("Version info :: ${versionInfo}")
+    dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\common") {
+        visualstudio.updateVersionInfo("version.int", versionInfo, "version.txt", 'windows-1252')
+        buildProfile.stashForUpload([includes: "version.txt", artifactType: "Build"])
+    }
+	dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\windows") {
+        visualstudio.updateVersionInfo("version.int", versionInfo, "version.txt", 'windows-1252')
+    }
+	
+	dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\imdpp\\Installer\\Actions\\Version") {
+        visualstudio.updateVersionInfo("version.int", versionInfo, "version.ver", 'windows-1252')
+    }  	
+    
+    dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\imdpp\\Installer\\BootStrapper\\setupATP") {
+        visualstudio.updateVersionInfo("setupATP.orbit.h", versionInfo, "setupATP.h", 'UTF-8')
+    }
+    
+    dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\imdpp\\ePOScripts\\ENDPATP_1000\\Install") {
+        visualstudio.updateVersionInfo("PkgCatalog.xml", versionInfo, "PkgCatalog.xml", 'UTF-8')
+    }
+    dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\imdpp\\ePOScripts\\ENDPATP_1000\\Common") {
+        visualstudio.updateVersionInfo("AdaptiveThreatProtectionDet.mcs", versionInfo, "AdaptiveThreatProtectionDet.mcs", 'UTF-8')
+    }	
+	dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\imdpp\\Installer") {
+        visualstudio.updateVersionInfo("Adaptive_Threat_Protection_x64.ism", versionInfo, "Adaptive_Threat_Protection_x64.ism", 'UTF-8')
+		visualstudio.updateVersionInfo("Adaptive_Threat_Protection_x86.ism", versionInfo, "Adaptive_Threat_Protection_x86.ism", 'UTF-8')
+    }	
+}
+
+def ArchiveBuildResults() {
+    ziputils.createZip(
+            [
+                fileName: "BuildResults.zip",
+                input:  "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults\\."
+            ]
+        )    
+}
+
+
+def ArchivePackageResults() {
+    ziputils.createZip(
+            [
+                fileName: "PackageResults.zip",
+                input:  "${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\PackageResults\\."
+            ]
+        )    
+}
+
+def ArchiveBuildLogs() {
+    ziputils.createZip(
+        [
+            fileName: "BuildLogs.zip",
+            input:  "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults\\Logs\\."
+        ]
+    )    
+}
+
+//Get Component buildnum only eg: prodversion 20.9.0.132.8, component_ver is 132
+def getComponentBuildNumOnly(prodversion)
+{
+        log.info("Debugging: Started getComponentBuildNumOnly function")
+        build_ver=0
+		
+		def listProdversion=prodversion.split("[.]")
+		if(listProdversion.length > 3)
+		{
+			build_ver=listProdversion[3]
+			
+		}
+		
+    log.info("Debugging: Completed getComponentBuildNumOnly function and component_ver is: "+build_ver)
+return build_ver
+}
+// Job properties
+properties(
+    [
+        // Job parameters
+        parameters(
+            [
+                // Job Type
+                choice(
+                    choices: ["BuildAndPackage", "Package"],
+                    description: """ 
+                        BuildAndPackage - Build from source and package in a single run.
+                        Package - Package (or re-package) an existing build.
+                    """,
+                    name: "ORBIT_JOB_TYPE"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        HostCommon version to consume in the Orbit format major.minor.patch.build.package. e.g. ${env.BUILDVERSION}.396.1  
+                        The default value is set to the currently pinned HostCommon version as defined in common_config.json.  
+                        Change this value if you want the build to consume a different HostCommon version.""",
+                    name: "HOSTCOMMON_TO_CONSUME"
+                ),		    
+               // Minimum TP package required for epo deployment
+                string(
+                    defaultValue: "${env.BUILDVERSION}.10190.1",
+                    description: "Minimum Threat Prevention Package required for epo deployment " +
+                      "(major version, minor version, patch version, build number, " +
+                      "package number) e.g. ${env.BUILDVERSION}.10190.1",
+                    name: "TP_DEPENDENT_PKGVER"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        MANDATORY parameter if ORBIT_JOB_TYPE = Package.
+                        Build number to package in BuildVersion(${env.BUILDVERSION}),BuildNumber(5100) format. e.g. ${env.BUILDVERSION},5100.
+                        """,
+                    name: "buildToPackage"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        VSCore version to consume in the Orbit format major.minor.patch.build.package. e.g. 21.4.0.130.5  
+                        The default value is set to the currently pinned VSCore version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different VSCore version.""",
+                    name: "VSCORE_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        AMCore version to consume in the Orbit format major.minor.patch.build.package. e.g. 21.4.0.130.5  
+                        The default value is set to the currently pinned VSCore version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different VSCore version.""",
+                    name: "AMCORE_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        JCMCore version to consume in the Orbit format major.minor.patch.build.package. e.g. 21.4.0.85.1 
+                        The default value is set to the currently pinned JCMCore version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different JCMCore version.""",
+                    name: "JCMCORE_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        Epp2Edr version to consume in the Orbit format major.minor.patch.build e.g. 1.0.0.222 
+                        The default value is set to the currently pinned EppToEdr version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different EppToEdr version.""",
+                    name: "EPPTOEDR_TO_CONSUME"
+                ),
+		    
+           string( defaultValue: "develop",
+                    description: """
+                        Git gitSHA or Branch to consume source code""",
+                    name: "GITBRANCH"
+                ), 
+		   string(
+				defaultValue: env.BUILDVERSION, 
+				description: "Build Version", 
+				name: "buildVersion"
+			),
+                string(
+                    defaultValue: "",
+                    description: """
+                        MA version to consume in the eCM format major.minor.patch.build.package. e.g. 6.0.0.386.1 
+                        The default value is set to the currently pinned MA version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different MA version.""",
+                    name: "MA_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        Raptor version to consume in the eCM format major.minor.patch.build.package. e.g. 6.0.0.386.1 
+                        The default value is set to the currently pinned Raptor version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different Raptor version.""",
+                    name: "REALPROTECT_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        GWYR version to consume in the eCM format major.minor.patch.build.package. e.g. 6.0.0.386.1 
+                        The default value is set to the currently pinned GWYR version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different GWYR version.""",
+                    name: "GWYR_TO_CONSUME"
+                ),
+                string(
+                    defaultValue: "",
+                    description: """
+                        ENSInstall version to consume in the eCM format major.minor.patch.build.package. e.g. 6.0.0.386.1 
+                        The default value is set to the currently pinned MA version as defined in common_config.json. 
+                        Change this value if you want the build to consume a different ENSInstall version.""",
+                    name: "ENSINSTALL_TO_CONSUME"
+                ),
+                text(
+                    defaultValue: "",
+                    description: """
+                        KickOff comment. This will show up on Radar. Make it as descriptive as possible.
+                    """,
+                    name: "KICKOFF_COMMENT"
+                ),
+                choice(
+                    choices: ["Info", "Debug", "Warn", "Error", "Fatal"],
+                    description: """ 
+                        Build log level. Default is Info
+                    """,
+                    name: "BUILD_LOG_LEVEL"
+                ),
+                // Coverity Build
+                booleanParam(
+                    defaultValue: false,
+                    description: "Create a Coverity Build",
+                    name: "COVERITY_BUILD"
+                ),
+                // Bullseye Build
+                booleanParam(
+                    defaultValue: false,
+                    description: "Create a Bullseye Build",
+                    name: "BULLSEYE_BUILD"
+                ),
+                booleanParam(
+                defaultValue: false,
+                description: "If true, replace applicable built DLLs with LSA signed DLLs from the component's 'LSA_DLLs/current' folder.",
+                name: "USE_LSA_DLLs"
+                ),
+                // Build Node
+                // See https://confluence-lvs.prod.mcafee.com/display/ORBIT/Orbit+Build+Node+Label+Definitions
+                choice(
+                    choices: ["w2k22-orbit", "w2k16_latest", "w2k16-ensw-orbit", "Error", "Fatal"],
+                    description : "Orbit Build Node Label. Change this value to fix builds to run on a specific build node",
+                    name: "buildNodeLabel"
+                )
+            ]
+        ),
+		buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '1', daysToKeepStr: '5', numToKeepStr: '2'))
+    ]
+)
+
+env.HC_DEPENDENT_BULDNUM_ONLY = getComponentBuildNumOnly(params.HOSTCOMMON_TO_CONSUME)
+env.TP_DEPENDENT_BULDNUM_ONLY = getComponentBuildNumOnly(params.TP_DEPENDENT_PKGVER)
+
+env.skipECM = false
+env.KickOffComment = params.KICKOFF_COMMENT
+String jobType = params.ORBIT_JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+if(jobType == "Package" && params.buildToPackage){
+	env.buildToPackage = params.buildToPackage.split(",")[1]
+}
+println "Setting jobType as: ${jobType}"
+
+/* *************************************************************************************************
+     ORBIT Job Steps
+     1. Set up job variables
+     2. Prebuild stage [MANDATORY]
+     3. Compile stage
+     4. Prepackage stage
+     5. Packaging stage
+     6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+
+buildnode(params.buildNodeLabel,[lfsRepo: 'ENS-git-lfs-local']) {
+    // Make Orbit global variables available
+    global()
+
+    PATH = [
+            absolute_sdk_dir    : "${env.WORKSPACE}\\sdks",
+            absolute_zip_dir    : "${env.WORKSPACE}\\zips",
+            absolute_source_dir : "${env.WORKSPACE}\\source",
+            sdk_dir             : "sdks",
+            zip_dir             : "zips",
+            source_dir          : "source",
+            ens_source_dir      : ""
+        ]
+
+    def ens_src       = [:]
+    def rsa_sdk       = [:]
+    def win8_sdk      = [:]
+    def cppunit_sdk   = [:]
+    def ens_install_sdk = [:]
+
+    SetLogLevel(params.BUILD_LOG_LEVEL)
+    log.info("Experimental :: ")
+    log.info("${env.JOB_NAME}")
+    log.info("${env.JOB_NAME.substring(JOB_NAME.lastIndexOf('/') + 1, JOB_NAME.length())}")
+
+     ens_src = CheckOutENSRepo()
+   ens_common = load "${env.WORKSPACE}/ENS-QA/ens-common.groovy"
+    ens_common.test1()
+    ens_common.test2()
+
+    ens_common.COMMON_PATHS.ens_source_dir = ens_src.path
+    ens_common.COMMON_PATHS.buildscripts_dir = "${ens_src.path}\\buildscripts\\"
+
+    PATH.ens_source_dir = ens_src.path
+    
+    def common_config
+
+    dir("${ens_common.COMMON_PATHS.buildscripts_dir}") {
+        common_config = readJSON file: "common_config.json"
+        log.info("common config json")
+        log.info(common_config)
+    }
+	
+	if(ens_common.IsPackage()) {
+		assert !utils.isNullOrEmptyString(params.buildToPackage): "ERROR: Provide buildToPackage in BuildVersion(${env.BUILDVERSION}),BuildNumber(5100) format for packaging Ex: ${env.BUILDVERSION},5100"	
+		println("Downloading HostATP from Orbit build")
+		buildProfile.addOrbit([
+				project : "ENSW",
+				component : "HostATP",
+				componentVersion: env.BUILDVERSION,
+				useExactMilestone: false,
+				buildNumber: env.buildToPackage,
+				files : "**",
+				targetLocation	: "${ens_common.COMMON_PATHS.ens_source_dir}"
+		])
+		ziputils.unzipFile([
+			fileName: "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults.zip",
+			targetDir: "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults"
+		])
+		utils.runRobocopy([
+            src: "${ens_common.COMMON_PATHS.ens_source_dir}",
+			file: "com.mcafee*",
+            dest: "ens_common.COMMON_PATHS.buildscripts_dir"
+        ])		
+	}	
+    
+    VSCORE_VERSION               = common_config.core_components.vscore.version
+    AMCORE_VERSION               = common_config.core_components.amcore.version
+    JCMCORE_VERSION              = common_config.core_components.jcmcore.version
+    EPPTOEDR_VERSION             = common_config.core_components.epptoedr.version
+    MA_VERSION                   = common_config.core_components.ma.version
+    HOSTCOMMON_BLF_SDK_VERSION   = common_config.core_components.blframework.version
+    REALPROTECT_VERSION          = common_config.core_components.realprotect.version
+    GWYR_VERSION                 = common_config.core_components.gwyr.version
+    ENSINSTALL_VERSION           = common_config.core_components.ensinstall.version
+    /*
+    * **********************************************************************************************
+         PREBUILD STAGE
+         1. Add this job's build artifacts to consume if Job Type == "Package"
+         2. Add eCM dependencies
+         3. Add SVN dependencies
+         4. Unzip dependencies
+       *********************************************************************************************
+    */
+    prebuild() {
+		if(ens_common.IsBuildAndPackage() || ens_common.IsPackage()){	
+        log.info("prebuild :: " + env.BUILD_RECORD_ID)
+        log.debug("ENS source dir :: ${ens_common.COMMON_PATHS.ens_source_dir}")
+        log.debug("ENS source sha :: ${ens_src.git_sha}")
+        
+        HOSTCOMMON_TO_CONSUME   = ens_common.FallbackToPinnedVersionIfInvalid(params.HOSTCOMMON_TO_CONSUME,HOSTCOMMON_BLF_SDK_VERSION)
+        VSCORE_TO_CONSUME       = ens_common.FallbackToPinnedVersionIfInvalid(params.VSCORE_TO_CONSUME,VSCORE_VERSION)
+        AMCORE_TO_CONSUME       = ens_common.FallbackToPinnedVersionIfInvalid(params.AMCORE_TO_CONSUME,AMCORE_VERSION)
+        JCMCORE_TO_CONSUME      = ens_common.FallbackToPinnedVersionIfInvalid(params.JCMCORE_TO_CONSUME,JCMCORE_VERSION)
+        EPPTOEDR_TO_CONSUME     = ens_common.FallbackToPinnedVersionIfInvalid(params.EPPTOEDR_TO_CONSUME,EPPTOEDR_VERSION)
+        MA_TO_CONSUME           = ens_common.FallbackToPinnedVersionIfInvalid(params.MA_TO_CONSUME,MA_VERSION)
+        REALPROTECT_TO_CONSUME  = ens_common.FallbackToPinnedVersionIfInvalid(params.REALPROTECT_TO_CONSUME,REALPROTECT_VERSION)
+        GWYR_TO_CONSUME         = ens_common.FallbackToPinnedVersionIfInvalid(params.GWYR_TO_CONSUME,GWYR_VERSION)
+        ENSINSTALL_TO_CONSUME   = ens_common.FallbackToPinnedVersionIfInvalid(params.ENSINSTALL_TO_CONSUME,ENSINSTALL_VERSION)
+        
+        parallel(
+            'Download eCM and Orbit dependencies': {
+                ens_common.DownloadBLFrameworkSDK(common_config.core_components.blframework, HOSTCOMMON_TO_CONSUME)
+		ens_common.DownloadHCObjectzip(HOSTCOMMON_TO_CONSUME)
+                ens_common.DownloadVSCoreSDK(common_config.core_components.vscore, VSCORE_TO_CONSUME)
+                ens_common.DownloadAMCoreSDK(common_config.core_components.amcore, AMCORE_TO_CONSUME)
+                ens_common.DownloadJCMCoreSDK(common_config.core_components.jcmcore, JCMCORE_TO_CONSUME)
+                ens_common.DownloadJTIScannerSDK(common_config.core_components.jcmcore, JCMCORE_TO_CONSUME)
+                ens_common.DownloadEppToEdrSDK(common_config.core_components.epptoedr, EPPTOEDR_TO_CONSUME)
+                ens_common.DownloadMASDKs(common_config.core_components.ma, MA_TO_CONSUME)
+                ens_common.DownloadRealProtectSDK(REALPROTECT_TO_CONSUME)
+                ens_common.DownloadGWYRSDK(common_config.core_components.gwyr, GWYR_TO_CONSUME)
+                ens_install_sdk = ens_common.DownloadENSInstallerSDK(common_config.core_components.ensinstall.version)
+                win8_sdk = ens_common.DownloadWin8SDK()
+            },
+            'Download GitHub dependencies': {
+                cppunit_sdk   = ens_common.CheckOutCppUnitSDK()
+            }
+        )
+
+        dir(ens_common.COMMON_PATHS.zip_dir) {
+            bat 'dir'
+        }
+
+        ens_common.UnzipAllZipsInDir(ens_common.COMMON_PATHS.zip_dir, ens_common.COMMON_PATHS.absolute_sdk_dir)
+        ens_common.UnzipAllZipsInDir(ens_common.COMMON_PATHS.buildscripts_dir, "${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh")
+    }
+}
+
+    /*
+    * **********************************************************************************************
+         COMPILE STAGE
+         Run the following if the Job Type == "BuildAndPackage"
+         1. Update version.ver
+         2. Run Standard/Coverity/Bullseye builds in parallel
+       *********************************************************************************************
+    */
+if(ens_common.IsBuildAndPackage()){	
+    compile() {
+        log.info("Compile :: " + env.BUILD_RECORD_ID)
+        //call function to create swidtag file
+        swid()
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetBLFrameworkSDKFileName(HOSTCOMMON_TO_CONSUME)))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetVSCoreSDKFileName(VSCORE_TO_CONSUME)))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetAMCoreSDKFileName(AMCORE_TO_CONSUME)))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetJCMCoreSDKFileName()))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetEppToEdrSDKFileName(EPPTOEDR_TO_CONSUME)))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetMSA480SDKFileName()))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetMASDKWinFileName()))
+        log.debug(ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName()))
+        
+        
+        def envVariables = [
+            "EP_OutDir=${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults",
+            "EP_IntDir=${ens_common.COMMON_PATHS.ens_source_dir}\\BuildIntermediate",
+            "HostATPDir=${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp",
+            "Ep_TopDir=${ens_common.COMMON_PATHS.ens_source_dir}",
+            "EPHOSTSHAREDSOURCEDIR=${ens_common.COMMON_PATHS.ens_source_dir}\\hostsharedsource",
+            "SYSCORE=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetVSCoreSDKFileName(VSCORE_TO_CONSUME))}\\sdk",
+            "CPPUNIT=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${cppunit_sdk.path}",
+            "MA_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDKWinFileName())}",
+            "REPBO_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetJCMCoreSDKFileName())}",
+            "JTIScanner_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetJTIScannerSDKFileName())}",
+            "CMA=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMSA480SDKFileName())}",
+            "MA_MSGBUS_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName())}",
+            "EPPTOEDR=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetEppToEdrSDKFileName(EPPTOEDR_TO_CONSUME))}\\e2e",
+            "MSSDK_V8=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${win8_sdk.path}",
+            "VSE9_HOSTIPS=${ens_common.COMMON_PATHS.ens_source_dir}\\hostips",
+            "DETOURS_SDK=${ens_common.COMMON_PATHS.ens_source_dir}\\sdks\\Detours",
+            "CASPER=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetAMCoreSDKFileName(AMCORE_TO_CONSUME))}\\sdk",
+            "BLFRAMEWORK_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetBLFrameworkSDKFileName(HOSTCOMMON_TO_CONSUME))}\\sdk",
+            "GWYR_SDK_HOME=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetGWYRSDKFileName(GWYR_TO_CONSUME))}",
+            "ENSINSTALL=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_install_sdk.path}",
+            "RP_SDK_64=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetRealProtectSDK64FileName(REALPROTECT_TO_CONSUME))}",
+            "RP_SDK_32=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetRealProtectSDK32FileName(REALPROTECT_TO_CONSUME))}",
+            "MSSDK_V7=${ens_common.COMMON_PATHS.tools_dir}\\MSSDK_WIN7",
+            "MSWDK_V7=${ens_common.COMMON_PATHS.tools_dir}\\wdk_7600",
+            "_VERSION_=${env.BUILDVERSION}",
+			"_BUILDNUMBER_=${env.ORBIT_BUILD_NUMBER_ONLY}",
+			"_BUILDNUM_=${env.ORBIT_BUILD_NUMBER_ONLY}",
+			"_PACKAGENUMBER_=${env.ORBIT_PACKAGE_NUMBER}",
+			"_PACKAGENUM_=${env.ORBIT_PACKAGE_NUMBER}"
+        ]
+
+        log.info("envVariables :: ${envVariables}")
+
+        PopulateVersionInfo()
+
+            withEnv(envVariables) {
+			try{
+				buildKPIs([
+					buildCommand    : "${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh\\PowerShell-7.2.0-win-x64\\pwsh.exe -File ..\\buildscripts\\hostatp_pipeline.ps1 -Operation Start-BuildHostATP",
+					buildDir        : "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults",
+					buildLog        : "BuildHostATP.log",
+					errorString     : "BUILD FAIL",
+					buildTarget		: "release_hostatp",
+					enableCoverity  : params.COVERITY_BUILD,
+					bullseyeCovFile : "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults\\bullseye.cov",
+					enableBullseye  : params.BULLSEYE_BUILD,
+					filesToBackup   : "*.exe", 
+					testFileToRun   : "..\\hostatp\\UnitTestATP.bat"
+				])
+			}
+			catch(Exception e){
+				log.error("Operation BuildHostATP failed")
+				ArchiveBuildResults()
+				buildProfile.stashForUpload([includes: "BuildResults.zip", artifactType: "Build"])
+				ArchiveBuildLogs()
+				buildProfile.stashForUpload([includes: "BuildLogs.zip", artifactType: "Build"])
+				buildProfile.uploadToArtifactory()
+				buildProfile.publishBuildInfo()
+				error("Operation BuildHostATP failed")
+			}
+		}
+        }
+		}else {
+            buildProfile.skipStage("Compile")    
+        }
+    /*
+    * **********************************************************************************************
+         PREPACKAGE STAGE
+         Run the following if the Job Type == "BuildAndPackage"
+         1. Run VerDir & Signing
+         2. Zip necessary files into BUILD.zip
+         3. Stash the build zip file for upload to Artifactory
+       *********************************************************************************************
+    */
+    prepackage() {
+        if(ens_common.IsBuildAndPackage() || ens_common.IsPackage()) {
+            if (params.USE_LSA_DLLs == true) {
+            lsa_copy_status = bat(returnStatus:true, script:"${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh\\PowerShell-7.2.0-win-x64\\pwsh.exe -File ${ens_common.COMMON_PATHS.ens_source_dir}\\buildscripts\\hostatp_pipeline.ps1 -Operation CopyLSADLLs")
+            if (lsa_copy_status == 0) {
+                log.info("Operation CopyLSADLLs for HostATP was successful.")
+            } else {
+                log.error("Operation CopyLSADLLs for HostATP failed.")
+                }
+            }
+            log.info("Signing files using hostatp_config.json")
+            dir("${ens_common.COMMON_PATHS.ens_source_dir}\\buildscripts") {
+                def signing_manifest = readJSON file: "hostatp_config.json"
+                log.info("Signing manifest :: ${signing_manifest}" )
+                dir("${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults") {
+                    signing.digitalSignSHA256( files: signing_manifest.signing.release_sign.files)
+		    signing.SignLssMcAfeeSHA2_CS( files: signing_manifest.signing.dual_sign.files)
+                    ArchiveBuildResults()
+                    buildProfile.stashForUpload([includes: "BuildResults.zip", artifactType: "Build"])
+                }
+            } 
+        }
+    }
+
+    /*
+    * **********************************************************************************************
+         PACKAGING STAGE
+         1. Zip notional packageable files into PKG.zip
+         2. Stash the package zip file for upload to Artifactory
+       *********************************************************************************************
+    */
+    packaging() {
+       if(ens_common.IsBuildAndPackage() || ens_common.IsPackage()) {
+          log.info("Compile :: " + env.BUILD_RECORD_ID)
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetBLFrameworkSDKFileName(HOSTCOMMON_TO_CONSUME)))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetVSCoreSDKFileName(VSCORE_TO_CONSUME)))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetAMCoreSDKFileName(AMCORE_TO_CONSUME)))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetJCMCoreSDKFileName()))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetEppToEdrSDKFileName(EPPTOEDR_TO_CONSUME)))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetMSA480SDKFileName()))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetMASDKWinFileName()))
+            log.debug(ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName()))
+            
+            
+            def envVariables = [
+                "EP_OutDir=${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults",
+                "EP_IntDir=${ens_common.COMMON_PATHS.ens_source_dir}\\BuildIntermediate",
+                "EPHOSTSHAREDSOURCEDIR=${ens_common.COMMON_PATHS.ens_source_dir}\\hostsharedsource",
+                "EPHOSTSHAREDSOURCE=${ens_common.COMMON_PATHS.ens_source_dir}\\hostsharedsource",
+                "HOSTCOMMONSRC=${ens_common.COMMON_PATHS.ens_source_dir}\\hostcommon",
+                "SYSCORE=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetVSCoreSDKFileName(VSCORE_TO_CONSUME))}\\sdk",
+                "CPPUNIT=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${cppunit_sdk.path}",
+                "MA_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDKWinFileName())}",
+                "REPBO_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetJCMCoreSDKFileName())}",
+                "JTIScanner_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetJTIScannerSDKFileName())}",
+                "CMA=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMSA480SDKFileName())}",
+                "MA_MSGBUS_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName())}",
+                "EPPTOEDR=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetEppToEdrSDKFileName(EPPTOEDR_TO_CONSUME))}\\e2e",
+                "MSSDK_V8=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${win8_sdk.path}",
+                "VSE9_HOSTIPS=${ens_common.COMMON_PATHS.ens_source_dir}\\hostips",
+                "DETOURS_SDK=${ens_common.COMMON_PATHS.ens_source_dir}\\sdks\\Detours",
+                "CASPER=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetAMCoreSDKFileName(AMCORE_TO_CONSUME))}\\sdk",
+                "BLFRAMEWORK_SDK=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetBLFrameworkSDKFileName(HOSTCOMMON_TO_CONSUME))}\\sdk",
+                "GWYR_SDK_HOME=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetGWYRSDKFileName(GWYR_TO_CONSUME))}",
+                "ENSINSTALL=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetENSInstallFileName(ENSINSTALL_TO_CONSUME))}",
+                "RP_SDK_64=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetRealProtectSDK64FileName(REALPROTECT_TO_CONSUME))}",
+                "RP_SDK_32=${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetRealProtectSDK32FileName(REALPROTECT_TO_CONSUME))}",
+                "MSSDK_V7=${ens_common.COMMON_PATHS.tools_dir}\\MSSDK_WIN7",
+                "MSWDK_V7=${ens_common.COMMON_PATHS.tools_dir}\\wdk_7600",
+                "_VERSION_=${env.BUILDVERSION}",
+				"_BUILDNUMBER_=${env.ORBIT_BUILD_NUMBER_ONLY}",
+				"_BUILDNUM_=${env.ORBIT_BUILD_NUMBER_ONLY}",
+				"_PACKAGENUMBER_=${env.ORBIT_PACKAGE_NUMBER}",
+				"_PACKAGENUM_=${env.ORBIT_PACKAGE_NUMBER}"
+           ]
+
+            log.info("envVariables :: ${envVariables}")
+
+			if(ens_common.IsPackage()){
+				log.info("calling populateversioninfo to update files with versions during re-package")
+				PopulateVersionInfo()
+			}
+			
+			dir("${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults") {
+				env.MASDK500WIN="${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName())}"
+				masign_status = bat(returnStatus:true, script:"${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh\\PowerShell-7.2.0-win-x64\\pwsh.exe -File ..\\buildscripts\\hostatp_pipeline.ps1 -Operation Start-MASign")
+				signing.MASigning([ files: ["Release32\\ma_msgbus_auth.xml","Release64\\ma_msgbus_auth.xml" ],
+								certConfig: "CURRENT"
+				])
+			}
+
+			
+			dir("${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults") {
+				env.MASDK500WIN="${ens_common.COMMON_PATHS.absolute_sdk_dir}\\${ens_common.GetUnzipFolderName(ens_common.GetMASDK50WinFileName())}"
+				masign_status = bat(returnStatus:true, script:"${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh\\PowerShell-7.2.0-win-x64\\pwsh.exe -File ..\\buildscripts\\hostatp_pipeline.ps1 -Operation Start-MASign")
+				signing.MASigning([ files: ["Release32\\ma_msgbus_auth.xml","Release64\\ma_msgbus_auth.xml" ],
+								certConfig: "CURRENT"
+				])
+            bat 'del buildresults.zip'
+			}
+
+            withEnv(envVariables) {
+				try{
+					buildKPIs([
+						buildCommand    : "${ens_common.COMMON_PATHS.buildscripts_dir}\\pwsh\\PowerShell-7.2.0-win-x64\\pwsh.exe -File ..\\buildscripts\\hostatp_pipeline.ps1 -Operation Start-PackageHostATP",
+						buildDir        : "${ens_common.COMMON_PATHS.ens_source_dir}\\BuildResults",
+						buildLog        : "BuildHostATP.log",
+						errorString     : "BUILD FAIL",
+						buildTarget		: "release_hostatp2",
+						enableCoverity  : params.COVERITY_BUILD
+					])
+				}
+				catch(Exception e){
+					log.error("Operation PackageHostATP failed")
+					buildProfile.stashForUpload([includes: "BuildResults.zip", artifactType: "Build"])
+					ArchiveBuildLogs()
+					buildProfile.stashForUpload([includes: "BuildLogs.zip", artifactType: "Build"])
+					buildProfile.uploadToArtifactory()
+					buildProfile.publishBuildInfo()
+					error("Operation PackageHostATP failed")
+				}
+            }
+
+         dir("${ens_common.COMMON_PATHS.ens_source_dir}\\hostatp\\PackageResults") {
+                exeFileToSign = findFiles(glob:  "*.exe")
+                dllFileToSign = findFiles(glob:  "*.dll")
+                msiFileToSign = findFiles(glob:  "*.msi")
+            for(signfile in exeFileToSign){
+                   signing.SignLssMcAfeeSHA2([
+            files: ["${signfile}"]
+                    ])   
+            }
+
+            for(signfile in dllFileToSign){
+                   signing.SignLssMcAfeeSHA2([
+            files:  ["${signfile}"]
+                    ])
+                }
+
+            for(signfile in msiFileToSign){
+                   signing.SignLssMcAfeeSHA2([
+            files:  ["${signfile}"]
+                    ])
+                }            
+		def lines = readFile(file:"ENSPD.dat")
+		String encoded = lines.bytes.encodeBase64().toString()
+		writeFile(file:"ENSPD.dat", text: encoded, encoding: "UTF-8")
+		
+	    signing.epoSign46([
+	    			signType     : "autopackage",
+				fileToEncrypt: ".mcs",
+				xmlName      : "PkgCatalog.xml",
+				licenseType  :  'LICENSED'
+				])
+            bat 'del /s *.json'                
+            }
+            ArchiveBuildResults()
+                    buildProfile.stashForUpload([includes: "BuildResults.zip", artifactType: "Build"])
+	    
+        ArchivePackageResults()
+            buildProfile.stashForUpload([includes: "PackageResults.zip"])
+
+            
+        }
+    }
+
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+    delivery() {
+        // // Upload stashed artifacts to Artifactory
+        // buildProfile.uploadToArtifactory()
+        // // Publish job info in Artifactory & update Radar
+        // buildProfile.publishBuildInfo()
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

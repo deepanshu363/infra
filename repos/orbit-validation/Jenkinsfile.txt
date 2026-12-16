@@ -1,0 +1,142 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.JOB_NAME = 'McAfee/Corporate_Products/Orbit/NA/Pipeline-common/Test_Job_Name'
+env.ORBIT_TEST_JOB = 'true'
+env.BUILDVERSION = "1.1.0"
+env.DEBUGLEVEL = "4" // Valid levels are 0 --> 4
+env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.CAUSECHAIN_ENABLED = 'false'
+env.skipECM = 'true'
+
+node("w2k8_latest") {
+    String buildRoot = env.WORKSPACE
+    List filesToSign = [
+        "ma_msgbus_auth.xml"
+    ]
+    stage("Checkout Files") {
+        def buildInfo = Artifactory.newBuildInfo()
+        def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+        deleteDir()
+
+        def downloadSpec = '''{
+            "files": [
+                { 
+                    "pattern" : "isecg-test-appbuild-local/sign_testfiles/masign/*",
+                    "flat" : true
+                }
+            ]
+        }'''
+
+        artifactoryServer.download(downloadSpec, buildInfo)
+        bat 'copy /y ma_msgbus_auth.xml \"ma msgbus auth.xml\"'
+        stash includes: '**', name: 'source'
+    }
+    testing("Successful signings - Windows ", true) {
+        parallel (
+            'localMaSign Direct Test': {
+                dir("dir_2") {
+                    unstash 'source'
+                    signing.localMASign(
+                        [
+                            files: filesToSign
+                        ]
+                    )
+                }
+            },
+
+			'Local Signing': {
+				dir("dir_4") {
+					unstash 'source'
+					signing.MASigning([
+					        files:["ma_msgbus_auth.xml"]
+					    ])
+				}
+			},
+			"Server Signing": {
+				dir("dir_5") {
+					unstash 'source'
+					signing.MASigning([
+					        files:"ma_msgbus_auth.xml,ma msgbus auth.xml",
+					        serverSign:true
+					    ])
+				}
+			},
+            failFast : false
+        )
+    }
+
+    testing("Successful signing - Non Windows", true) {
+        node("ubuntu12_ens_latest") {
+            dir("dir_ubu") {
+                unstash 'source'
+                signing.MASigning(
+                    [
+                        files: filesToSign
+                    ]
+                )
+            }
+        }
+    }
+    testing("Non-Successful- XML not present", false) {
+        node("ubuntu12_ens_latest") {
+            dir("dir_ubu") {
+                signing.MASigning(
+                    [
+                        files: filesToSign
+                    ]
+                )
+            }
+        }
+    }
+
+    testing("Non-Successful- Server signing on Non-Windows", false) {
+        node("ubuntu12_ens_latest") {
+            dir("dir_ubu") {
+                signing.MASigning(
+                    [
+                        files: filesToSign,
+                        serverSign:true
+                    ]
+                )
+            }
+        }
+    }
+
+    testing("Non-Successful- files is empty", false) {
+        node("ubuntu12_ens_latest") {
+            dir("dir_ubu") {
+                signing.MASigning(
+                    [
+                        files: [],
+                        serverSign:true
+                    ]
+                )
+            }
+        }
+    }
+
+    testing("Non-Successful- files is not passed", false) {
+        node("ubuntu12_ens_latest") {
+            dir("dir_ubu") {
+                signing.MASigning(
+                    [
+                        serverSign:true
+                    ]
+                )
+            }
+        }
+    }
+
+    testing("Non-Successful- Masign Binary not present", false) {
+        node("mlos2_latest") {
+            dir("dir_mlos") {
+                unstash 'source'
+                signing.MASigning(
+                    [
+                        files: filesToSign
+                    ]
+                )
+            }
+        }
+    }
+}

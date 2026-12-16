@@ -1,0 +1,39 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"FMP-Lite_suse15_latest", "OrbitBuildNode", "RealProtectSDKLinux", "amazonlinux_latest", "centos6", "centos613", "centos68_interop_latest", "centos6_ORST-1224", "centos6_latest", "centos6_macclinux_latest", "centos6_stable", "centos7", "centos7_dxl_latest", "centos7_latest", "centos7_macclinux_latest", "centos7_stable", "centos7_tcoe_latest", "centos8", "centos8_golang", "centos8_latest", "commonlogger_centos6", "containersecurity_ubuntu18.04", "csf_mlos2", "csf_mlos3", "cwpagent_latest", "debian11_latest", "debian7", "debian7_latest", "debian7_stable", "debian8", "debian8_latest", "debian8_stable", "debian9", "debian9_ensl_latest", "debian9_epcl_latest", "debian9_latest", "debian9_mfelibrary_latest", "debian9_stable", "dxl_centos7",
+"dxl_debian7"]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+         println "hello"
+         
+        }    
+       
+    }
+}

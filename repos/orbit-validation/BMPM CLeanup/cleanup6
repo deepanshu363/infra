@@ -1,0 +1,82 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+        buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '1858',
+    version: '5.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+
+buildProfile.addECM(
+    project: 'VSCORE',
+    buildNumber: '314',
+    packageNumber: '1',
+    version: '15.8.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'HostCommon',
+    buildNumber: '3255',
+    packageNumber: '2',
+    version: '10.7.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'ENSInstall',
+    buildNumber: '387',
+    packageNumber: '1',
+    version: '10.7.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'MA',
+    buildNumber: '386',
+    packageNumber: '1',
+    version: '6.0.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+
+buildProfile.addECM(
+    project: 'RAPTORCLNT',
+    buildNumber: '8600',
+    packageNumber: '1',
+    version: '1.1.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'Win8_SDK',
+    buildNumber: '105',
+    version: 'All',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '2341',
+    version: '5.9.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

@@ -1,0 +1,29 @@
+env.BUILDVERSION='1.0.0'
+env.DEBUGLEVEL = "4"
+env.ORBIT_PYPELINE_VERSION='0.0.1'
+buildnode("w2k8-orbit") {    
+    try {
+        println "Running exception test 1"
+        signing.localePoExtSignAFile([:])
+    }catch(Exception e) {
+        println "Caught exception 1: " + e.message
+    }
+    try {
+        println "Running exception test 2"
+        signing.localMASign([:])
+    }catch(Exception e) {
+        println "Caught exception 2: " + e.message
+    }
+    try {
+        println "Running exception test 3"
+        signing.serverSignFiles([:])
+    }catch(Exception e) {
+        println "Caught exception 3: " + e.message
+    }
+    try {
+        println "Running exception test 4"
+        signing.serverSignFileMA("")
+    }catch(Exception e) {
+        println "Caught exception 4: " + e.message
+    }
+}

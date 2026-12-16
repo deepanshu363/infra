@@ -1,0 +1,87 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+  def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+      /*
+    XML SIGNING
+    */    
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_2.xml'
+    signing.XMLSign([files: ["xml_CURRENT_1.xml", "xml_CURRENT_2.xml"]])
+    archive 'xml_CURRENT_1.xml'
+    archive 'xml_CURRENT_2.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_2.xml'
+    signing.XMLSign([files: ["xml_NEXT_1.xml", "xml_NEXT_2.xml"], certConfig: "NEXT"])
+    archive 'xml_NEXT_1.xml'
+    archive 'xml_NEXT_2.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_2.xml'
+    signing.XMLSign([files: ["xml_PREVIOUS_1.xml", "xml_PREVIOUS_2.xml"], certConfig: "PREVIOUS"])
+    archive 'xml_PREVIOUS_1.xml'
+    archive 'xml_PREVIOUS_2.xml'
+    
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_next_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_next_2.xml'
+    signing(files: ["xml_platform_next_1.xml","xml_platform_next_2.xml"],certificate: 'platform',configuration: 'next',type: 'xml_sign')
+    archive 'xml_platform_next_1.xml'
+    archive 'xml_platform_next_2.xml'
+    
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_previous_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_previous_2.xml'
+    signing(files: ["xml_platform_previous_1.xml","xml_platform_previous_2.xml"],certificate: 'platform',configuration: 'previous',type: 'xml_sign')
+    archive 'xml_platform_previous_1.xml'
+    archive 'xml_platform_previous_2.xml'
+    
+    
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_current_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_platform_current_2.xml'
+    signing(files: ["xml_platform_current_1.xml","xml_platform_current_2.xml"],certificate: 'platform',configuration: 'current',type: 'xml_sign')
+    archive 'xml_platform_current_1.xml'
+    archive 'xml_platform_current_2.xml'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

@@ -1,0 +1,76 @@
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = "4"
+env.ORBIT_TEST_JOB = true
+env.skipECM = true
+env.BUILDVERSION = "soakMain"
+
+def emailTargets = "deepanshu.aggarwal@trellix.com"
+def termsList = ["JNLP4-connect", "Finished: FAILURE"]
+
+def jobNames = [
+        "orbit-product-testing-shared/SigningSoakTests/CustomSigning",
+        "orbit-product-testing-shared/SigningSoakTests/JarSigning",
+
+        "orbit-product-testing-shared/SigningSoakTests/WindowsAuthSigning",
+        "orbit-product-testing-shared/SigningSoakTests/trellix_osx_signing"
+	]
+
+def notifyOnLogParseMatch = { notifyEmail, searchList, buildObject = currentBuild ->
+    results = []
+    searchList.each{ match ->
+        if(buildObject.rawBuild.log.contains(match)){
+            results << match
+            println "Found searchList match in LOG: " + match
+        }
+    }
+    if(results){
+        emailext(
+                mimeType: 'text/html',
+                replyTo: notifyEmail,
+                subject: "Found Notification Match ${results}",
+                to: notifyEmail,
+                body: "Found Notification Match ${results} in ${env.BUILD_URL}",
+                attachLog: true,
+                compressLog: true
+        )
+    }
+}
+
+properties([
+        buildDiscarder(
+                logRotator(
+                        artifactDaysToKeepStr: '2',
+                        artifactNumToKeepStr: '',
+                        daysToKeepStr: '3',
+                        numToKeepStr: '10'
+                )
+        ),
+        pipelineTriggers([
+                cron('H */2 * * *')
+        ])
+])
+
+buildnode('orbit_docker') {
+    prebuild() {
+        //Prebuild Stage
+        println "inside prebuild..."
+
+        def builds = [:]
+        jobNames.each { jobName ->
+            buildName = jobName.tokenize("/").last()
+            builds[buildName] = {
+                timeout(time: 4, unit: 'HOURS') {
+                    def result = build job: jobName
+                    notifyOnLogParseMatch(emailTargets, termsList, result)
+                }
+            }
+        }
+        builds.failFast = false
+        parallel builds
+    }
+    delivery() {
+        println "inside delivery..."
+        println "Build Complete"
+    }
+}

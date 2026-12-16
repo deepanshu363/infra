@@ -1,0 +1,128 @@
+#!Groovy
+
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION = "1.0.0"
+env.DEBUGLEVEL = "4"
+env.skipECM=true
+env.OrbitUseProdDependencies=true
+// Create Job properties. See examples: https://jenkins.io/doc/book/pipeline/syntax/
+properties(
+    [
+        pipelineTriggers([cron('H */6 * * *')]),
+        // Discard old Jobs
+        // See https://github.com/jenkinsci/jenkins/blob/master/core/src/main/java/hudson/tasks/LogRotator.java#L53
+        buildDiscarder(
+            logRotator(
+                artifactDaysToKeepStr: '2',
+                artifactNumToKeepStr: '1',
+                daysToKeepStr: '7',
+                numToKeepStr: '20'
+            )
+        ),
+        parameters(
+            [
+                // Build Node
+                string(
+                        defaultValue: "mlos3_latest",
+                        description: "Orbit Build Node Label. Change this value to fix builds to run " +
+                                "on a specific build node",
+                        name: "buildNodeLabel"
+                )
+            ]
+        )
+    ]
+)
+
+buildnode(env.buildNodeLabel) {
+
+    prebuild() {
+
+        //addOrbit
+        buildProfile.addOrbit(
+          [
+            project             : 'AMCore',
+            component           : 'AMCore',
+            componentVersion    : '19.3.0',
+            buildNumber         : '49',
+            targetLocation      : "AMCORE_Dependency"
+          ]
+        )
+
+        buildProfile.addECM([
+            project			: 'AMCore',
+            version			: '19.2.0',
+            buildNumber     : '400',
+            packageNumber   : '1',
+            files        : [
+                //It's the same file but downloading it multiple times so it takes up more space to test av scan etc.
+                ("CASPERCORE SDK.19.2.0"): "dependency1\\",
+                ("Internal CasperCore SDK.19.2.0"): "dependency2\\",
+                ("CASPERCORE SDK.19.2.0"): "dependency3\\",
+                ("Internal CasperCore SDK.19.2.0"): "dependency4\\",
+                ("CASPERCORE SDK.19.2.0"): "dependency5\\",
+                ("Internal CasperCore SDK.19.2.0"): "dependency6\\"
+            ]
+        ])
+
+        //download source code
+        buildProfile.addGIT([
+            project: "/trellix-utilities/orbit-performance-test",
+            branch : env.BRANCH_NAME,
+            target : "orbit-hello-world-source"
+        ])
+
+         //I hate to do this but that's the only way to make it work for both prod and qa
+         if (env.ORBIT_BUILD_ENV?.toUpperCase() == "PROD")
+         {
+           env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/Linux_LARGE_' + env.BUILDVERSION
+         }
+    }
+
+    /* *********************************************************************************************
+       COMPILE STAGE
+       Orbit creates the SWID file & updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    compile() {
+        String buildCommand = 'make -C orbit-hello-world-source/Projects/OrbitHelloWorld_Linux'
+        Closure preBuildClosure = {
+            return {
+                log.info("Testing from inside of preBuildClosure.")
+                sh 'env'
+            }
+        }
+        String filesToBackup = "bullseye.cov"
+
+        simpleworkflow(
+            [
+                buildCommand  : buildCommand,
+                enableCoverity: true,
+                filesToBackup : filesToBackup,
+                logName       : "helloWorld_linux.log"
+            ],
+            preBuildClosure)
+    }
+
+    prepackage() {
+        log.info('Inside prepackage stage')
+    }
+
+    packaging() {
+        // User can copy & zip necessary files into package(s)
+        def packageFileName = "package." + env.ORBIT_BUILD_NUMBER + ".zip"
+        ziputils.createZip(
+        [
+          fileName: packageFileName,
+          input: "orbit-hello-world-source\\**"
+        ])
+        buildProfile.stashForUpload([includes: packageFileName])
+    }
+
+    delivery() {
+      // User can upload stashed artifacts to Artifactory & call Radar to publish build info
+       buildProfile.uploadToArtifactory()
+       buildProfile.publishBuildInfo()
+    }
+}

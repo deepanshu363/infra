@@ -1,0 +1,79 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+  buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+      /*
+     PPL Signing
+    */
+
+    
+    sh 'cp test.exe PPL_PH_CURRENT_1.exe'
+    sh 'cp test.exe PPL_PH_CURRENT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_CURRENT_1.exe", "PPL_PH_CURRENT_2.exe"],
+        crossSign: true,
+        pageHash:true,
+        ])
+    archive 'PPL_PH_CURRENT_1.exe'
+    archive 'PPL_PH_CURRENT_2.exe'
+
+     sh 'cp test.exe PPL_PH_PREVIOUS_1.exe'
+    sh 'cp test.exe PPL_PH_PREVIOUS_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_PREVIOUS_1.exe", "PPL_PH_PREVIOUS_2.exe"],
+        crossSign: true,
+        pageHash:true,
+        certConfig: "PREVIOUS"
+        ])
+    archive 'PPL_PH_PREVIOUS_1.exe'
+    archive 'PPL_PH_PREVIOUS_2.exe'
+     
+   sh 'cp test.exe PPL_PH_NEXT_1.exe'
+    sh 'cp test.exe PPL_PH_NEXT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_NEXT_1.exe", "PPL_PH_NEXT_2.exe"],
+        crossSign: true,
+        pageHash:true,
+        certConfig: "NEXT"
+        ])
+    archive 'PPL_PH_NEXT_1.exe'
+    archive 'PPL_PH_NEXT_2.exe'
+}
+    
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

@@ -1,0 +1,69 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+ def downloadSpecCAB = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/digitalsign/test.cab",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecCAB, buildInfo)
+
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+    /*
+   EV Sign
+    */
+    sh 'cp test.cab ev_CURRENT_1.cab'
+    sh 'cp test.cab ev_CURRENT_2.cab'
+    signing.EVSign([files: ["ev_CURRENT_1.cab", "ev_CURRENT_2.cab"]])
+    archive 'ev_CURRENT_1.cab'
+    archive 'ev_CURRENT_2.cab'
+    sh 'cp test.cab ev_NEXT_1.cab'
+    sh 'cp test.cab ev_NEXT_2.cab'
+    signing.EVSign([files: ["ev_NEXT_1.cab", "ev_NEXT_2.cab"], certConfig: "NEXT"])
+    archive 'ev_NEXT_1.cab'
+    archive 'ev_NEXT_2.cab'
+    sh 'cp test.cab ev_PREVIOUS_1.cab'
+    sh 'cp test.cab ev_PREVIOUS_2.cab'
+    signing.EVSign([files: ["ev_PREVIOUS_1.cab", "ev_PREVIOUS_2.cab"], certConfig: "PREVIOUS"])
+    archive 'ev_PREVIOUS_1.cab'
+    archive 'ev_PREVIOUS_2.cab'
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

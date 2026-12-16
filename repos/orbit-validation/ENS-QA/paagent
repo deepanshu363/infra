@@ -1,0 +1,931 @@
+#!/usr/bin/env groovy
+
+/**
+ * This is the Policy Auditor Agent OSX jenkinsfile
+ * ----------------------------------------------
+ * - Build Policy Auditor Agent for ePO
+ *    - ePO Libraries
+ *      - buildProfile.addECM
+ * - Sign the package
+ * - Upload it to artifactory
+ */
+
+// https://orbit.base.corp.mcafee.com/public/orbit/prod/
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL 		= '4'
+
+env.EMAILONLYONFAILURE 	= true
+env.EMAIL_ON_STARTED 	= true
+
+
+println "We are running in: " + env.ORBIT_BUILD_ENV
+
+// This lists all the parameters that are being provided from the JENKINS BUILD INTERFACE
+// Parameters block - Handles the user defined parameters in the Jenkins UI.
+// https://orbit.build.corp.mcafee.com/job/McAfee/job/Corporate_Products/job/Policy_Auditor/job/NA/job/PAAgent/job/orbit-migration-6.5-osx/
+properties([
+   buildDiscarder(logRotator(artifactDaysToKeepStr: '5', artifactNumToKeepStr: '5', daysToKeepStr: '30', numToKeepStr: '20')),
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobPropertyImpl', throttle: [count: 8, durationName: 'hour']],
+        parameters([
+				// Build Node
+                string(
+					defaultValue: 'osx11p52-x11-orbit', 
+					description: 'Project Build Node Label', 
+					name: 'osxNodeLabel'),
+                string(
+					defaultValue: 'develop',     
+					description: 'Project Build Branch', 
+					name: 'GIT_BRANCH_OVERRIDE'),
+				string(
+					defaultValue: 'develop', 
+					description: 'Project Build Branch', 
+					name: 'Phoenix_Branch_OVERRIDE'),
+				string(
+					defaultValue: 'develop', 
+					description: 'Project Build Branch', 
+					name: 'Third_Party_Branch_OVERRIDE'),
+				choice(
+                    choices: ['6.5.9'].join("\n"),
+                    description: 'Build version',
+                    name: 'Version'),        
+				choice(
+                    choices: ['Release'].join("\n"),
+                    description: 'Configuration Type',
+                    name: 'CONFIGURATION_TYPE'),    
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run notarization?",
+                    	name: "NOTARIZE"),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Coverity Scan?",
+                    	name: "RUN_COVERITY"),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Bullseye Scan?",
+                    	name: "RUN_BULLSEYE"),
+                string(
+					defaultValue: '',            
+					description: 'Build Comment (250 char limit): \n e.g., the reason for the build', 
+					name: 'BUILD_COMMENT'),
+				string(
+					defaultValue: '',
+					description: 'E-mail ID to receive notification', 
+					name: 'Build_Notifications_alert')
+        ]),
+        pipelineTriggers(
+			[
+				//cron('@midnight'), 
+				//pollSCM('H/60 * * * *')
+			]
+		)
+])
+
+//globals
+    paOutputDir 		= "Release"
+    paBuild     	    = "PAAOSX"
+	paBuild3rdPartyRepo	= "3RDPARTYSDK-REPO"
+	paBuildPkg			= "PAAPKG"
+	paSignerScriptTarget= "PAASIGN"
+    BuildLogsDir        = 'buildlogs'
+    pathSep				= "/"
+    buildRoot           = env.WORKSPACE
+	env.EMAIL_DL 		= params.Build_Notifications_alert
+	env.BUILDVERSION 	= params.Version
+	def tokens 			= "${params.Version}".tokenize(".")
+	env.majorver 		= tokens[0]
+	env.minorver 		= tokens[1]
+	env.subminorver 	= tokens[2]
+	CONFIGURATION_TYPE	= params.CONFIGURATION_TYPE.toLowerCase()
+  	buildWorkspace 		= ""
+	// boost
+	boostSDKRoot		= ""
+	boostIncludePath	= ""
+	boostLibPath		= ""
+	boostSuffix			= ""
+	cppUnitPath			= ""
+	thirdPartySdkPath 	= ""
+	thirdPartySdkIncsPath = ""
+	thirdPartySdkLibsPath = ""
+	//PA-Phoenix
+	paPhoenixBuild		= "PA-Phoenix"
+	buildPhoenixWorspace = ""	
+	// platform
+	platform			= "macosx"
+	prefix				= "MACX"
+//
+
+try {
+	/* Assuming that wherever we're going to build, we have nodes labelled with
+    * "Docker" so we can have our own isolated build environment
+    */
+	buildnode(params.osxNodeLabel) {
+		// Setup local variables
+		global()
+
+		buildRoot = env.WORKSPACE
+		println("buildRoot: " + buildRoot)
+		// set the swidtag file location to build workspace
+		env.SWIDLOCATION = buildRoot	
+	
+
+		prebuild() {
+			println "INFO: PolicyAuditor Agent Build: prebuild()."			
+			dir(buildRoot){
+				// Pull down source code for compilation
+				// Use the BRANCH NAME specified in the JENKINS Build page										
+				gitCheckoutPAARepo(paBuild)						
+				gitCheckoutPAPhoenixRepo(paPhoenixBuild)
+				checkout3rdPartyRepo()
+				// extract the boost SDK zip files now				
+				setup3ppSDKs()																			
+			}
+			println "INFO: Successfully checked out policy-auditor-agent git repo" 
+		}
+
+		compile() {
+				println "INFO: PolicyAuditor Agent Build: compile()."
+				//int swidStatus = swid.swidBuilder() // https://docs.orbit.corp.entsec.com/public/orbit/prod/vars/swid.html#swidBuilder() 
+				//assert swidStatus == 0 : "Error: Failed to generate swidtag file." // used to fail a build if SWID Tag is not generated - optional.
+
+				swid()
+
+				List PA_ENV_VARS = SetupEnvironmentVars()
+				buildWorkspace = buildRoot + pathSep + paBuild			
+				buildPhoenixWorspace = buildRoot + pathSep + paPhoenixBuild
+				//
+				dir(buildRoot){
+					withEnv(PA_ENV_VARS) {
+						println "INFO: setting up versions..."
+						buildTypeCoverityOrBullsEye()
+						}
+				}				
+				println "INFO: PolicyAuditor Agent finished: compile()."
+		}
+
+		 prepackage() {
+			 //List PA_ENV_VARS = SetupEnvironmentVars()
+			buildWorkspace = buildRoot + pathSep + paBuild			
+			buildPhoenixWorspace = buildRoot + pathSep + paPhoenixBuild
+			// Setup the verdirExclusionsFile to use, and Execute verdir
+			dir(buildWorkspace){
+				codeSignBinaries2()
+				//codeSignBinaries3()
+				//performMASign()
+			}
+		 }
+
+		packaging() {
+			// Create PolicyAuditor packages
+			println "INFO: PolicyAuditor Build: packaging()."
+			dir(buildRoot){												
+				genPaaPackage()				
+				notarizeBuildPkg()									
+			}			
+		}
+
+		delivery() {
+			// Archive and upload artifacts into Artifactory
+			println "INFO: PolicyAuditor Build: delivery()."
+			buildProfile.uploadToArtifactory()
+			buildProfile.publishBuildInfo()
+		}
+	}
+}
+catch (exc) {
+	echo "Caught: ${exc}"
+	
+	String recipient = env.EMAIL_DL
+	
+	mail subject: "${env.JOB_NAME} (${env.ORBIT_BUILD_NUMBER}) failed",
+			body: "It appears that ${env.BUILD_URL} is failing, needs attention!!!",
+			to: recipient,
+			replyTo: recipient,
+			from: 'noreply@orbit.mcafee.com'
+
+	/* Rethrow to fail the Pipeline properly */
+	throw exc
+}
+
+// helpers
+def setupOrbitBuildEnv(){
+	dir(buildWorkspace){
+		//sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+		fnExecuteCmd("sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer")
+	}	
+}
+
+def buildTypeCoverityOrBullsEye(){
+	boolean enableCoverity = params.RUN_COVERITY
+    boolean enableBullseye = params.RUN_BULLSEYE
+	String logName = "paagent_osx_compile.log"
+	String phxLogName = "phoenix_osx_compile.log"
+	String errorString = "Coverity bullseye errors"
+
+	dir(buildWorkspace){
+		setupOrbitBuildEnv()
+		UpdateVersionInfo()		
+		buildKPIs([
+					buildDir      : buildWorkspace,
+					//buildCommand  : "make -C ${buildWorkspace} build", 
+					buildCommand  : "make -C ${buildWorkspace} release",
+					buildLog      : logName,
+					enableCoverity: enableCoverity,
+					enableBullseye: enableBullseye,
+					errorString   : errorString
+				])
+		println "Compile finished..."
+		fnExecuteCmd("make -C ${buildWorkspace} release-pkg")
+		println "release-pkg finished..."
+	}
+
+	// build phoenix code
+	dir(buildPhoenixWorspace){
+		println "Starting PA-Phoenix compile using xcode 12..."
+		UpdateVersionInfoPHX()
+		String syscmd = "cmake -GXcode -B build_xcode -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64' -DCMAKE_BUILD_TYPE=Release"
+		fnExecuteCmd(syscmd)
+		// added build script				
+		//fnExecuteCmd("./build_xcode.sh")
+		
+		buildKPIs([
+					buildDir      : buildPhoenixWorspace,
+					buildCommand  : "./build_xcode.sh",                            
+					buildLog      : phxLogName,
+					enableCoverity: enableCoverity,
+					enableBullseye: enableBullseye,
+					errorString   : errorString
+				])
+		
+		println "Finished PA-Phoenix compile..."
+		copyPhoenixBinaries("${buildPhoenixWorspace}/build_xcode/Release", "${buildWorkspace}/${CONFIGURATION_TYPE}/phoenix")
+	}
+}
+
+def buildPaa(){
+	dir(buildWorkspace){
+	UpdateVersionInfo()	
+	fnExecuteCmd("make -C ${buildWorkspace} release")	
+	fnExecuteCmd("make -C ${buildWorkspace} release-pkg")
+	}
+}
+
+def buildPaPhoenix(){
+	dir(buildPhoenixWorspace){
+		UpdateVersionInfoPHX()
+		///usr/local/bin/cmake .; $SWAT make
+		String syscmd = "cmake .; make"
+		fnExecuteCmd(syscmd)		
+		copyPhoenixBinaries("${buildPhoenixWorspace}/build", "${buildWorkspace}/${CONFIGURATION_TYPE}/phoenix")
+	}	
+}
+
+def genPaaPackage(){
+	// copy phoenix binaries	
+	String dirToZip = "${buildWorkspace}/${CONFIGURATION_TYPE}"
+	String osxZipFile = "paa.${platform}.${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip"
+	String pkgDest = buildRoot + pathSep + paBuildPkg
+	String epopkg = buildRoot + pathSep + "EPOPKG"
+	
+	fnCreateDirs(epopkg)
+	fnCreateDirs(pkgDest)
+	fnCreateDirs(pkgDest + "/bin")
+	fnCreateDirs(pkgDest + "/lib")
+	fnCreateDirs(pkgDest + "/plist")
+	fnCreateDirs(pkgDest + "/result")
+	fnCreateDirs(pkgDest + "/schema")
+	fnCreateDirs(pkgDest + "/config")
+	fnCreateDirs(pkgDest + "/license")
+	fnCreateDirs(pkgDest + "/conf")
+	String syscmd = "cp \"" + env.SWIDLOCATION + "/com.trellix_Signing_Tests.swidtag\" " + "${pkgDest}/conf/com.trellix_Signing_Tests.swidtag"
+	fnExecuteCmd(syscmd)
+	copyAll("${buildWorkspace}/${CONFIGURATION_TYPE}/plist", "${pkgDest}/plist")
+	copyAll("${buildWorkspace}/${CONFIGURATION_TYPE}/result", "${pkgDest}/result")
+	copyAll("${buildWorkspace}/${CONFIGURATION_TYPE}/schema", "${pkgDest}/schema")
+	copyAll("${buildWorkspace}/${CONFIGURATION_TYPE}/license", "${pkgDest}/license")
+	copyAllRec("${buildWorkspace}/${CONFIGURATION_TYPE}/etc", "${pkgDest}")
+	copyPhoenixBinaries("${buildWorkspace}/${CONFIGURATION_TYPE}/phoenix", "${pkgDest}/phoenix")
+	copyFile("${thirdPartySdkLibsPath}", "${pkgDest}/phoenix", "liblog4cpp.dylib")
+	//copyFile("${thirdPartySdkLibsPath|", "${pkgDest}/phoenix", "liblog4cpp.dylib.5")
+	copyPAAlibs("${buildWorkspace}/${CONFIGURATION_TYPE}/lib", "${pkgDest}/lib")
+	// copy PAA binaries to the package destination 
+	// any new binaries needs to added the list of copyPAABin
+	copyPAABinaries("${buildWorkspace}/${CONFIGURATION_TYPE}/bin", "${pkgDest}/bin")	
+	// verify codesignature
+	//verifySignatures("${pkgDest}")
+	performMASign2("${pkgDest}/bin") // perform MA sign
+	//clean up any post signing files left in the path
+	fnExecuteCmd("rm -rf " + "${pkgDest}/bin@tmp")
+	//start
+	// generate a dmg and codesign for notarization to epo package location
+	String dmgFilePath = "${buildWorkspace}/DMG"
+	fnCreateDirs("${dmgFilePath}")
+	createDMGFile("${pkgDest}", "${dmgFilePath}", "paa-install.dmg")
+	copyFile("${dmgFilePath}", "${epopkg}", "paa-install.dmg" )	
+	//finish
+	// zip binaries
+	//moveZipFileAndStash(pkgDest, epopkg, "paa-install.tar", false)
+	//fnExecuteCmd("cd " + pkgDest + " &&   tar -czvf " + epopkg +"/paa-install.tar *")
+	// copy install.sh and uninstall.sh
+	copyFile("${buildWorkspace}/deploy", "${epopkg}", "install.sh" )
+	copyFile("${buildWorkspace}/deploy", "${epopkg}", "uninstall.sh" )
+	// generate installer package
+	moveZipFileAndStash(epopkg, epopkg, "paa-install.dmg.zip", false)
+
+	// prepare for epo package
+	// clean unwanted files
+	deleteAfile(epopkg + "/install.sh")
+	deleteAfile(epopkg + "/uninstall.sh")
+	//deleteAfile(epopkg + "/paa-install.tar")
+	deleteAfile(epopkg + "/paa-install.dmg")
+	
+
+	// generate ePO package
+	def mcsFiles = ["NixInstall.McS" , "NixPolicyAuditorDet.McS"]
+	copyFiles("${buildWorkspace}/install/unix/ePODeploymentScripts/macosx", epopkg, mcsFiles)
+	copyFile("${buildWorkspace}/install/unix/ePODeploymentScripts/macosx", epopkg, "PkgCatalog.xml")		
+
+	dir(epopkg) {
+		epo.createEPO2048Pkg(
+               [
+                        dirToPkg       : epopkg,
+                        epoPkgName     : osxZipFile,
+                        licenseType    : "LICENSED"
+               ]
+        	)
+			buildProfile.stashForUpload([includes: osxZipFile])
+		}
+}
+
+def gitCheckoutPAARepo(String targetPath){
+		println "INFO: params.GIT_BRANCH_OVERRIDE : " + params.GIT_BRANCH_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-agent",
+						branch : params.GIT_BRANCH_OVERRIDE,
+						instance: "trellix",
+						target : targetPath
+				])
+}
+
+def gitCheckoutPAPhoenixRepo(String targetPath){
+		println "INFO: params.Phoenix_Branch_OVERRIDE : " + params.Phoenix_Branch_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/pa-phoenix-engine",
+						branch : params.Phoenix_Branch_OVERRIDE,
+						instance: "trellix",
+						target : targetPath,
+						lfsRepo: "pa-phoenix-engine-local"
+				])
+}
+
+
+def checkout3rdPartyRepo(){
+	// Pull down packageing code for compilation
+	// Use the BRANCH NAME specified in the JENKINS Build page
+	println "INFO: Policy Auditor Windows Agent package repo.: prebuild()."
+	println "INFO: params.Third_Party_Branch_OVERRIDE : " + params.Third_Party_Branch_OVERRIDE
+	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-client-repo",
+						branch :  params.Third_Party_Branch_OVERRIDE,
+						instance: "trellix",
+						target : paBuild3rdPartyRepo					
+				])
+}
+
+def checkoutSignerScript(String targetPath){
+	// Pull down packageing code for compilation
+	// Use the BRANCH NAME specified in the JENKINS Build page
+	println "INFO: checking out signer scripts..."
+	buildProfile.addGIT([
+						project: "/trellix-utilities/signing_automation",
+						branch :  "master",
+						instance: "trellix",
+						target : targetPath					
+				])
+}
+
+def setup3ppSDKs(){
+	
+	String sdkPath = buildRoot + pathSep + paBuild3rdPartyRepo
+	thirdPartySdkPath = sdkPath
+	boostSDKRoot =  thirdPartySdkPath + pathSep + "SDK"
+
+	println "INFO: SDKPATH: " + sdkPath
+	println "INFO: THIRDPARTYSDKPATH: " + thirdPartySdkPath
+	println "INFO: BOOSTROOT: " + boostSDKRoot
+	// boost177/boost_xx.zip
+	dir(thirdPartySdkPath + "/boost177"){
+		// extract boost libariess
+		ziputils.unzipFile(
+				[
+						fileName : "boost_177_U_osx11.zip",
+						targetDir: boostSDKRoot
+				]
+		)
+	}
+
+	boostIncludePath = boostSDKRoot + pathSep + "boost/include"
+	boostLibPath =  boostSDKRoot + pathSep + "boost/lib-mac"
+	boostSuffix = "-xgcc120-mt-x64-1_77"
+
+	// unpack 3rd party libs	
+	String palibs = "${buildRoot}/${paBuild}/${CONFIGURATION_TYPE}"	
+	thirdPartySdkLibsPath = palibs + "/lib"
+	dir(thirdPartySdkPath + "/palibs/osx11"){
+		// extract 3rd party libariess
+		//ziputils.unzipFile(
+		//		[
+		//				fileName : "libosx_11_U.zip",
+		//				targetDir: palibs
+		//		]
+		//)	
+	}
+	
+	// unpack 3rd party xerces headers
+	String xerces_path = "${buildRoot}/${paBuild}/xerces"	
+	dir(thirdPartySdkPath + "/palibs/osx"){
+		// extract xerces libariess
+		ziputils.unzipFile(
+				[
+						fileName : "xerces3.2.3_osx.zip",
+						targetDir: xerces_path
+				]
+		)
+		
+	}
+	
+	// unpack 3rd party log4cpp headers
+	String log4cpp_path = "${buildRoot}/${paBuild}/log4cpp-1.1.1"	
+	dir(thirdPartySdkPath + "/palibs/osx"){
+		// extract log4cpp headers
+		ziputils.unzipFile(
+				[
+						fileName : "log4cpp.zip",
+						targetDir: log4cpp_path
+				]
+		)
+		
+	}
+	
+	
+	copyAllRec(xerces_path + "/include", xerces_path + "/xerces-c-3.2.3")
+	
+	String thirdparty_libs = thirdPartySdkPath + "/SDK"
+	
+	dir(thirdPartySdkPath + "/palibs"){
+		// extract thrid party libariess headers 		
+		ziputils.unzipFile(
+				[
+						fileName : "thirdparty_headers.zip",
+						targetDir: thirdparty_libs
+				]
+		)
+		thirdPartySdkIncsPath = thirdparty_libs;
+	}
+	 
+	dir(thirdPartySdkPath + "/iconv"){
+		// extract iconv libariess 		
+		ziputils.unzipFile(
+				[
+						fileName : "libiconv.zip",
+						targetDir: thirdparty_libs
+				]
+		)
+		String iconv_inc_path = thirdparty_libs + "/libiconv/include"		
+		copyAllRec( iconv_inc_path, "/usr/local/", true)
+		String iconv_lib_path = thirdparty_libs + "/libiconv/lib"		
+		copyAllRec( iconv_lib_path, "/usr/local/", true)
+	}
+	 
+	
+	//fnListDirectory(thirdPartySdkPath)
+}
+
+def UpdateVersionInfoPHX(){
+	// Generate required versioning files for applying version info to compiled binaries.
+	def tokenReplacement = [_MAJORVER_       : env.majorver,
+							_MINORVER_       : env.minorver,
+							_SUBMINORVER_  	 : env.subminorver,
+							_BUILDNUM_       : env.ORBIT_BUILD_NUMBER
+						]
+
+
+	dir(buildPhoenixWorspace + "/common/include"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "build_version.h",
+				"replacementFile": "build_version.h",
+				"input"          : tokenReplacement
+			])
+		}
+}
+
+def UpdateVersionInfo(){
+		// Generate required versioning files for applying version info to compiled binaries.
+		def tokenReplacement = [_BUILDVERSION_   : env.BUILDVERSION,
+								_BUILDNUM_       : env.ORBIT_BUILD_NUMBER,
+								_BUILDNUMBER_	 : env.ORBIT_BUILD_NUMBER,
+								_PRODUCT_VERSION_ : env.BUILDVERSION
+				]
+
+		dir(buildWorkspace + "/common/unix/src"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "PAAVersion.cpp",
+				"replacementFile": "PAAVersion.cpp",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/common/unix/src"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "PAAVersion.hpp",
+				"replacementFile": "PAAVersion.hpp",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/common/include"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "Common.h",
+				"replacementFile": "Common.h",
+				"input"          : tokenReplacement
+			])
+		}	
+		
+		dir(buildWorkspace + "/common/config"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "paa.conf",
+				"replacementFile": "paa.conf",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/props/${platform}/POLICYAU6000${prefix}/data"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "config.xml",
+				"replacementFile": "config.xml",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/props/${platform}/PHENGINE6000${prefix}/data"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "config.xml",
+				"replacementFile": "config.xml",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/props/${platform}/PHCONTEN6000${prefix}/data"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "config.xml",
+				"replacementFile": "config.xml",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/props/${platform}/AUENGINE6000${prefix}/data"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "config.xml",
+				"replacementFile": "config.xml",
+				"input"          : tokenReplacement
+			])  
+		}
+
+		dir(buildWorkspace + "/install/unix/ePODeploymentScripts/${platform}"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "PkgCatalog.xml",
+				"replacementFile": "PkgCatalog.xml",
+				"input"          : tokenReplacement
+			])
+		}
+
+		dir(buildWorkspace + "/install/unix/ePODeploymentScripts/${platform}"){
+			utils.searchAndReplace([
+				"fileToReplace"  : "NixPolicyAuditorDet.McS",
+				"replacementFile": "NixPolicyAuditorDet.McS",
+				"input"          : tokenReplacement
+			])
+		}
+}
+
+def moveZipFileAndStash(String filesPath, String zipDest, String zipFileName, boolean bStash){
+	// Create the PAA Package
+	//  1. ZIP 
+
+	String fileToStash = zipDest + pathSep + zipFileName
+
+	dir(filesPath){		
+		ziputils.createZip([
+				fileName: fileToStash,
+				input   : "*"
+		])		
+	}
+
+	//String sysCmd = "/usr/bin/ditto -c -k --keepParent "
+	//fnExecuteCmd(sysCmd + "${filesPath}" + " " +  "${fileToStash}")
+
+	dir(zipDest){
+		if(bStash)					
+			buildProfile.stashForUpload([includes: zipFileName])
+	}
+	return fileToStash
+}
+
+def codeSignBinaries2(){
+	println "INFO: codesiging started for PA folders (bin,lib,phoenix)..."
+	String filePath = buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/"
+	dir (filePath){
+	String fileName = "paa-file.tar"
+	String filePathBin = "bin/"
+	String filePathLib = "lib/"
+	String phxBinFilePath = "phoenix/"
+	fnExecuteCmd("tar -czvf " + "${fileName} "+ "${filePathBin} " + "${filePathLib} " + "${phxBinFilePath} ")
+	fnExecuteCmd("rm -rf " + "${filePathBin} " + "${filePathLib} " + "${phxBinFilePath} ")
+	}
+	 //Changes for codesign API for MAC in their folder
+	String rootPathOSXSign = "${buildRoot}/trellix_osx_sign/codesign/"
+	dir (rootPathOSXSign){
+	fnExecuteCmd("mv "+ buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/paa-file.tar "+ "${buildRoot}/trellix_osx_sign/codesign/")
+	def filePathName = ["paa-file.tar"]
+	signing(type: 'mac_osx_bin_sign', configuration: 'CURRENT', customCert: 'fireeye', files: filePathName)
+	println "INFO: Copying back to our env Workspace"
+	fnExecuteCmd("cp -rvf ${buildRoot}/trellix_osx_sign/codesign/paa-file.tar " + buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/")
+	fnExecuteCmd("rm -rf paa-file.tar")
+	}
+
+	dir (filePath){
+	String filePathBin = "bin/"
+	fnExecuteCmd("tar -xvf paa-file.tar ")
+	//Just to test the codesign for the fimcli app.
+	fnExecuteCmd("codesign -dv --verbose=4 " + "${filePathBin}" + pathSep +"fimcli")
+	fnExecuteCmd("rm -rf paa-file.tar ")
+	}
+
+	println "INFO: codesiging finished for PA folders (bin,lib,phoenix)"
+}
+
+def codeSignBinaries3(){
+
+	println "INFO: codesiging with disabled runtime option started ..."
+	// checkout signner scripts
+	//checkoutSignerScript(paSignerScriptTarget)
+	//String signerScript = "${buildRoot}/${paSignerScriptTarget}/signing_automation/scripts/osx_sign_request.bash"
+	String signerScript = "${buildWorkspace}/utils/osx_sign_request.bash"
+
+	String syscmd = "bash ${signerScript} PAA "
+	String filePathBin = buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/bin"
+	String filePathLib = buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/lib"
+	String phxBinFilePath = buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/phoenix"
+
+	dir(buildWorkspace){	
+	fnExecuteCmd(syscmd + "${filePathBin}")
+	fnExecuteCmd(syscmd + "${filePathLib}")
+	fnExecuteCmd(syscmd + "${phxBinFilePath}")
+	}
+
+	
+	println "INFO: codeSignBinaries3 codesiging finished."
+}
+
+
+def signFile(String filepath, filename){
+	println "INFO: codesiging started ${filepath}"
+	// checkout signner scripts
+	//checkoutSignerScript(paSignerScriptTarget)
+	//String signerScript = "${buildRoot}/${paSignerScriptTarget}/signing_automation/scripts/osx_sign_request.bash"
+	//fnListDirectory("${buildRoot}/${paSignerScriptTarget}")
+	//String signerScript = "${buildRoot}/${paSignerScriptTarget}/scripts/osx_sign_request.bash"
+	//String syscmd = "bash ${signerScript} PAA "
+	//changed the Path to Sign the File
+	dir(filepath){ 
+		def dmgFileName = ["${filename}"]
+        signing(type: 'mac_osx_bin_sign', configuration: 'CURRENT', customCert: 'fireeye', files: dmgFileName)
+    }
+	println "INFO: codesiging finished for ${filepath}"
+}
+
+def createDMGFile(String src, String dest, filename){
+	//fnExecuteCmd("hdiutil create  paa-install.tar.dmg -srcfolder ${pkgDest}")
+	fnExecuteCmd("hdiutil create  ${dest}/${filename} -srcfolder ${src}")	
+	signFile(dest,filename)
+	dir(dest){
+	signing.notarizeFiles([
+          files           : "${filename}",
+          mailDL          : "anurag.pattanayak@trellix.com"
+     ],true)
+	 
+	}
+	String root_path="PAAGENT-local/PAAgent_${params.Version}/"+"b${env.ORBIT_BUILD_NUMBER}/notarizedFiles-*"
+	buildProfile.addArtifactory([
+     files : ["**"],
+     root : "${root_path}",
+     target : "${dest}"
+    ])
+}
+
+def performMASign(){
+	println "MASign started."
+	
+	fnExecuteCmd("make -C ${buildWorkspace}/engine prep-masign")
+
+	String agentBuildFiles = buildWorkspace + pathSep + "${CONFIGURATION_TYPE}/bin"
+
+	dir(agentBuildFiles){
+	 signing.MASigning([
+     files: [
+		 		agentBuildFiles + pathSep + "ma_msgbus_auth.xml"	 	 		
+		  	],
+     	 certConfig: "CURRENT"  // Certificate will point(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+     ])
+
+	 // delete the MA sign prep file
+	 fnExecuteCmd("rm " + agentBuildFiles + "/ma_msgbus_auth.xml")
+	 //fnExecuteCmd("rm " + agentBuildFiles + "/*.log")
+	 
+	}	 
+	println "MASign finished."
+}
+
+def performMASign2(String filePath){
+	println "MASign2 started."
+
+	String MASIGN = "${buildWorkspace}/pa-msgbus/msg-bus/ma_sdk.5.0/masign/64/masign"
+
+	String masignCmd = "${MASIGN} -prep -dir ${filePath} -name auditmanager -out ${filePath}"
+
+	// generate the hash xml
+	fnExecuteCmd(masignCmd)
+
+	dir(filePath){
+	 signing.MASigning([
+     files: [
+		 		filePath + pathSep + "ma_msgbus_auth.xml"	 	 		
+		  	],
+     	 certConfig: "CURRENT"  // Certificate will point(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+     ])
+
+	 // delete the MA sign prep file
+	 fnExecuteCmd("rm " + filePath + "/ma_msgbus_auth.xml")
+	 //fnExecuteCmd("rm " + filePath + "/*.log")
+	}	 
+	println "MASign2 finished."
+}
+
+def copyPhoenixBinaries(String src, String dest){
+	
+		def phxBins = ["libphoenix_common.dylib",
+						    "libphoenix_engine.dylib",							
+						    "phoenix_engine_main",
+							"logging.properties.phoenixengine",
+							"inventory_task_settings.json",
+							"libiconv.2.dylib"
+					       ]
+
+	
+		fnCreateDirs(dest)
+		//copyFiles("${buildPhoenixWorspace}/build", "${buildWorkspace}/${CONFIGURATION_TYPE}/phoenix", phxBinToSign)
+		copyFiles(src, dest, phxBins)
+
+}
+
+def copyPAABinaries(String src, String dest){
+	def paaBinList = ["auditmanager",
+						"enginemain",
+						"contentupdate",
+						"fimcli",
+						"vulncontentupdate",						
+						"auditmanager.sh",
+						"phoenixinvoker.sh"
+					    ]
+
+	copyFiles(src, dest, paaBinList)
+}
+
+def copyPAAlibs(String src, String dest){
+	fnExecuteCmd("cp -a " + "${src}/*.dylib*" + " ${dest}")
+}
+
+def notarizeBuildPkg(){
+	//https://orbit.build.corp.mcafee.com/job/McAfee/job/Corporate_Products/
+	//job/Notarization/job/NA/job/MAC_Notarization/job/Notarization_Job/
+	if(!params.NOTARIZE){
+		println "INFO: notarization is not enabled for the build."
+		return;
+	}	
+	println "INFO: notarization finished."
+}
+
+def deleteAfile(String pathFileName){
+		String syscmd = "rm \"${pathFileName}\" "
+		fnExecuteCmd(syscmd)
+	
+}
+
+// replace file
+def replaceFile(String src, String dest){	
+    echo 'Source File on node : ' + new File(src).exists()
+    echo 'Dest file on node : ' + new File(dest).exists()
+	sh 'cp ' + src + '  ' + dest		
+}
+
+def copyAll(String src, String dest){
+	utils.runRobocopy([
+				 src: src,
+				 dest: dest,
+				 file: "*.*",
+				 flags: ""
+			 ])
+}
+
+// copy files and sub direcotries
+def copyAllRec(String src, String dest, boolean bSudo=false){
+	if(bSudo)
+		fnExecuteCmd('sudo cp -R -v \"' + src + "\" \"" + dest  + "\"")
+	else
+		fnExecuteCmd('cp -R -v \"' + src + "\" \"" + dest  + "\"")
+}
+
+// copy file
+def copyFile(String src, String dest, String file){
+	sh 'cp ' + src + pathSep + file + '  ' + dest
+}
+
+// copy files
+def copyFiles(String src, String dest, Object files){
+	for (String file : files) {
+		String file_to_copy = src + pathSep + file
+		fnExecuteCmd('cp ' + file_to_copy + '  ' + dest)
+	}
+}
+
+//
+// Function: fnListDirectory
+// List directory files on windows / linux / macos
+//
+def fnListDirectory(String dir){
+	if (isUnix()){
+		sh 'ls -lrt ' + dir
+	} else {
+		bat 'dir ' + dir + ' /s/b'
+	}
+}
+
+def fnCreateDirs(String dirPath) {
+	String dirToCreate = utils.formatPathForOS(dirPath)
+	String mkdirCmd = "mkdir ${dirToCreate}"
+	if(isUnix()){
+		mkdirCmd = "mkdir -pv ${dirToCreate}"
+	}
+	return utils.silentCmdWithStatus(mkdirCmd)
+}
+
+//
+// Function: fnExecuteCmd
+// Execute commands on both linux and windows
+//
+def fnExecuteCmd(String cmd){
+	// Execute command on all OS flavors
+	if (isUnix()){
+		sh cmd
+	} else {
+		bat cmd
+	}
+}
+
+def fnExecuteXcodeCmd(String cmd){
+	if (isUnix()){
+		xcodebuild  cmd
+	}
+}
+
+//
+// Function: SetupEnvironmentVars
+// Setup the work environment by unstashing the source code and repo
+//
+List SetupEnvironmentVars(){
+	println "SetupEnvironmentVars Enter"
+
+    //Use a List to track any environment vars to be returned
+	List ENV_VARS = []
+	
+	// populated by setupeBoostSDK for PAA
+	ENV_VARS.add("BOOST_INCLUDE_132=${boostIncludePath}")
+	ENV_VARS.add("BOOST_LIB_132=${boostLibPath}")
+	ENV_VARS.add("BOOST_SUFFIX=${boostSuffix}")	
+	ENV_VARS.add("CPPUNIT=${cppUnitPath}")
+	ENV_VARS.add("THIRDPP_INCLUDES=${thirdPartySdkIncsPath}")
+	ENV_VARS.add("THIRDPP_LIBS=${thirdPartySdkLibsPath}")
+	
+	//ENV_VARS.add("PATH+BOOST_INCLUDE_132=${boostIncludePath}+ \
+	//BOOST_LIB_132=${boostLibPath}+ \
+	//THIRDPP_INCLUDES=${thirdPartySdkIncsPath}+ \
+	//THIRDPP_LIBS=${thirdPartySdkLibsPath}+ \
+	//BOOST_SUFFIX=${boostSuffix}+ \
+	//CPPUNIT=${cppUnitPath}")
+
+	println "ENV_VARS: " + ENV_VARS
+
+	println "SetupEnvironmentVars Exit"
+	return ENV_VARS
+}

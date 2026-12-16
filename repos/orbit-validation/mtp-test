@@ -1,0 +1,50 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+env.CAUSECHAIN_ENABLED = 'true'
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"w2k16-bfa-orbit",
+"w2k16-dlp-orbit",
+"w2k16-ELVHLKSIGN-orbit",
+"w2k16-ens-orbit",
+"w2k16-latest-orbit",
+"w2k16-orbit",
+"w2k8-latest-orbit",
+"w2k8-mar-orbit",
+"w2k8-movemp-orbit",
+"w2k8-orbit"
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+           
+    }
+}
+}

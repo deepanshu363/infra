@@ -1,0 +1,30 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+
+buildnode('w2k16_latest') {
+    prebuild {
+             buildProfile.addGIT([
+                project: "/daggarwa/test",
+                branch : "master",
+                server : "ssh://git@github-lvs.corpzone.internalzone.com",
+                target : "files"
+        ])
+	falsePositiveDirectory = "${env.WORKSPACE}\\files\\Ticket-testing\\avscan-flasepositive";
+	
+        println 'prebuild'
+	   antivirus([env.WORKSPACE])
+                      antivirus([env.WORKSPACE])
+                        antivirus([falsePositiveDirectory ])
+                          
+		
+	     
+    }
+    compile {
+        println 'compile'
+    }
+    delivery {
+        println 'delivery'
+    }
+}

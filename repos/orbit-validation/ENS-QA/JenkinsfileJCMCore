@@ -1,0 +1,1155 @@
+#!Groovy
+import groovy.json.JsonSlurperClassic
+import groovy.json.JsonBuilder
+import groovy.json.JsonOutput
+import java.io.File
+
+buildProfile = new org.mcafee.orbitbuild()
+
+/**************************************************************************************************
+*
+*   Default build values which will be used during the build.
+*
+**************************************************************************************************/
+
+env.BUILDVERSION = "23.7.0"
+
+// Note: FastTest_Install_SysCore.groovy extracts the values of the following variables
+def DEFAULT_VSCORE_VER = "23.7.0.146.1"
+def DEFAULT_JCMCONTENT_VER = "1.0.0.1577.1"
+
+def DEFAULT_HOSTCOMMON_VER = "10.7.0.3255.2"
+def DEFAULT_DXL_VER = "6.0.3.356.2"
+
+/**************************************************************************************************
+*
+*
+*
+**************************************************************************************************/
+
+// Global Jenkins variables
+env.OrbitUseProdDependencies = true // To pull orbit dependencies from production environment
+env.DEBUGLEVEL = "4"
+env.CAUSECHAIN_ENABLED = true
+env.EMAIL_ON_STARTED = false
+env.EMAIL_ONLY_ON_FAILURE = false
+env.EMAIL_DL = "_e71f0@trellix.com"
+env.skipECM = false // Ensure packages are copied to packagemaster as well as artifactory.
+env.SIGNING_CERTIFICATE = "Musarubra_Platform" // default
+
+properties([
+    //disableConcurrentBuilds(),
+    buildDiscarder(
+        logRotator(
+            artifactDaysToKeepStr: '2',
+            artifactNumToKeepStr: '',
+            daysToKeepStr: '',
+            numToKeepStr: ''
+        )
+    ),
+    [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+    parameters([
+            choice(
+                choices      : "Build_and_release_test\nBuild_and_nightly_test\nBuild_without_testing\nBullseye\nCoverity\n",
+                name         : "BUILD_OPTION",
+                description  : "Note: Coverity also requires BUILD_TYPE set to 'Release'. The Bullseye option is untested."
+            ),
+
+            choice(
+                // the values here must be valid in Orbit/Radar
+                choices      : "BuildAndPackage\nPackage\n",
+                name         : "ORBIT_JOB_TYPE"
+            ),
+
+            string(
+                defaultValue : "",
+                name         : "buildToPackage",
+                description  : "Build # to re-package. Only applies where ORBIT_JOB_TYPE is 'Package'."
+            ),
+
+            booleanParam(
+                defaultValue : false,
+                name         : "STAGED_RELEASE_TEST",
+                description  : "Any requested Release Testing is run on the staging system. Only useful during TMS development."
+            ),
+
+            booleanParam(
+                defaultValue : false,
+                name         : "SYSTEMS_TEAM_TESTS",
+                description  : "Run systems team tests"
+            ),
+
+            string(
+                defaultValue : "${DEFAULT_VSCORE_VER}",
+                name         : "VSCORE_VERSION"
+            ),
+
+            string(
+                defaultValue : "${DEFAULT_JCMCONTENT_VER}",
+                name         : "JCMCONTENT_VERSION"
+            ),
+
+            string(
+                defaultValue: "",
+                name         : "BUILD_NOTES",
+                description  : "Free form text field"
+            ),
+
+            choice(
+                choices: "Musarubra_Platform\nMusarubra\nMcAfee",
+                description: "Signing certificate",
+                name: 'SIGNING_CERTIFICATE'
+            ),            
+
+            choice( choices: "Release\nDebug\n",
+                name: 'BUILD_TYPE'
+            ),
+
+            string(
+                defaultValue : "w2k16_stable",
+                name         : "buildNodeLabel",
+                description  : "Orbit Build Node Label. Change this value to fix builds to run on a specific build node."
+            ),
+    ])
+])
+
+
+/**************************************************************************************************
+*
+* Do some parameter checks
+*
+**************************************************************************************************/
+
+if (!params.VSCORE_VERSION) {
+    error("Missing params.VSCORE_VERSION");
+}
+
+if (!params.JCMCONTENT_VERSION) {
+    error("Missing params.JCMCONTENT_VERSION");
+}
+
+if(!utils.isNullOrEmptyString(params.SIGNING_CERTIFICATE))
+{
+	env.SIGNING_CERTIFICATE = params.SIGNING_CERTIFICATE
+}
+
+
+/**************************************************************************************************
+*
+* Set some version and build variables
+*
+**************************************************************************************************/
+
+def buildVer = env.BUILDVERSION.split(/\./)
+env.MAJOR = "${buildVer[0]}"
+env.MINOR = "${buildVer[1]}"
+env.PATCH = "${buildVer[2]}"
+
+println("env.BUILDVERSION = ${env.BUILDVERSION}")
+
+println("params.VSCORE_VERSION = ${params.VSCORE_VERSION}")
+
+def vscoreVer = params.VSCORE_VERSION.split(/\./)
+env.VSCOREVER = "${vscoreVer[0]}.${vscoreVer[1]}.${vscoreVer[2]}"
+env.VSCOREBLD = "${vscoreVer[3]}"
+env.VSCOREPKG = "${vscoreVer[4]}"
+
+def hostCommonVer = DEFAULT_HOSTCOMMON_VER.split(/\./)
+env.HOSTCOMMONVER = "${hostCommonVer[0]}.${hostCommonVer[1]}.${hostCommonVer[2]}"
+env.HOSTCOMMONBLD = "${hostCommonVer[3]}"
+env.HOSTCOMMONPKG = "${hostCommonVer[4]}"
+
+// HostCommon Bullseye Version Details
+env.HOSTCOMMONBULLSEYEVER = "10.5.1"
+env.HOSTCOMMONBULLSEYEBLD = "1100"
+env.HOSTCOMMONBULLSEYEPKG = "1"
+
+def jcmContentVer = params.JCMCONTENT_VERSION.split(/\./)
+env.JCMCONTENTVER = "${jcmContentVer[0]}.${jcmContentVer[1]}.${jcmContentVer[2]}"
+env.JCMCONTENTBLD = "${jcmContentVer[3]}"
+env.JCMCONTENTPKG = "${jcmContentVer[4]}"
+
+def dxlVer = DEFAULT_DXL_VER.split(/\./)
+env.DXLVER = "${dxlVer[0]}.${dxlVer[1]}.${dxlVer[2]}"
+env.DXLBLD = "${dxlVer[3]}"
+env.DXLPKG = "${dxlVer[4]}"
+
+/**************************************************************************************************
+   Execute your Job on an Orbit build node "OrbitBuildNodeName" [Mandatory]
+   buildnode() replaces the standard Jenkins node() method
+**************************************************************************************************/
+buildnode(params.buildNodeLabel) {
+
+    //helper = load 'BuildScripts/orbit/20.5.0/helpers.groovy'
+
+    // Build architectures supported
+    def architectures = ["Win32", "x64"]
+    if (params.BUILD_OPTION == "Coverity")
+    {
+        architectures = ["x64"]
+    }
+
+    // Array of build functions (i.e. builds to be excuted in parallel)
+    def builds = [:]
+
+    // Split version numbers
+    //def version = env.BUILDVERSION.split("\\.")
+    def compilationCountr = 0
+
+    // Job variables
+    def job = [:]
+    job.ROOT                 = "${env.WORKSPACE}\\JCMCore"
+    job.DOXYGENFOLDER        = "${env.WORKSPACE}\\JCMCore\\Doxygen\\"
+    job.PACKAGE_OUTPUT       = "${env.WORKSPACE}\\Output\\Package"
+    job.PROJECT_MAJORVERSION = env.MAJOR
+    job.PROJECT_MINORVERSION = env.MINOR
+    job.PROJECT_PATCHVERSION = env.PATCH
+
+    println(job)
+
+    // Environment variables required for building
+    env.SYSCORE                     = "${job.ROOT}\\VSCore\\SDK"
+    env.MSWDK                       = "E:\\Tools\\winkit_8.0\\8.0"
+
+    // VerDir Exclusions File
+    job.VERDIREXCLUSIONSFILE = "JCMCore_2.1.1_exclusions.txt"
+
+    // Doxygen tool
+    String DOXYGENEXE = "E:\\tools\\Doxygen-1.8.7\\bin\\doxygen.exe"
+
+    // Python
+    String PYTHONEXE = "E:\\tools\\Python_279_win\\python.exe"
+
+    /********************************************************************************************** 
+       PREBUILD STAGE [Mandatory]
+       Orbit creates Radar record, creates BOM record & sends "Build Started"
+       milestone status to Radar & updates Job stage status in Radar
+       Executes the closure body
+    **********************************************************************************************/
+    prebuild() {
+        println("***** Starting prebuild() *****")
+        // Make Orbit global variables available
+        global()
+
+        // Download build to package
+        // Use env.buildToPackage if this variable has a value,
+        // otherwise use env.ORBIT_BUILD_NUMBER_ONLY (the current build)
+        if(env.ORBIT_JOB_TYPE == "Package")
+        {
+            buildProfile.addOrbitBuild([
+                solution         : "Client Technology",
+                solutionVersion  : "0.0",
+                project          : "JCMCore",
+                projectVersion   : "0.0",
+                component        : "JCMCore",
+                componentVersion : env.BUILDVERSION,
+                buildNumber      : env.buildToPackage ?: env.ORBIT_BUILD_NUMBER_ONLY,
+                targetLocation   : "dependencies\\ORBIT\\"
+            ])
+
+            // Unzip the build zip file to the job root folder
+            ziputils.unzipFile([
+                fileName : "dependencies\\ORBIT\\JCMCore*.zip" ,
+                targetDir: job.ROOT
+            ])
+        }
+        else
+        {
+            UpdateBuildStatus("pending")
+            // Copy dependencies
+
+            // JCMContent
+            jcmcontent = buildProfile.addOrbitPackage([
+                project          : "JTI_Content",
+                component        : "jcmcontent",
+                componentVersion : env.JCMCONTENTVER,
+                buildNumber      : env.JCMCONTENTBLD,
+                packageNumber    : env.JCMCONTENTPKG,
+                useExactMilestone: false,
+                targetLocation   : env.WORKSPACE + "\\ZIPs",
+                files            : "Release/LAMPackage/JCMContent-${env.JCMCONTENTVER}.${env.JCMCONTENTBLD}.zip"
+            ])
+
+            // VSCore
+            log.info("prebuild() about to get vscore from Orbit")
+            def vscoreObject = buildProfile.addOrbitPackage([
+                project          : "MPT",
+                component        : "VSCORE",
+                componentVersion : env.VSCOREVER,
+                buildNumber      : env.VSCOREBLD,
+                packageNumber    : env.VSCOREPKG,
+                useExactMilestone: false,
+                targetLocation   : env.WORKSPACE + "\\ZIPs",
+                files            : "VSCore SDK*_build.zip"
+            ])
+
+            // Checkout dependencies
+            // JCMCore
+            env.JCMGITSHA1 = buildProfile.addGIT([
+                project: "trellix-shared/jcmcore",
+                branch : env.BRANCH_NAME,
+                instance : "shared",
+                target : "jcmcore"
+            ])
+            println("env.JCMGITSHA1: " + env.JCMGITSHA1)
+
+            dir(env.WORKSPACE + "\\jcmcore")
+            {
+                print "Checking out correct submodules, git path: " + global.path.WIN_GIT_EXE
+                bat global.path.WIN_GIT_EXE + " submodule update"
+                env.JCMGITMSG = git.getCommitMessage([
+                     sha   : env.JCMGITSHA1,
+                     target       : "."
+                     ])
+                println("env.JCMGITMSG before crs replaced: " + env.JCMGITMSG)
+                env.JCMGITMSG = env.JCMGITMSG.replace("\n", " ")
+                env.JCMGITMSG = env.JCMGITMSG.replace("\r", " ")
+                env.JCMGITMSG = env.JCMGITMSG.replace("\t", " ")
+                env.JCMGITMSG = env.JCMGITMSG.replace("\"", " ")
+                println("env.JCMGITMSG after replace: " + env.JCMGITMSG)
+
+                env.JCM_GIT_AUTHOR = stripReturns(bat(script: '@echo off && ' + global.path.WIN_GIT_EXE + ' log --format=%%an -n 1 ' + env.JCMGITSHA1, returnStdout: true))
+                println("env.JCM_GIT_AUTHOR: " + env.JCM_GIT_AUTHOR)
+
+                env.JCM_GIT_AUTHOR_EMAIL = stripReturns(bat(script: '@echo off && ' + global.path.WIN_GIT_EXE + ' log --format=%%ae -n 1 ' + env.JCMGITSHA1, returnStdout: true))
+                println("env.JCM_GIT_AUTHOR_EMAIL: " + env.JCM_GIT_AUTHOR_EMAIL)
+
+                env.JCM_GIT_AUTHOR_DATE = stripReturns(bat(script: '@echo off && ' + global.path.WIN_GIT_EXE + ' log --date=iso-strict --format=%%ad -n 1 ' + env.JCMGITSHA1, returnStdout: true))
+                println("env.JCM_GIT_AUTHOR_DATE: " + env.JCM_GIT_AUTHOR_DATE)
+            }
+
+            // Unzip dependencies
+            dir("ZIPs") {
+                ziputils.unzipFile([
+                    fileName : "jcmcontent*.zip",
+                    targetDir: "..\\JCMCore\\JCMContent"
+                ])
+
+                ziputils.unzipFile([
+                    fileName : "VSCore*.zip",
+                    targetDir: "..\\JCMCore\\VSCORE"
+                ])
+
+            }
+        }
+    } // prebuild()
+
+    /**********************************************************************************************
+       COMPILE STAGE
+       Orbit creates the SWID file & updates Job stage status in Radar
+       Executes the closure body
+    **********************************************************************************************/
+    compile() {
+        println("***** Starting compile() *****")
+        // Make Orbit global variables available
+        global()
+        println("job = ${job}")
+        println("job.PROJECT_MAJORVERSION = ${job.PROJECT_MAJORVERSION}")
+        println("job.PROJECT_MINORVERSION = ${job.PROJECT_MINORVERSION}")
+        println("job.PROJECT_PATCHVERSION = ${job.PROJECT_PATCHVERSION}")
+        println("env.ORBIT_BUILD_NUMBER_ONLY = ${env.ORBIT_BUILD_NUMBER_ONLY}")
+        println("env.BUILDVERSION = ${env.BUILDVERSION}")
+
+        if(env.ORBIT_JOB_TYPE == "BuildAndPackage")
+        {
+            // Update version.ver with correct release & build versions
+            def inputFilePath = job.ROOT + "\\Common\\version\\version.int"
+            def outputFilePath = job.ROOT + "\\Common\\version\\version.ver"
+            def tokenReplacement = [
+                _MAJORVER_        : job.PROJECT_MAJORVERSION,
+                _MINORVER_        : job.PROJECT_MINORVERSION,
+                _SUBMINVER_       : job.PROJECT_PATCHVERSION,
+                _BUILDNUM_        : env.ORBIT_BUILD_NUMBER_ONLY,
+                _PRODUCT_VERSION_ : env.BUILDVERSION,
+                _GIT_SHA1_        : env.JCMGITSHA1,
+            ]
+            visualstudio.updateVersionInfo(inputFilePath, tokenReplacement, outputFilePath, 'ISO-8859-1')
+
+            // Create build functions for build & architecture type
+            for (int i = 0; i < architectures.size(); i++) {
+
+                String buildType = params.BUILD_TYPE.toLowerCase()
+                String buildArch = architectures[i].toLowerCase()
+
+                // Log file name
+                // Release type value
+                String logNameType = buildType
+                // Architecture value
+                String logNameArch = ""
+                if (buildArch == "win32") {
+                    logNameArch = "x86"
+                } else {
+                    logNameArch = buildArch
+                }
+
+                // Compilation log file
+                String logFileName = "${logNameArch}-${logNameType}-compile.log"
+
+                Boolean enableCoverity = params.BUILD_OPTION == "Coverity" && buildType == "release" && buildArch == "x64"
+                Boolean enableBullseye = params.BUILD_OPTION == "Bullseye"
+
+                // Bullseye files to backup
+                String filesToBackup = ""
+
+                if (enableBullseye) {
+                    filesToBackup = "JCMCore\\Release\\**"
+                }
+
+                String buildTargets = "${buildType}|${buildArch}"
+                //println "current iteration target for "+compilationCountr+" is "+buildTargets
+                // Run build
+                if (params.BUILD_OPTION != "Bullseye") {
+                    visualstudio([
+                        // version        : "17",
+                        solutionFile   : "JCMCore\\jti.sln",
+                        targets        : buildTargets,
+                        enableCoverity : enableCoverity,
+                        enableBullseye : enableBullseye,
+                        filesToBackup  : filesToBackup,
+                        logName        : logFileName,
+                        errorString    : "[1-9][0-9]* failed"
+                    ])
+                } else {
+                    //Set Variable for VS Build
+                    String vsExePath = 'C:\\Program Files (x86)\\Microsoft Visual Studio 14.0'
+                    String precommand = "\"${vsExePath}\\Common7\\Tools\\vsvars32.bat\""
+                    vsExePath += global.path.WIN_DEVENV_EXE
+                    String solutionFile= 'JCMCore\\jti.sln'
+                    String buildLog = 'JCMCore.log'
+                    String bullseyeLogFile = "${env.WORKSPACE}\\bullseye_${buildLog}"
+                    String bullseyeCovFile = "${env.WORKSPACE}/bullseye.cov"
+                    String projName = env.BUILD_PARAM_COMPONENT
+                    def splitTarget = buildTargets.tokenize('|')
+                    String buildTarget
+                    if (splitTarget.size() > 0) {
+                        buildTarget = "${splitTarget[0]}-${splitTarget[1]}" // target-architecture
+                    }
+                    //Command for bullseye build
+                    String bullseyeCommand = "\"${vsExePath}\" \"${solutionFile}\" /rebuild \"${buildTargets}\" /Out \"${bullseyeLogFile}\""
+                    //Execute pre build command to set environment for the build
+                    execute precommand
+                    bullseye([
+                        sourceDir    : env.WORKSPACE,
+                        covFile      : bullseyeCovFile,
+                        buildCmd     : bullseyeCommand,
+                        filesToBackup: filesToBackup,
+                        projName     : "${projName}_${buildTarget}",
+                        logfile      : bullseyeLogFile
+                    ])
+                }
+            }
+
+        }
+    } // compile()
+
+    /**********************************************************************************************
+       TESTING STAGE
+       Parameters:
+           "Stage name" - String: the name of the test execution
+           "Fail build on exception" - Boolean: if true, when closure throws exception,
+                Orbit will send a "Build Failed" milestone status to Radar
+                & mark build as complete
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+    **********************************************************************************************/
+    //testing("Unit Test", true) {
+    //    // User can run unit tests here
+    //} // testing()
+
+    /**********************************************************************************************
+       PREPACKAGE STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+    **********************************************************************************************/
+    prepackage() {
+        if(env.ORBIT_JOB_TYPE == "BuildAndPackage")
+        {
+            String buildType = params.BUILD_TYPE.toLowerCase()
+            // Run KPI analysis & signing if release type selected
+            if (buildType == "release") {
+
+                // Verdir analysis
+                try {
+                    dir(env.WORKSPACE) {
+                        verdir.runVerdir([
+                            targetFile: job.VERDIREXCLUSIONSFILE,
+                            targetDir : job.ROOT
+                        ])
+                    }
+                }
+                catch (err) {
+                    println "Verdir error: ${err}"
+                }
+
+                // Doxygen run
+                dir("${env.WORKSPACE}\\JCMCore\\Doxygen\\jcm") {
+                    def doxygenResult = bat(
+                        returnStatus: true,
+                        script: "${DOXYGENEXE} jcm-doxygen-public.cfg >> Doxygen.log 2>&1"
+                    )
+                    if (doxygenResult > 0) {
+                        UpdateBuildStatus("failure")
+                        error("Build aborted. Doxygen failed. Config file: ${doxygenProject[1]}")
+                    }
+                }
+
+                // Sign files - only if Coverity is not selected
+                if (params.BUILD_OPTION != "Coverity") {
+                    def dualSignFileList = []
+                    def singleSignFileList = []
+
+                    def manifestFile = "${job.ROOT}\\BuildScripts\\signing_manifest.pl"
+                    def manifestEnv = "${job.ROOT} Release"
+
+                    // .dll, .exe, .sys files are dual signed
+                    def dualSignPattern = /(?i).*\.dll$|.*\.exe$|.*\.sys$/
+
+                    // .dat, .bin, .xml files are single signed
+                    def singleSignPattern = /(?i).*\.dat$|.*\.bin$|.*\.xml$/
+
+                    // Retrieve an array of signable files from the Signing manifest file
+                    def filesToSign = manifest.processManifestList(manifestFile, manifestEnv)
+
+                    // Iterate over signable files, determine type of signing required
+                    for (int i = 0; i < filesToSign.size(); i++) {
+                        if (filesToSign[i] ==~ dualSignPattern) {
+                            // Add file to the dual sign list
+                            dualSignFileList.push(filesToSign[i])
+                        } else if (filesToSign[i] ==~ singleSignPattern) {
+                            // Add file to the single file list
+                            singleSignFileList.push(filesToSign[i])
+                        }
+                    }
+                    pypeline.signing(
+                        env.SIGNING_CERTIFICATE,
+                        "sha2_ph", // Use SHA-2; no cross-signing; "_ph" means to use page-hash
+                        dualSignFileList
+                    )
+
+                    // Sign tools
+		            signing.digitalSignSHA256([
+		                files:
+		                [
+		                    "${job.ROOT}\\tools\\TIEDATPackageConversionTool\\parser.ps1"
+		                ]
+                
+                    ])
+                    
+                    }
+            }
+
+            dir(env.WORKSPACE) {
+                // Create build zips
+                String buildFileName = ""
+                buildFileName = "JCMCore ${env.BUILDVERSION} Build ${env.ORBIT_BUILD_NUMBER_ONLY} (ENU-${buildType}-MAIN).zip"
+                ziputils.createZip([
+                    fileName: buildFileName,
+                    input   : "${job.ROOT}\\${buildType}"
+                ])
+                // Stash build output file to Artifactory
+                buildProfile.stashForUpload([includes: buildFileName])
+            }
+
+            // Run UpdateUploadManifest.py
+            def updateUploadManifestResult = bat(
+                returnStatus: true,
+                script: "${PYTHONEXE} ${job.ROOT}\\BuildScripts\\UpdateUploadManifest.py " +
+                        "--version=${env.BUILDVERSION} --build=${env.ORBIT_BUILD_NUMBER_ONLY} " +
+                        "--package=${env.ORBIT_PACKAGE_NUMBER} >> Python.log 2>&1"
+            )
+            if (updateUploadManifestResult > 0) {
+                UpdateBuildStatus("failure")
+                error("Build aborted. UpdateUploadManifest.py failed.")
+            }
+            println "updateUploadManifestResult =" + updateUploadManifestResult
+        }
+        // User will run signing & verdir here & execute post compilation steps
+    } // prepackage()
+
+    /**********************************************************************************************
+       PACKAGING STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+    **********************************************************************************************/
+    packaging() {
+        if (params.BUILD_OPTION != "Coverity") // Don't package Coverity build.
+        {
+            String buildType = params.BUILD_TYPE.toLowerCase()
+            dir(job.ROOT) {
+                // Run makeSDK file
+                bat "makeSDK.bat"
+
+                // Create JTIRules SDK zip
+                ziputils.createZip([
+                    fileName: "JTIRulesSDK.zip",
+                    input   : job.ROOT + "\\rulessdk"
+                ])
+
+                // Zip files to be included in package zips
+                String ZIPFILES               = "${env.WORKSPACE}\\ZipFiles"
+                String ZIPFILECORE            = "jcmcoresdk.zip"
+                String ZIPFILEPROFILER        = "JCMProfiler-${env.BUILDVERSION}.zip"
+                String ZIPFILECONTENT         = "JCMContent-${env.JCMCONTENTVER}.zip"
+                String ZIPFILEDOCUMENTS       = "jcmdocuments.zip"
+                String ZIPFILESAMPLEFILES     = "jcmsamplefiles.zip"
+                String JCMCONTENT_PKGLOC      = "${env.WORKSPACE}\\ZIPs"
+                String LAMPACKAGE_ZIPFILENAME = "JCMContent-${env.JCMCONTENTVER}.${env.JCMCONTENTBLD}.zip"
+
+                // Delivery manifest file
+                String deliveryManifestFile = "${job.ROOT}\\BuildScripts\\delivery-manifest.pl"
+
+                /*************
+                 Core files
+                 *************/
+                // Win32
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\Win32",
+                    "${ZIPFILES}\\${buildType}\\core\\x86",
+                    "*.pdb"
+                )
+
+                // x64
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\x64",
+                    "${ZIPFILES}\\${buildType}\\core\\amd64rel",
+                    "*.pdb"
+                )
+
+                // Copy the .pdb files to a "debug" location
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\Win32",
+                    "${ZIPFILES}\\${buildType}\\core\\x86\\debug",
+                    "*.pdb"
+                )
+
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\x64",
+                    "${ZIPFILES}\\${buildType}\\core\\amd64rel\\debug",
+                    "*.pdb"
+                )
+
+                // Create Core zip file
+                ziputils.createZip([
+                    fileName  : ZIPFILECORE,
+                    input     : "${ZIPFILES}\\${buildType}\\core",
+                    exclusions: "core\\amd64rel\\debug\\TestPrograms,core\\amd64rel\\TestPrograms,core\\x86\\debug\\TestPrograms,core\\x86\\TestPrograms"
+                ])
+
+                // Copy Core zip file to final folder
+                robocopyHelper(
+                    "${ZIPFILES}\\${buildType}\\core",
+                    "${ZIPFILES}\\${buildType}\\final",
+                    ZIPFILECORE
+                )
+
+                /****************
+                 Profiler files
+                 *****************/
+                // Win32
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\Win32",
+                    "${ZIPFILES}\\${buildType}\\profile\\jcm\\x86_32",
+                    "JcmProfiler.dll"
+                )
+
+                // x64
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\x64",
+                    "${ZIPFILES}\\${buildType}\\profile\\jcm\\x86_64",
+                    "JcmProfiler.dll"
+                )
+
+                // Rename .dat files to .dll
+                dir("${ZIPFILES}\\${buildType}\\profile\\jcm\\x86_32") {
+                    bat "rename JcmProfiler.dll JcmProfiler.dat"
+                }
+
+                dir("${ZIPFILES}\\${buildType}\\profile\\jcm\\x86_64") {
+                    bat "rename JcmProfiler.dll JcmProfiler.dat"
+                }
+
+                // Create Profiler zip file
+                ziputils.createZip([
+                    fileName  : ZIPFILEPROFILER,
+                    input     : "${ZIPFILES}\\${buildType}\\profile",
+                    exclusions: "profile\\jcm\\x86_64\\TestPrograms,profile\\jcm\\x86_32\\TestPrograms"
+                ])
+
+                // Copy Profiler zip file to final folder
+                robocopyHelper(
+                    job.ROOT,
+                    "${ZIPFILES}\\${buildType}\\final",
+                    ZIPFILEPROFILER
+                )
+
+                /*******************
+                 JCMContent files
+                 *******************/
+                // Copy LAMPackage zip file to final folder
+                robocopyHelper(
+                    JCMCONTENT_PKGLOC,
+                    "${ZIPFILES}\\${buildType}\\final",
+                    LAMPACKAGE_ZIPFILENAME
+                )
+
+                // Rename LAMPackage zip file
+                dir("${ZIPFILES}\\${buildType}\\final") {
+                    bat "rename " + LAMPACKAGE_ZIPFILENAME + " " + ZIPFILECONTENT
+                }
+
+                /*****************
+                 Document files
+                 *****************/
+                // Create Documents zip file
+                ziputils.createZip([
+                    fileName: ZIPFILEDOCUMENTS,
+                    input   : "${job.ROOT}\\Documents"
+                ])
+
+                // Copy Documents zip file to final folder
+                robocopyHelper(
+                    job.ROOT,
+                    "${ZIPFILES}\\${buildType}\\final",
+                    ZIPFILEDOCUMENTS
+                )
+
+                /********************
+                 JTIRules SDK files
+                 ********************/
+                // Copy JTIRulesSDK zip file to final folder
+                robocopyHelper(
+                    "${job.ROOT}\\rulessdk",
+                    "${ZIPFILES}\\${buildType}\\final",
+                    "JTIRulesSDK.zip"
+                )
+
+                /******************
+                 JCMSample files
+                 ******************/
+                // Copy jcmsamplefiles zip file to final folder
+                robocopyHelper(
+                    "${job.ROOT}\\${buildType}\\Win32",
+                    "${job.ROOT}\\SampleFiles\\g-unittests",
+                    "UnsignedSampleApp.exe"
+                )
+
+                // Create Sample files zip file
+                ziputils.createZip([
+                    fileName  : ZIPFILESAMPLEFILES,
+                    input     : "${job.ROOT}\\SampleFiles",
+                    exclusions: "SampleFiles\\g-unittests\\TestPrograms"
+                ])
+
+                // Copy Samples file zip to final folder
+                robocopyHelper(
+                    job.ROOT,
+                    "${ZIPFILES}\\${buildType}\\final",
+                    ZIPFILESAMPLEFILES
+                )
+
+                // Define array of zip files to be included in final package
+                def ZIP_NAMES = [
+                    "RepBO_BLF_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "RepBO_SDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "RepBO_SDK_ECM.zip",
+                    "JTIScannerBO_BLF_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "JTIScanner_SDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "JTIScanner_SDK_ECM.zip",
+                    "Internal_Tools_Tests_Etc_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "DebugSymbols_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                    "JTIRulesSDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+                ]
+
+                // Process delivery manifest file (for release type)
+                String deliveryManifestFileTemp = "${job.ROOT}\\BuildScripts\\delivery-manifest-${buildType}.pl"
+
+                // Copy original delivery manifest file to a temp file for this release type
+                bat "copy /y ${deliveryManifestFile} ${deliveryManifestFileTemp}"
+
+                // Replace job variables in delivery manifest file
+                utils.searchAndReplace([
+                    fileToReplace: deliveryManifestFileTemp,
+                    input        : [
+                        "\\\$_VERSION_"       : env.BUILDVERSION,
+                        "\\\$_BUILDNUMBER_"   : env.ORBIT_BUILD_NUMBER_ONLY,
+                        "\\\$_PACKAGENUMBER_" : env.ORBIT_PACKAGE_NUMBER
+                    ]
+                ])
+
+                // Iterate over package zip files
+                for (int j = 0; j < ZIP_NAMES.size(); j++) {
+                    // Parameters to be passed to Orbit processManifestList function
+                    def params = "${job.ROOT}\\${buildType} ${ZIPFILES}\\${buildType}\\${ZIP_NAMES[j]} ${ZIP_NAMES[j]}"
+
+                    // Run delivery-manifest.pl, returns array of src & dest files
+                    // to be copied to package
+                    def deliveryManifest = manifest.processManifestList(
+                        deliveryManifestFileTemp,
+                        params
+                    )
+
+                    // Iterate over file items in manifest
+                    for (int d = 0; d < deliveryManifest.size(); d++) {
+                        // Check if file item has a value
+                        if (deliveryManifest[d]) {
+                            // Split item
+                            def file = deliveryManifest[d].split("\\,")
+                            def src = file[0]
+                            def dest = file[1]
+
+                            // src filename (i.e. paths not ending with a `\`)
+                            def filename = src.substring(src.lastIndexOf("\\") + 1)
+                            // src path
+                            def srcPath = src.take(src.lastIndexOf("\\"))
+                            def finalSrcPath = srcPath.replace("${buildType}\\..\\", "") // remove the Release\..\ from the source path if it's there
+                            // dest path
+                            def destPath = dest.take(dest.lastIndexOf("\\"))
+                            def finalDestPath = destPath.replace("\\.", "") // remoce the \. from the end of the destination path if it's there
+                            //def destFilename = dest.File.getName()
+                            def destFilename = dest.drop(dest.lastIndexOf("\\")).drop(1)
+
+                            println "finalSrcPath : ${finalSrcPath}"
+                            println "finalDestPath: ${finalDestPath}"
+
+                            // Copy from src to dest
+                            if (destFilename != "") {
+                                // Try to create the destination folder. If this fails then it means the folder already exists and we can go ahead and copy the file
+                                returnStatus = utils.silentCmdWithStatus("mkdir ${finalDestPath}")
+                                if (returnStatus != 0) {
+                                    println "${finalDestPath} already exists"
+                                } else {
+                                    println "${finalDestPath} created"
+                                }
+                                returnStatus = utils.silentCmdWithStatus("copy /y ${finalSrcPath}\\${filename} ${finalDestPath}\\${destFilename}")
+                            } else {
+                                // Try to copy the folder. If it fails it's an empty folder so just create the destination folder.
+                                returnStatus = utils.silentCmdWithStatus("robocopy ${finalSrcPath} ${finalDestPath} /mt /R:5 /W:60 /v /s /e")
+                                if (returnStatus != 0) {
+                                    returnStatus = utils.silentCmdWithStatus("mkdir ${finalDestPath}")
+                                }
+                            }
+                        } else {
+                            // File item value is empty - fail build
+                            UpdateBuildStatus("failure")
+                            error("Build aborted. Cannot parse delivery-manifest.py file")
+                        }
+                    }
+
+                    // Create zip of files in package
+                    ziputils.createZip([
+                        fileName  : ZIP_NAMES[j],
+                        input     : "${ZIPFILES}\\${buildType}\\${ZIP_NAMES[j]}\\*",
+                        exclusions: "TestPrograms"
+                    ])
+
+                    // Copy package zip to the output folder
+                    bat "xcopy /y ${ZIP_NAMES[j]} ${job.PACKAGE_OUTPUT}\\${buildType}\\*"
+                }
+
+
+            // If this is a Bullseye build, override the Host Common verison with the Bullseye version to be used on the test system.
+            Boolean enableBullseye = params.BUILD_OPTION == "Bullseye"
+            if (enableBullseye) {
+                println "Bullseye build: Overriding the Host Common version with the Bullseye version"
+                env.HOSTCOMMONVER = env.HOSTCOMMONBULLSEYEVER
+                env.HOSTCOMMONBLD = env.HOSTCOMMONBULLSEYEBLD
+                env.HOSTCOMMONPKG = env.HOSTCOMMONBULLSEYEPKG
+            } else {
+                println "Normal build: Not overriding the Host Common version"
+            }
+                writeVersionInfoJson("versionInfo.json")
+                // Stash build output file to Artifactory
+                buildProfile.stashForUpload([includes: "versionInfo.json"])
+           }
+
+            // Stash output folder for upload
+            dir(env.WORKSPACE + "\\Output\\Package\\${buildType}\\") {
+                buildProfile.stashForUpload([
+                    includes: "*.zip"
+                ])
+            }
+        } // if not Coverity
+    } // packaging()
+
+    /**********************************************************************************************
+       DELIVERY STAGE [Mandatory]
+       Orbit runs AV Scan, creates a mock eCM record, updates Job stage status in Radar
+       Executes the closure body
+       Sends "Build Succeeded" or "Build Failed" milestone status to Radar, marks build as complete
+    **********************************************************************************************/
+    delivery() {
+        def isRegularBuild = false
+        String jcmOrbitOverride = ''
+        String jtiContentOverride = ''
+
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+
+        // Publish build info in Artifactory & update Radar with Artifactory URL
+        buildProfile.publishBuildInfo()
+
+		// Push the build to the JCM test server
+		Boolean doReleaseTest = params.BUILD_OPTION == "Build_and_release_test"
+		Boolean doNightlyTest = params.BUILD_OPTION == "Build_and_nightly_test"
+
+        if (doReleaseTest || doNightlyTest) {
+            // Trigger test job
+				String jcmServer = params.STAGED_RELEASE_TEST ? 'ncJCM-Server.corp.entsec.com' : 'JCM-Server.corp.entsec.com'
+				String jobRoot = doReleaseTest ? 'ReleaseTest' : 'NightlyTest'
+				String jobName = "${jobRoot}${params.STAGED_RELEASE_TEST ? '_Staging' : ''}"
+                String url = "https://${jcmServer}/Jenkins/job/TMS2/job/${jobName}/buildWithParameters"
+                String stdArgs = '--insecure --verbose'
+                String user = '--user autotest:1181e4e7cced5043bf8eea8b677dfc45af'
+                String jcmVersion = "--data jcmVersion=${env.BUILDVERSION}"
+                String jcmBuild = "--data jcmBuild=${env.ORBIT_BUILD_NUMBER_ONLY}"
+                String jcmPackage = "--data jcmPackage=${env.ORBIT_PACKAGE_NUMBER}"
+
+                int curlRes = utils.silentCmdWithStatus("C:\\Tools\\curl\\curl.exe ${url} ${stdArgs} ${user} ${jcmVersion} ${jcmBuild} ${jcmPackage}")
+                if (curlRes != 0) {
+                    // debugging: display network and tool status
+                    bat 'C:\\Tools\\curl\\curl.exe -V'
+                    bat 'ipconfig'
+                    bat "tracert ${jcmServer}"
+
+                    log.error("Failed to trigger build: last result ${curlRes}")
+                }
+
+            if (!params.BUILD_OPTION == "Bullseye") {
+                isRegularBuild = true
+                jcmOrbitOverride = env.BUILDVERSION + "," + env.ORBIT_BUILD_NUMBER_ONLY + "," + env.ORBIT_PACKAGE_NUMBER
+                jtiContentOverride = env.JCMCONTENTVER + "," + env.JCMCONTENTBLD + "," + env.JCMCONTENTPKG
+            }
+        } else {
+            println "Testing not requested"
+        }
+
+        if ( isRegularBuild ){
+                String mve_trigger_job = 'McAfee/Corporate_Products/JCMCore/NA/JCMCore/MVE_Trigger_Build'
+                def mve_trigger = build job: mve_trigger_job,
+                wait : false,
+                parameters : [
+                    string( name: 'JCM_SDK_OVERRIDE', value: jcmOrbitOverride ),
+                    string( name: 'JCM_CONTENT_OVERRIDE', value: jtiContentOverride ),
+                    string( name: 'buildNodeLabel', value: params.buildNodeLabel)
+                ]
+        }
+        UpdateBuildStatus("success")
+    } // delivery()
+}
+
+
+
+
+
+
+/**********************************************************************************************
+
+   Helper functions
+
+**********************************************************************************************/
+
+void stripReturns (String str) {
+    def ret = str.replace("\n", "")
+    return ret.replace("\r", "")
+}
+
+// Helper function for robocopy.
+void robocopyHelper(String srcPath, String destPath, String filesToCopy) {
+    try {
+        utils.runRobocopy([
+            src         : srcPath,
+            dest        : destPath,
+            file        : filesToCopy,
+            flags       : "/mt /R:5 /W:60 /v /s",
+            replaceFlags: true
+        ])
+    }
+    catch (err) {
+        UpdateBuildStatus("failure")
+        log.error("robocopyHelper : " + err.properties)
+        throw err
+    }
+}
+
+void writeVersionInfoJson (String fileName) {
+	Map artifactorypath = [
+		path: "${env.ARTIFACTORY_URL}/webapp/#/builds/JCMCore_${env.BUILDVERSION}/${env.ORBIT_BUILD_NUMBER_ONLY}.${env.ORBIT_PACKAGE_NUMBER}"
+    ]
+
+	Map buildmasterid = [
+		id: "${env.BUILD_RECORD_ID}"
+	]
+
+	Map buildnotes = [
+		notes: "${params.BUILD_NOTES}"
+	]
+
+	Map buildpath = [
+		path: "${env.BUILD_URL}"
+	]
+
+	Map dxl = [
+		build: "${env.DXLBLD}",
+		pkg: "${env.DXLPKG}",
+		version: "${env.DXLVER}"
+	]
+
+	Map packagefiles = [
+		RepBO_BLF: "RepBO_BLF_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		RepBO_SDK: "RepBO_SDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		RepBO_SDK_ECM: "RepBO_SDK_ECM.zip",
+		JTIScannerBO_BLF: "JTIScannerBO_BLF_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		JTIScanner_SDK: "JTIScanner_SDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		JTIScanner_SDK_ECM: "JTIScanner_SDK_ECM.zip",
+		Internal_Tools_Tests_Etc: "Internal_Tools_Tests_Etc_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		DebugSymbols: "DebugSymbols_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip",
+		JTIRulesSDK: "JTIRulesSDK_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}.zip"
+	]
+
+	Map hostcommon = [
+		build: "${env.HOSTCOMMONBLD}",
+		pkg: "${env.HOSTCOMMONPKG}",
+		syms: "D:\\Repository\\HostCommon\\${env.HOSTCOMMONVER}.ver\\Multi-Language\\${env.HOSTCOMMONBLD}.bld\\Package_${env.HOSTCOMMONPKG}\\BLFrameworkSDK.${env.HOSTCOMMONVER}.zip",
+		version: "${env.HOSTCOMMONVER}"
+	]
+
+	Map jcmcontent = [
+		build: "${env.JCMCONTENTBLD}",
+		orbit: false,
+		pkg: "${env.JCMCONTENTPKG}",
+		version: "${env.JCMCONTENTVER}"
+	]
+
+	Map jcmcore = [
+		build: "${env.ORBIT_BUILD_NUMBER_ONLY}",
+		isBullseye: params.BUILD_OPTION == "Bullseye",
+		isCoverity: params.BUILD_OPTION == "Coverity",
+		runSystemsTeamTests: params.SYSTEMS_TEAM_TESTS == "true",
+		pkg: "${env.ORBIT_PACKAGE_NUMBER}",
+		syms: "D:\\Repository\\JCMCore\\${env.BUILDVERSION}.ver\\English\\${env.ORBIT_BUILD_NUMBER_ONLY}.bld\\Package_${env.ORBIT_PACKAGE_NUMBER}\\DebugSymbols_${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER_ONLY}.${env.ORBIT_PACKAGE_NUMBER}.zip",
+		version: "${env.BUILDVERSION}",
+		gitSHA1: "${env.JCMGITSHA1}",
+		gitMsg: "${env.JCMGITMSG}",
+		gitAuthor: "${env.JCM_GIT_AUTHOR}",
+		gitAuthorEmail: "${env.JCM_GIT_AUTHOR_EMAIL}",
+		gitAuthorDate: "${env.JCM_GIT_AUTHOR_DATE}"
+	]
+
+	Map packagebranch = [
+		branch: "${env.BRANCH_NAME}"
+	]
+
+	Map packagemasterid = [
+		id: "${env.BUILD_RECORD_ID}"
+	]
+
+	Map packagenotes = [
+		notes: "${params.BUILD_NOTES}"
+	]
+
+	Map radarpath = [
+		path: "${env.defaultRadarURLBase}/Products/JCMCore/JCMCore/${env.BUILDVERSION}/JCMCORE/${env.ORBIT_BUILD_NUMBER_ONLY}.${env.ORBIT_PACKAGE_NUMBER}"
+	]
+
+	Map svnProject = [
+		branch: "${env.BRANCH_NAME}"
+	]
+
+	Map vscore = [
+		build: "${env.VSCOREBLD}",
+		pkg: "${env.VSCOREPKG}",
+		syms: "D:\\Repository\\VSCORE\\${env.VSCOREVER}.ver\\English\\${env.VSCOREBLD}.bld\\Package_${env.VSCOREPKG}\\VSCore SDK.${env.VSCOREVER}.zip",
+		version: "${env.VSCOREVER}"
+	]
+
+	Map versionInfo = [
+		artifactorypath: artifactorypath,
+		buildmasterid: buildmasterid,
+		buildnotes: buildnotes,
+		buildpath: buildpath,
+		dxl: dxl,
+		packagefiles: packagefiles,
+		hostcommon: hostcommon,
+		jcmcontent: jcmcontent,
+		jcmcore: jcmcore,
+		packagebranch: packagebranch,
+		packagemasterid: packagemasterid,
+		packagenotes: packagenotes,
+		radarpath: radarpath,
+		svnProject: svnProject,
+		vscore: vscore
+	]
+
+	writeJSON(json: versionInfo, file: fileName, pretty: 4)
+}
+
+/**
+ *
+ * Fires off a call to the github api to create a status on a particular commit. This function should be called when the build is in progress,
+ * when the build is complete or when the build has failed. 
+ *
+ * @param state - This can either be "pending", "failure" or "success". There is another state of "error" but we'll keep it simple for now.
+ */ 
+void UpdateBuildStatus(String state) {
+
+    global()
+    String gitSHA = ""
+    if(utils.isNullOrEmptyString(env.JCMGITSHA1))
+    {
+        gitSHA = getSHAofBranch(env.BRANCH_NAME)
+        log.info("getSHAofBranch " + env.BRANCH_NAME + " : " + gitSHA)
+    }
+    else
+    {
+        gitSHA = env.JCMGITSHA1
+    }
+
+    if(!utils.isNullOrEmptyString(gitSHA))
+    {
+        withCredentials([usernamePassword(credentialsId: 'shared_github_api_token', passwordVariable: 'TOKEN', usernameVariable: 'user')])
+        {
+            withEnv(["http_proxy=http://proxy.ess-gslb.internalzone.com:9090", "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+                    "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090", "HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090"]) {
+                String auth = "Authorization: token ${TOKEN}"
+                String url = "https://api.github.com/repos/trellix-shared/jcmcore/statuses/${gitSHA}"
+                String description = ""
+                String context = "JCM " + env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER + " " + env.BUILD_NOTES
+                String branchName = env.BRANCH_NAME
+                branchName = branchName.replaceAll("/","%%2F")
+                String radarURL = "https://radar.orbit.corp.entsec.com/Product/JCMCore/Builds/JCMCore/" + env.BUILDVERSION + "/" + branchName + "/" + env.ORBIT_BUILD_NUMBER
+                switch(state) {
+                    case "pending":
+                        description = "Build is in progress"
+                        break
+                    case "success":
+                        description = "Build is complete"
+                        break
+                    case "failure":
+                        description = "Build has failed"
+                        break
+                    default:
+                        error("ERROR: Unknown state was passed in!")
+                        break
+                }
+                bat " C:\\Tools\\curl\\curl.exe -H \"${auth}\" -i ${url} -d \"{\\\"state\\\":\\\"${state}\\\", \\\"target_url\\\":\\\"${radarURL}\\\", \\\"description\\\":\\\"${description}\\\", \\\"context\\\":\\\"${context}\\\"}\" "
+            }
+        }
+    }
+}
+
+String getSHAofBranch(String branch){
+    String sha = ""
+    withCredentials([usernamePassword(credentialsId: 'shared_github_api_token', passwordVariable: 'TOKEN', usernameVariable: 'user')])
+    {
+        withEnv(["http_proxy=http://proxy.ess-gslb.internalzone.com:9090", "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+                "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090", "HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090"]) {
+            String cmd = global.path.WIN_GIT_EXE + " ls-remote https://${TOKEN}@github.com/trellix-shared/jcmcore.git refs/heads/" + branch
+            sha  = utils.silentCmd(cmd)
+            if(sha.length() >= 40)
+            {
+                sha = sha.substring(0,40)
+            }
+        }
+    }
+    return sha
+}

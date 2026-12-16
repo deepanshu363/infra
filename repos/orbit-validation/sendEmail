@@ -1,0 +1,40 @@
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = "4"
+env.ORBIT_TEST_JOB = true
+env.skipECM = true
+env.BUILDVERSION = "soakMain"
+
+def emailTargets = "deepanshu.aggarwal@trellix.com"
+def termsList = ["JNLP4-connect", "Finished: FAILURE"]
+
+
+
+
+def notifyOnLogParseMatch = { notifyEmail, searchList ->
+
+  
+        emailext(
+                mimeType: 'text/html',
+                replyTo: notifyEmail,
+                subject: "Found Notification Match",
+                to: notifyEmail,
+                body: "Found Notification Match  in ${env.BUILD_URL}",
+                attachLog: true,
+                compressLog: true
+        )
+  
+}
+
+
+buildnode('mlos3_latest') {
+    prebuild() {
+      
+                    notifyOnLogParseMatch(emailTargets, termsList)
+         
+    }
+    delivery() {
+        println "inside delivery..."
+        println "Build Complete"
+    }
+}

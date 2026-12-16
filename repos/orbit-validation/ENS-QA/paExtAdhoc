@@ -1,0 +1,777 @@
+#!/usr/bin/env groovy
+
+/**
+ * This is the Policy Auditor Server jenkinsfile
+ * ----------------------------------------------
+ * - Build Policy Auditor extension for ePO
+ *    - ePO Libraries
+ *      - buildProfile.addECM
+ * - Sign the extension
+ * - Upload it to artifactory
+ */
+
+// https://orbit.base.corp.mcafee.com/public/orbit/prod/
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL 		= '4'
+
+
+
+println "We are running in: " + env.ORBIT_BUILD_ENV
+
+// This lists all the parameters that are being provided from the JENKINS BUILD INTERFACE
+// Parameters block - Handles the user defined parameters in the Jenkins UI.
+// https://orbit.build.corp.mcafee.com/job/McAfee/job/Corporate_Products/job/Policy_Auditor/job/NA/job/PAServer/job/policy-auditor-extension/
+properties([
+   buildDiscarder(logRotator(artifactDaysToKeepStr: '5', artifactNumToKeepStr: '5', daysToKeepStr: '30', numToKeepStr: '20')),
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobPropertyImpl', throttle: [count: 8, durationName: 'hour']],
+        parameters([
+				// Build Node
+                string(
+					defaultValue: 'w2k16-orbit',
+					description: 'Project Build Node Label', 
+					name: 'projNodeLabel'),
+                string(
+					defaultValue: 'develop',     
+					description: 'Project Build Branch', 
+					name: 'BRANCH_OVERRIDE'),				
+                string(
+					defaultValue: '',            
+					description: 'Build Comment (250 char limit): \n e.g., the reason for the build', 
+					name: 'BUILD_COMMENT'),
+				choice(
+                    choices: ['6.5.10'].join("\n"),
+                    description: 'Build version',
+                    name: 'Version'
+                ),            
+				choice(
+                    choices: ['Release'].join("\n"),
+                    description: 'Configuration Type',
+                    name: 'CONFIGURATION_TYPE'
+                ),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Qwiet AI Scan?",
+                    	name: "RUN_QWIETAI"
+                ),
+				booleanParam(
+                    	defaultValue: false,
+                    	description: "Run Bullseye Scan?",
+                    	name: "RUN_BULLSEYE"
+                )
+        ]),
+        pipelineTriggers(
+			[
+				//cron('@midnight'), 
+				//pollSCM('H/60 * * * *')
+			]
+		)
+])
+
+//globals
+    pkgOutputDir 		= "build"
+    paBuild     	    = "PolicyAuditor"
+    BuildLogsDir        = 'buildlogs'
+    pathSep				= "\\"
+    buildRoot           = env.WORKSPACE
+	env.BUILDVERSION 	= params.Version
+	def tokens 			= "${params.Version}".tokenize(".")
+	env.majorver 		= tokens[0]
+	env.minorver 		= tokens[1]
+	env.subminorver 	= tokens[2]
+	orbitToolsVsDir     = "C:\\Program Files (x86)"
+	orbitToolsDir       = "E:\\Tools"
+	buildWorkspace 		= ""
+	techPubPath			= ""
+    def bom_pa=""
+//
+
+try { 
+ 
+	/* Assuming that wherever we're going to build, we have nodes labelled with
+    * "Docker" so we can have our own isolated build environment
+    */
+	buildnode(params.projNodeLabel) {
+		// Setup local variables
+		global()    
+
+    	buildRoot = env.WORKSPACE
+		println("buildRoot: " + buildRoot)
+		// set the swidtag file location to build workspace
+		env.SWIDLOCATION = buildRoot + pathSep + paBuild
+
+		/* Stage: prebuild
+		   Here, we will
+		   1. checkout the source code repo from git
+		   2. download deps
+		   3. download packaging files
+		   4. Create folder structure
+		   5. Update build versions
+		   6. Stash source code - common zip for all platforms
+		*/
+		prebuild() {
+			println "INFO: Policy Auditor Build: prebuild()."
+			dir(buildRoot){
+				// Pull down source code for compilation
+				// Use the BRANCH NAME specified in the JENKINS Build page
+			bom_pa=	buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-server",
+						branch : params.BRANCH_OVERRIDE,
+						instance: "trellix",
+						target : paBuild,
+						returnBom : true
+				])
+
+				println "INFO: Successfully checked out policy-auditor-server git repo" 
+			
+				//fnListDirectory(buildRoot) 
+
+				buildProfile.addECM(
+                    [
+                            project         : 'ePO',
+                            version         : "5.10.0",
+                            buildNumber     : '4280',
+                            language        : 'English',
+                            files           : [
+                                    ("Release\\server\\bin\\**")            : "PolicyAuditor\\ePO\\server\\bin\\",
+                                    ("Release\\server\\lib\\**")            : "PolicyAuditor\\ePO\\server\\lib\\",									 
+                                    ("Release\\remote-client\\lib\\**")     : "PolicyAuditor\\ePO\\Remote-Client\\lib\\",
+									("Release\\extensions\\core\\EPOCore.zip")	: 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\EPOCore\\5.10.0.4280\\",
+									("Release\\extensions\\core\\ComputerMgmt.zip")	: 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\ComputerMgmt\\5.10.0.4280\\",
+									("Release\\extensions\\core\\PolicyMgmt.zip")	: 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\PolicyMgmt\\5.10.0.4280\\",
+									("Release\\extensions\\core\\RepositoryMgmt.zip") : 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\RepositoryMgmt\\5.10.0.4280\\",
+									("Release\\mfs-installer\\extensions\\scheduler.zip") : 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\scheduler\\5.10.0.1551\\",
+									("Release\\mfs-installer\\extensions\\issue.zip")	: 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\issue\\5.7.0.0\\",
+									("Release\\mfs-installer\\extensions\\response.zip") : 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\response\\5.10.0.1551\\",
+									("Release\\mfs-installer\\extensions\\console.zip")	: 
+									"PolicyAuditor\\ePO\\orion\\extensions\\installed\\console\\5.10.0.1551\\",
+                            ]
+                    ])
+
+					// extract the ePO SDK zip files now
+					String ePOSDKPath = buildRoot + pathSep + paBuild
+					setupePOSDK(ePOSDKPath)
+					// setup TechPub docs										
+					setupTechPubs()
+			
+            }
+             println "INFO: Policy Auditor Build: prebuild() finished."
+        }
+        compile() {
+			println "INFO: PolicyAuditor Build: compile()."
+			swid()
+            List PA_WIN_VARS = fnSetupWindowsWorkspace();
+			buildWorkspace = buildRoot + pathSep + paBuild
+
+			//fnListDirectory(orbitToolsDir)
+			//fnListDirectory(buildWorkspace + pathSep + "ePO") 
+            //
+            dir(buildWorkspace){
+                withEnv(PA_WIN_VARS) {
+					println "INFO: listing Tools directory"
+					//fnListDirectory("C:\\Tools")
+					//fnListDirectory("E:\\Tools")
+                    fnExecuteCmd('echo %ANT_PATH%')                 
+					BuildEnvSetup()					
+					// run Qwiet AI or bullseye build if it is enabled
+					buildTypeQwietAIOrBullsEye("javasrc",bom_pa.ID)
+					buildTypeQwietAIOrBullsEye("c",bom_pa.ID)
+					//buildTypeAnt()
+                }
+            }
+
+
+            // to digitally sign 
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PHENGINEMETA\\build\\release\\PHENGINEMETA\\comdll\\",["PHEventParserPlugin.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PHENGINEMETA\\PHEventParserPlugin\\Release\\",["PHEventParserPlugin.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor\\comdll\\",["PAEventParserPlugin.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor\\webapp\\WEB-INF\\lib\\",["RegistryJNI.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor\\webapp\\WEB-INF\\lib\\",["RegistryJNI64.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\PAEventParserPlugin\\Release\\",["PAEventParserPlugin.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\RegistryJNI\\Win32\\Release\\",["RegistryJNI.dll"])
+            digitalSignBinaries(buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\RegistryJNI\\x64\\Release\\",["RegistryJNI64.dll"])
+
+            // unzip package and package again 
+            String repackage = buildWorkspace + "\\repackage"
+
+
+            dir(repackage){
+            	println "copying the zip file for repackaging to add digitally signed dlls "
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : buildWorkspace+"\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor.zip",
+                                targetDir: repackage +"\\PolicyAuditor"
+                                ],
+                            ]
+                    ])		
+
+                    ziputils.unzipFile([files:  [
+                                [
+                                fileName : buildWorkspace+"\\src\\webapps\\PHENGINEMETA\\build\\release\\PHENGINEMETA.zip",
+                                targetDir: repackage +"\\PHENGINEMETA"
+                                ],
+                            ]
+                    ])	
+               
+                     utils.runRobocopy([
+				     src			:	buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor\\webapp\\WEB-INF\\lib\\",
+				     dest			: 	repackage+ "\\PolicyAuditor\\webapp\\WEB-INF\\lib",
+				     file			: 	"*.dll",
+				     flags			: 	"",
+					 replaceFlags 	:	true
+				
+					 ])
+
+                   
+                    utils.runRobocopy([
+				     src			:	buildWorkspace+ "\\src\\webapps\\PolicyAuditor\\build\\release\\PolicyAuditor\\comdll\\",
+				     dest			: 	repackage+ "\\PolicyAuditor\\comdll",
+				     file			: 	"PAEventParserPlugin.dll",
+				     flags			: 	"",
+					 replaceFlags 	:	true
+				
+					 ])
+
+                    utils.runRobocopy([
+				     src			:	buildWorkspace+ "\\src\\webapps\\PHENGINEMETA\\PHEventParserPlugin\\Release\\",
+				     dest			: 	repackage+ "\\PHENGINEMETA\\comdll",
+				     file			: 	"PHEventParserPlugin.dll",
+				     flags			: 	"",
+					 replaceFlags 	:	true
+				
+					 ])
+                    // repackage them 
+					println "repackaging the zip file after adding digitally signed dlls "
+                    String PolicyAuditorExtension = repackage + pathSep + "PolicyAuditor"
+                    dir(PolicyAuditorExtension)
+                    {
+						ziputils.createZip([
+								fileName: repackage + pathSep + "PolicyAuditor.zip",
+								input   : "*"
+						])
+					}
+
+					String PHEngineExtension = repackage + pathSep + "PHENGINEMETA"
+                    dir(PHEngineExtension)
+                    {
+						ziputils.createZip([
+								fileName: repackage + pathSep + "PHENGINEMETA.zip",
+								input   : "*"
+						])
+					}
+					println "copying them back"
+					 utils.runRobocopy([
+				     src			:	repackage,
+				     dest			: 	buildWorkspace+"\\build\\",
+				     file			: 	"PolicyAuditor.zip",
+				     flags			: 	"",
+					 replaceFlags 	:	true
+				
+					 ])
+
+					 utils.runRobocopy([
+				     src			:	repackage,
+				     dest			: 	buildWorkspace+"\\build\\",
+				     file			: 	"PHENGINEMETA.zip",
+				     flags			: 	"",
+					 replaceFlags 	:	true
+				
+					 ])
+					
+			}
+            // uncomment to run VerDir scan
+				//fnRunVerDirScan(pwd(), fnGetVerDirExclusionFile()) 
+				println fnGetVerDirExclusionFile()
+				// passing empty file name 
+				fnRunVerDirScan(pwd(), fnGetVerDirExclusionFile())  
+        }
+
+        prepackage() {
+			// Setup the verdirExclusionsFile to use, and Execute verdir
+			println "INFO: PolicyAuditor Build: prepackage()"
+        }
+        packaging() {
+			if(false == isQwietAi()){
+				dir(buildWorkspace) {
+					println "INFO: PolicyAuditor Build: packaging()."
+					def filesToSign = ["PACore.zip",
+									   "BenchmarkEditor.zip",
+									   "AUENGINEMETA.zip",
+									   "Findings.zip",
+									   "PolicyAuditor.zip",
+									   "PARollup.zip",
+									   "PHCONTENMETA.zip",
+									   "PHENGINEMETA.zip"]
+
+					fnListDirectory(buildWorkspace + pathSep + pkgOutputDir)
+					//fnListDirectory(buildWorkspace + pathSep + "build" + pathSep + "release")
+					// perform ePO signing for generated extensions packages
+					fnSignEpoExtension(fnGetSourceBuildDir() + pathSep, filesToSign, true)
+
+					// generate PAPackage.zip
+					zipExtscmd = fnGetAntDir() + "Ant.bat zipExts"
+					fnExecuteCmd(zipExtscmd)
+
+					// uncomment to run VerDir scan
+					//fnRunVerDirScan(pwd(), fnGetVerDirExclusionFile())
+
+					// mark the package to be uploaded to artifactory
+					dir(fnGetSourceBuildDir()) {
+						buildProfile.stashForUpload([includes: "*.zip"])
+					}
+				}
+			}
+        }
+        delivery() {
+            // Archive and upload artifacts into Artifactory
+            println "INFO: PolicyAuditor Build: delivery()."
+			buildProfile.uploadToArtifactory()
+			buildProfile.publishBuildInfo()			        
+        }
+    }
+}
+catch (err) {
+	echo "Caught: ${err}"
+
+	String recipient = "${env.EMAIL_DL}"
+
+	mail subject: "${env.JOB_NAME} (${env.ORBIT_BUILD_NUMBER}) failed",
+			body: "${env.BUILD_URL} is failing, needs attention !!!",
+			to: recipient,
+			replyTo: recipient,
+			from: 'noreply@orbit.mcafee.com'
+
+	/* Rethrow to fail the Pipeline properly */
+	throw err
+}
+
+
+// helper functions
+
+def buildTypeAnt(){
+	boolean antLogsEnabled = false
+	antPath = fnGetAntDir()
+    //logDir = fnGeLogDir()                 	
+	// execute the build
+	fnExecuteCmd(antPath + "Ant.bat -version")
+	if(antLogsEnabled == true){
+		sysBuildcmd = antPath + "Ant.bat -l ant.log _orbitBuild"
+	}else{
+		sysBuildcmd = antPath + "Ant.bat _orbitBuild"
+	}               
+    println "INFO: printing build command"
+    println sysBuildcmd	
+	fnExecuteCmd(sysBuildcmd)
+
+	//buildProfile.stashForUpload([includes: "ant.log "])
+}
+
+
+def buildTypeQwietAIOrBullsEye(String args,def sourceCodeId=null){
+	String logName = "paserver_cov_bullseye" + '.log'
+	String errorString = "Qwiet AI bullseye errors"
+	String antPath = fnGetAntDir()
+	String buildCommand = antPath + "Ant.bat -l ant.log _orbitBuild"
+	def dir = "C:\\Tools\\BullseyeCoverage"
+	if (fileExists(dir)){
+		bat "rmdir /S /Q C:\\Tools\\BullseyeCoverage" //To remove the Bullseye env variable which was making the Build fail
+	}
+            buildKPIs([
+                            buildDir      : buildWorkspace,
+                            buildCommand  : buildCommand,                            
+                            buildLog      : logName,
+                            enableBullseye: params.RUN_BULLSEYE,
+							enableQwietAI : params.RUN_QWIETAI,
+							qwietAIPathToCode: buildWorkspace,
+							qwietAIAppName : "policy-auditor-extension",
+							qwietAIAppGroup: "PolicyAuditor",
+							qwietAIBranch : params.BRANCH_OVERRIDE,
+							qwietAILanguage : args,
+                            sourrceCodeId: sourceCodeId,
+							qwietAICustomOptions: "--team " + "PolicyAuditor",
+							qwietAIErrorString: errorString
+                       ])
+}
+
+def setupBuildProps(){
+
+	// formatted buildworkspace path
+	build_override = "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}"
+	String workspace = formatPath(buildWorkspace) // replace the backward slash as required for writing to props file		
+	pas_swid_loc = workspace
+	epo_keystore_path = ""
+	epo_keystore_pwd = ""
+	String jdk_path = utils.formatPathForOS(fnGetJdkDir())
+	jdk_path = formatPath(jdk_path)
+	String msvc_path = utils.formatPathForOS(fnGetMSVCDir())
+	msvc_path = formatPath(msvc_path)
+	String epo_help_bld_path = formatPath(techPubPath)
+
+	def tokenReplacement = ["_VERSION_" 		  	: build_override,
+							"_PAS_SWID_LOC_" 	  	: pas_swid_loc,
+							"_EPOBUILDNUM_" 	  	: "4280",
+							"_EPOVER_" 			  	: "5.10.0",
+							"_EPOBUILDPATH_" 	  	: workspace + "/" + "ePO",
+							"_EPOHELPBUILDPATH_"  	: epo_help_bld_path,
+							"_KEYSTORE_PATH_" 	  	: epo_keystore_path,
+							"_KEYSTORE_PASSWORD_" 	: epo_keystore_pwd,
+							"_JAVAHOME_" 			: jdk_path,
+							"_MSVCPATH_" 			: msvc_path,																		
+					]
+	
+	fnSearchAndReplace(buildWorkspace,"build.properties.orbit", "build.properties", tokenReplacement)
+
+	// copy orbit build.xml file
+
+	 utils.runRobocopy([
+     src			:	buildWorkspace + "\\orbit",
+     dest			: 	buildWorkspace,
+     file			: 	"build.xml",
+     flags			: 	"",
+	 replaceFlags 	:	true
+
+	//  utils.runRobocopy([
+    //  src			:	buildWorkspace + "\\orbit",
+    //  dest			: 	buildWorkspace,
+    //  file			: 	"pa-ext.jenkinsfile.groovy",
+    //  flags			: 	""
+	//  replaceFlags 	:	true
+ ])
+
+	// _EPOBUILDNUM_
+	// _EPOVER_
+	// _EPOBUILDPATH_
+	// _EPOHELPBUILDPATH_
+	// _PAABUILDNUM_
+	// _PAAPKGNUM_
+	// _PAAPACKAGEPATH_
+	// _KEYSTORE_PATH_
+	// _KEYSTORE_PASSWORD_
+
+}
+
+// https://github-lvs.corpzone.internalzone.com/mcafee/policy-auditor-doc
+def setupTechPubs(){	
+		buildProfile.addGIT([
+						project: "/trellix-products/policy-auditor-doc",
+						branch : "master",
+						instance: "trellix",
+						target : "policy-auditor-doc"
+				])
+
+		techPubPath = buildRoot + pathSep + 
+					  "policy-auditor-doc\\server"
+		
+}
+
+def setupePOSDK(String ePOSdkPAth){
+
+	println "INFO: setupePOSDK()."
+
+	println "INFO: ePOSDKPath = " + ePOSdkPAth
+
+	//fnListDirectory(ePOSdkPAth)
+
+	dir(ePOSdkPAth){
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\EPOCore\\5.10.0.4280\\EPOCore.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\EPOCore\\5.10.0.4280"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\ComputerMgmt\\5.10.0.4280\\ComputerMgmt.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\ComputerMgmt\\5.10.0.4280"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\PolicyMgmt\\5.10.0.4280\\PolicyMgmt.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\PolicyMgmt\\5.10.0.4280"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\RepositoryMgmt\\5.10.0.4280\\RepositoryMgmt.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\RepositoryMgmt\\5.10.0.4280"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\scheduler\\5.10.0.1551\\scheduler.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\scheduler\\5.10.0.1551"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\issue\\5.7.0.0\\issue.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\issue\\5.7.0.0"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\response\\5.10.0.1551\\response.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\response\\5.10.0.1551"
+                                ],
+                            ]
+                    ])		
+
+					ziputils.unzipFile([files:  [
+                                [
+                                fileName : "ePO\\orion\\extensions\\installed\\console\\5.10.0.1551\\console.zip",
+                                targetDir: "ePO\\Server\\extensions\\installed\\console\\5.10.0.1551"
+                                ],
+                            ]
+                    ])
+	}
+}
+
+def fnSearchAndReplace(String path, String filename, String replacementFile , Object tokenReplacement){
+
+	println "INFO: PolicyAuditor fnSearchAndReplace path:"
+	println path
+
+	dir(path){
+	utils.searchAndReplace(
+                        [
+                                "fileToReplace"  : filename,
+                                "replacementFile": replacementFile,
+                                "input"          : tokenReplacement
+                        ]
+                )
+	}
+}
+
+
+def VersionPropertiesFile(){
+
+	 //_MAJORVER_._MINORVER_._SUBMINVER_._BUILDNUM_
+
+	def tokenReplacement = [_MAJORVER_       : env.majorver,
+							_MINORVER_       : env.minorver,
+							_SUBMINVER_      : env.subminorver,
+							_BUILDNUM_       : env.ORBIT_BUILD_NUMBER,
+							_PRODUCT_VERSION_ : env.BUILDVERSION
+					]
+	
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PolicyAuditor\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\Findings\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+	 
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\AUENGINEMETA\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PHCONTENMETA\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PHENGINEMETA\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\BenchmarkMgmt\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PACore\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PARollup\\install", 
+	 "extension.properties.cm" , "extension.properties", tokenReplacement)
+
+	 fnSearchAndReplace(buildWorkspace + "\\src\\webapps\\PolicyAuditor\\PAEventParserPlugin\\res", 
+	 "Version.Int" , "Version.Ver", tokenReplacement)
+
+	 
+}
+
+// prepare the build
+def BuildEnvSetup(){
+	//Fill in the Benchmark Editor's build number in the root properties file
+	//build.properties.cm
+	// Fill in this Policy Auditor extension's build number in the properties file
+	setupBuildProps()
+	VersionPropertiesFile()
+}
+
+def formatPath(String path){
+	return path.replace('\\', '/')
+}
+//
+// Function: fnListDirectory
+// List directory files on windows / linux / macos
+//
+def fnListDirectory(String dir){
+	if (isUnix()){
+		sh 'ls -lrt ' + dir
+	} else {
+		bat 'dir ' + dir + ' /s/b'
+	}
+}
+
+void fnCreateDirs(String dirPath) {
+	String dirToCreate = utils.formatPathForOS(dirPath)
+	String mkdirCmd = "mkdir ${dirToCreate}"
+	if(isUnix()){
+		mkdirCmd = "mkdir -pv ${dirToCreate}"
+	}
+	utils.silentCmd(mkdirCmd)
+}
+
+//
+// Function: fnExecuteCmd
+// Execute commands on both linux and windows
+//
+def fnExecuteCmd(String cmd){
+	// Execute command on all OS flavors
+	if (isUnix()){
+		sh cmd
+	} else {
+		bat cmd
+	}
+}
+
+// get MSVC path
+def fnGetMSVCDir(){
+	return orbitToolsVsDir + pathSep + "Microsoft Visual Studio" + pathSep + "2019" + pathSep + "Professional"
+}
+
+//get JDK installed path
+def fnGetJdkDir(){
+	return orbitToolsDir + pathSep + "jdk1.8.0_77-x64"
+}
+// get ant installed path 
+def fnGetAntDir() {
+	
+	// E:\Tools\apache-ant-1.10.5
+    return orbitToolsDir + pathSep + "apache-ant-1.10.5" + pathSep + "bin" + pathSep;
+}
+
+// get ant installed path 
+def fnGeLogDir() {
+      return env.WORKSPACE + pathSep + paBuild + pathSep + BuildLogsDir;
+}
+
+def fnGetInternalToolsDir() {
+	return (orbitToolsDir + pathSep)
+}
+
+def fnGetSourceBuildDir(){
+	return buildWorkspace + pathSep + pkgOutputDir
+}
+
+def isQwietAi(){
+	return (true == params.RUN_QWIETAI)
+}
+
+//
+// Function: fnSetupWindowsWorkspace
+// Setup the windows work environment by unstashing the source code and repo
+//
+List fnSetupWindowsWorkspace(){
+	println "fnSetupWindowsWorkspace Enter"
+
+    //Use a List to track any environment vars to be returned
+	List ENV_VARS = []
+	String jdkPath = fnGetJdkDir()	
+    String antPath   = fnGetAntDir()
+	ENV_VARS.add("ANT_PATH=${antPath}")
+	ENV_VARS.add("JAVA_HOME=${jdkPath}")
+	ENV_VARS.add("PATH+ANT_PATH=${antPath}+JAVA_HOME=${jdkPath}")
+	println "ENV_VARS: " + ENV_VARS
+
+	println "fnSetupWindowsWorkspace Exit"
+	return ENV_VARS
+}
+
+//
+// fnSignEpoExtension
+// call this method to sign files before we package, take a string , which is path, and a list of files
+//
+def fnSignEpoExtension(path, listOfFiles, dualSign){
+
+    def filesForSigning = []
+    for (String item : listOfFiles) {
+        fileToSign = path + item
+        filesForSigning.add(fileToSign)
+    }
+
+    for (String item : filesForSigning) {
+        println "List of files to sign: " + item
+    }
+
+	// enable server signing as local signing has issues currently
+    signing.ePoExtSignAFile([
+		files: filesForSigning, 
+		certConfig: "CURRENT" // Certificate will point to Musarubra(Defaults to CURRENT. Options CURRENT, NEXT, PREVIOUS from the Radar configuration of Orbit)
+		])
+
+	// local signing
+	// signing.ePoExtSignAFile([
+    //  files: filesForSigning,
+    //  serverSigning: false,
+    //  jarsignerPath: fnGetJdkDir() + "\\bin\\jarsigner.exe",
+    //  replacedefaultJarsignerPath: true
+ 	//])
+
+}
+
+
+//
+// Function: fnRunVerDirScan
+// Run verdir.exe on the release folders
+//
+def fnRunVerDirScan(String workDir, String exclusionFile){
+	try{
+		// Run VerDir scan
+		dir(workDir){
+			verdir.runVerdir(
+				[
+					targetFile: exclusionFile, 
+					targetDir: pwd()
+				]
+			)
+			buildProfile.stashForUpload([includes: "verdir.log"])
+			buildProfile.stashForUpload([includes: "verdir.exclusions"])
+			archive 'verdir.log'
+		}
+	}
+	catch(err){
+		println "Verdir exclusion file not configured - " + err
+	}
+}
+
+def fnGetVerDirExclusionFile(){
+	return ("policy-auditor-extension_" + env.BUILDVERSION + "_exclusions.txt")
+}
+
+def digitalSignBinaries(String path, Object filesToSign){
+	println "digitalSignBinaries started ..."
+	dir(path){
+		signing.digitalSignSHA256([
+		files: filesToSign
+		])
+	}
+	println "digitalSignBinaries finished."
+}

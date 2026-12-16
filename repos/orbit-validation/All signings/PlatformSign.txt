@@ -1,0 +1,114 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+    sh 'cp test.exe PlatformSign_current_1.exe'
+    sh 'cp test.exe PlatformSign_current_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_current_1.exe", "PlatformSign_current_2.exe"],
+	                     pageHash:false])
+    archive 'PlatformSign_current_1.exe'
+    archive 'PlatformSign_current_2.exe'
+	
+    sh 'cp test.exe PlatformSign_PREVIOUS_1.exe'
+    sh 'cp test.exe PlatformSign_PREVIOUS_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_PREVIOUS_1.exe", "PlatformSign_PREVIOUS_2.exe"],
+	                     pageHash:false,certConfig: "PREVIOUS"])
+    archive 'PlatformSign_PREVIOUS_1.exe'
+    archive 'PlatformSign_PREVIOUS_2.exe'
+
+    sh 'cp test.exe PlatformSign_NEXT_1.exe'
+    sh 'cp test.exe PlatformSign_NEXT_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_NEXT_1.exe", "PlatformSign_NEXT_2.exe"],
+	                     pageHash:false,certConfig: "NEXT"])
+    archive 'PlatformSign_NEXT_1.exe'
+    archive 'PlatformSign_NEXT_2.exe'	
+	
+	sh 'cp test.exe PlatformSign_current_1.exe'
+    sh 'cp test.exe PlatformSign_current_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_current_1.exe", "PlatformSign_current_2.exe"],
+	                     pageHash:true])
+    archive 'PlatformSign_current_1.exe'
+    archive 'PlatformSign_current_2.exe'
+	
+    sh 'cp test.exe PlatformSign_PH_PREVIOUS_1.exe'
+    sh 'cp test.exe PlatformSign_PH_PREVIOUS_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_PH_PREVIOUS_1.exe", "PlatformSign_PH_PREVIOUS_2.exe"],
+	                     pageHash:true,certConfig: "PREVIOUS"])
+    archive 'PlatformSign_PH_PREVIOUS_1.exe'
+    archive 'PlatformSign_PH_PREVIOUS_2.exe'
+
+    sh 'cp test.exe PlatformSign_PH_NEXT_1.exe'
+    sh 'cp test.exe PlatformSign_PH_NEXT_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_PH_NEXT_1.exe", "PlatformSign_PH_NEXT_2.exe"],
+	                     pageHash:false,crossSign:true,certConfig: "NEXT"])
+    archive 'PlatformSign_PH_NEXT_1.exe'
+    archive 'PlatformSign_PH_NEXT_2.exe'	
+	
+	sh 'cp test.exe PlatformSign_CS_PREVIOUS_1.exe'
+    sh 'cp test.exe PlatformSign_CS_PREVIOUS_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_CS_PREVIOUS_1.exe", "PlatformSign_CS_PREVIOUS_2.exe"],
+	                     pageHash:false,crossSign:true,certConfig: "PREVIOUS"])
+    archive 'PlatformSign_CS_PREVIOUS_1.exe'
+    archive 'PlatformSign_CS_PREVIOUS_2.exe'
+
+    sh 'cp test.exe PlatformSign_CSPH_NEXT_1.exe'
+    sh 'cp test.exe PlatformSign_CSPH_NEXT_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_CSPH_NEXT_1.exe", "PlatformSign_CSPH_NEXT_2.exe"],
+	                     pageHash:true,crossSign:true,certConfig: "NEXT"])
+    archive 'PlatformSign_CSPH_NEXT_1.exe'
+    archive 'PlatformSign_CSPH_NEXT_2.exe'	
+	
+	sh 'cp test.exe PlatformSign_CSPH_PREVIOUS_1.exe'
+    sh 'cp test.exe PlatformSign_CSPH_PREVIOUS_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_CSPH_PREVIOUS_1.exe", "PlatformSign_CSPH_PREVIOUS_2.exe"],
+	                     pageHash:true,crossSign:true,certConfig: "PREVIOUS"])
+    archive 'PlatformSign_CSPH_PREVIOUS_1.exe'
+    archive 'PlatformSign_CSPH_PREVIOUS_2.exe'
+
+    sh 'cp test.exe PlatformSign_CSPH_NEXT_1.exe'
+    sh 'cp test.exe PlatformSign_CSPH_NEXT_2.exe'
+    signing.PlatformSign([files: ["PlatformSign_CSPH_NEXT_1.exe", "PlatformSign_CSPH_NEXT_2.exe"],
+	                     pageHash:true,crossSign:true,certConfig: "NEXT"])
+    archive 'PlatformSign_CSPH_NEXT_1.exe'
+    archive 'PlatformSign_CSPH_NEXT_2.exe'	
+
+
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

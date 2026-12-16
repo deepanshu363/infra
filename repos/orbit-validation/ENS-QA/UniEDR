@@ -1,0 +1,380 @@
+#!Groovy
+
+buildProfile                            = new org.mcafee.orbitbuild()
+env.REPO_NAME                           = 'AntivirusPlugin'
+env.BUILDVERSION                        = '100.0.0'
+env.ORBIT_JOB_TYPE                      = 'BuildAndPackage'
+env.DEBUGLEVEL                          = '4'
+env.SKIPECM                             = true
+
+library(
+    identifier: 'UEDRBuildLib@main',
+    retriever: modernSCM(
+        $class: 'GitSCMSource',
+        credentialsId: 'git_trellix_cred',
+        id: '8856466c-6306-4ca2-aa7f-71598f66b389',
+        remote: 'https://github.trellix.com/unified-agent/UEDRBuildLib.git',
+    )
+)
+
+// Job properties
+properties(
+    [
+        parameters([
+            booleanParam(defaultValue   : false,
+                         description    : 'Perform production build',
+                         name           : 'PROD_BUILD'),
+            booleanParam(defaultValue   : false,
+                         description    : 'Obfuscate binaries',
+                         name           : 'OBFUSCATE_BUILD'),
+            choice(choices              : 'RelWithDebInfo \nDebug',
+                    description         : 'Choose debug or relwithdebinfo build',
+                    name                : 'BUILD_TYPE'),
+            string(defaultValue         : 'UnifiedAgent',
+                    description         : 'Conan package user',
+                    name                : 'CONAN_USER_NAME'),
+            booleanParam(defaultValue   : false,
+                         description    : 'Upload Conan package to Artifactory',
+                         name           : 'UPLOAD_CONAN_PACKAGE'),
+            string(defaultValue         : '',
+                    description         : 'Enter an email to receive a notification if there is a failure',
+                    name                : 'SEND_EMAIL'),
+            string(defaultValue         : '',
+                    description         : 'Build Comment (250 char limit): \n e.g. the reason for the build',
+                    name                : 'BUILD_COMMENT'),
+        ])
+    ]
+)
+
+
+
+buildnode('w2k16-unifiedendpoint-orbit') {
+    // Make Orbit global variables available
+    global()
+
+    // Prepare git repo info if building from a fork (PR builds)
+    String gitOrg = env.CHANGE_FORK ?: 'unified-agent'
+    String gitBranch = env.CHANGE_BRANCH ?: env.BRANCH_NAME
+    String gitSHA = ''
+    echo 'branch name is :' + env.BRANCH_NAME
+
+    parseVersion(env.BUILDVERSION)
+
+    def List ENV_VARS = []
+    ENV_VARS.add('JAVA_HOME=E:\\Tools\\jdk1.8.0_77-x64')
+    ENV_VARS.add('VCINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC')
+    ENV_VARS.add('EPO_PATH=E:\\Tools\\eposign46')
+    ENV_VARS.add('VC_PATH=C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC')
+    ENV_VARS.add('HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090')
+    ENV_VARS.add('HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090')
+    ENV_VARS.add('https_proxy=http://proxy.ess-gslb.internalzone.com:9090')
+    ENV_VARS.add('http_proxy=http://proxy.ess-gslb.internalzone.com:9090')
+    env.PATH = env.PATH + ';C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\Common7\\IDE;'
+
+    env.SOURCE_DIR          = env.WORKSPACE + '\\source'
+    env.BUILD_DIR           = env.WORKSPACE + '\\build'
+    env.INSTALL_DIR         = env.BUILD_DIR + '\\install'
+    env.CONANFILE_DIR       = env.SOURCE_DIR
+
+    // Conan-specific variables
+    env.CONAN_EXE           = 'C:\\uvenv\\Scripts\\conan.exe'
+    env.CONAN_PACKAGE_NAME  = env.REPO_NAME
+    env.CONAN_CHANNEL       = params.PROD_BUILD ? 'production' : 'develop'
+    env.CONAN_REMOTE        = params.PROD_BUILD ? 'unified-conan-prod-local' : 'unified-conan-dev-local'
+    env.BUILD_TYPE          = params.PROD_BUILD ? 'RelWithDebInfo' : "${params.BUILD_TYPE}"
+    env.PROFILE_STRING      = "Windows-x86_64-${env.BUILD_TYPE}"
+    env.USER_CHANNEL_STRING = "${params.CONAN_USER_NAME}/${env.CONAN_CHANNEL}"
+    env.PACKAGE_REFERENCE   = "${env.CONAN_PACKAGE_NAME}/v${env.BUILDVERSION}@${env.USER_CHANNEL_STRING}"
+    env.PROD_BUILD          = "${params.PROD_BUILD}"
+    env.OBFUSCATE_BUILD     = "${params.OBFUSCATE_BUILD}"
+    env.GITHUB_CONTEXT      = "${env.CONAN_PACKAGE_NAME} ${env.PROFILE_STRING} Build"
+
+    /**********************************************************************************************
+         PREBUILD STAGE
+         1. Trigger RelWithDebInfo build if doing a PR build
+         2. Checkout source code
+         3. Setup Artifactory
+    */
+    prebuild {
+        log.info('INFO: Start prebuild().')
+
+        // If this is a PR build (CHANGE_ID exists and it's a Debug build by default), then trigger
+        // a corresponding RelWithDebInfo build too.  This is hacky but it's the best way until
+        // build-in triggers work with multiple branches.
+        if (env.CHANGE_ID && params.BUILD_TYPE == 'Debug') {
+            log.info('INFO: Triggering RelWithDebInfo build job')
+            build job: "/${env.BUILD_PARAM_PRODUCT}/${BUILD_PARAM_COMPONENT}/win_x64_build/${env.BRANCH_NAME}",
+                    wait: false,
+                    parameters: [
+                        string(name : 'BUILD_TYPE',
+                               value: 'RelWithDebInfo'),
+                    ]
+        }
+
+        log.info('INFO: Checkout source code')
+        gitSHA = buildProfile.addGIT(
+            [
+                instance : 'trellix',
+                project  : "/${gitOrg}/${env.REPO_NAME}",
+                branch   : gitBranch,
+                target   : 'source'
+            ]
+        )
+        log.info('INFO: Git commit hash is ' + gitSHA)
+        env.GIT_SHA = gitSHA
+
+        withEnv(ENV_VARS)
+        {
+            log.info('INFO: Creating build directory')
+            bat "md ${env.BUILD_DIR}"
+
+            log.info('INFO: Logging into Artifactory and installing Conan profiles')
+            if (conanSetup()) {
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to install Conan profile or log into Artifactory',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to set up Conan!')
+            }
+        }
+    }
+
+    /**********************************************************************************************
+         COMPILE STAGE
+         1. Run Conan install and build
+         2. Sign files
+         3. Create metadata file
+    */
+    compile {
+        log.info("INFO: Start Compile - Build ${env.CONAN_PACKAGE_NAME} & sign")
+        updateGitHubStatus([
+                    state   : 'pending',
+                    desc    : 'Building...',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+
+        withEnv(ENV_VARS)
+        {
+            echo "PATH: ${env.PATH}"
+            echo "ENV_VARS: ${env.ENV_VARS}"
+            echo "SOURCE_DIR: ${env.SOURCE_DIR}"
+
+            log.info('INFO: ANT Start compile().')
+
+            log.info('INFO: Running Conan build...')
+            dir(env.BUILD_DIR) {
+                if (conanInstall()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : 'Failed to install dependencies',
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error('Failed to install dependencies')
+                }
+                if (conanBuild()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : "Failed to build ${env.CONAN_PACKAGE_NAME}",
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error("Failed to build ${env.CONAN_PACKAGE_NAME}")
+                }
+            }
+
+            // START CODE SIGNING
+            log.echo("Verifying dll's")
+            dir(env.BUILD_DIR) {
+                bat "dir ${env.BUILD_DIR}\\bin"
+                bat "copy ${env.BUILD_DIR}\\bin\\scan_buffer_proxy.dll ${env.BUILD_DIR}\\src\\MalwareProtection\\package"
+                log.echo('Final contents of Package folder')
+                bat "dir ${env.BUILD_DIR}\\src\\MalwareProtection\\package"
+            }
+
+            log.info('INFO: digitalSignSHA256 - sign_binaries.txt')
+            try {
+                signFiles(getFilesToSign(), 'digitalSignSHA256')
+            }
+            catch (err) {
+                log.error('ERROR: Failed to code sign AntivirusPlugin')
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to code sign AntivirusPlugin',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to code sign AntivirusPlugin')
+            }
+
+            log.info('INFO: PPL Signing')
+            try {
+                signFiles(getFilesToSignPPL(), 'PPL')
+            }
+            catch (err)
+            {
+                log.error('ERROR: Failed to PPL sign AntivirusPlugin')
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to PPL sign AntivirusPlugin',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to PPL sign AntivirusPlugin')
+            }
+
+            if (generateMetadataFile()) {
+                log.error('Error: Failed to generate bill of materials file')
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to generate bill of materials',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+            }
+
+            log.info('INFO: ANT END compile().')
+        }
+    }
+
+    /*
+       *********************************************************************************************
+         PACKAGING STAGE
+         1. Create any remaining zip files
+         2. Stash the required build artifacts for upload to Artifactory
+       *********************************************************************************************
+    */
+    packaging {
+        withEnv(ENV_VARS)
+        {
+            def bin_zip = 'AntivirusPlugin_WIN_' + env.BUILDVERSION + '.' + env.ORBIT_BUILD_NUMBER_ONLY + '.zip'
+
+            // Set up zip of artifacts to upload to Artifactory in Delivery stage
+            log.info('INFO: Package any remaining artifacts required here')
+            try {
+                dir(env.BUILD_DIR + '\\bin')
+                {
+                    ziputils.createZip([
+                        fileName : bin_zip,
+                        input: '.'
+                    ])
+                    buildProfile.stashForUpload([includes : bin_zip])
+                }
+            }
+            catch (err) {
+                log.error('ERROR: Failed to stash files for upload')
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to stash files for upload',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to stash files for upload')
+            }
+
+            if (conanPackage()) {
+                updateGitHubStatus([
+                    state   : 'failure',
+                    desc    : 'Failed to create Conan package',
+                    context : env.GITHUB_CONTEXT,
+                    gitRepo : env.REPO_NAME,
+                    gitSHA  : gitSHA])
+                error('Failed to create Conan package')
+            }
+        }
+    }
+
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+    delivery {
+        withEnv(ENV_VARS)
+        {
+            if (params.UPLOAD_CONAN_PACKAGE) {
+                if (conanUpload()) {
+                    updateGitHubStatus([
+                        state   : 'failure',
+                        desc    : 'Failed to upload Conan package',
+                        context : env.GITHUB_CONTEXT,
+                        gitRepo : env.REPO_NAME,
+                        gitSHA  : gitSHA])
+                    error('Failed to upload Conan package')
+                }
+            }
+        }
+
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+
+        updateGitHubStatus([
+            state   : 'success',
+            desc    : 'Orbit build is complete',
+            context : env.GITHUB_CONTEXT,
+            gitRepo : env.REPO_NAME,
+            gitSHA  : gitSHA])
+    }
+}
+
+def signFiles(files_list, signingMethod) {
+    println files_list
+
+    def filesForSigning = []
+    for (String item : files_list) {
+        fileLineToSign                  = "${env.BUILD_DIR}\\bin\\" + item
+        filesForSigning.add(fileLineToSign)
+    }
+
+    println filesForSigning
+
+    if (signingMethod == 'digitalSignSHA256') {
+        signing([
+            files          : filesForSigning,
+            type           : 'sha2',
+            configuration  : 'current'
+        ])
+    }
+    else if (signingMethod == 'PPL') {
+        signing.PPLSigning([
+            files                       : filesForSigning
+        ])
+    }
+    else
+    {
+        println 'Maybe a dualSign method...'
+    }
+}
+
+// Define a list of files to be signed during build process
+def getFilesToSign() {
+    // Files to be signed in both Debug and RelWithDebInfo builds
+    def file_list = [
+        'MalwareProtection.dll',
+        'ods_service_proxy.dll',
+        'xclientppl.exe',
+        'scan.dll',
+        'FeScanner/scan.dll',
+        'UserWhitelistProxy.dll',
+        'scan_buffer_proxy.dll',
+        'aac_sensor.dll'
+    ]
+
+    return file_list
+}
+
+def getFilesToSignPPL() {
+    def file_list = [
+        'MalwareProtection.dll',
+        'xclientppl.exe'
+    ]
+    return file_list
+}

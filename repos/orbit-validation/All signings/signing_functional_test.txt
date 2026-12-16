@@ -1,0 +1,231 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "signing_functional_test"
+env.ORBIT_TEST_JOB = 'true'
+
+ def getSignType(def type, def args) {
+    if (args.pageHash || args.crossSign) {
+        type += '_'
+        if (args.crossSign) {
+            type += 'cs'
+        }
+        if (args.pageHash) {
+            type += 'ph'
+        }
+    }
+    return type
+}
+
+String getCertByType(String certConfig, String signType, String value) {
+    string existingRecord = signType + certConfig
+    global()
+    if(!global.AllowedCertType.contains(certConfig?.toUpperCase())) {
+        certConfig = "CURRENT"
+    }
+    else {
+        certConfig = certConfig.toUpperCase()
+    }
+
+    String CertConfigValue = "SIGNING_" + signType.toUpperCase() +
+            "_CERT_" + certConfig
+			
+	println global.signingCerts[CertConfigValue][0]
+	assert (global.signingCerts[CertConfigValue][0]==value):  utils.getErrorMessage("ERROR: Changed ${existingRecord} value from {value} to ${global.signingCerts[CertConfigValue][0]} please confirm with dev.")
+
+    return global.signingCerts[CertConfigValue][0]
+}
+
+string sha2_current_db_value= "Musarubra"
+string sha2_previous_db_value= "McAfee2022"
+string sha2_next_db_value= "Musarubra"
+string sha2_test_db_value = "Musarubra_Test"
+string sha2_skyhigh_current_db_value= "skyhigh_sectigo_2022"
+string sha2_skyhigh_previous_db_value= "skyhigh_sectigo_2022"
+string sha2_skyhigh_next_db_value= "skyhigh_sectigo_2022"
+
+string masign_current_db_value= "Musarubra"
+string masign_next_db_value= "Musarubra"
+string masign_previous_db_value= "McAfee2022"
+
+string epofipssign_current_db_value= "McAfee"
+string epofipssign_next_db_value= "McAfee"
+string epofipssign_previous_db_value= "McAfee"
+
+string epoextsign_current_db_value= "McAfee"
+string epoextsign_next_db_value= "McAfee"
+string epoextsign_previous_db_value= "McAfee"
+
+string epofipssigext_current_db_value= "McAfee"
+string epofipssigext_next_db_value= "McAfee"
+string epofipssigext_previous_db_value= "McAfee"
+
+string jarsign256_current_db_value= "Musarubra"
+string jarsign256_next_db_value= "Musarubra"
+string jarsign256_previous_db_value= "Musarubra"
+
+string ppl_current_db_value= "Musarubra"
+string ppl_next_db_value= "trellix2022"
+string ppl_previous_db_value= "Musarubra"
+
+string siaextsign_current_db_value= "mcafee"
+string siaextsign_next_db_value= "mcafee"
+string siaextsign_previous_db_value= "mcafee"
+
+string xmlsign_current_db_value= "McAfee2022"
+string xmlsign_next_db_value= "Musarubra_Platform"
+string xmlsign_previous_db_value= "McAfee2022"
+string xmlsign_test_db_value= "McAfee_Test"
+
+string evsign_current_db_value= "musarubra_ev_2022"
+string evsign_next_db_value= "musarubra_ev_2022"
+string evsign_previous_db_value= "musarubra_ev_2022"
+
+string hlksign_current_db_value= "Musarubra"
+string hlksign_next_db_value= "Musarubra"
+string hlksign_previous_db_value= "Musarubra"
+
+string platform_current_db_value= "Musarubra_Platform"
+string platform_next_db_value= "Musarubra_Platform"
+string platform_previous_db_value= "Musarubra_Platform"
+
+string fedrampxml_current_db_value= "musarubra_sectigo"
+string fedrampxml_next_db_value= "musarubra_sectigo"
+string fedrampxml_previous_db_value= "musarubra_sectigo"
+
+string pcl_current_db_value= "mcafee"
+string pcl_next_db_value= "mcafee"
+string pcl_previous_db_value= "mcafee"
+
+string siacsr_current_db_value= "mcafee_sia"
+string siacsr_next_db_value= "mcafee_sia"
+string siacsr_previous_db_value= "mcafee_sia"
+
+string androidsign_current_db_value= "musarubra"
+string androidsign_next_db_value= "musarubra"
+string androidsign_previous_db_value= "musarubra"
+
+
+buildnode("rhel81_latest") {
+
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+	
+	compile(){
+	
+	println "Testing form inside of compile()"
+	String sha2_current_cert_name=getCertByType("current","sha2",sha2_current_db_value)
+	println sha2_current_cert_name
+	String sha2_previous_cert_name=getCertByType("previous","sha2",sha2_previous_db_value)
+	String sha2_next_cert_name=getCertByType("next","sha2",sha2_next_db_value)
+	String sha2_test_cert_name=getCertByType("test","sha2",sha2_test_db_value)
+	String sha2_skyhigh_current_cert_name=getCertByType("current","sha2_skyhigh",sha2_skyhigh_current_db_value)
+	String sha2_skyhigh_previous_cert_name=getCertByType("previous","sha2_SKYHIGH",sha2_skyhigh_previous_db_value)
+	String sha2_skyhigh_next_cert_name=getCertByType("next","sha2_skYhigh",sha2_skyhigh_next_db_value)
+	
+	
+	String masign_current_cert_name=getCertByType("current","masign",masign_current_db_value)
+	String masign_previous_cert_name=getCertByType("previous","masign",masign_previous_db_value)
+	String masign_next_cert_name=getCertByType("next","masign",masign_next_db_value)
+	
+	String epofipssign_current_cert_name=getCertByType("current","epofipssign",epofipssign_current_db_value)
+	String epofipssign_previous_cert_name=getCertByType("previous","epofipssign",epofipssign_next_db_value)
+	String epofipssign_next_cert_name=getCertByType("next","epofipssign",epofipssign_previous_db_value)
+	
+	String epoextsign_current_cert_name=getCertByType("current","epoextsign",epoextsign_current_db_value)
+	String epoextsign_previous_cert_name=getCertByType("previous","epoextsign",epoextsign_previous_db_value)
+	String epoextsign_next_cert_name=getCertByType("next","epoextsign",epoextsign_next_db_value)
+	
+	String epofipssigext_current_cert_name=getCertByType("current","epofipssigext_current_db_value")
+	String epofipssigext_previous_cert_name=getCertByType("previous","epofipssigext_previous_db_value")
+	String epofipssigext_next_cert_name=getCertByType("next","epofipssigext_next_db_value")
+	
+	def sha2_ph_type = getSignType('sha2', [pageHash:true])
+	def sha2_cs_type = getSignType('sha2', [crossSign:true])
+	def sha2_csph_type = getSignType('sha2', [pageHash:true,crossSign:true])
+	def sha2_type = getSignType('sha2', [pageHash:false,crossSign:false])
+	
+	String jarsign256_current_cert_name=getCertByType("current","jarsign256",jarsign256_current_db_value)
+	String jarsign256_previous_cert_name=getCertByType("previous","jarsign256",jarsign256_previous_db_value)
+	String jarsign256_next_cert_name=getCertByType("next","jarsign256",jarsign256_next_db_value)
+	
+	String ppl_current_cert_name=getCertByType("current","ppl",ppl_current_db_value)
+	String ppl_previous_cert_name=getCertByType("previous","ppl",ppl_previous_db_value)
+	String ppl_next_cert_name=getCertByType("next","ppl",ppl_next_db_value)
+	
+	String siaextsign_current_cert_name=getCertByType("current","siaextsign",siaextsign_current_db_value)
+	String siaextsign_previous_cert_name=getCertByType("previous","siaextsign",siaextsign_previous_db_value)
+	String siaextsign_next_cert_name=getCertByType("next","siaextsign",siaextsign_next_db_value)
+	
+	String xmlsign_current_cert_name=getCertByType("current","xmlsign",xmlsign_current_db_value)
+	String xmlsign_previous_cert_name=getCertByType("previous","xmlsign",xmlsign_previous_db_value)
+	String xmlsign_next_cert_name=getCertByType("next","xmlsign",xmlsign_next_db_value)
+	String xmlsign_test_cert_name=getCertByType("next","xmlsign",xmlsign_test_db_value)
+	
+	String evsign_current_cert_name=getCertByType("current","evsign",evsign_current_db_value)
+	String evsign_previous_cert_name=getCertByType("previous","evsign",evsign_previous_db_value)
+	String evsign_next_cert_name=getCertByType("next","evsign",evsign_next_db_value)
+	
+	String hlksign_current_cert_name=getCertByType("current","hlksign",hlksign_current_db_value)
+	String hlksign_previous_cert_name=getCertByType("previous","hlksign",hlksign_previous_db_value)
+	String hlksign_next_cert_name=getCertByType("next","hlksign",hlksign_next_db_value)
+	
+	String PlatformSign_current_cert_name=getCertByType("current","platform",platform_current_db_value)
+	String PlatformSign_previous_cert_name=getCertByType("previous","platform",platform_previous_db_value)
+	String PlatformSign_next_cert_name=getCertByType("next","platform",platform_next_db_value)
+	
+	String fedrampxml_current_cert_name=getCertByType("current","fedrampxml",fedrampxml_current_db_value)
+	String fedrampxml_previous_cert_name=getCertByType("previous","fedrampxml",fedrampxml_previous_db_value)
+	String fedrampxml_next_cert_name=getCertByType("next","fedrampxml",fedrampxml_next_db_value)
+	
+	String pcl_current_cert_name=getCertByType("current","pcl",pcl_current_db_value)
+	String pcl_previous_cert_name=getCertByType("previous","pcl",pcl_previous_db_value)
+	String pcl_next_cert_name=getCertByType("next","pcl",pcl_next_db_value)
+	
+	String siacsr_current_cert_name=getCertByType("current","siacsr",siacsr_current_db_value)
+	String siacsr_previous_cert_name=getCertByType("previous","siacsr",siacsr_previous_db_value)
+	String siacsr_next_cert_name = getCertByType("next","siacsr",siacsr_next_db_value)
+	
+	String androidsign_current_cert_name=getCertByType("current","androidsign",androidsign_current_db_value)
+	String androidsign_previous_cert_name=getCertByType("previous","androidsign",androidsign_previous_db_value)
+	String androidsign_next_cert_name=getCertByType("next","androidsign",androidsign_next_db_value)
+
+
+	
+	assert (sha2_current_cert_name=="Musarubr"):  utils.getErrorMessage("ERROR: Changed sha2_current_cert value from Musarubra to ${sha2_current_cert_name} please confirm with dev.")
+	assert (sha2_current_cert_name=="Musarubra"):  utils.getErrorMessage("ERROR: Changed sha2_current_cert value from Musarubra to ${sha2_current_cert_name} please confirm with dev.")
+    assert (sha2_current_cert_name=="Musarubra"):  utils.getErrorMessage("ERROR: Changed sha2_current_cert value from Musarubra to ${sha2_current_cert_name} please confirm with dev.")
+	
+	
+	}
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+
+    }
+
+    packaging() {
+  
+    println "Testing form inside of packaging()"
+    
+	
+    
+   }
+    
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

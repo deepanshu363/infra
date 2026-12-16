@@ -1,0 +1,407 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"paa-orbit",
+"linux-centos6x64-orbit-cm",
+"linux-centos7x64-orbit-image-builder",
+"linux-RHELS85x64-orbit-image-builder",
+"linux-RHELS9betax64-orbit-image-builder",
+"linux-ubuntu2004-orbit"
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+buildProfile.addArtifactory([
+			files : ["ma_msgbus_auth.xml "],
+			root : "isecg-test-appbuild-local/sign_testfiles/masign/",			
+		])
+ def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+    def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+    def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+
+    /*
+    Masign SIGNING
+    */
+    sh 'cp ma_msgbus_auth.xml masign_current_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_current_2.xml'
+    signing.MASigning([files: ["masign_current_1.xml", "masign_current_2.xml"]])
+    archive 'masign_current_1.sig'
+    archive 'masign_current_2.sig'	
+	
+	sh 'cp ma_msgbus_auth.xml masign_previous_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_previous_2.xml'
+    signing.MASigning([files: ["masign_previous_1.xml", "masign_previous_2.xml"], certConfig: "PREVIOUS"])
+    archive 'masign_previous_1.sig'
+    archive 'masign_previous_2.sig'
+	
+    sh 'cp ma_msgbus_auth.xml masign_next_1.xml'
+    sh 'cp ma_msgbus_auth.xml masign_next_2.xml'
+    signing.MASigning([files: ["masign_next_1.xml", "masign_next_2.xml"], certConfig: "NEXT"])
+    archive 'masign_next_1.sig'
+    archive 'masign_next_2.sig'		
+	
+   /*
+   Mcafeesha2 signing
+   */
+	sh 'cp test.exe McAfeeSHA2_current_1.exe'
+    sh 'cp test.exe McAfeeSHA2_current_2.exe'
+    signing.SignLssMcAfeeSHA2([files: ["McAfeeSHA2_current_1.exe", "McAfeeSHA2_current_2.exe"]])
+    archive 'McAfeeSHA2_current_1.exe'
+    archive 'McAfeeSHA2_current_2.exe'		
+	
+	sh 'cp test.exe McAfeeSHA2_previous_1.exe'
+    sh 'cp test.exe McAfeeSHA2_previous_2.exe'
+    signing.SignLssMcAfeeSHA2([files: ["McAfeeSHA2_previous_1.exe", "McAfeeSHA2_previous_2.exe"],certConfig: "PREVIOUS"])
+    archive 'McAfeeSHA2_previous_2.exe'
+    archive 'McAfeeSHA2_previous_2.exe'	
+	
+	sh 'cp test.exe McAfeeSHA2_next_1.exe'
+    sh 'cp test.exe McAfeeSHA2_next_2.exe'
+    signing.SignLssMcAfeeSHA2([files: ["McAfeeSHA2_next_1.exe", "McAfeeSHA2_next_2.exe"],certConfig: "NEXT"])
+    archive 'McAfeeSHA2_next_1.exe'
+    archive 'McAfeeSHA2_next_2.exe'	
+	
+    /*
+    dualsigning signing
+    */	
+	sh 'cp test.exe dualSign_current_1.exe'
+    sh 'cp test.exe dualSign_current_2.exe'
+    signing.dualSigning([filesToSign: ["dualSign_current_1.exe", "dualSign_current_2.exe"]])
+    archive 'dualSign_current_1.exe'
+    archive 'dualSign_current_2.exe'
+	
+	sh 'cp test.exe dualSign_ph_current_1.exe'
+    sh 'cp test.exe dualSign_ph_current_2.exe'
+    signing.dualSigning([filesToSign: ["dualSign_ph_current_1.exe", "dualSign_ph_current_2.exe"],pageHash:true])
+    archive 'dualSign_ph_current_1.exe'
+    archive 'dualSign_ph_current_2.exe'	
+	
+	sh 'cp test.exe dualSign_cs_current_1.exe'
+    sh 'cp test.exe dualSign_cs_current_2.exe'
+    signing.dualSigning([filesToSign: ["dualSign_cs_current_1.exe", "dualSign_cs_current_2.exe"],crossSign: true])
+    archive 'dualSign_cs_current_1.exe'
+    archive 'dualSign_cs_current_2.exe'
+	
+	sh 'cp test.exe dualSign_csph_current_1.exe'
+    sh 'cp test.exe dualSign_csph_current_2.exe'
+    signing.dualSigning([filesToSign: ["dualSign_csph_current_1.exe", "dualSign_csph_current_2.exe"],crossSign: true,
+     pageHash:true])
+    archive 'dualSign_csph_current_1.exe'
+    archive 'dualSign_csph_current_2.exe'	
+	
+	/*
+digitalSignSHA256 signing
+ */	
+	sh 'cp test.exe digitalSignSHA256_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_current_1.exe", "digitalSignSHA256_current_2.exe"]])
+    archive 'digitalSignSHA256_current_1.exe'
+    archive 'digitalSignSHA256_current_2.exe'
+	
+	sh 'cp test.exe digitalSignSHA256_ph_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_ph_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_ph_current_1.exe", "digitalSignSHA256_ph_current_2.exe"],
+	                     pageHash:true])
+    archive 'digitalSignSHA256_ph_current_1.exe'
+    archive 'digitalSignSHA256_ph_current_2.exe'
+    
+   
+	
+    sh 'cp test.exe digitalSignSHA256_cs_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_cs_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_cs_current_1.exe", "digitalSignSHA256_cs_current_2.exe"],crossSign: true])
+    archive 'digitalSignSHA256_cs_current_1.exe'
+    archive 'digitalSignSHA256_cs_current_2.exe'	
+	
+	sh 'cp test.exe digitalSignSHA256_csph_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_csph_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_csph_current_1.exe", "digitalSignSHA256_csph_current_2.exe"],crossSign: true,
+     pageHash:true])
+    archive 'digitalSignSHA256_csph_current_1.exe'
+    archive 'digitalSignSHA256_csph_current_2.exe'	
+	
+		
+    /*
+APK SIGNING
+    */
+	
+    sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_CURRENT_1.apk", "apk_CURRENT_2.apk"]])
+    archive 'apk_CURRENT_1.apk'
+    archive 'apk_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_2.apk'
+    signing.androidSign([files: ["apk_NEXT_1.apk", "apk_NEXT_2.apk"], certConfig: "NEXT"])
+    archive 'apk_NEXT_1.apk'
+    archive 'apk_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_PREVIOUS_1.apk", "apk_PREVIOUS_2.apk"], certConfig: "PREVIOUS"])
+    archive 'apk_PREVIOUS_1.apk'
+    archive 'apk_PREVIOUS_2.apk'
+	
+    /*
+    XML SIGNING
+    */    
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_2.xml'
+    signing.XMLSign([files: ["xml_CURRENT_1.xml", "xml_CURRENT_2.xml"]])
+    archive 'xml_CURRENT_1.xml'
+    archive 'xml_CURRENT_2.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_2.xml'
+    signing.XMLSign([files: ["xml_NEXT_1.xml", "xml_NEXT_2.xml"], certConfig: "NEXT"])
+    archive 'xml_NEXT_1.xml'
+    archive 'xml_NEXT_2.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_2.xml'
+    signing.XMLSign([files: ["xml_PREVIOUS_1.xml", "xml_PREVIOUS_2.xml"], certConfig: "PREVIOUS"])
+    archive 'xml_PREVIOUS_1.xml'
+    archive 'xml_PREVIOUS_2.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_1.xml'
+    sh 'cp McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_2.xml'
+    signing.XMLSign([files: ["xml_TEST_1.xml", "xml_TEST_2.xml"], certConfig: "TEST"])
+    archive 'xml_TEST_1.xml'
+    archive 'xml_TEST_2.xml'
+
+    /*
+    HLK SIGNING
+    */
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_2.hlkx'
+    signing.HLKSign([files: ["hlk_CURRENT_1.hlkx", "hlk_CURRENT_2.hlkx"]])
+    archive 'hlk_CURRENT_1.hlkx'
+    archive 'hlk_CURRENT_2.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_2.hlkx'
+    signing.HLKSign([files: ["hlk_NEXT_1.hlkx", "hlk_NEXT_2.hlkx"], certConfig: "NEXT"])
+    archive 'hlk_NEXT_1.hlkx'
+    archive 'hlk_NEXT_2.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_1.hlkx'
+    sh 'cp mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_2.hlkx'
+    signing.HLKSign([files: ["hlk_PREVIOUS_1.hlkx", "hlk_PREVIOUS_2.hlkx"], certConfig: "PREVIOUS"])
+    archive 'hlk_PREVIOUS_1.hlkx'
+    archive 'hlk_PREVIOUS_2.hlkx'
+
+    /*
+    JARSIGN256
+    */
+    sh 'cp testfile1.zip jarsigner_CURRENT_1.zip'
+    sh 'cp testfile1.zip jarsigner_CURRENT_2.zip'
+    signing.jarSign256([files: ["jarsigner_CURRENT_1.zip", "jarsigner_CURRENT_2.zip"]])
+    archive 'jarsigner_CURRENT_1.zip'
+    archive 'jarsigner_CURRENT_2.zip'
+    sh 'cp testfile1.zip jarsigner_NEXT_1.zip'
+    sh 'cp testfile1.zip jarsigner_NEXT_2.zip'
+    signing.jarSign256([files: ["jarsigner_NEXT_1.zip", "jarsigner_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'jarsigner_NEXT_1.zip'
+    archive 'jarsigner_NEXT_2.zip'
+    sh 'cp testfile1.zip jarsigner_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip jarsigner_PREVIOUS_2.zip'
+    signing.jarSign256([files: ["jarsigner_PREVIOUS_1.zip", "jarsigner_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'jarsigner_PREVIOUS_1.zip'
+    archive 'jarsigner_PREVIOUS_2.zip'
+    /*
+    JARSIGN256
+    */
+    sh 'cp testfile1.zip ev_CURRENT_1.zip'
+    sh 'cp testfile1.zip ev_CURRENT_2.zip'
+    signing.EVSign([files: ["ev_CURRENT_1.zip", "ev_CURRENT_2.zip"]])
+    archive 'ev_CURRENT_1.zip'
+    archive 'ev_CURRENT_2.zip'
+    sh 'cp testfile1.zip ev_NEXT_1.zip'
+    sh 'cp testfile1.zip ev_NEXT_2.zip'
+    signing.EVSign([files: ["ev_NEXT_1.zip", "ev_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'ev_NEXT_1.zip'
+    archive 'ev_NEXT_2.zip'
+    sh 'cp testfile1.zip ev_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip ev_PREVIOUS_2.zip'
+    signing.EVSign([files: ["ev_PREVIOUS_1.zip", "ev_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'ev_PREVIOUS_1.zip'
+    archive 'ev_PREVIOUS_2.zip'
+    /*
+    SIA EXTENTION SIGNING
+    */
+    sh 'cp testfile1.zip sia_CURRENT_1.zip'
+    sh 'cp testfile1.zip sia_CURRENT_2.zip'
+    signing.SIAExtSign([files: ["sia_CURRENT_1.zip", "sia_CURRENT_2.zip"]])
+    archive 'sia_CURRENT_1.zip'
+    archive 'sia_CURRENT_2.zip'
+    sh 'cp testfile1.zip sia_NEXT_1.zip'
+    sh 'cp testfile1.zip sia_NEXT_2.zip'
+    signing.SIAExtSign([files: ["sia_NEXT_1.zip", "sia_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'sia_NEXT_1.zip'
+    archive 'sia_NEXT_2.zip'
+    sh 'cp testfile1.zip sia_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip sia_PREVIOUS_2.zip'
+    signing.SIAExtSign([files: ["sia_PREVIOUS_1.zip", "sia_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'sia_PREVIOUS_1.zip'
+    archive 'sia_PREVIOUS_2.zip'
+
+    /*
+    EPO EXTENTION
+    */
+    sh 'cp testfile1.zip epoext_CURRENT_1.zip'
+    sh 'cp testfile1.zip epoext_CURRENT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_CURRENT_1.zip", "epoext_CURRENT_2.zip"]])
+    archive 'epoext_CURRENT_1.zip'
+    archive 'epoext_CURRENT_2.zip'
+    sh 'cp testfile1.zip epoext_NEXT_1.zip'
+    sh 'cp testfile1.zip epoext_NEXT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_NEXT_1.zip", "epoext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epoext_NEXT_1.zip'
+    archive 'epoext_NEXT_2.zip'
+    sh 'cp testfile1.zip epoext_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip epoext_PREVIOUS_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_PREVIOUS_1.zip", "epoext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epoext_PREVIOUS_1.zip'
+    archive 'epoext_PREVIOUS_2.zip'
+    /*
+    FIPS EXTENTION
+    */
+    sh 'cp testfile1.zip fipsext_OLD_1.zip'
+    signing.epoFipsExtSignAFile("fipsext_OLD_1.zip")
+    archive 'fipsext_OLD_1.zip'
+    sh 'cp testfile1.zip fipsext_CURRENT_1.zip'
+    sh 'cp testfile1.zip fipsext_CURRENT_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_CURRENT_1.zip", "fipsext_CURRENT_2.zip"]])
+    archive 'fipsext_CURRENT_1.zip'
+    archive 'fipsext_CURRENT_2.zip'
+    sh 'cp testfile1.zip fipsext_NEXT_1.zip'
+    sh 'cp testfile1.zip fipsext_NEXT_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_NEXT_1.zip", "fipsext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'fipsext_NEXT_1.zip'
+    archive 'fipsext_NEXT_2.zip'
+    sh 'cp testfile1.zip fipsext_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip fipsext_PREVIOUS_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_PREVIOUS_1.zip", "fipsext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'fipsext_PREVIOUS_1.zip'
+    archive 'fipsext_PREVIOUS_2.zip'
+    /*
+    EPO FIPS SIG EXTENTION
+    */
+    sh 'cp testfile1.zip epofipssigext_CURRENT_1.zip'
+    sh 'cp testfile1.zip epofipssigext_CURRENT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_CURRENT_1.zip", "epofipssigext_CURRENT_2.zip"]])
+    archive 'epofipssigext_CURRENT_1.zip'
+    archive 'epofipssigext_CURRENT_2.zip'
+    sh 'cp testfile1.zip epofipssigext_NEXT_1.zip'
+    sh 'cp testfile1.zip epofipssigext_NEXT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_NEXT_1.zip", "epofipssigext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epofipssigext_NEXT_1.zip'
+    archive 'epofipssigext_NEXT_2.zip'
+    sh 'cp testfile1.zip epofipssigext_PREVIOUS_1.zip'
+    sh 'cp testfile1.zip epofipssigext_PREVIOUS_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_PREVIOUS_1.zip", "epofipssigext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epofipssigext_PREVIOUS_1.zip'
+    archive 'epofipssigext_PREVIOUS_2.zip'
+
+
+   /*
+     PPL Signing
+    */
+
+    sh 'cp test.exe PPL_STANDARD_1.exe'
+    sh 'cp test.exe PPL_STANDARD_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_STANDARD_1.exe", "PPL_STANDARD_2.exe"],
+        ])
+    archive 'PPL_STANDARD_1.exe'
+    archive 'PPL_STANDARD_2.exe'
+
+    sh 'cp test.exe PPL_PH_1.exe'
+    sh 'cp test.exe PPL_PH_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_1.exe", "PPL_PH_2.exe"],
+        crossSign: true,
+        pageHash:true
+        ])
+    archive 'PPL_PH_1.exe'
+    archive 'PPL_PH_2.exe'
+
+    sh 'cp test.exe PPL_NEXT_1.exe'
+    sh 'cp test.exe PPL_NEXT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_NEXT_1.exe", "PPL_NEXT_2.exe"],
+        certConfig: "NEXT"
+        ])
+    archive 'PPL_NEXT_1.exe'
+    archive 'PPL_NEXT_2.exe'
+    
+
+      
+            println "###################################"
+         
+        }    
+       
+    }
+}

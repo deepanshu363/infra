@@ -1,0 +1,359 @@
+// ============================================================================
+// MasterJob/msteams_master_pr1_test
+// Test wrapper for PR1 of runner-overhaul plan (per-job timeout + stall guard).
+// Source PR: pdsValidation exp-test/runner-timeout-and-stallguard
+//
+// Differences vs MasterJob/msteams_master:
+//   1. pdsval_branch param  -> default 'exp-test/radar-test-tab-reporting'
+//   2. joblist param         -> defaults empty; set to narrow first runs
+//   3. cron disabled         -> manual triggers only during testing
+//   4. use_custom_jobs path removed (PR1 runner has no --custom_jobs_file arg)
+//   5. displayName shows the branch + products being exercised
+// Once PR1 merges, delete this job (or revert these diffs).
+// ============================================================================
+
+buildProfile = new org.mcafee.orbitbuild()
+// Radar Test-tab reporting: when release_version is set, this build is
+// versioned as the release (so it lists under that version in the ProTeTo
+// product in Radar) and the runner posts every job's result onto this build's
+// Test tab as "Orbit Release <version>". Must be set BEFORE the agent is
+// allocated -- pipeline-common's node() creates the Radar build record then.
+// Validate HERE (top level, before the agent/build record exists) so a typo
+// never reaches Radar as a component version.
+def releaseVersion = params.release_version?.trim()
+if (releaseVersion && !(releaseVersion ==~ /\d+\.\d+\.\d+(\.\d+)?/)) {
+    error("release_version '${releaseVersion}' must look like 4.25.0")
+}
+env.BUILDVERSION = releaseVersion ?: "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+
+pipeline {
+    agent { label 'mlos3_latest' }
+
+    options {
+        timeout(time: 2, unit: 'HOURS')
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    environment {
+        ORBIT_JOB_TYPE = "Build"
+        BUILDVERSION = "${params.release_version?.trim() ?: '0.0.1'}"
+        skipECM = 'true'
+        target_dir = "pdsValidation"
+        PYTHONPATH = "${env.WORKSPACE}/${target_dir}/ProTeTo"
+        // PR: use container's built-in Python 3.9 instead of source-building 3.8 -- eliminates the ~20 min compile + curl-through-corp-proxy failure mode seen on build #2 (2026-07-02)
+        PYTHON_HOME = "/usr/local/orbit/python"
+        PATH = "${env.PYTHON_HOME}/bin:${env.PATH}"
+        VIRTUAL_ENV = "${env.WORKSPACE}/${env.target_dir}/venv"
+        // PR: prevent Python from writing .pyc files. Prior runs that used
+        // Python 3.8 (from source-build) left __pycache__/*.pyc with 3.8
+        // magic numbers; the container's Python 3.9 then refuses to import
+        // them with "ImportError: bad magic number in ... b'U\\r\\r\\n'".
+        // Setting this env prevents new .pyc creation; the Setup Environment
+        // stage below also runs a `find ... __pycache__ -exec rm -rf` to
+        // wipe any existing stale bytecode from earlier build workspaces.
+        PYTHONDONTWRITEBYTECODE = "1"
+    }
+
+    parameters {
+        choice(
+            choices: ['qa', 'prod'],
+            description: 'Environment to run the tests in. KEEP qa for PR1 validation.',
+            name: 'env'
+        )
+        string(
+            defaultValue: 'exp-test/radar-test-tab-reporting',
+            description: 'pdsValidation branch to check out. Set to advance-monitoring to fall back to current prod runner.',
+            name: 'pdsval_branch'
+        )
+        booleanParam(
+            defaultValue: false,
+            description: 'If true, default job set runs in addition to joblist. If false, ONLY joblist runs.',
+            name: 'default'
+        )
+        string(
+            defaultValue: 'proteto',
+            description: 'Space-separated list of products to test',
+            name: 'products'
+        )
+        string(
+            defaultValue: 'GeneralTesting/Artifactory_Test',
+            description: 'Space-separated joblist (e.g. "GeneralTesting/Artifactory_Test GeneralTesting/SymbolServerTest"). With default=false, ONLY these run -- ideal for first PR1 smoke.',
+            name: 'joblist'
+        )
+        string(
+            defaultValue: '',
+            description: 'Orbit release under validation, e.g. 4.25.0. When set, this build is versioned as the release and every job result is posted to its Radar Test tab as "Orbit Release <version>". Leave empty for an ad-hoc run (no Radar reporting).',
+            name: 'release_version'
+        )
+        // GChat webhook param disabled -- results go to the Radar Test tab.
+        // string(
+        //     defaultValue: '',
+        //     description: 'Optional: GChat webhook URL. Leave empty to use PDSVAL_GCHAT_WEB_HOOK[env] from config. Set to a PRIVATE test space first time.',
+        //     name: 'webhook'
+        // )
+    }
+
+    // triggers {
+    //     // Cron intentionally disabled while testing PR1.
+    //     // Restore to cron('H */3 * * *') after sign-off.
+    // }
+
+    stages {
+        stage('Initialize') {
+            steps {
+                script {
+                    def release = params.release_version?.trim()   // validated at top of file
+                    env.random_num = "unsigned_${Math.abs(new Random().nextInt() % 1000 + 1)}"
+                    env.test_execution_log_file = "test_log_${env.random_num}.log"
+
+                    currentBuild.displayName = "#${BUILD_NUMBER} ${release ? "[release ${release}] " : ''}[${params.pdsval_branch.take(40)}] ${params.products}"
+                    currentBuild.description = (
+                        "env=${params.env} default=${params.default} " +
+                        "joblist=${params.joblist ?: '(none)'}"
+                    )
+
+                    echo "Initialized build with random number: ${env.random_num}"
+                    echo "Environment: ${params.env}"
+                    echo "pdsValidation branch: ${params.pdsval_branch}"
+                    echo "Products: ${params.products}"
+                    echo "Joblist: ${params.joblist}"
+                    echo "Default-set also: ${params.default}"
+                    echo "Release version: ${release ?: '(none -- Radar Test reporting off)'}"
+                    echo "Radar build record id: ${env.BUILD_RECORD_ID ?: '(none)'}"
+                }
+            }
+        }
+
+        stage('Checkout') {
+            steps {
+                script {
+                    def buildProfile = new org.mcafee.orbitbuild()
+                    buildProfile.addGIT([
+                        instance: "trellix",
+                        project: "/trellix-utilities/pdsValidation",
+                        branch: "${params.pdsval_branch}",
+                        target: "${env.target_dir}"
+                    ])
+                    echo "Checked out ${params.pdsval_branch} into ${env.target_dir}"
+                }
+            }
+        }
+
+        stage('Setup Python') {
+            steps {
+                script {
+                    dir("${env.WORKSPACE}/${env.target_dir}") {
+                        // PR: use container's built-in Python 3.9 instead of source-building 3.8 -- eliminates the ~20 min compile + curl-through-corp-proxy failure mode seen on build #2 (2026-07-02)
+                        sh '''
+                            set -e
+                            echo "Using container's built-in Python at ${PYTHON_HOME}/bin/python"
+
+                            echo "Python version:"
+                            ${PYTHON_HOME}/bin/python --version
+
+                            echo "Pip version (via python -m pip since the container doesn't ship a top-level pip symlink alongside the python symlink):"
+                            ${PYTHON_HOME}/bin/python -m pip --version
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Setup Environment') {
+            steps {
+                script {
+                    dir("${env.WORKSPACE}/${env.target_dir}") {
+                        // PR: dropped withProxyEnv wrapper -- the corp proxy
+                        // (proxy.ess-gslb.internalzone.com) is not resolvable
+                        // from the alpine pod, so pip install would fail with
+                        // ProxyError. All pip installs here target the internal
+                        // Trellix artifactory mirror which does NOT require the
+                        // proxy. Wrap in withCredentials so pip gets the same
+                        // auth that orbit-pypeline itself uses to reach
+                        // artifactory (pds-pypi-virtual returns HTTP 401 without
+                        // creds, which pip then tries to interactively prompt
+                        // for a username on -- crashing with EOFError since no TTY).
+                        withCredentials([usernamePassword(
+                            credentialsId: 'orbit_pypeline_artifactory',
+                            usernameVariable: 'ART_USER',
+                            passwordVariable: 'ART_PASS'
+                        )]) {
+                            sh '''
+                                set -e
+                                unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy
+                                # Build authenticated pip index URL from injected creds.
+                                AUTHED_INDEX="https://${ART_USER}:${ART_PASS}@artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple"
+
+                                # Wipe stale __pycache__ dirs from earlier build
+                                # workspaces (safe — always regenerated). No longer
+                                # need to shim get_radar_cred.py / orbit_portal_cred.py:
+                                # pdsValidation (commit 2b518b1) removed the RadarCred /
+                                # OrbitPortalCred imports entirely and now REQUIRES
+                                # --orbit-user/--orbit-password/--radar-user/--radar-password
+                                # (wired via withCredentials in the Run Tests stage below).
+                                echo "Cleaning stale __pycache__ dirs..."
+                                find . -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+
+                                echo "Creating virtual environment..."
+                                ${PYTHON_HOME}/bin/python -m venv ${VIRTUAL_ENV}
+
+                                echo "Activating virtual environment..."
+                                . ${VIRTUAL_ENV}/bin/activate
+
+                                echo "Upgrading pip in virtual environment (from internal artifactory)..."
+                                pip install --index-url "${AUTHED_INDEX}" --upgrade pip
+
+                                echo "Running setup_env.py..."
+                                python scripts/setup_env.py || echo "setup_env.py exited non-zero (may be expected on Alpine; requirements install below is the real gate)"
+
+                                echo "Installing requirements from ProTeTo/requirements.txt..."
+                                # Pin pandas<2.3 because pandas 2.3+ dropped Python 3.9 wheels
+                                # (3.9 is EOL) and the container has no compiler/cython for source builds.
+                                # ProTeTo/requirements.txt says just "pandas" -- unpinned -- so pip would
+                                # otherwise grab pandas 2.3.3 source and fail with "Compiler cython
+                                # cannot compile programs". Passing "pandas<2.3" alongside -r pins it.
+                                pip install --index-url "${AUTHED_INDEX}" "pandas<2.3" -r ProTeTo/requirements.txt
+
+                                echo "Installed packages:"
+                                pip list
+
+                                deactivate
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Run Tests') {
+            steps {
+                script {
+                    // GChat webhook disabled (param commented out above).
+                    // def webhook_arg = params.webhook ? "--webhook '${params.webhook}'" : ""
+
+                    // Radar Test-tab reporting. The consolidated record goes on THIS
+                    // build's record, which lives in the Radar of the Jenkins we run on;
+                    // only pass it when that matches the Radar the runner talks to
+                    // (--env). Otherwise the runner falls back to per-job records.
+                    def release = params.release_version?.trim()
+                    def release_arg = ""
+                    if (release) {
+                        def thisJenkinsEnv = (env.JENKINS_URL ?: '').contains('jenkins-qa') ? 'qa' : 'prod'
+                        def brid_arg = (env.BUILD_RECORD_ID && thisJenkinsEnv == params.env) ?
+                            "--radar-build-record-id ${env.BUILD_RECORD_ID}" : ""
+                        if (!brid_arg) {
+                            echo "No usable BUILD_RECORD_ID (id='${env.BUILD_RECORD_ID}', jenkins=${thisJenkinsEnv}, env=${params.env}) -- results will go to each child job's own build record instead."
+                        }
+                        release_arg = "--release-version '${release}' ${brid_arg} --radar-url '${env.BUILD_URL}'"
+                    }
+                    def joblist_arg = params.joblist?.trim() ? "--joblist ${params.joblist}" : ""
+
+                    withProxyEnv {
+                        dir("${env.WORKSPACE}/${env.target_dir}") {
+                            // pdsval_test is used for BOTH Jenkins (--orbit-*) and Radar
+                            // (--radar-*). svcpdsvaltestingokta was rejected by Radar QA's
+                            // Membership/Authenticate (test #2, 2026-12-02).
+                            withCredentials([
+                                usernamePassword(credentialsId: 'pdsval_test',
+                                                 usernameVariable: 'ORBIT_USER',
+                                                 passwordVariable: 'ORBIT_PASS')
+                            ]) {
+                                // Radar login pre-check: prints only the HTTP status
+                                // (200 = accepted, 401 = rejected). Never fails the build.
+                                def radarBase = params.env == 'prod' ?
+                                    'https://radar.orbit.corp.entsec.com:8080/v1/api' :
+                                    'https://radar-qa.orbit.corp.entsec.com:8080/v1/api'
+                                sh """
+                                    set +x
+                                    ${env.PYTHON_HOME}/bin/python - <<'PY' || true
+import json, os, ssl, urllib.request, urllib.error
+req = urllib.request.Request(
+    "${radarBase}/Membership/Authenticate",
+    data=json.dumps({"username": os.environ["ORBIT_USER"],
+                     "password": os.environ["ORBIT_PASS"]}).encode(),
+    headers={"Content-Type": "application/json"}, method="POST")
+try:
+    code = urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=30).status
+except urllib.error.HTTPError as e:
+    code = e.code
+except Exception as e:
+    code = "error: %s" % type(e).__name__
+print("Radar login pre-check (pdsval_test -> Membership/Authenticate): HTTP %s" % code)
+PY
+                                """
+
+                                sh """
+                                    set +e   # capture exit code instead of auto-exit
+                                    set -x
+                                    echo "Current working directory: \$(pwd)"
+                                    echo "Activating virtual environment..."
+                                    . ${env.VIRTUAL_ENV}/bin/activate || echo "Failed to activate virtual environment"
+
+                                    echo "Python version after activation:"
+                                    python --version
+
+                                    echo "Running runner on branch ${params.pdsval_branch}..."
+                                    set -o pipefail
+                                    python -u ProTeTo/test/app/orbit/trigger_master_builds.py \\
+                                        --env ${params.env} \\
+                                        --default ${params.default} \\
+                                        --products ${params.products} \\
+                                        ${joblist_arg} \\
+                                        ${release_arg} \\
+                                        --orbit-user "\$ORBIT_USER" \\
+                                        --orbit-password "\$ORBIT_PASS" \\
+                                        --radar-user "\$ORBIT_USER" \\
+                                        --radar-password "\$ORBIT_PASS" \\
+                                        2>&1 | tee ${env.WORKSPACE}/${env.target_dir}/${env.test_execution_log_file}
+
+                                    EXIT_CODE=\${PIPESTATUS[0]}
+
+                                    echo "Test script exit code: \$EXIT_CODE"
+
+                                    deactivate || echo "Failed to deactivate virtual environment"
+                                    exit \$EXIT_CODE
+                                """
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "${env.target_dir}/${env.test_execution_log_file}", allowEmptyArchive: true
+        }
+        success {
+            echo "PR1 test run passed."
+        }
+        failure {
+            script {
+                echo "Test Script Execution Log"
+                echo "***************************************************************************************************"
+                sh "cat ${env.WORKSPACE}/${env.target_dir}/${env.test_execution_log_file} || echo 'Log file not found at expected path'"
+                echo "***************************************************************************************************"
+            }
+        }
+        cleanup {
+            cleanWs()
+        }
+    }
+}
+
+// Helper function to set proxy environment variables
+def withProxyEnv(Closure body) {
+    withEnv([
+        "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+        "HTTPS_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+        "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+        "http_proxy=http://proxy.ess-gslb.internalzone.com:9090"
+    ]) {
+        body()
+    }
+}

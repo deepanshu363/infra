@@ -1,0 +1,108 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+
+//env.ORBIT_JOB_TYPE="BuildAndPackage"
+
+
+properties([
+
+        parameters([
+               choice(
+                        choices: ['mlos3_latest','rhel72_latest','centos6', 'w2k16_latest', 'w10_echelon_latest', 'ubuntu1804_latest','osx10p15_x10_latest','osx10p145_ma_latest'].join("\n"),
+                        description: 'Select the build node',
+                        name: 'node'
+                ),
+                string      (
+                defaultValue    : "8", 
+                description : "Build to package value", 
+                name        : "BUILD_TO_PACKAGE"
+                ),
+                 booleanParam(
+                        defaultValue: false,
+                        description: 'disable mock ecm job',
+                        name: 'enableMockEcm'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                 string(
+                        defaultValue: 'ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),choice(
+                        choices: ['TRELLIX_PROD','MCAFEE_PROD'].join("\n"),
+                        description: 'Choose the artifactory instance.',
+                        name: 'instance'
+                ),
+                 choice(
+                choices: ["Build","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+env.skipECM = params.enableMockEcm
+env.ARTIFACTORY_INSTANCE=params.instance
+env.BUILDVERSION = "10.7.0"
+//env.buildToPackage = env.ORBIT_BUILD_NUMBER
+String jobType = params.ORBIT_JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+if (jobType == "Package") {
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = "8"
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+buildnode(params.node) {
+
+    prebuild() {
+        String cmd1="mkdir ${env.WORKSPACE}\\NEW1"
+        String cmd2="mkdir ${env.WORKSPACE}\\NEW2"
+        utils.silentCmdWithStatus(cmd1)
+        utils.silentCmdWithStatus(cmd2)
+     
+        artifacturl=params.ArtifactoryUrl
+        buildProfile.addArtifactory([
+            //files : ["babelfish-0.1-1.noarch.rpm"],
+            root : "${artifacturl}",
+            target : "${env.WORKSPACE}\\NEW1"
+        ])
+        	     resTrellix=  buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "126"
+                               
+                        ]
+                )
+		  resMcafee=  buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "127"
+                               
+                        ]
+                )
+        
+    }
+    delivery(){
+        dir("${env.WORKSPACE}/NEW1")
+        {
+                buildProfile.stashForUpload([includes: "**",target:"Object\\RELEASE\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\this_is_test\\"])
+        }
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+    
+}

@@ -1,0 +1,21 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 4
+
+buildnode('mlos3_latest') {
+    prebuild() {
+        println 'prebuild'
+        checkout scm: [
+            $class: 'GitSCM',
+            branches: [[name: 'master']],
+            userRemoteConfigs: [[url: 'https://github.com/jenkins-docs/simple-java-maven-app.git']]
+        ]
+    }
+    compile() {
+        println 'compile'
+        sh 'mvn -B -DskipTests clean package'
+    }
+    delivery() {
+        println 'delivery'
+    }
+}

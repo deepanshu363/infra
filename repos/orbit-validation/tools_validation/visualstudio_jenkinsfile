@@ -1,0 +1,49 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION = "5.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+ properties(
+   [
+    parameters ([
+        string(defaultValue:'', description: 'Orbit GUID', name: 'orbitGUID'),
+        string(defaultValue:'w2k16_latest', description: 'Node Label name',name: 'nodeLabel'),
+        string(defaultValue:'2022', description: 'Visual Studio version',name: 'vsVersion')
+        ])
+   ]
+ )    
+node(params.nodeLabel) {
+    prebuild(){
+     buildProfile.addGIT([
+     instance      : "shared",
+     project       : "bradtraversy/numberguesser",
+     branch        : "master",
+     target        : "VS_src"
+ ])
+}
+
+compile(){
+
+    int buildStatus = visualstudio(
+        version: params.vsVersion,
+        solutionFile: "VS_src\\NumberGuesser.sln", 
+        targets: "Release|Any CPU", 
+        logName: "visualstudio.log",
+        enableBullseye: false,
+        standardBuild: true
+    )
+}
+prepackage(){
+
+        dir("VS_src\\obj\\Release"){
+                    buildProfile.stashForUpload([includes: "**"])
+        }
+             dir("VS_src\\bin"){
+                    buildProfile.stashForUpload([includes: "**"])
+        }
+}
+delivery(){
+            buildProfile.uploadToArtifactory()
+}
+}

@@ -1,0 +1,79 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+//env.ORBIT_JOB_TYPE=="Package"
+
+
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                 string(
+                        defaultValue: 'ENSL-TOOLS-local/thirdParty/',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),
+                choice(
+                        choices: ['TRELLIX_PROD','MCAFEE_PROD'].join("\n"),
+                        description: 'Choose the artifactory instance.',
+                        name: 'instance'
+                )
+        ])
+])
+env.ARTIFACTORY_INSTANCE=params.instance
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+if (env.ORBIT_JOB_TYPE == "Package") {
+   // assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = env.ORBIT_BUILD_NUMBER
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+
+buildnode("w2k16_stable") {
+datePart = null
+timePart = null
+downloadDuration=null
+downloadDurationtrellix=null
+
+    prebuild() {
+buildProfile.addGIT([
+            project: "trellix-utilities/daggarwa-test.git",
+            branch : "master",
+	])
+
+      ziputils.unzipFile([
+			fileName: "Quasar-master.zip",
+			targetDir: "${env.WORKSPACE}",
+                        instance:"trellix",
+                        target:"${env.WORKSPACE}"
+		])  
+    }
+    compile(){
+        int buildStatus = visualStudio([
+                       version                 : "17",
+                       solutionFile            : env.WORKSPACE + "\\Quasar-master\\Quasar.sln",
+                       targets                 : "${env.WORKSPACE}",
+                       logName                 : "stdLogFile.log",
+                       standardBuild           : true
+                   ])
+    }
+    delivery(){
+        log.info("Delivery")
+
+    }    
+}

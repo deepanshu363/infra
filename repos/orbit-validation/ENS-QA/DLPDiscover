@@ -1,0 +1,862 @@
+#!Groovy
+
+/* *************************************************************************************************
+	 Sample Orbit Jenkinsfile
+	 for Job Types: "Build"
+	 (Job Type Info https://confluence-lvs.prod.mcafee.com/pages/viewpage.action?pageId=37300576)
+   *************************************************************************************************
+*/
+// Create an Orbit build object
+// This is mandatory
+import com.mcafee.orbit.Credentials.CredentialStore
+
+
+import java.io.File
+import groovy.io.FileType
+//import java.util.regex.Pattern
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Map
+import static groovy.json.JsonOutput.*
+
+global()
+gitCreds = global.GITHUB_INSTANCES.trellix
+
+// Update github token for trellix repo
+gitCreds.tokenCredentialId = "git_trellix_cred"
+
+buildProfile = new org.mcafee.orbitbuild()
+
+// Global Jenkins variables
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+//env.ORBIT_TEST_JOB = true
+//env.BUILDVERSION = "11.10"
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "Build"
+//env.KeepFailedNode = false
+//env.artifactory_repository_override = "DISCOVERSRVR_DEPENDENCIES-local" 
+
+// Log debug level (in decresing levels of verbosity):
+//   Debug = "4" --> default
+//   Info  = "3"
+//   Warn  = "2"
+//   Error = "1"
+//   Fatal = "0"
+
+// Job notifications email address (comma seperated)
+//env.EMAIL_DL = "yogisha.acharya@trellix.com"
+// Send notification email only when Job fails
+//env.EMAIL_ONLY_ON_FAILURE = true
+
+String orbit_agent_path
+String orbit_opg_path
+String thirdparty_lib_path
+String disc_branch
+String opg_branch
+boolean runUT
+String msiFileOCR
+boolean runCoverity
+boolean runBullsEye
+
+//Singing exe and dlls code 
+def sign_exe_and_dlls(String folder_path){
+
+	String temp1
+
+	dir(folder_path){
+		
+			def files = findFiles(glob: '**/*.exe')
+			
+			log.debug("Signing exe files in ${folder_path} location")
+			for(item in files){
+				
+			 log.debug("$item")
+				temp1 = folder_path + "\\$item"
+
+			
+				signing.digitalSignSHA256([
+				files: [temp1]
+				])
+			}
+				
+			log.debug("Signing dlls in ${folder_path} location")
+			
+			files = findFiles(glob: '**/*.dll')
+			
+			for(item in files){
+
+				log.debug("$item")
+				temp1 = folder_path + "\\$item" 
+						
+				signing.digitalSignSHA256([
+				files: [temp1]
+				])
+			}
+			
+		}
+
+}
+
+def create_epo_package(String pkg_output_file, String strIntalPath, String strOutputPath){
+	log.debug("Epo package started for ${pkg_output_file}")
+	signing.epoSign46 ([
+			signType: "package",
+			fileToEncrypt:".McS",
+			xmlName:"PkgCatalog.xml"			
+		 ])
+	log.debug("epoSign46 done")
+
+	String pkgFiles = " "
+	def PKGFILES = ['DiscoverServerInstallx64.exe', 'DiscoverDet.McS', 'DiscoverIns.McS','PkgCatalog.z'] 
+	for(item in PKGFILES){
+		String temp = "$item"
+		utils.runRobocopy([
+		src: "${strIntalPath}",
+		dest: "${strOutputPath}",
+		file: "$item"
+		])
+
+		pkgFiles = pkgFiles + "$item" + " "
+	}
+	log.debug("epopackage command = epo4package.exe ..\\Output\\${pkg_output_file} ${pkgFiles}")
+	utils.silentCmdWithStatus("epo4package.exe ..\\Output \"..\\Output\\${pkg_output_file}\" ${pkgFiles}")
+	utils.silentCmdWithStatus("del \"..\\Output\\PkgCatalog.xml\"")
+	utils.silentCmdWithStatus("del \"..\\Output\\PkgCatalog.z\"")
+	utils.silentCmdWithStatus("del \"..\\Output\\DiscoverDet.McS\"")
+
+	utils.silentCmdWithStatus("del PkgCatalog.xml")
+	utils.silentCmdWithStatus("del PPkgCatalog.z")
+	utils.silentCmdWithStatus("del DiscoverDet.McS")
+
+	log.debug("Epo package completed for ${pkg_output_file}")
+}
+
+//Agentlocalization folder signing 
+def singing_agent_localization_folder(String agent_path){
+			
+	log.debug("Agentlocalization folder signing")
+	signing.digitalSignSHA256([
+	files: ["${agent_path}\\AgentLocalization\\de\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\es\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\fr\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\ja\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\ko\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\ru\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\zh-CN\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\zh-TW\\ds.resources.dll",
+			"${agent_path}\\AgentLocalization\\en\\ds.resources.dll"
+		   ]
+	])
+}
+
+def replace_productvalue_templatefile(String fileToRep, String strSOFTID, String strROLE, String strPackageName, def job = [:], String prod_code){
+
+	log.debug("Replace_productvalue_templatefile = ${strSOFTID}")
+	String filename = fileToRep.minus(".template")
+	utils.searchAndReplace(
+			 fileToReplace: "${fileToRep}",
+			 input: ["\\[\\[\\[V_A\\]\\]\\]" : job.PROJECT_MAJORVERSION,"\\[\\[\\[V_B\\]\\]\\]" : job.PROJECT_MINORVERSION ,"\\[\\[\\[V_C\\]\\]\\]" : job.PROJECT_PATCHVERSION,"\\[\\[\\[V_D\\]\\]\\]" : env.ORBIT_BUILD_NUMBER_ONLY,
+			 "\\[\\[\\[AGENT_VERSION\\]\\]\\]": job.PROJECT_MAJORVERSION +"."+ job.PROJECT_MINORVERSION+ "."+job.PROJECT_PATCHVERSION +"."+ env.ORBIT_BUILD_NUMBER_ONLY,
+			 "\\[\\[\\[PRODUCT_VERSION\\]\\]\\]": job.PROJECT_MAJORVERSION +"."+ job.PROJECT_MINORVERSION+ "."+job.PROJECT_PATCHVERSION,
+			 "\\[\\[\\[SOFTWARE_ID\\]\\]\\]": "${strSOFTID}",
+			 "\\[\\[\\[PRODUCT_PKG_NAME\\]\\]\\]": "${strPackageName}",
+			 "\\[\\[\\[PRODUCT_CODE\\]\\]\\]" : "${prod_code}",
+			 "\\[\\[\\[ROLE\\]\\]\\]": "${strROLE}" ],
+			 replacementFile: "${filename}",
+			 encoding: "UTF-8"
+			)
+}
+
+def install_discover_server(){
+	log.debug("Installing discover server")
+	def installDiscoverStatus  = utils.silentCmdWithStatus("DiscoverServerInstallx64.exe /exenoui /l*v %temp%\\discover-install.log /q /norestart SKIP_OS_CHECK=1")
+	if (installDiscoverStatus != 0) {
+		log.debug("Installing discover server failed")
+	} 
+	installDiscoverStatus
+}
+
+def install_ocr_addon(String installer_path, String filename){
+	log.debug("Installing OCR addon")
+	def installOCRStatus
+	dir(installer_path){
+		installOCRStatus  = utils.silentCmdWithStatus("${filename} /l*v %temp%\\ocr-install.log /q /norestart")
+		if(installOCRStatus != 0){
+				log.debug("Installing OCR failed")
+		}
+	}
+	installOCRStatus
+}
+
+def run_unit_tests(String agent_path, String opg_path){			
+	log.debug("Running UT")
+
+	dir(agent_path + "\\Binaries\\Release\\x64")
+	{
+		log.debug("Running dstests")
+		utils.silentCmdWithStatus("dstests.exe -O .")
+
+		log.debug("copying UnitTestsCommon")
+		utils.runRobocopy([
+		src: "${opg_path}\\McAfeeCommon\\UnitTestsCommon",
+		dest: "Reports",
+		file: "*.xsl"
+		])
+
+		log.debug("Creating zipfiles")
+		def unitTestResultsZip = "Reports.zip"
+		utils.createZip([
+					fileName: unitTestResultsZip,
+					input   : "Reports"
+		])
+
+		//---------------- Uploading UT results to Artifactory------------------
+		try 
+		{
+				buildProfile.stashForUpload([includes: unitTestResultsZip, target: "Unit_Tests"])
+				println "Unit Test results have been uploaded to the repository"
+		}
+		catch (Exception e) {
+				println "Error with Artifactory upload for unit test zip: " + e
+		}
+						
+				
+	}
+					
+}
+def post_json_report_to_radar(def json)
+{
+		// Send to Radar
+        def tmp = 'inFile4Coverage.tmp'
+        writeJSON(json: json, file: tmp)
+
+		withCredentials([usernamePassword(credentialsId: CredentialStore.CREDENTIAL_FOR_RADAR_TOKEN_AUTHENTICATION,
+                                 passwordVariable: 'ORBIT_TOKEN', usernameVariable: 'USERNAME')]) {
+                    def response = 'Error exception thrown'
+                    try {
+                        response = utils.postJSON([
+                            file: tmp,
+                            url:  global.RADAR_PROD_URL + 'CodeCoverage/CodeCoverageResults',
+                            customHeader: "--header \"Authorization: Bearer $env.ORBIT_TOKEN\""
+                        ])
+                    }
+                    finally {
+                        if (response.matches('(?i:.*\\bError\\b.*)')) {
+                            log.error("Failed to set coverage result in Radar: $response") {
+                                prettyPrint(toJson(readJSON(file: tmp)))
+                            }
+                        }
+                    }
+                }
+}
+
+def exctract_coverage_report_to_radar(def json, String covfile, String type, String customCmd){
+		json.put('CoverageType', "${type} Unit Tests".toString())
+		def covSum = utils.silentCmd("covdir --csv --no-banner --file ${covfile} ${customCmd}")
+        covSum = covSum.findAll(/(?im)^"?Total"?,([0-9]+),([0-9]+),(?:[0-9]+%|""|),([0-9]+),([0-9]+),(?:[0-9]+%|""|)$/, { return it[1..4].collect({it as Integer}) })
+        covSum = covSum ? covSum[-1] : [0, 0, 0, 0]
+
+        // Add figures to JSON POST data
+        json.put('FunctionCoverage', covSum[1] == 0 ? 0 : ((covSum[0] / covSum[1]) * 100) as Integer)
+        json.put('DecisionCoverage', covSum[3] == 0 ? 0 : ((covSum[2] / covSum[3]) * 100) as Integer)
+        json.put('UncoveredFunctions', covSum[1] - covSum[0])
+        json.put('UncoveredDecision', covSum[3] - covSum[2])
+		post_json_report_to_radar(json )
+}
+def finalize_coverage_report(String covfile, String agentPath, String opgPath, def job = [:]) {
+	
+		String covExcludeFolder = agentPath + "\\Build\\cov-folders.txt"
+		// Create JSON POST data
+        def json = new net.sf.json.JSONObject()
+        json.put('BuildRecordID', env.BUILD_RECORD_ID)
+		def covVer = utils.silentCmd("covmgr -n")
+        covVer = covVer?.find(/(?mi)^Bullseye\S*\s+([0-9]+\.[0-9]+\S*)/, {it[1]})
+		if (covVer) {
+            json.put('CoverageToolVersion', covVer)
+        }
+		json.put('CoverageTool', 'Bullseye')
+		utils.silentCmd("covselect --file ${covfile} --deleteAll")
+        utils.silentCmd("covselect --file ${covfile} --import \"${covExcludeFolder}\"")
+		def url = env.ARTIFACTORY_URL + '/'+ job.artifactory+'/'+job.component+'_'+ env.BUILDVERSION+'/'+'b'+env.ORBIT_BUILD_NUMBER_ONLY+'/'+'Unit_Tests/'
+		json.put('URL', url)
+		//Overall summary
+		exctract_coverage_report_to_radar(json , covfile,"Overall", "")
+		//AGENT summary
+		String path = agentPath + "\\"
+		exctract_coverage_report_to_radar(json , covfile, "DISCOVER", "-dDir ${path}")
+		//OPG summary
+		path = opgPath + "\\"
+		exctract_coverage_report_to_radar(json , covfile, "OPG", "-dDir ${path}")
+		
+}
+// Job properties
+properties(
+	[
+		// Job parameters
+		parameters(
+			[
+				// Build Node
+				string(
+
+					defaultValue: "w2k16_stable",
+					description : "DLP-Discover-Build node",
+					name: "DiscoverNode"
+				)
+				,
+				string(
+
+					defaultValue: "600",
+					description : "PatchVersion",
+					name: "PatchVersion"
+				),
+
+				string(
+
+					defaultValue: "release/DISCOVER_11_10_600",
+					description : "DISCOVER Branch",
+					name: "DISCOVER_BRANCH"
+				),
+
+				string(
+
+					defaultValue: "release/DISCOVER_11_10_600",
+					description : "OPG Branch",
+					name: "OPG_BRANCH"
+				),
+
+				string(
+					defaultValue: "",
+					description : "Email notification list",
+					name: "emailList"
+				),
+		
+				string(
+					defaultValue: "4",
+					description : "Debug = 4, Info  = 3, Warn  = 2,  Error = 1,  Fatal = 0",
+					name: "LogLevel"
+				),
+			booleanParam(
+					defaultValue: false,
+					description : "Set true to send email notification",
+					name: "emailOnStarted"
+				),
+
+				booleanParam(
+					defaultValue: false, 
+					description: 'Do not set this to true unless really required', 
+					name: 'KeepFailedNode'
+				),
+
+				booleanParam(
+					defaultValue: true, 
+					description: 'Set false if you like to skip UT execution', 
+					name: 'RunUT'
+				),
+
+				booleanParam(
+					defaultValue: false, 
+					description: 'Set false if you like to skip coverity run', 
+					name: 'RunCoverity'
+				),
+				booleanParam(
+					defaultValue: false, 
+					description: 'Set false if you like to skip BullsEye run', 
+					name: 'RunBullseye'
+				),
+
+				string(
+					defaultValue: "DLP_OCRAddon_11.10.msi",
+					description : "default=DLP_OCRAddon_11.10.msi. Given file should present in \"DISCOVERSRVR_DEPENDENCIES-local/Installer/\" location. Required only if RunUT=true.",
+					name: "MSIFileOCR"
+				)
+			]
+		)
+	]
+)
+env.BUILDVERSION = "11.10."+params.PatchVersion
+env.EMAIL_DL = params.emailList
+disc_branch = params.DISCOVER_BRANCH
+opg_branch = params.OPG_BRANCH
+env.DEBUGLEVEL = params.LogLevel
+env.KeepFailedNode = params.KeepFailedNode
+runUT = params.RunUT
+msiFileOCR = params.MSIFileOCR
+runCoverity = params.RunCoverity
+runBullsEye = params.RunBullseye
+if(runBullsEye)	runUT = true //If bullseye enabled then turn on UT flag also. Its necessary to create coverage report.
+/* *************************************************************************************************
+	 ORBIT Job Steps
+	 1. Set up job variables
+	 2. Prebuild stage [MANDATORY]
+	 3. Compile stage
+	 4. Prepackage stage
+	 5. Packaging stage
+	 6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+
+
+buildnode(params.DiscoverNode) {
+	// Make Orbit global variables available
+	global()
+
+	// Job variables
+	def job = [:]
+	// Split build version numbers
+	def version = env.BUILDVERSION.split("\\.")
+	// Job Version: Major.Minor.Patch
+	job.PROJECT_MAJORVERSION = version[0]
+	job.PROJECT_MINORVERSION = version[1]
+	job.PROJECT_PATCHVERSION = version[2]
+	job.artifactory = 'ENS-QA-local'
+	job.component = 'Discover_Server'
+	String ADVANCEDINSTALLER = "C:\\Program Files (x86)\\Caphyon\\Advanced Installer 20.0\\bin\\x86\\AdvancedInstaller.com"
+	String AIP_FILENAME = "DiscoverServerInstallx64.aip"
+	// Create the swidtag template file
+	// Once the env.SWIDFILE variable is set, Orbit will replace the tokens in your template with
+	// build specific values to generate a .swidtag file for your product.
+	// This is to comply with ISO/IEC 19770-2:2015
+	// The template can be found at
+	// https://github-lvs.corpzone.internalzone.com/operations/orbit-templates/blob/master/swid/regid.1995-01.com.mcafee_template.swidtag
+	/*String swidLoc = env.WORKSPACE
+	String tagFile = "DLPDiscover.swidtag"
+	env.SWIDFILE = swidLoc + "\\" + tagFile*/
+	/*
+	* **********************************************************************************************
+		 PREBUILD STAGE
+	   *********************************************************************************************
+	*/
+	prebuild() {
+	
+		thirdparty_lib_path = env.DLPE_THIRD_PARTY_LIB_ROOT
+		log.debug("DLP third-party dependencies location: ${env.DLPE_THIRD_PARTY_LIB_ROOT}")
+		utils.silentCmdWithStatus("mkdir ${thirdparty_lib_path}")
+		
+		orbit_agent_path = env.WORKSPACE + "\\AGENT"
+		log.debug("Creating AGENT folder in orbit git workspace orbit_agent_path = " + orbit_agent_path)
+		utils.silentCmdWithStatus("mkdir ${orbit_agent_path}")
+			
+		orbit_opg_path = env.WORKSPACE + "\\OPG"
+		log.debug("Creating OPG folder in orbit git workspace orbit_opg_path = " + orbit_opg_path)
+		utils.silentCmdWithStatus("mkdir ${orbit_opg_path}")
+			
+			
+		buildProfile.addGIT(
+			[
+				instance : "trellix",
+				project : "trellix-products/DLP.DiscoverServer",
+				branch : "${disc_branch}",
+				target :"${orbit_agent_path}"
+				
+			]
+		)
+		
+		buildProfile.addGIT(
+			[
+				instance : "trellix",
+				project : "trellix-products/DLPe.OPG",
+				branch : "${opg_branch}",
+				target :"${orbit_opg_path}"
+			]
+		)
+
+		//pull DLP common Dependencies from repo
+		buildProfile.addGIT(
+			[
+				instance : "trellix",
+				project : "trellix-products/DLP.Dependencies",
+				branch : "master",
+				target :"${thirdparty_lib_path}\\DLP.Dependencies"
+			]
+		)
+		//pull discover specific Dependencies from repo
+		buildProfile.addGIT(
+			[
+				instance : "trellix",
+				project : "trellix-products/DLPD.Dependencies",
+				branch : "dev",
+				target :"${thirdparty_lib_path}\\DLPD.Dependencies"
+			]
+		)
+
+		if(runUT){
+			//download latest OCR from artifactory
+			String installer_path = orbit_agent_path + "\\Installer"
+			buildProfile.addArtifactory(
+			[
+				files : ["${msiFileOCR}"],
+				root : "DISCOVERSRVR_DEPENDENCIES-local/Installer/",
+				target : "${installer_path}"
+			]
+		)
+		}
+
+		//--------Example how to download  from Artifactory........
+		/*println("Downloading DISCOVERSRVR_DEPENDENCIES artifactory")
+		// Add artifactory to download the libraries from repository to local c:\libraries.
+		buildProfile.addArtifactory(
+			[
+				root : "DISCOVERSRVR_DEPENDENCIES-local/Libraries/",
+				target : "${thirdparty_lib_path}"
+			]
+		)
+		
+
+		//--------Example how to unzip  file........
+		println("Unzipping downloaded content")
+		ziputils.unzipFile([
+			fileName: "${thirdparty_lib_path}\\KeyView-11.4.zip",
+			targetDir: "${thirdparty_lib_path}"
+		])		
+		
+		println("deleting zip files")		
+		status = utils.silentCmdWithStatus("del \"${thirdparty_lib_path}\\KeyView-11.4.zip\"")
+		println("Deleting KeyView-11.4.zip status = " + status) */
+				
+	}
+	/*
+	* **********************************************************************************************
+		 COMPILE STAGE
+		 1. Update version.ver
+		 2. Run Standard/Coverity/Bullseye builds in parallel if required.
+	   *********************************************************************************************
+	*/
+	compile() {
+	
+		println ("Compile stage started")
+		def status
+		//changing only for testing purpose
+		String build_path = orbit_agent_path + "\\Build\\"
+		log.debug("Inside compile stage build_path : " + build_path)
+		if(runBullsEye)
+		{
+			// Get Bullseye version
+			def covVer = utils.silentCmd('covmgr -n')
+			log.debug("BullsEye version : " + covVer)
+			utils.silentCmd('cov01 --on --verbose')
+			utils.silentCmd('covselect --deleteAll')
+			String covExcludeFolder = build_path + "cov-folders.txt"
+			utils.silentCmd("covselect --import \"${covExcludeFolder}\"")
+		}
+		else
+		{
+			utils.silentCmd('cov01 --off')
+		}
+
+		dir(build_path){
+		
+			//Exact replica of makeversion.bat file
+			Date now = new Date();
+			Calendar calendar = Calendar.getInstance();
+			calendar.setTime(now);
+			String yearNow = calendar.get(Calendar.YEAR).toString()
+			
+			utils.searchAndReplace(
+			 fileToReplace: "VersionInfoOrbit.h.template",
+			 input: ["\\[V_A\\]" : job.PROJECT_MAJORVERSION,"\\[V_B\\]" : job.PROJECT_MINORVERSION ,"\\[V_C\\]" : job.PROJECT_PATCHVERSION,"\\[V_D\\]" : env.ORBIT_BUILD_NUMBER_ONLY,
+			 "\\[AGENT_VERSION\\]": job.PROJECT_MAJORVERSION +"."+ job.PROJECT_MINORVERSION+ "."+job.PROJECT_PATCHVERSION +"."+ env.ORBIT_BUILD_NUMBER_ONLY,
+			 "\\[PRODUCT_VERSION\\]": job.PROJECT_MAJORVERSION +"."+ job.PROJECT_MINORVERSION+ "."+job.PROJECT_PATCHVERSION,
+			 "\\[DISCOVER_SOFWARE_ID\\]": 'DLPD____1110',
+			 "\\[DLP_SERVER_SOFTWARE_ID\\]": 'DLPD_SRV1110',
+			 "\\[OCR_SOFTWARE_ID\\]": 'DLPD_OCR1110',
+			 "\\[CURR_YEAR\\]": yearNow],
+			 replacementFile: "VersionInfo.h",
+			 encoding: "ISO-8859-1"
+			)
+			
+			log.debug("Replaced  VersionInfo.h")			
+	
+			log.debug("compilation stage started going to call batch script Build_2_Framework.bat")
+			status = utils.silentCmdWithStatus("Build_2_Framework.bat")
+			if(status != 0){
+				log.debug("Build_2_Framework.bat status: " + status)
+				System.exit(0)
+			}
+			
+			//download nuget packages to soln
+			log.debug("Downloading nuget package to build.sln")
+			dir("Build_tools"){
+				status  = utils.silentCmdWithStatus("nuget.exe restore ..\\build.sln")
+				if(status != 0){
+					log.debug("Downloading nuget package failed, status: " + status)
+					System.exit(0)
+				}
+			}
+
+			println("Going for final compilation")
+			
+			// Compile build x64
+	        int buildStatus = visualstudio(
+	            [
+	                version        : "16",
+	                solutionFile   : build_path + "build.sln",
+	                targets        : "RELEASE|x64",
+	                logName        : "build.log",
+					vsEdition 	   : "Enterprise",
+					enableCoverity : runCoverity
+	            ]
+	        )
+
+			if(buildStatus == 0){
+				println("build.sln RELEASE|x64 COMPILATION COMPLETED SUCCESSFULLY")
+			}
+			else
+				println("build.sln RELEASE|x64 COMPILATION FAILED")
+			
+			buildStatus = visualstudio(
+				[
+					version        : "16",
+					solutionFile   : build_path + "build.sln",
+					targets        : "RELEASE|Win32",
+					logName        : "build32.log",
+					vsEdition 	   : "Enterprise",
+					enableCoverity : runCoverity
+				]
+			)
+
+			if(buildStatus == 0){
+				println("build.sln RELEASE|Win32 COMPILATION COMPLETED SUCCESSFULLY")
+			}
+			else {
+				println("build.sln RELEASE|Win32 COMPILATION FAILED")
+				System.exit(0)
+			}	
+		}
+		
+	}
+	/*
+	 * **********************************************************************************************
+		  PREPACKAGE STAGE
+		  This is a pre delivery stage for build only job types (no actual packaging occurs)
+		  1. Run VerDir & Signing
+		  2. Zip necessary files into BUILD.zip
+		  3. Stash the build zip file for upload to Artifactory
+		*********************************************************************************************
+	 */
+	 prepackage() {
+		//Signing the binaries and MSI packages
+		println("Signing output files")
+			
+		dir(orbit_agent_path){
+		
+			def sign_bin32_path = orbit_agent_path + "\\Binaries\\Release\\Win32"
+			def sign_bin64_path = orbit_agent_path + "\\Binaries\\Release\\x64"
+			
+			
+			sign_exe_and_dlls(sign_bin32_path)
+			println("signing  ${sign_bin32_path} folder completed")
+			
+			sign_exe_and_dlls(sign_bin64_path)
+			println("signing  ${sign_bin64_path} folder completed")
+				
+			singing_agent_localization_folder(orbit_agent_path)
+			println("signing  Agent Localization completed")
+			//Verify singing files
+			dir(orbit_agent_path + "\\Build\\"){
+				println("Verify signed binaries")
+				def status
+				status = utils.silentCmdWithStatus("VeriSign.bat")
+				println("VeriSign.bat status = " +status)
+			}
+
+			dir(orbit_agent_path + "\\Binaries\\Release\\x64\\"){
+				buildProfile.stashForUpload([
+										includes: ["dstests.exe","ClassificationTester.exe"],
+										target: "Signed_StandAlone"
+										])
+			}
+
+			
+			log.debug("Copy *.pdb files to pDBArchive folder")
+			utils.runRobocopy([
+				 src: "${sign_bin64_path}",
+				 dest: "${orbit_agent_path}\\pDBArchive",
+				 file: "*.pdb"
+			 ])
+
+			 utils.runRobocopy([
+				 src: "${sign_bin32_path}",
+				 dest: "${orbit_agent_path}\\pDBArchive",
+				 file: "*.pdb"
+			 ])
+
+			 try{
+				  def status = utils.runRobocopy([
+					 src: "${orbit_opg_path}\\McAfeeCommon\\Binaries",
+					 dest: "${orbit_agent_path}\\pDBArchive",
+					 file: "*.pdb"
+				 ])
+
+				 log.debug("Copying pDB from McAfeeCommon\\Binaries status" + status)
+			 } catch(Exception e) {
+				println("Exception: ${e}")
+			 }
+			 println("Copy *.pdb files to pDBArchive folder completed")
+
+			 dir(orbit_agent_path + "\\pDBArchive\\"){
+				 log.debug("compress PDB folder")
+				 ziputils.createZip([
+						 fileName: "pDB.zip",
+						 input: "."
+				 ])
+				 log.debug("compress PDB folder done")
+
+				 buildProfile.stashForUpload([
+										includes: "pDB.zip",
+										target: "pDBArchive"
+										])
+			 }
+			
+		}
+		
+		dir(orbit_agent_path + "\\Installer\\"){
+		
+			String AGENT_VERSION = job.PROJECT_MAJORVERSION +"."+ job.PROJECT_MINORVERSION+ "."+job.PROJECT_PATCHVERSION +"."+ env.ORBIT_BUILD_NUMBER_ONLY
+			log.debug(" Embed product version ${AGENT_VERSION} in installer")
+			//String setversiontemp = "${ADVANCEDINSTALLER} /edit ${AIP_FILENAME} /SetVersion ${AGENT_VERSION}"
+			def status
+			status = utils.silentCmdWithStatus("\"${ADVANCEDINSTALLER}\" /edit ${AIP_FILENAME} /SetVersion ${AGENT_VERSION}")
+			log.debug("Setting version to Installer = " + status)
+			log.debug("Building MSI package")
+			//String buildMSIcmd = "${ADVANCEDINSTALLER} /build ${AIP_FILENAME} -force"
+			status = utils.silentCmdWithStatus("\"${ADVANCEDINSTALLER}\" /build ${AIP_FILENAME} -force")
+			log.debug("Building MSI status installer = " + status)
+			
+			log.debug("Singing MSI package")
+			String temp1 = orbit_agent_path + "\\Installer\\" + "DiscoverServerInstallx64.exe"
+			signing.digitalSignSHA256([
+				files: [temp1]
+				])
+		}
+		
+		println("Prepackage Done")
+		
+	 }
+	 packaging() {
+	
+	    println("Create Trellix DLP Discover package start")
+		String installerPath = orbit_agent_path + "\\Installer\\"
+		String strOutputPath = installerPath + "Output\\"
+		String strProdCode
+		dir(installerPath){
+		log.debug("Moving DiscoverServerInstallx64 to ePO_package")
+		utils.runRobocopy([
+			src: "${installerPath}",
+			dest: "${installerPath}" + "ePO_package\\",
+			file: "DiscoverServerInstallx64.exe"
+			])
+
+			//extract product code from aip file
+			String tempfile = installerPath + "productcode.txt"
+			utils.silentCmdWithStatus("ExtractProductCode_orbit.bat \"${ADVANCEDINSTALLER}\" ${AIP_FILENAME}")
+			def filePath = readFile "${tempfile}"                   
+			def lines = filePath.readLines()
+			strProdCode = lines[0]
+			log.debug("strProdCode = ${strProdCode}")
+		}
+	
+		String strIntalPath = orbit_agent_path + "\\Installer\\ePO_package\\"
+		log.debug("Before entering dir")
+		dir(strIntalPath){
+
+			
+			// Do it for discover software 
+			//Software ID hardcoded as on now.
+			String strSOFTID = "DLPD____1110"
+
+			println("strSOFTID = ${strSOFTID}")
+			String strROLE = "DISCOVER"
+			String strPACKNAME = "Trellix Data Loss Prevention Discover"
+			def files = findFiles(glob: '**/*.template')
+			for(item in files){
+
+				String temp = "$item"
+				replace_productvalue_templatefile(temp,strSOFTID,strROLE,strPACKNAME,job,strProdCode)
+			}
+
+			create_epo_package("DiscoverServerPackage.zip",strIntalPath,strOutputPath)			
+			// Do it for DLP Server software 
+			strSOFTID = "DLPD_SRV1110"
+			strROLE = "DLP"
+			strPACKNAME = "Trellix Data Loss Prevention Server"
+			files = findFiles(glob: '**/*.template')
+			for(item in files){
+				println item
+				String temp = "$item"
+				replace_productvalue_templatefile(temp,strSOFTID,strROLE,strPACKNAME,job,strProdCode)
+			}
+			create_epo_package("DLPServerPackage.zip",strIntalPath,strOutputPath)
+
+
+		}
+		log.debug("Stashed to upload packages")
+		dir(strOutputPath){
+
+			buildProfile.stashForUpload([
+										includes:["DiscoverServerPackage.zip","DLPServerPackage.zip"],
+										target: "Signed_Package"
+										])
+			buildProfile.stashForUpload([
+										includes:["DiscoverServerInstallx64.exe"],
+										target: "Signed_StandAlone"
+										])
+
+			
+			if(runUT)
+			{
+				def installStatus = install_discover_server()
+				if(installStatus == 0){
+					sleep(30)
+					install_ocr_addon(installerPath, msiFileOCR)
+					run_unit_tests(orbit_agent_path, orbit_opg_path)
+				}							
+			}
+
+			
+		}
+		if(runBullsEye)
+		{
+			log.debug("Stashing BullseyeFile")
+			String covfile = env.COVFILE
+			log.debug("Covfile location : " + covfile)
+			if(covfile != null)
+			{
+
+				def covFolder = covfile?.find(/^(.*\\)[^\\]+$/, {it[1]})
+				def covFileName = covfile?.find(/[^\\]+$/)
+				log.debug("Covfile location : " + covFolder)
+				log.debug("Covfile name : " + covFileName)
+
+				dir(covFolder){
+					buildProfile.stashForUpload([includes: covFileName, target: "Unit_Tests"])
+				}
+				log.debug("finalize_coverage_report")
+				finalize_coverage_report(covfile, orbit_agent_path, orbit_opg_path, job)
+
+			}
+
+			utils.silentCmd('cov01 --off')
+		}
+		log.debug("Packaging completed")
+	 }
+	 
+    /* *********************************************************************************************
+         DELIVERY STAGE
+         1. Upload job artifacts
+         2. Update Radar with job data
+         (Orbit also runs AV scans in this stage)
+       *********************************************************************************************
+    */
+	
+    delivery() {
+		println("Uploading to Artifactory")
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+    }
+
+}

@@ -1,0 +1,70 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = false
+//env.ORBIT_JOB_TYPE="BuildAndPackage"
+
+
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string      (
+                defaultValue    : "3", 
+                description : "Build to package value", 
+                name        : "BUILD_TO_PACKAGE"
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                 string(
+                        defaultValue: 'ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),
+                 choice(
+                choices: ["BuildAndPackage","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                )
+        ]),
+         pipelineTriggers([
+    cron('*/7 * * * *')
+])
+])
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = "10.7.0"
+//env.buildToPackage = env.ORBIT_BUILD_NUMBER
+String jobType = params.ORBIT_JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+if (jobType == "Package") {
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = "1"
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+buildnode("mlos3_latest") {
+
+    prebuild() {
+
+        
+    }
+    delivery(){
+     
+
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+    
+}

@@ -1,0 +1,334 @@
+import com.mcafee.orbit.Credentials.CredentialStore
+
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_JOB_TYPE = "DEFAULT"
+env.JOB = "ADMIN/Protex/Protex_Scan"
+properties([
+        buildDiscarder(
+                logRotator(
+                        artifactDaysToKeepStr: '1',
+                        artifactNumToKeepStr: '1',
+                        daysToKeepStr: '2',
+                        numToKeepStr: '30'
+                ))
+        ,
+        [
+                $class         : 'RebuildSettings',
+                autoRebuild    : false,
+                rebuildDisabled: false
+        ],
+        [$class: 'JobRestrictionProperty'],
+        disableConcurrentBuilds(),
+// @param instance (optional) - Override GitHub instance: "mcafee" or "trellix"
+
+        parameters([
+                string(
+                        defaultValue: '',
+                        description: '*REQUIRED* Build Record ID of the parent build',
+                        name: 'buildRecordID'),
+                string(
+                        defaultValue: '',
+                        description: '*REQUIRED* Protex Project ID or project name',
+                        name: 'protexProjectName'),
+                choice(
+                        choices: "trellix\nshared\n",
+                        description: '*Optional* git Instance - e.g. trellix/shared',
+                        name: 'gitInstance'),
+                string(
+                        defaultValue: '',
+                        description: '*Optional* Protex scan analyze options.',
+                        name: 'scanOptions'),
+                string(
+                        defaultValue: '',
+                        description: '*REQUIRED* dev Email DL',
+                        name: 'devEmailDL'),
+                string(
+                        defaultValue: 'ubuntu1804_protex',
+                        description: 'Build Node Label',
+                        name: 'projNodeLabel'),        ]),
+        pipelineTriggers([])
+])
+assert !utils.isNullOrEmptyString(params.buildRecordID): utils.getErrorMessage("Protex Job Error : buildRecordID of parent build is not provided")
+assert !utils.isNullOrEmptyString(params.protexProjectName): utils.getErrorMessage("Protex Job Error : Protex Project Name/ID is not provided")
+assert !utils.isNullOrEmptyString(params.devEmailDL): utils.getErrorMessage("Protex Job Error : Team Email DL is not provided")
+assert !utils.isNullOrEmptyString(params.projNodeLabel): utils.getErrorMessage("Protex Job Error : projNodeLabel is not provided")
+
+env.BUILDVERSION = params.protexProjectName
+String buildVersion = env.BUILDVERSION
+
+node(params.projNodeLabel) {
+    env.ORBIT_BUILD_NUMBER = params.orbitBuildNumber
+    String buildRecordId = params.buildRecordID
+    env.EMAIL_DL = params.devEmailDL
+    String scanOptions = params.scanOptions
+
+    def bomJSON = radar.getBOMRecordAsJSON(buildRecordId)
+    int codeExportsSize = bomJSON.CodeExports.size()
+    Map buildRecordDetails = this.getBuildDetails(params.buildRecordID)
+    env.ARTIFACTORY_REPOSITORY_OVERRIDE = buildRecordDetails.artifactsRoot
+    env.ORBIT_BUILD_NUMBER = buildRecordDetails.buildNumber
+    String buildComment = 'Protex scan for ${buildVersion} using ${scanOptions}'
+    String step_state = "IN_PROGRESS"
+    String gitInstance = params.gitInstance
+
+    stage("Protex scan") {
+        try {
+            deleteDir()
+            for (i = 0; i < codeExportsSize; i++) {
+                env.RANDOM_NUM = Math.abs(new Random().nextInt() % 1000) + 1
+                def thisObj = bomJSON.CodeExports[i]
+                log.debug("Current BomType: ${thisObj['BomType']}")
+                if (thisObj['BomType'] == "Build") {
+                    log.info("Skipping the current code export as it's for Jenkinsfile having BomType as Build")
+                    continue
+                }
+                String ScmServer = thisObj.ScmServer
+                String ScmPath = thisObj.ScmPath
+                String LfsRepo = thisObj.LfsRepository
+                String LfsArtifactoryInstance = thisObj.LfsArtifactoryInstance
+                if(LfsRepo) {
+                    env.ARTIFACTORY_INSTANCE = LfsArtifactoryInstance
+                }
+                env.ScmOrder = i
+                String ScmCommit = thisObj.ScmCommit
+                List repoPath = []
+                repoPath = ScmPath.split('/')
+                int val = repoPath.size()
+                env.repoName = (repoPath[val - 1]).replace(".git", "")
+                log.debug("Repository name returned as: ${env.repoName}")
+                String server = thisObj.ScmProtocol + thisObj.ScmServer
+                dir("scmorder${env.ScmOrder}") {
+                    buildProfile.addGIT([
+                            project     : ScmPath,
+                            instance    : gitInstance,
+                            branch      : ScmCommit,
+                            target      : repoName,
+                            lfsRepo     : LfsRepo
+                    ])
+                }
+
+                String scanPath = "${env.WORKSPACE}/scmorder${env.ScmOrder}/${env.repoName}"
+
+                try {
+                    dir("scmorder${env.ScmOrder}/${env.repoName}") {
+                        //Login to protex server
+                        this.login()
+                        //Set new-project with the projectID in the protex server
+                        String projectID = this.setProject(params.protexProjectName)
+                        //Execute analyze command
+                        this.analyze(scanOptions, scanPath)
+                        //Get the output of analyze command using wrapper provided by SWLC team
+                        this.getScanResult(repoName, projectID)
+                        //Post Protex Data to radar
+                        this.postProtexData(repoName, ScmPath, params.buildRecordID)
+                    }
+                    step_state = "SUCCESS"
+                } catch (err) {
+                    this.sendEmailUpdate([
+                            attachLog: true,
+                            subject  : "Protex Scan Failed!",
+                            message  : "Protex scan has failed for ${ScmPath}, please check the logs."
+                    ])
+                    error "Error: " + err
+                    step_state = "FAILED"
+                }
+                finally {
+                    this.logout()
+                }
+            }
+
+            this.sendEmailUpdate([
+                    attachLog: true,
+                    subject  : "Protex Scan Successful",
+                    message  : "Protex Scan is successful and the scan output log has been pushed to artifactory repository of parent job."
+            ])
+        } catch (err) {
+            error "Error: " + err
+            step_state = "FAILED"
+        }
+        finally {
+            utils.stageFinal([stage: "Protex scan", comment: buildComment, step_state : step_state])
+
+        }
+    }
+}
+private void login() {
+    withCredentials([
+            usernamePassword(
+                    credentialsId: "protex_cred",
+                    usernameVariable: 'USERNAME',
+                    passwordVariable: 'PASSWORD'
+            )]) {
+        log.info("Debugging: logging in to protex server...")
+        String loginCmd = "bdstool --server \"https://protex.corp.entsec.com\" --user ${USERNAME} --password ${PASSWORD} login"
+        int returnStatus = utils.silentCmdWithStatus(loginCmd)
+        if (returnStatus != 0) {
+            String errmsg = "login failed"
+            throw new RuntimeException(errmsg)
+        }
+    }
+}
+
+private void logout() {
+    log.info("Logging out of protex server...")
+    String logoutCmd = "bdstool logout"
+    utils.silentCmdWithStatus(logoutCmd)
+}
+
+private String setProject(String protexProjectName) {
+    //Search for projectID from the provided protex project name
+    String listProjectsCmd = "bdstool list-projects --all >> protex_projects.log 2>&1"
+    int returnStatus = utils.silentCmdWithStatus(listProjectsCmd)
+    if (returnStatus != 0) {
+        error "Error in executing command to list all projects"
+    }
+    String getproject = "egrep -i \"${protexProjectName}\" \"${env.WORKSPACE}/scmorder${env.ScmOrder}/${env.repoName}/protex_projects.log\" > output.log"
+    returnStatus = utils.silentCmdWithStatus(getproject)
+    String fileData = readFile(file: "output.log")
+    log.info("Protex project name returned from protex server as: ${fileData}")
+    if (returnStatus != 0) {
+        error "Error while getting project name from protex server, cannot get the project name from protex server. Please provide a valid protex project name."
+    }
+    List returnList = fileData.split(" ")
+    String projectID = returnList[0]
+    log.info("Protex Project ID: ${projectID}")
+    //set the projectID
+    String setProject = "bdstool new-project \"${projectID}\""
+    log.info("setProject Command: ${setProject}")
+    returnStatus = utils.silentCmdWithStatus(setProject)
+    if (returnStatus != 0) {
+        error "Error while setting project name for analyzing"
+    }
+    return projectID
+}
+
+private void analyze(String scanOptions, String scanPath) {
+    log.info("Analyzing code...")
+    String analyzeCmd = "bdstool analyze ${scanOptions}"
+    returnStatus = utils.silentCmdWithStatus(analyzeCmd)
+    if (returnStatus != 0) {
+        error "Error while executing analyze command"
+    }
+}
+
+private void getScanResult(String repoName, String projectID) {
+    buildProfile.addArtifactory([
+            files : ["**"],
+            root  : "protex-depend-local/",
+            target: "${env.WORKSPACE}/scmorder${env.ScmOrder}/${env.repoName}"
+    ])
+
+    withCredentials([
+            usernamePassword(
+                    credentialsId: "protex_cred",
+                    usernameVariable: 'USERNAME',
+                    passwordVariable: 'PASSWORD'
+            )
+    ]) {
+        log.info("Getting the scan output")
+        String getOutputAsXml = "java -jar GetScanResult.jar https://protex.corp.entsec.com ${USERNAME} ${PASSWORD} ${projectID} scanOutput-${repoName}-${env.RANDOM_NUM}.xml"
+        int returnStatus = utils.silentCmdWithStatus(getOutputAsXml)
+        if (returnStatus != 0) {
+            String errmsg = "Failed to get protex scan xml output"
+            throw new RuntimeException(errmsg)
+        }
+
+        log.info("Skipping generating the COS Report")
+        String generateCOSReport = "java -jar GetCOSReport.jar https://protex.corp.entsec.com ${USERNAME} ${PASSWORD} ${projectID} COSReport-${repoName}-${env.RANDOM_NUM}"
+        log.debug("Should execute : " + generateCOSReport)
+        returnStatus = 0 //utils.silentCmdWithStatus(generateCOSReport)
+        if (returnStatus != 0) {
+            String errmsg = "Failed to generate protex scan summary dashboard"
+            throw new RuntimeException(errmsg)
+        }
+    }
+    //artifacts.upload([files: "scanOutput-${repoName}-${env.RANDOM_NUM}.xml,COSReport-${repoName}-${env.RANDOM_NUM}.html,COSReport-${repoName}-${env.RANDOM_NUM}.xls"])
+    artifacts.upload([files: "scanOutput-${repoName}-${env.RANDOM_NUM}.xml"])
+}
+
+void sendEmailUpdate(Map args) {
+    boolean attachLogValue = args.attachLog.toBoolean()
+    emailext attachLog: attachLogValue,
+            body: """
+            UPDATE ON PROTEX SCAN.
+    Message : ${args.message}              
+    """,
+            recipientProviders: [[$class: 'CulpritsRecipientProvider']],
+            replyTo: '_310343@trellix.com',
+            subject: "${args.subject}",
+            mimeType: 'text/plain',
+            to: "${env.EMAIL_DL}"
+}
+
+private Map getBuildDetails(String buildRecordID) {
+    global()
+    env.current_task = 'getBuildDetails'
+
+    assert !utils.isNullOrEmptyString(buildRecordID): "ERROR: buildRecordId needs to be provided for this call."
+    String responseAsString = ''
+    try {
+        def record = radar.getBuildRecord(buildRecordID)
+        String artifactsRoot = record.ArtifactsRoot
+        String buildNumber = record.BuildNumber
+        String packageNumber = record.PackageNumber
+        buildNumber = buildNumber + (!utils.isNullOrEmptyString(packageNumber) ? ".${packageNumber}" : "")
+        artifactsRoot = artifactsRoot.split("/").take(artifactsRoot.split("/").size() - 1).join('/') + '/'
+        log.info("Got artifcatory root as: ${artifactsRoot} and build number as: ${buildNumber}")
+
+        Map buildDetails = [
+                artifactsRoot: artifactsRoot,
+                buildNumber  : buildNumber
+        ]
+        return buildDetails
+
+    } catch (e) {
+        log.error('Failed to fetch the Build record ID from Radar for buildRecordID: ${buildRecordID}')
+        rethrow(e)
+    }
+}
+
+private void postProtexData(String repoName, String ScmPath, String buildRecordID) {
+    global()
+
+    String xmlFileData = readFile(file: "scanOutput-${repoName}-${env.RANDOM_NUM}.xml")
+    utils.silentCmdWithStatus("egrep -i \"Project name=\" \"${env.WORKSPACE}/scmorder${env.ScmOrder}/${env.repoName}/scanOutput-${repoName}-${RANDOM_NUM}.xml\" > output.log")
+    String fileData = readFile(file: "output.log")
+    List myList = fileData.split(" ")
+    String projectID = myList[myList.size() - 2]
+    projectID = projectID.replace("id=", "")
+
+    //Parsing fileData to get protex scan summary
+    def parsedData = new XmlParser().parseText(xmlFileData)
+    def handle
+    handle = { each ->
+        if (each instanceof String) {
+            each
+        } else {
+            [(each.name()): each.collect(handle)]
+        }
+    }
+
+    def jsonObject = [(parsedData.name()): parsedData.collect { value ->
+        [(value.name()): value.collect(handle)]
+    }]
+
+    def scanValues = jsonObject.Project[2].ScanFileInfo
+    def bomValues = jsonObject.Project[4].BOM
+    def components = jsonObject.Project[3].Components
+    String filesAnalyzed = scanValues[0].Analyzed[0]
+    String filesSkipped = scanValues[1].Skipped[0]
+    String pendingID = scanValues[2].PendingID[0]
+    String noDiscoveries = scanValues[3].NoDiscoveries[0]
+    String discoveredComponents = components[0].DiscoveredComponents[0]
+    String totalComponents = bomValues[0].TotalComponents[0]
+    String license = bomValues[1].TotalLicenses[0]
+    String pendingReview = bomValues[3].PendingReview[0]
+    String violations = bomValues[4].LicenseViolations[0]
+
+    radar.setProtexResults(buildRecordID, filesAnalyzed, filesSkipped, 
+                            pendingID, noDiscoveries, projectID, 
+                            "https://protex.corp.entsec.com",
+                            ScmPath, discoveredComponents, totalComponents, 
+                            license, pendingReview, violations)
+
+}

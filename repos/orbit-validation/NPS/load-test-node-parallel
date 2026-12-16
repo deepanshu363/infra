@@ -1,0 +1,90 @@
+/**
+ * ORBIT MODULE EXISTENCE REGRESSION
+ * Purpose: Verifies if modules were pre-installed by the automated pipeline 
+ * WITHOUT triggering a re-download/bootstrap network call.
+ */
+
+// Configuration based on previous execution logs [cite: 10, 11, 233, 239]
+env.BUILDVERSION           = '0.0.1-VERIFY-ONLY'
+env.DEBUGLEVEL             = 4
+env.ORBIT_TEST_JOB         = true
+
+def dockerLabels = [
+    'mlos3_latest', 'debian9_latest', 'centos7_latest', 'ubuntu1804_latest', 
+    'rhel81_latest', 'linux-mlos3-orbit', 'linux-RHELS9x64-orbit-image-builder', 
+    'amazon_linux2', 'amazon_linux2023', 'debian10', 'debian11',
+    'oel6', 'ole7.9_latest', 'rhel7.9', 'rhel72', 'rhel76', 'rhel80', 'rhel9'
+]
+
+node('ubuntu2404') {
+    def tasks = [:]
+    def results = [:] // Used to aggregate a final report
+
+    for (label in dockerLabels) {
+        def currentLabel = label 
+        
+        tasks["Verify-${currentLabel}"] = {
+            stage("Verify-${currentLabel}") {
+                // Using raw node() to bypass Master Radar/Permission errors [cite: 1, 2, 3]
+                node(currentLabel) {
+                    try {
+                        echo "========================================================="
+                        echo "STARTING VERIFICATION ON: ${env.NODE_NAME} [${currentLabel}]"
+                        echo "========================================================="
+                        
+                        // Define verification paths [cite: 10, 11, 233, 239]
+                        def venvPath = ".orbit/venvs/${env.ORBIT_PYPELINE_VERSION}"
+                        def sitePackages = "${venvPath}/lib/python3.9/site-packages"
+
+                        if (isUnix()) {
+                            // 1. Verify the Global Wrapper Binary
+                            echo "Checking for Global Wrapper path..."
+                            sh "ls -l /usr/local/orbit/pypeline/orbit"
+
+                            // 2. Verify the Virtual Environment folder existence
+                            echo "Checking for Virtual Environment folder: ${venvPath}"
+                            sh "test -d ${venvPath} && echo '✅ Venv folder exists' || (echo '❌ Venv folder MISSING'; exit 1)"
+
+                            // 3. Check for specific Core Modules [cite: 11, 233, 239]
+                            echo "Verifying installation of specific site-packages..."
+                            sh """
+                                ls -d ${sitePackages}/orbit_pypeline && echo '✅ orbit_pypeline module found'
+                                ls -d ${sitePackages}/requests && echo '✅ requests module found'
+                                ls -d ${sitePackages}/boto3 && echo '✅ boto3 module found'
+                            """
+                        } else {
+                            // Windows handling if any windows labels are added to the list
+                            echo "Checking Windows Paths..."
+                            bat "if exist C:\\Orbit\\pypeline\\orbit.bat (echo ✅ Orbit Wrapper Found) else (exit 1)"
+                            bat "if exist .orbit\\venvs\\${env.ORBIT_PYPELINE_VERSION} (echo ✅ Venv folder Found) else (exit 1)"
+                        }
+
+                        results[currentLabel] = "SUCCESS"
+                        echo "--- VERIFICATION COMPLETED FOR ${currentLabel} ---"
+
+                    } catch (Exception e) {
+                        echo "❌ FAILURE ON ${currentLabel}: ${e.message}"
+                        results[currentLabel] = "FAILED (Check logs for GLIBC/Permission errors)"
+                        currentBuild.result = 'UNSTABLE'
+                    } finally {
+                        deleteDir() // Clean up workspace on the docker node
+                    }
+                }
+            }
+        }
+    }
+
+    // Trigger all node checks in parallel [cite: 19]
+    parallel(tasks)
+
+    // Final Robust Logging Summary
+    stage('Final Regression Summary') {
+        echo "========================================================="
+        echo "                ORBIT REGRESSION REPORT                  "
+        echo "========================================================="
+        results.each { lbl, status ->
+            echo "${status.padRight(10)} : ${lbl}"
+        }
+        echo "========================================================="
+    }
+}

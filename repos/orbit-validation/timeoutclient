@@ -1,0 +1,50 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+env.signing_timeout = '120'
+
+buildnode("rhel81_latest") {
+
+buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+    sh 'cp test.exe digitalSignSHA256_current_1.exe'
+    sh 'cp test.exe digitalSignSHA256_current_2.exe'
+    signing.digitalSignSHA256([files: ["digitalSignSHA256_current_1.exe", "digitalSignSHA256_current_2.exe"]])
+    archive 'digitalSignSHA256_current_1.exe'
+    archive 'digitalSignSHA256_current_2.exe'
+
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

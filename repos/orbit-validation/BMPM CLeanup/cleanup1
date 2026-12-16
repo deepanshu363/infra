@@ -1,0 +1,59 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k16_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+        ])
+])
+node("mlos3_latest"){
+    prebuild(){
+        buildProfile.addECM(
+    project: 'AVEngine',
+    buildNumber: '10107',
+    packageNumber: '4',
+    version: '6700',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'HostCommon',
+    buildNumber: '358',
+    packageNumber: '1',
+    version: '10.5.0',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'EPO',
+    buildNumber: '188',
+    version: '5.3.1',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+
+buildProfile.addECM(
+    project: 'MA',
+    buildNumber: '298',
+    packageNumber: '1',
+    version: '5.6.1',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+buildProfile.addECM(
+    project: 'AVEngine',
+    buildNumber: '9927',
+    packageNumber: '2',
+    version: '6600',
+    files: ["**":"${env.WORKSPACE}\\"]
+)
+    }
+}

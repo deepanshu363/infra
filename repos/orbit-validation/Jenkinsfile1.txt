@@ -1,0 +1,179 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.BUILDVERSION = "4.0.0"
+
+env.DEBUGLEVEL = '4'
+
+env.EMAILONLYONFAILURE = 'true'
+
+env.EMAIL_DL = "Mayank_Mishra@mcafee.com"
+
+// Job properties
+
+properties(
+
+        [
+
+                buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+
+                parameters(
+
+                        [
+
+                                // Job Type
+
+                                choice(choices: ['BuildAndPackage', 'Package', 'Build'].join("\n"), description: 'Job Type ?', name: 'JOB_TYPE'),
+
+                                //In case of repackaging the BuildAndPackage (job type): When the build that needs to be repackaged is in format of <num>.<num> please replace '.' with ',' while passing it for repackaging
+
+                                //In case of build: It's always a number without any '.', so it can be passed directly
+
+                                string(defaultValue: "", description: "Build Number to be packaged/re-packaged", name: "BUILD_TO_PACKAGE"),
+
+                        ]
+
+                )
+
+        ]
+
+)
+
+//Set the job type according to the passed parameters from UI
+
+String jobType = params.JOB_TYPE
+
+env.ORBIT_JOB_TYPE = jobType
+
+println "Setting jobType as: ${jobType}"
+
+
+
+//Split the parameter BUILD_TO_PACKAGE to get set the build number for repackaging
+
+List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+
+println "Build Number: "+buildNumber[0]
+
+//Sets just the build number in case of BuildAndPackage build number i.e., 1.1, then build number needs to be set as 1. The below step does that.
+
+//When the build number is just 1 or 2 or .... then also these steps works
+
+if (jobType == "Package") {
+
+    //If env.ORBIT_JOB_TYPE is Packaging then env.buildToPackage needs to be set with the build Number
+
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+
+    env.buildToPackage = buildNumber[0]
+
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+
+}
+
+
+
+buildnode("w2k8_latest") {
+
+
+
+    prebuild() {
+
+        println "Inside prebuild()."
+
+        //Execute prebuild steps
+
+    }
+
+
+
+    compile() {
+
+        println "Iside compile()"
+
+        //Execute compile part: Execute it only for build(compilation)
+
+        //Sample:
+
+        utils.silentCmdWithStatus("echo Hello! This is a test from build > test.txt")
+
+        buildProfile.stashForUpload([includes: "test.txt"])
+
+    }
+
+
+
+    packaging() {
+
+        //If jobtype is BuildAndPackage, build is done in compile stage and the file are already on the node, proceed to create the package
+
+        if (jobType == "BuildAndPackage") {
+
+            log.info("Current Build Number: ${env.ORBIT_BUILD_NUMBER}")
+
+            log.info("Packaging the current build: ${env.ORBIT_BUILD_NUMBER_ONLY}")
+
+            log.info("Current Package Number: ${env.ORBIT_PACKAGE_NUMBER}")
+
+            //Execute packaging steps
+
+            //Sample:
+
+            utils.silentCmdWithStatus("echo This statement is added in BuildAndPackage job type >> test.pkg")
+
+            buildProfile.stashForUpload([includes: "test.pkg"])
+
+        }
+
+
+
+        //If jobtype is Package ie., repackaging of a build is being done, build files are in artifactory, download it and the proceed to create the package
+
+        if (jobType == "Package") {
+
+            String buildOverride = env.BUILDVERSION + "," + params.BUILD_TO_PACKAGE
+
+            println "Repackaging:: buildOverride:: "+buildOverride
+
+            buildProfile.addOrbitBuild(
+
+                    [
+
+                            buildOverride   : buildOverride,
+
+                            project         : "Test-Mayank",
+
+                            component       : "Tests",
+
+                            componentVersion: "4.0.0",
+
+                    ]
+
+            )
+
+            //Execute packaging steps
+
+            //Sample:
+
+            utils.silentCmdWithStatus("echo This statement is added while packaging >> test.pkg")
+
+            buildProfile.stashForUpload([includes: "test.pkg"])
+
+        }
+
+    }
+
+
+
+    delivery() {
+
+        println "Inside delivery()."
+
+        println 'Upload for artifactory'
+
+        buildProfile.uploadToArtifactory()
+
+        buildProfile.publishBuildInfo()
+
+    }
+
+}

@@ -1,0 +1,47 @@
+// 1. Initialize build profile
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "tooltester"
+env.ORBIT_TEST_JOB = 'true'
+
+node("mlos3_latest") {
+    
+    stage("Checkout") {
+        checkout scm
+    }
+
+    stage("Run PDSVAL Analysis") {
+        script {
+            // A. Download and Setup Python 3.8 (Portable)
+            // This bypasses the old 3.6 system Python
+            sh """
+                if [ ! -d "python38" ]; then
+                    echo "--- Installing Python 3.8 Standalone ---"
+                    curl -L https://github.com/indygreg/python-build-standalone/releases/download/20230116/cpython-3.8.16+20230116-x86_64-unknown-linux-gnu-install_only.tar.gz -o python38.tar.gz
+                    mkdir -p ./python38
+                    tar -xzf python38.tar.gz -C ./python38 --strip-components=1
+                    rm python38.tar.gz
+                fi
+            """
+
+            // B. Define Absolute Paths
+            // We use absolute paths to avoid 'File Not Found' when the tool changes directories
+            def ws = pwd()
+            def manualPython = "${ws}/python38/bin/python3"
+            def targetJenkinsfile = "${ws}/Jenkinsfile"
+
+            // C. Inject Environment and Run
+            withEnv([
+                "PY_EXE=${manualPython}", 
+                "TARGET_FILE=${targetJenkinsfile}",
+                "PATH=${ws}/python38/bin:${env.PATH}"
+            ]) {
+                echo "Using Python 3.8 from: ${manualPython}"
+                sh "${manualPython} --version"
+
+                // 2. Load and run the runner script
+                def pdsvalTool = load "pdsval_runner.groovy"
+                pdsvalTool.call(buildProfile: buildProfile)
+            }
+        }
+    }
+}

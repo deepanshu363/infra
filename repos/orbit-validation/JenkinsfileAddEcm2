@@ -1,0 +1,57 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+//env.ORBIT_JOB_TYPE=="Package"
+
+
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'mlos3_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                 string(
+                        defaultValue: 'ENSL-TOOLS-local/thirdParty/',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                ),
+                choice(
+                        choices: ['TRELLIX_PROD','MCAFEE_PROD'].join("\n"),
+                        description: 'Choose the artifactory instance.',
+                        name: 'instance'
+                )
+        ])
+])
+env.ARTIFACTORY_INSTANCE=params.instance
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+
+buildnode(params.buildNodeLabel) {
+
+    prebuild() {
+       buildProfile.addECM(
+                [
+                     project         : 'DXL',
+                    version         : '6.0.3',
+                    buildNumber		    : '1005',
+                   	files        : [
+                        ("Release\\windows\\build_output\\dxlbroker.zip"): "${env.WORKSPACE}"
+                ]
+		]
+			)
+
+      }
+    }

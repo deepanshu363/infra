@@ -1,0 +1,42 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+env.ORBIT_TEST_JOB = 'true'
+env.BUILDVERSION = "test"
+env.DEBUGLEVEL = "4"
+env.skipECM = 'true'
+
+def uploadSymbols(def buildProfile) {
+    node('w2k8_latest') {
+        prebuild {
+            buildProfile.addECM([
+                    project      : 'VSCORE',
+                    version      : '15.8.0',
+                    language     : 'English',
+                    packageNumber: "1",
+                    buildNumber  : "314",
+                    files        : [
+                            ("VSCore SDK.15.8.0.zip"): "SymbolStore\\"
+                    ]
+            ])
+            utils.unzipFile([
+                fileName : "SymbolStore\\VSCore SDK.15.8.0.zip",
+                targetDir: pwd()
+            ])
+            Map localSymbolLocation = [
+                "testbranch ${env.ORBIT_BUILD_NUMBER_ONLY}.${env.packageNumber} x86": "SDK\\release\\debug\\",
+                "testbranch ${env.ORBIT_BUILD_NUMBER_ONLY}.${env.packageNumber} x64": "SDK\\amd64rel\\debug\\"
+            ]
+            symbols.uploadSymbols(localSymbolLocation)
+        }
+    }
+}
+
+node('mlos3_latest') {
+    parallel([
+        'one': { uploadSymbols(buildProfile) },
+        'two': { uploadSymbols(buildProfile) },
+        'three': { uploadSymbols(buildProfile) },
+        'four': { uploadSymbols(buildProfile) },
+        'five': { uploadSymbols(buildProfile) },
+    ])
+}

@@ -1,0 +1,346 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '0.0.0'
+env.DEBUGLEVEL = 4
+env.ORBIT_TEST_JOB = true
+
+node('osxarm-13p41-orbit') {
+    checkout scm
+
+    stage('Environment & Architecture') {
+        try {
+            sh '''
+                echo "========== SYSTEM INFO =========="
+                echo "Hostname: $(hostname)"
+                echo "OS:       $(sw_vers -productName) $(sw_vers -productVersion)"
+                echo "Arch:     $(uname -m)"
+                echo "Kernel:   $(uname -r)"
+                echo ""
+
+                echo "========== COMPILER INFO =========="
+                which clang++ && clang++ --version || echo "clang++ NOT FOUND"
+                echo ""
+                echo "Default target triple:"
+                clang++ -dumpmachine 2>/dev/null || echo "Could not determine target triple"
+                echo ""
+
+                echo "========== PATH =========="
+                echo "$PATH" | tr ':' '\n'
+            '''
+        } catch (err) {
+            echo "DIAG FAILED [Environment]: ${err.message}"
+            error("Cannot proceed without basic system info.")
+        }
+    }
+
+    stage('BullsEye Installation Discovery') {
+        try {
+            sh '''
+                echo "========== BULLSEYE SEARCH (all known paths) =========="
+                for p in \
+                    /opt/apps/BullseyeCoverage/current \
+                    /Applications/BullseyeCoverage \
+                    /usr/local/BullseyeCoverage \
+                    "$HOME/BullseyeCoverage"; do
+                    echo ""
+                    echo "--- Checking: $p ---"
+                    if [ -d "$p" ]; then
+                        echo "  EXISTS"
+                        echo "  bin/:"
+                        ls -la "$p/bin/" 2>/dev/null | head -20 || echo "    no bin/"
+                        echo "  lib/:"
+                        ls -la "$p/lib/" 2>/dev/null | head -20 || echo "    no lib/"
+                    else
+                        echo "  NOT FOUND"
+                    fi
+                done
+
+                echo ""
+                echo "========== BULLSEYE_HOME env var =========="
+                echo "BULLSEYE_HOME=${BULLSEYE_HOME:-<not set>}"
+
+                echo ""
+                echo "========== cov01 on PATH? =========="
+                which cov01 2>/dev/null && cov01 --version 2>/dev/null || echo "cov01 not on current PATH"
+
+                echo ""
+                echo "========== covmgr version (all locations) =========="
+                for p in /opt/apps/BullseyeCoverage/current/bin /Applications/BullseyeCoverage/bin; do
+                    if [ -x "$p/covmgr" ]; then
+                        echo "  $p/covmgr --version:"
+                        "$p/covmgr" --version 2>&1 || true
+                    fi
+                done
+            '''
+        } catch (err) {
+            echo "DIAG FAILED [Installation Discovery]: ${err.message}"
+        }
+    }
+
+    stage('libcov.a Slice Analysis') {
+        try {
+            sh '''
+                echo "========== libcov.a ANALYSIS =========="
+                echo "This is the core of ORST-5366: checking whether the arm64 slice"
+                echo "in libcov.a is tagged for macOS or iOS."
+                echo ""
+
+                for libpath in \
+                    /opt/apps/BullseyeCoverage/current/lib/libcov.a \
+                    /Applications/BullseyeCoverage/lib/libcov.a; do
+
+                    echo "============================================"
+                    echo "  Checking: $libpath"
+                    echo "============================================"
+
+                    if [ ! -f "$libpath" ]; then
+                        echo "  FILE NOT FOUND — skipping"
+                        echo ""
+                        continue
+                    fi
+
+                    echo ""
+                    echo "--- file command ---"
+                    file "$libpath"
+
+                    echo ""
+                    echo "--- lipo -info ---"
+                    lipo -info "$libpath" 2>&1 || echo "  lipo -info failed"
+
+                    echo ""
+                    echo "--- lipo -detailed_info ---"
+                    lipo -detailed_info "$libpath" 2>&1 || echo "  lipo -detailed_info failed"
+
+                    echo ""
+                    echo "--- Extracting arm64 slice (if present) for otool inspection ---"
+                    if lipo -info "$libpath" 2>/dev/null | grep -q arm64; then
+                        TMPSLICE="/tmp/libcov-arm64-$$.a"
+                        lipo "$libpath" -thin arm64 -output "$TMPSLICE" 2>/dev/null
+                        if [ -f "$TMPSLICE" ]; then
+                            echo "  arm64 slice extracted to $TMPSLICE"
+                            echo ""
+                            echo "--- otool -l (load commands) for arm64 slice ---"
+                            echo "  Looking for LC_BUILD_VERSION / LC_VERSION_MIN_*"
+                            echo "  platform 1 = macOS, platform 2 = iOS"
+                            otool -l "$TMPSLICE" 2>/dev/null | grep -A5 -E 'LC_BUILD_VERSION|LC_VERSION_MIN|platform' || echo "  no build version info found"
+                            echo ""
+                            echo "--- otool -l (first object in archive) ---"
+                            FIRSTOBJ=$(ar t "$TMPSLICE" 2>/dev/null | head -1)
+                            if [ -n "$FIRSTOBJ" ]; then
+                                TMPOBJ="/tmp/libcov-arm64-obj-$$"
+                                mkdir -p "$TMPOBJ"
+                                cd "$TMPOBJ" && ar x "$TMPSLICE" "$FIRSTOBJ" 2>/dev/null
+                                if [ -f "$TMPOBJ/$FIRSTOBJ" ]; then
+                                    echo "  Inspecting object: $FIRSTOBJ"
+                                    file "$TMPOBJ/$FIRSTOBJ"
+                                    otool -l "$TMPOBJ/$FIRSTOBJ" 2>/dev/null | grep -A5 -E 'LC_BUILD_VERSION|LC_VERSION_MIN|platform'
+                                fi
+                                rm -rf "$TMPOBJ"
+                                cd -
+                            fi
+                            rm -f "$TMPSLICE"
+                        else
+                            echo "  Could not extract arm64 slice"
+                        fi
+                    else
+                        echo "  No arm64 slice found in this library"
+                    fi
+
+                    echo ""
+                    echo "--- ar contents listing ---"
+                    ar t "$libpath" 2>&1 | head -20 || echo "  ar listing failed"
+                    echo ""
+                done
+            '''
+        } catch (err) {
+            echo "DIAG FAILED [libcov.a Analysis]: ${err.message}"
+        }
+    }
+
+    stage('Compile WITHOUT BullsEye (baseline)') {
+        dir("${env.WORKSPACE}/GeneralTesting") {
+            try {
+                sh '''
+                    echo "========== BASELINE COMPILE (no instrumentation) =========="
+                    echo "This should always succeed — proves the compiler + linker work on arm64."
+                    echo ""
+                    clang++ -arch arm64 -v main.cpp -o main_baseline 2>&1
+                    echo ""
+                    echo "--- Binary info ---"
+                    file main_baseline
+                    echo ""
+                    echo "--- Run baseline ---"
+                    ./main_baseline && echo "Baseline binary ran OK" || echo "Baseline binary FAILED to run"
+                    rm -f main_baseline
+                '''
+            } catch (err) {
+                echo "DIAG FAILED [Baseline Compile]: ${err.message}"
+                echo "The compiler itself is broken on this node — not a BullsEye issue."
+                error("Baseline arm64 compile failed: ${err.message}")
+            }
+        }
+    }
+
+    stage('Compile WITH BullsEye (reproduce ORST-5366)') {
+        dir("${env.WORKSPACE}/GeneralTesting") {
+            def covFile = 'covfile-arm64-diag.cov'
+            try {
+                withEnv([
+                    "COVFILE=${covFile}",
+                    'PATH+BULLSEYE_ORBIT=/opt/apps/BullseyeCoverage/current/bin',
+                    'PATH+BULLSEYE_MACOS=/Applications/BullseyeCoverage/bin',
+                ]) {
+                    sh '''
+                        echo "========== BULLSEYE INSTRUMENTED COMPILE =========="
+                        echo "COVFILE=$COVFILE"
+                        echo "PATH=$PATH"
+                        echo ""
+
+                        echo "--- Which cov01? ---"
+                        which cov01 && cov01 --version 2>&1 || echo "cov01 NOT FOUND"
+
+                        echo ""
+                        echo "--- Enable BullsEye ---"
+                        cov01 --on --verbose 2>&1 || echo "cov01 --on FAILED"
+
+                        echo ""
+                        echo "--- Attempt compile with BullsEye instrumentation ---"
+                        echo "This is where ORST-5366 should fail: the linker will refuse"
+                        echo "to link libcov.a if arm64 slice is tagged iOS."
+                        echo ""
+                        clang++ -v main.cpp -o main_bullseye 2>&1
+                        COMPILE_RC=$?
+                        echo ""
+                        echo "Compile exit code: $COMPILE_RC"
+
+                        if [ $COMPILE_RC -eq 0 ]; then
+                            echo ""
+                            echo "--- SUCCESS: Compile passed ---"
+                            file main_bullseye
+                            echo ""
+                            echo "--- Run instrumented binary ---"
+                            ./main_bullseye && echo "Instrumented binary ran OK" || echo "Instrumented binary FAILED to run"
+                            echo ""
+                            echo "--- Check .cov file ---"
+                            if [ -f "$COVFILE" ]; then
+                                ls -la "$COVFILE"
+                                COV_SIZE=$(stat -f%z "$COVFILE" 2>/dev/null || stat --printf="%s" "$COVFILE" 2>/dev/null)
+                                echo "Coverage file size: $COV_SIZE bytes"
+                                if [ "$COV_SIZE" -gt 0 ] 2>/dev/null; then
+                                    echo "RESULT: .cov file is POPULATED — ORST-5366 is FIXED on this node"
+                                else
+                                    echo "RESULT: .cov file is EMPTY — ORST-5366 still present (instrumentation broken)"
+                                fi
+                            else
+                                echo "RESULT: .cov file NOT CREATED"
+                            fi
+                            rm -f main_bullseye
+                        else
+                            echo ""
+                            echo "--- FAILURE: Compile failed (expected for ORST-5366) ---"
+                            echo "RESULT: ORST-5366 REPRODUCED — arm64 BullsEye compile fails"
+                        fi
+
+                        echo ""
+                        echo "--- Disable BullsEye ---"
+                        cov01 --off --verbose 2>&1 || echo "cov01 --off FAILED"
+                    '''
+                }
+            } catch (err) {
+                echo "DIAG CAUGHT [BullsEye Compile]: ${err.message}"
+                echo "RESULT: ORST-5366 REPRODUCED — instrumented arm64 compile crashed"
+                sh "cov01 --off 2>/dev/null || true"
+            } finally {
+                sh "rm -f ${covFile} 2>/dev/null || true"
+            }
+        }
+    }
+
+    stage('Compile WITH BullsEye + linker workaround') {
+        dir("${env.WORKSPACE}/GeneralTesting") {
+            def covFile = 'covfile-arm64-workaround.cov'
+            try {
+                withEnv([
+                    "COVFILE=${covFile}",
+                    'PATH+BULLSEYE_ORBIT=/opt/apps/BullseyeCoverage/current/bin',
+                    'PATH+BULLSEYE_MACOS=/Applications/BullseyeCoverage/bin',
+                ]) {
+                    sh '''
+                        echo "========== WORKAROUND TEST =========="
+                        echo "If /Applications/BullseyeCoverage/lib/libcov.a exists and has"
+                        echo "a proper macOS arm64 slice, we can force the linker to use it"
+                        echo "instead of the /opt/apps/ one."
+                        echo ""
+
+                        GOOD_LIB="/Applications/BullseyeCoverage/lib"
+                        BAD_LIB="/opt/apps/BullseyeCoverage/current/lib"
+
+                        if [ -f "$GOOD_LIB/libcov.a" ]; then
+                            echo "Found $GOOD_LIB/libcov.a — attempting workaround"
+                            echo ""
+                            cov01 --on --verbose 2>&1 || true
+
+                            echo "--- Compile with -L pointing to good lib ---"
+                            clang++ -v -L"$GOOD_LIB" main.cpp -o main_workaround 2>&1
+                            WA_RC=$?
+                            echo "Workaround compile exit code: $WA_RC"
+
+                            if [ $WA_RC -eq 0 ]; then
+                                echo ""
+                                echo "--- Run workaround binary ---"
+                                ./main_workaround && echo "Workaround binary ran OK" || echo "FAILED to run"
+                                echo ""
+                                if [ -f "$COVFILE" ]; then
+                                    ls -la "$COVFILE"
+                                    COV_SIZE=$(stat -f%z "$COVFILE" 2>/dev/null || stat --printf="%s" "$COVFILE" 2>/dev/null)
+                                    echo "Coverage file size: $COV_SIZE bytes"
+                                    if [ "$COV_SIZE" -gt 0 ] 2>/dev/null; then
+                                        echo "WORKAROUND RESULT: .cov populated — fix is to replace /opt/apps libcov.a"
+                                    else
+                                        echo "WORKAROUND RESULT: .cov still empty — deeper issue"
+                                    fi
+                                else
+                                    echo "WORKAROUND RESULT: .cov not created"
+                                fi
+                                rm -f main_workaround
+                            else
+                                echo "WORKAROUND RESULT: Still fails even with -L override"
+                            fi
+
+                            cov01 --off --verbose 2>&1 || true
+                        else
+                            echo "$GOOD_LIB/libcov.a NOT FOUND on this node"
+                            echo "Workaround test skipped — no good library available"
+                        fi
+                    '''
+                }
+            } catch (err) {
+                echo "DIAG CAUGHT [Workaround]: ${err.message}"
+                sh "cov01 --off 2>/dev/null || true"
+            } finally {
+                sh "rm -f ${covFile} 2>/dev/null || true"
+            }
+        }
+    }
+
+    stage('Summary') {
+        sh '''
+            echo ""
+            echo "================================================================"
+            echo "  ORST-5366 DIAGNOSTIC COMPLETE"
+            echo "================================================================"
+            echo ""
+            echo "Check the stages above for:"
+            echo "  1. [libcov.a Slice Analysis] — platform tag on the arm64 slice"
+            echo "     platform 1 = macOS (correct)"
+            echo "     platform 2 = iOS   (ORST-5366 bug)"
+            echo ""
+            echo "  2. [Compile WITH BullsEye] — did instrumented compile fail?"
+            echo "     Look for: 'building for macOS, but linking in object file built for iOS'"
+            echo ""
+            echo "  3. [Workaround] — did -L/Applications/... fix it?"
+            echo "     If yes: the fix is replacing /opt/apps/.../libcov.a"
+            echo "     If no:  deeper issue (wrong BullsEye version, missing license, etc.)"
+            echo "================================================================"
+        '''
+    }
+}

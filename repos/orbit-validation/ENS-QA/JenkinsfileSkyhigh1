@@ -1,0 +1,46 @@
+#!Groovy
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "3.0.1"
+env.DEBUGLEVEL = '4'
+env.ORBIT_TEST_JOB = true
+env.skipECM=true
+env.ARTIFACTORY_INSTANCE='SKYHIGH_PROD'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE="orbit-pdsval-local"
+buildnode("mlos3_latest") {
+    prebuild() {
+        log.info("Testing from inside of prebuild().")
+        buildProfile.addGIT([
+                instance : "trellix",
+                project: "/trellix-utilities/secret-cm.git",
+                branch : "master",
+        ])
+         buildProfile.addGIT([
+            instance: "shared",
+            project: "/trellix-shared/pds-pes-test",
+            branch: "migrationTest",
+        ])
+
+        buildProfile.addArtifactory([
+     files : ["**"], 
+     root : "orbit-pdsval-local",
+     target : "${env.WORKSPACE}\\new"
+ ])
+
+dir("new"){
+    buildProfile.stashForUpload([includes: "**"])
+}
+buildProfile.uploadToArtifactory()
+
+    }
+
+    compile() {
+        log.info("Testing from inside of compile().")
+    }
+    prepackage() {
+        log.info("Testing from inside of prepackage().")
+    }
+
+    delivery() {
+        log.info("Testing from inside of delivery().")
+    }
+}

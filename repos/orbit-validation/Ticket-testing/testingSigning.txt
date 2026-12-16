@@ -1,0 +1,53 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+         string(  defaultValue: '200',
+                        description: 'Enter the number of files to be signed',
+                        name: 'files'
+                ),
+         choice( choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                )
+        ]),
+ pipelineTriggers([
+                cron('H/10 * * * *')
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["mlos3"
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            buildProfile.addArtifactory([files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/"])
+ string files=params.files;
+  println params.files
+  println files
+ int Num = files.toInteger()
+
+ println "############################"
+ println Num
+     List fileToSign = []
+     for(int i=0;i<=Num;i++)
+      {fileToSign.push("test.exe")}	 
+
+     signing.digitalSignSHA256([
+     files: fileToSign,
+     crossSign: true])
+     
+     println "###################################"
+        }    
+       
+    }
+}

@@ -1,0 +1,92 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'isecg-test-appbuild-local/ReleaseSpecficTest_0.0.0'
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+		 string(
+                        defaultValue: '0.0.1',
+                        description: 'Build version',
+                        name: 'buildVersion'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+env.BUILDVERSION = params.buildVersion
+
+buildnode(params.buildNodeLabel) {
+  println "INFO:Downloading Artifacts"
+  def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+
+   buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+
+    println "Webhook Payload: "+env.payload    
+    prebuild() {
+        println "INFO: Testing from inside of prebuild()."
+
+        buildProfile.addGIT([
+	        instance:"trellix",
+                project : "/trellix-utilities/daggarwa-test",
+                branch : "master"
+		])
+              
+
+    }
+
+    compile() {
+        // Compile source code and generate required artifacts
+        global()
+        println "INFO: Testing from inside of compile()."
+        println "Test build for uploading console text to artifactory"
+        String fileData = readFile(file: "NPS/test.log")
+        println "Content of test.log: "+fileData
+        writeFile(file: "testFile.txt", text: "${fileData}")
+
+    }
+
+    packaging() {
+        // Package artifacts for consumption or release
+        println "INFO: Testing from inside of packaging()."
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        println "INFO: Testing from inside of delivery()."
+        //buildProfile.stashForUpload([includes: '*.log, testFile.txt'])
+        //buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+
+    }
+}

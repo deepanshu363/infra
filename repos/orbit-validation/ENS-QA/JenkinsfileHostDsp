@@ -1,0 +1,559 @@
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+
+// Orbit Job Type
+env.ORBIT_JOB_TYPE = "BuildAndPackage"
+//env.ARTIFACTORY_INSTANCE='MCAFEE_PROD'
+env.EMAIL_ONLY_ON_FAILURE = false
+env.EMAIL_ON_STARTED = true
+env.ORBIT_TEST_JOB=true
+env.OrbitUseProdDependencies = true
+env.BUILDVERSION = "2.2.0" // (MANDATORY) 
+
+String md5deepLocation = "E:\\Tools\\md5deep\\md5deep"
+// Create Job properties. See examples: https://Jenkins.io/doc/book/pipeline/syntax/
+// Job properties
+properties(
+    [
+        // Job parameters
+        parameters(
+            [
+	      // BUILDVERSION 
+                choice(
+                    choices: "2.4.0\n2.3.0\n2.2.0\n2.1.0\n2.0.0",
+                    description: "Build Version",
+                    name: "BUILDVERSION"
+                ),
+				
+                // Coverity Build
+                booleanParam(
+                    defaultValue: false,
+                    description: "Create a Coverity Build",
+                    name: "COVERITY_BUILD"
+                ),
+                // Bullseye Build
+                booleanParam(
+                    defaultValue: false,
+                    description: "Create a Bullseye Build",
+                    name: "BULLSEYE_BUILD"
+                ),
+                // Run Globalyzer
+                booleanParam(
+                    defaultValue: false,
+                    description: "Run Globalyzer",
+                    name: 'RUN_GLOBALYZER'
+                ),
+                // EPO OVERRIDE
+                string(
+                    defaultValue: '5.10.0.3335',
+                    description: 'EPO version',
+                    name: 'EPO_OVERRIDE'
+                ),  
+                // Run API Scanner
+                booleanParam(
+                    defaultValue: true,
+                    description: "Run API Scanner",
+                    name: 'RUN_APISCANNER'
+                ),
+                
+                string(
+                    defaultValue: "ssb-upd14-addcoverity",
+                    description: 'Source Branch Override, will also accept SHA256 revision',
+                    name:'BRANCH_OVERRIDE'
+                  ),
+
+
+                 // Comments
+                string(
+                    defaultValue: "No comments were provided for this job trigger",
+                    description: "",
+                    name: "Comments"
+                ),
+				
+                // Build Node
+                // See https://confluence-lvs.prod.mcafee.com/display/ORBIT/Orbit+Build+Node+Label+Definitions
+                string(
+                    defaultValue: "w2k12-latest",
+                    description : "Orbit Build Node Label. Change this value to fix builds to run" +
+                       "on a specific build node",
+                    name: "buildNodeLabel"
+                )
+            ]
+        )
+    ]
+)
+
+
+def printDir(DirPath)
+{
+    dir(DirPath)
+    {
+    log.info("Debugging: Started printing the "+DirPath+" directory content:")
+    utils.silentCmdWithStatus('dir')
+    log.info("Debugging: Completed printing the "+DirPath+" directory content:")
+    }
+}
+
+
+//Sets just the build number incase of BuildAndPackage build number i.e, 1.1 then build number needs to be set as 1. 
+// The below step does that.
+//When the build number is just 180 or 182 or...then also these steps works
+
+
+env.BUILDVERSION = params.BUILDVERSION
+log.info("Debugging: Setting jobType as: "+params.BUILDVERSION)
+
+/* *************************************************************************************************
+     ORBIT Job Steps
+     1. Set up job variables
+     2. Prebuild stage [MANDATORY]
+     3. Compile stage
+     4. Prepackage stage
+     5. Packaging stage
+     6. Delivery stage [MANDATORY]
+   *************************************************************************************************
+*/
+
+
+buildnode(params.buildNodeLabel) {
+    /* *********************************************************************************************
+       PREBUILD STAGE [Mandatory]
+       Orbit creates Radar record, creates BOM record & sends "Build Started"
+       milestone status to Radar & updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+// Make Orbit global variables available
+    global()
+
+        def buildRoot = env.WORKSPACE
+        String thisProject = "HostDSP"
+        // Used in prebuild drive mapping
+        def mappedDriveLetter = utils.getAnAvailableScratchPadDriveLetter()
+        
+prebuild() 
+{
+    // User can add build dependencies here, preparing the build environment,
+    // copying and unzipping files where necessary
+
+    printDir(env.WORKSPACE)
+    log.info("Debugging: Started printing inside try block:")
+	  buildProfile.addGIT([
+               instance: "trellix",
+               project: "/trellix-products/ENS.git",
+               branch : params.BRANCH_OVERRIDE,
+               target : "ENS",
+               lfsRepo : "ENS-git-lfs-local"
+       ])
+    printDir(env.WORKSPACE)
+    //utils.silentCmdWithStatus("RMDIR "+env.WORKSPACE+"\\ENS\\HOSTDSP_TEMP /s Q")
+    printDir("ENS\\hostdsp")
+    log.info("Debugging: Completed printing inside try block:")
+
+    // Download from BuildMaster!!!
+			buildProfile.addECM(
+                [
+                    buildOverride: '5.10.0.3335',
+                    project         : 'EPO',
+                    version         : '5.10.0',
+                    releaseType     : 'ONPREM',
+                    buildState      : 'Released to Web (RTW)',
+                    files           : [
+                    
+                        //("Release\\lib\\**")                         			: "epo\\lib\\",
+                        ("Release\\server\\bin\\**")                         	: "epo\\server\\bin\\",
+                        ("Release\\server\\lib\\**")							: "epo\\server\\lib\\",
+                        //("Release\\compile\\lib\\epo\\**")						: "epo\\compile\\lib\\epo\\",
+                        ("Release\\extensions\\core\\EPOCore.zip")           	: "epo\\Server\\extensions\\installed\\",
+                        //("Release\\extensions\\core\\ComputerMgmt.zip")      	: "epo\\Server\\extensions\\installed\\",
+                        //("Release\\extensions\\core\\CommonEvents.zip")      	: "epo\\Server\\extensions\\installed\\",
+                        ("Release\\extensions\\core\\PolicyMgmt.zip")        	: "epo\\Server\\extensions\\installed\\",
+                        ("Release\\extensions\\core\\RepositoryMgmt.zip")    	: "epo\\Server\\extensions\\installed\\",
+                        //("Release\\extensions\\core\\MessageCenter.zip")    	: "epo\\Server\\extensions\\installed\\",
+                        //("Release\\extensions\\core\\epoLicEnt.zip")    	    : "epo\\Server\\extensions\\installed\\"
+                    
+                      
+                    ]
+                ]
+			)
+            utils.printDebug(
+                [debugLevel: global.ORBIT_INFO, debugString: "Download APISCANNER dependencies"]
+            )
+			
+			// Get APISCANNER
+            buildProfile.addECM(
+                [
+                    buildOverride: params.APISCANNER_OVERRIDE,
+                    project      			: 'APISCANNER',
+                    version      			: '4.6.0',
+					//buildNumber		    : '',
+					packageNumber       	: 'latest',
+					promotionStateNumber	: '500',
+					files        : [
+                        ("ApiScannerSDK.zip"): "epo\\apiscanner\\"
+                    ]
+                ]
+            )
+
+            utils.printDebug([debugLevel: global.ORBIT_INFO, debugString: "Unzip eCM dependencies"])
+            utils.unzipFile(
+                [
+                    files: [
+                      
+					   
+					    [
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\EPOCore.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\EPOCore"
+                        ],
+                        [
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\PolicyMgmt.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\PolicyMgmt"
+                        ],
+                        [
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\RepositoryMgmt.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\RepositoryMgmt"
+                        ],
+						[
+                            fileName : buildRoot + "\\epo\\apiscanner\\ApiScannerSDK.zip",
+                            targetDir: buildRoot + "\\epo\\apiscanner"
+                        ]
+                        /*
+						[
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\MessageCenter.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\MessageCenter"
+                        ],
+						[
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\epoLicEnt.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\epoLicEnt"
+                        ],
+                        [
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\ComputerMgmt.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\ComputerMgmt"
+                        ],
+						[
+                            fileName : buildRoot + "\\epo\\Server\\extensions\\installed\\CommonEvents.zip",
+                            targetDir: buildRoot + "\\epo\\Server\\extensions\\installed\\CommonEvents"
+                        ]
+                        */
+                    ]
+                ]
+            )
+			
+			dir(buildRoot + "\\epo")
+            {
+
+				log.info("Directory listing of ePO folder is: ")
+				bat 'dir /s/b'
+			}
+
+       // def fipssignextensionskeystore = mappedDriveLetter + ":/BServer/Orion/ext-mcafee" + ".keystore"
+       // def fipssignbinarykeystore = mappedDriveLetter + ":/BServer/Orion/bin-sign.keystore"
+
+        log.info('Set build.properties for ePO extension build')
+
+		secureenv() 
+		{
+
+			//def fipssignextensionskeystorepwd = "${FIPSEXTKEYPW}"
+			//def fipssignbinarykeystorepwd = "${FIPSBINKEYPW}"
+
+
+			//Copy the build.properties.defaults as build.properties.cm and replace epo.install path
+			def ePO_PATH = (buildRoot + "\\epo").replaceAll("\\\\","/").trim()
+
+			log.info("ePO_PATH is: " +  ePO_PATH)
+			dir("ENS\\hostdsp\\Extensions")
+			{
+			//utils.silentCmdWithStatus('Copy ENS\\hostdsp\\Extensions\\build.properties.defaults build.properties.defaults.cm')
+
+			utils.searchAndReplace(
+							[
+								fileToReplace  : "build.properties.cm",
+								replacementFile: "build.properties",
+								input          : [
+													 _EPOPATH_          : ePO_PATH,
+													_PRODUCT_VERSION_	: env.BUILDVERSION,
+													_BUILDNUM_			: env.ORBIT_BUILD_NUMBER_ONLY                                              
+								]
+							])
+
+							//archive this file so we can view it
+						archive 'build.properties'
+			}
+			
+			dir(buildRoot + "\\ENS\\hostdsp\\Extensions\\install") 
+			{
+						utils.searchAndReplace(
+							[
+								fileToReplace  : "extension.properties.cm",
+								replacementFile: "extension.properties",
+								input          : [
+										_PRODUCT_VERSION_	: env.BUILDVERSION,
+										_BUILDNUM_			: env.ORBIT_BUILD_NUMBER_ONLY
+										//_PRODUCTVERSION_    : env.PRODUCTVERSION
+										  
+								]
+							]
+						)
+						
+						//archive this file so we can view it
+						archive 'extension.properties'
+						
+						
+						// Delete file so its not packaged!!!
+						bat "del /f extension.properties.cm"
+						
+			}
+		}
+    
+
+			/* ENDP_SP_2000 extension now not dependent on custom event VSASBLL.dll to parse statistics events  
+			
+				   log.info("Debugging: Creating comdll folder if not exist")
+					utils.silentCmdWithStatus('if not exist '+"ENS\\hostdsp\\Extensions\\comdll md ENS\\hostdsp\\Extensions\\comdll")
+					log.info("Debugging: Started downloading VSASBLL.dll from VSAS buildmaster")
+					buildProfile.addECM(
+						[
+							buildOverride: '1.3.0.225',
+							project         : 'VSAS',
+							version         : '1.3.0',
+							files           : [
+							
+								("Release\\VSASBLL.dll"): "ENS\\hostdsp\\Extensions\\comdll"
+					]
+						]
+					)
+					log.info("Debugging: Completed downloading VSASBLL.dll from VSAS buildmaster")
+					log.info("Debugging: Started Sign VSASBLL dll")
+					def sign2VSASBLL = ["${env.WORKSPACE}\\ENS\\hostdsp\\Extensions\\comdll\\VSASBLL.dll"]
+					signing.digitalSignSHA256([serverSign : true, files: sign2VSASBLL,crossSign: true, pageHash:true])
+					log.info("Debugging: Completed Sign VSASBLL dll")
+					
+					
+			 */
+			 
+//prebuiild end 
+}
+
+    /* *********************************************************************************************
+       COMPILE STAGE
+       Orbit creates the SWID file & updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    compile() 
+    {
+        //Set the python envir variable:
+        log.info("Debugging: compiling stage started: ")
+            String myPath=env.PATH +";E:\\tools\\Python27;E:\\tools\\Python27\\Scripts"
+            
+            withEnv(["PATH=${myPath}", "JAVA_HOME=E:\\tools\\openjdk1.8.0_152"])
+          
+            {
+            log.info("Debugging: Going to build the extension")
+            log.info("Define all env variables needed for build")
+
+             env.EPOFILES = buildRoot + "\\ePO"
+             env.EPO_VERSION = "4.6"
+
+                def antBuildCommand = 'E:\\Tools\\ANT_182\\bin\\ant.bat dist'
+                buildStatus = buildKPIs(
+                    [
+                        buildCommand: "E:\\Tools\\ANT_182\\bin\\ant.bat dist",
+                        buildDir      : buildRoot + '\\ENS\\hostdsp\\Extensions',
+                        buildLog      : 'antBuild.log',
+                        enableCoverity: params.COVERITY_BUILD
+                    ]
+
+                )
+                           
+               dir(buildRoot + "\\ENS\\hostdsp\\Extensions")
+               {
+                  log.info("Debugging: Dir listing post building")             
+                  bat 'dir /s/b'
+               }
+
+            }
+ 
+            
+	}
+
+    /* *********************************************************************************************
+       TESTING STAGE
+       Parameters:
+           "Stage name" - String: the name of the test execution
+           "Fail build on exception" - Boolean: if true, when closure throws exception,
+                Orbit will send a "Build Failed" milestone status to Radar
+                & mark build as complete
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    testing("Unit Test", true) 
+    {
+        // User can run unit tests here
+    }
+
+    /* *********************************************************************************************
+       PREPACKAGE STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    prepackage() 
+    {
+              log.info("Debugging: prepackaging stage compelted")
+                            // Tasks prior to packaging and delivery
+            // Post build signing of builds
+            // Stash artifacts for artifactory upload
+            // Run Verdir
+            // Post build signing of builds
+			// Run APISCANNER
+			
+            //bat 'set path "%path%;E:\\Tools\\ANT_182\\bin"'
+
+            String myPath=env.PATH +";E:\\Tools\\ANT_182\\bin"
+            
+            withEnv(["ANT_HOME=E:\\Tools\\ANT_182","PATH=${myPath}"]) { 
+                
+                if(params.RUN_APISCANNER){                
+                    log.info("Debugging: Going to run apiscanner")
+                    dir(buildRoot + "\\epo\\apiscanner"){
+                    int returnStatus    
+                        try{
+                            
+                            def cmdString = 'McAfee_Internal_ViolationScan.bat ' + buildRoot + "\\ENS\\hostdsp\\Extensions\\build\\ENDP_DSP2000.zip"
+                            // Will return zero if all is ok!!!
+                            returnStatus = utils.silentCmdWithStatus(cmdString)
+                            log.info("Debugging: return code from api scanner call is: " + returnStatus)
+                            //bat 'McAfee_Internal_ViolationScan.bat ' + buildRoot + "\\ENS\\hostdsp\\Extensions\\ENDP_DSP2000.zip"
+                        }
+                        catch(error)
+                        {
+                            
+                            log.info('Debugging: Error with apiscanner: ' + error)
+                        }
+                        if (returnStatus != 0){
+							
+							currentBuild.result = 'FAILURE'
+							
+						}
+                        
+                        log.info("Debugging: dir listing after apiscanner ")
+                        bat 'dir /s/b'
+                         //create a zip with output
+                        utils.createZip([
+                                fileName: "api_scanner_results.zip",
+                                input   : "ExtensionMetrics.xml,ExtensionPluginMetrics.txt"
+                        ])
+                        
+                        //Archive the output:
+                        buildProfile.stashForUpload(
+                            [
+                                includes: "api_scanner_results.zip"
+                            ]
+                        )
+                        
+                    }
+                }
+            log.info("Sign ePO extension build: ")
+
+
+            log.info("Debugging: Going to sign ")
+                
+            dir(buildRoot + "\\ENS\\hostdsp\\Extensions\\build") {
+                    signing.epoFipsExtSignAFile(
+                        "ENDP_DSP2000.zip"
+                    )
+                }
+	
+    	    signing.ePOFipsSigExtSignAFile([
+    		files: [buildRoot + "\\ENS\\hostdsp\\Extensions\\build\\ENDP_DSP2000.zip"]    		
+    		])
+		    
+                //rename the zip file:
+                log.info("Debugging: Renaming the zip file")
+                dir(buildRoot + "\\ENS\\hostdsp\\Extensions\\build") {
+                    
+                    //utils.silentCmdWithStatus('rename ENDP_DSP2000.zip ' + "endp.sp_" + env.BUILDVERSION +"_Build_"+env.ORBIT_BUILD_NUMBER+"_Package#"+ORBIT_PACKAGE_NUMBER+".zip")
+                    utils.silentCmdWithStatus('rename ENDP_DSP2000.zip ' + "\"Storage Protection " + env.BUILDVERSION +" Build "+env.ORBIT_BUILD_NUMBER_ONLY+" (Extension).zip\"")
+                }
+
+                utils.printDebug([debugLevel: global.ORBIT_INFO, debugString: "End build signing"])
+
+                // Stash builds for artifactory upload
+                dir(buildRoot + "\\ENS\\hostdsp\\Extensions\\build") {
+                    buildProfile.stashForUpload(
+                        [
+                            includes: "Storage Protection*.zip"
+                        ]
+                    )
+                }
+
+    // Run Verdir
+                log.info("Debugging: Running Verdir scan!!!")
+                
+                productExclusionsFile = thisProject + "_1.0.0_exclusions.txt"
+
+                try {
+                    dir(buildRoot) {
+                        verdir.runVerdir(
+                            [
+                                targetDir : buildRoot + "\\ENS\\hostdsp\\Extensions\\build"
+                            ]
+                        )
+                        buildProfile.stashForUpload([includes: "verdir.log", catchFail: "true"])
+                        buildProfile.stashForUpload([includes: "verdir.exclusions", catchFail: "true"])
+                        buildProfile.stashForUpload([includes: "cm_utils\\verdir.exclusions", catchFail: "true"])
+                        //buildProfile.stashForUpload([includes: "**\\" + productExclusionsFile])
+                        
+                    }
+                }
+                catch (err) {
+                    log.info("configured - " + err)
+                    
+                }
+                //Run md5deep on everything and log the result
+                dir(buildRoot) {
+                    bat md5deepLocation + " -r *.* >> md5sumswinbuild.log"
+                    archive 'md5sumswinbuild.log'
+                    buildProfile.stashForUpload([includes: 'md5sumswinbuild.log'])
+                }
+            }
+            
+
+            log.info("Debugging: Pre-packaging is done")
+    }
+    
+
+    /* *********************************************************************************************
+       PACKAGING STAGE
+       Orbit updates Job stage status in Radar
+       Executes the closure body
+       *********************************************************************************************
+    */
+    packaging() {
+        // Package artifacts for consumption or release
+            // For this product final artifacts are ready from prepackage stage, no further
+            // packaging is needed
+
+              log.info("Debugging: Packaging stage compelted")
+
+
+    }
+
+    /* *********************************************************************************************x
+       DELIVERY STAGE [Mandatory]
+       Orbit runs AV Scan, creates a mock eCM record, updates Job stage status in Radar
+       Executes the closure body
+       Sends "Build Succeeded" or "Build Failed" milestone status to Radar, marks build as complete
+       *********************************************************************************************
+    */
+    delivery() {
+        // User can upload stashed artifacts to Artifactory & call Radar to publish build info
+        log.info("Artifactory upload started: ")
+       	buildProfile.uploadToArtifactory()
+       	buildProfile.publishBuildInfo()
+        log.info("Artifactory upload completed: ")
+}
+}

@@ -1,0 +1,423 @@
+#!Groovy
+
+// Build version
+// This is mandatory - it refers to the version of the component being built
+// This will appear as the component version in Radar
+env.BUILDVERSION = "5.2.4"
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+
+// Create Job properties. See examples: https://jenkins.io/doc/book/pipeline/syntax/
+properties(
+    [
+        parameters(
+            [
+                choice(
+                    choices: ['BuildAndPackage', 'Package'].join("\n"), 
+                    description: 'Job Type',
+                    name: 'JOB_TYPE'),
+                
+                // Branch name
+                string(
+                    defaultValue: "",
+                    description: "Branch to build (Specify the branch which you want to build. Even if it is master branch, please specify)",
+                    name: "BRANCH_OVERRIDE"
+                ),
+
+                string(
+                    defaultValue: "",
+                    description: "Build override for Build To Package i.e. BuildVersion,BuildNumber (Only use when Job Type is set to Package)", 
+                    name: "BUILD_TO_PACKAGE"),
+            ]),
+        
+        // Discard old Jobs
+        buildDiscarder(
+            logRotator(
+                artifactDaysToKeepStr: '2',
+                artifactNumToKeepStr: '1',
+                daysToKeepStr: '5',
+                numToKeepStr: '2'
+            )
+        )
+    ]
+)
+
+assert !utils.isNullOrEmptyString(params.BRANCH_OVERRIDE): "ERROR: Please provide the branch name always, even if it is master branch"
+
+//Set the job type according to the passed parameters from UI
+String jobType = params.JOB_TYPE
+env.ORBIT_JOB_TYPE = jobType
+
+// Branch to build (help us to show this branch on Radar UI)
+env.BRANCH_NAME = params.BRANCH_OVERRIDE
+
+// This is require after Notarization gets complete.
+if (jobType == "Package") {
+    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the version along with build number (Example - 5.4.3,35)"
+    List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+    env.buildToPackage = buildNumber[1]
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+
+
+// Reason - FMP version (10.7.9) is different then version in artifactory location (10.7.10)
+// Once this is resolved, we will revert back this. Ideally, it should be same version.
+fmp_download_folder_version = "10.7.10"
+fmp_build_version           = "10.7.9"
+fmp_build_no                = "434"
+
+mscui_build_version         = "10.7.10"
+mscui_build_no              = "69"
+
+
+fmp_location        = "FMP-ENTR-local/FMP-Entr_" + fmp_download_folder_version + "/b" + fmp_build_no
+fmp_sdk_location    = fmp_location + "/output/FMP"
+fmp_pkg_location    = fmp_location + ".1/Package"
+fmp_pkg_name        = "FMP-" + fmp_build_version + "-" + fmp_build_no + ".pkg.tar.gz"
+
+mscui_location      = "UIFRAMEWORK-ENTR-local/UIFramework-Entr_" + mscui_build_version + "/b" + mscui_build_no
+mscui_sdk_location  = mscui_location + "/output/UIFRAMEWORK"
+mscui_pkg_location  = mscui_location + ".1/Package"
+mscui_pkg_name      = "MSCUI-" + mscui_build_version + "-" + mscui_build_no + ".pkg.tar.gz"
+
+echo fmp_sdk_location
+echo fmp_pkg_location
+echo mscui_sdk_location
+echo mscui_pkg_location
+
+buildnode("osx10p15-x12-orbit") {
+    global()
+
+    String buildRoot        = env.WORKSPACE
+    String third_party_location = buildRoot + "/3rdParty"
+    String buildFolder      = buildRoot + "/Build"
+    String tmpFolder        = buildFolder + "/tmp"
+    String outputFolder     = buildRoot + "/output"
+    String scriptsFolder    = buildFolder + "/scripts"
+    String signingFolder    = buildFolder + "/BinToSign"
+    String iceBreaker       = "iceBreaker.tar.gz"
+    String tempFile         = "abc.tar.gz"
+
+    prebuild() {
+
+        stage("Git checkout") {
+           
+            buildProfile.addGIT (
+                instance    :   "trellix",
+                project     :   "trellix-products/bri-mne-filevault",
+                branch      :   params.BRANCH_OVERRIDE ?: "master"
+            )
+        }
+		
+        stage("Download & Extract dependencies") {
+
+            def DependencyVersionReplacement =
+            [
+                "_ORBIT_FMP_BUILD_NUM_"         : fmp_build_no,
+                "_ORBIT_FMP_VERSION_NUMM_"      : fmp_build_version,
+                "_ORBIT_UI_BUILD_NUM_"          : mscui_build_no,
+                "_ORBIT_UI_VERSION_NUM_"        : mscui_build_version
+            ]
+        
+            utils.searchAndReplace(
+                fileToReplace   : third_party_location + "/package-versions.sh",
+                input           : DependencyVersionReplacement
+            )
+
+            buildProfile.addArtifactory([
+                root    : "bri-approved-local/mcafee/dataprot/mne.InterfaceControl/1.9.0.7.0/",
+                files   : [ "LMXSrc.zip" ],
+                target  : "Build/tmp/InterfaceControl",
+            ])
+		
+            buildProfile.addArtifactory([
+                root    : "bri-approved-local/tencent/rapidjson/1.1.0-1.0/",
+                files   : [ "headers.zip" ],
+                target  : "Build/tmp/RapidJson",
+            ])
+	    
+	        buildProfile.addArtifactory([
+                // files  : ["FMP-SDK.tar.gz", "FMP-Enterprise-SDK.tar.gz"],
+                files  : ["**"],
+                root   : fmp_sdk_location,
+                target : third_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                // files  : [fmp_pkg_name],
+                files  : ["**"],
+                root   : fmp_pkg_location,
+                target : third_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                // files  : ["MSCUI-SDK.tar.gz"],
+                files  : ["**"],
+                root   : mscui_sdk_location,
+                target : third_party_location
+            ])
+
+            buildProfile.addArtifactory([
+                // files  : [mscui_pkg_name],
+                files  : ["**"],
+                root   : mscui_pkg_location,
+                target : third_party_location
+            ])
+
+            dir(third_party_location) {
+                sh "ls -lrt"
+
+                sh "mv -f MSCUI-*.pkg.tar.gz MSCUI.pkg.tar.gz"
+                sh "mv -f FMP-*.pkg.tar.gz FMP.pkg.tar.gz"
+
+                sh "ls -lrt"
+                sh "cat package-versions.sh"
+            }
+
+            dir(scriptsFolder) {
+                // Set the version number we want to build and here "false" means that this is Orbit build
+                setVersionCommand = "sh set-version ${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}"
+                utils.silentCmdWithStatus("${setVersionCommand}")
+            }
+
+            dir(scriptsFolder) {
+
+                // Here "false" means that this is Orbit build
+                extractDependencyCommand = "sh extract-dependencies"
+                utils.silentCmdWithStatus("${extractDependencyCommand}")
+            }
+        }
+    }
+
+    if(jobType == "BuildAndPackage")
+    {
+        compile() {
+            dir(scriptsFolder) {
+                buildCommand = "sh build"
+                utils.silentCmdWithStatus("${buildCommand}")
+            }
+        }
+
+        stage("Static analysis") {
+            sh "Build/scripts/analyse || true"
+            if (fileExists("output/StaticAnalysisReports.zip")) {
+                // Stash the static analysis reports for uploading to Artifactory
+                buildProfile.stashForUpload([includes: "output/StaticAnalysisReports.zip"])
+            }
+        }
+
+        testing("Unit Test", true) {
+            /*sh "sudo Build/scripts/run-unit-tests"*/
+        }
+
+        stage("Sign binaries") {
+            dir(scriptsFolder) {
+                
+                // creating signing folder
+                utils.silentCmdWithStatus("mkdir ${signingFolder}")
+
+                beforeCodeSignCommand = "sh before-code-bin-sign ${signingFolder} ${iceBreaker} ${buildFolder}"
+                utils.silentCmdWithStatus("${beforeCodeSignCommand}")
+
+                dir(signingFolder) {
+                    pypeline.signing("Fireeye_CC534","mac_osx_bin_sign", ["${iceBreaker}"])
+                    utils.silentCmdWithStatus("cp ${iceBreaker} ${buildFolder}")
+                }
+
+                afterCodeSignCommand = "sh after-code-bin-sign ${iceBreaker} ${buildFolder}"
+                utils.silentCmdWithStatus("${afterCodeSignCommand}")
+
+                // cleaning up signing folder for next steps
+                utils.silentCmdWithStatus("rm -rf ${signingFolder}/* ")
+
+                beforeCodeSignCommand = "sh before-code-bin-sign ${signingFolder} ${tempFile} ${buildFolder}"
+                utils.silentCmdWithStatus("${beforeCodeSignCommand}")
+
+                dir(signingFolder) {
+                    pypeline.signing("Fireeye_CC534","mac_osx_bin_sign", ["${tempFile}"])
+                    utils.silentCmdWithStatus("cp ${tempFile} ${buildFolder}")
+                }
+
+                afterCodeSignCommand = "sh after-code-bin-sign ${tempFile} ${buildFolder}"
+                utils.silentCmdWithStatus("${afterCodeSignCommand}")
+            }
+        }
+
+        stage("MessageBus Signing") {
+            sh "mkdir Build/tmp/MNEHost_MASign"
+            sh "/opt/apps/masign/masign -prep -dir Build/ManagedNativeEncryption/build/Release -name MNEHost -out Build/tmp/MNEHost_MASign/"
+            signing.MASigning([files:["Build/tmp/MNEHost_MASign/ma_msgbus_auth.xml"]])
+
+            sh "mkdir Build/tmp/EndpointEncryptionGo_MASign"
+            sh "/opt/apps/masign/masign -prep -dir Build/EndpointEncryptionGo/build/Release -name EndpointEncryptionGo -out Build/tmp/EndpointEncryptionGo_MASign/"
+            signing.MASigning([files:["Build/tmp/EndpointEncryptionGo_MASign/ma_msgbus_auth.xml"]])
+        }
+
+        stage("Package") {
+            sh "rm -rf output"
+
+            sh "Build/scripts/build-mne-installer-pkg"
+            sh "Build/scripts/build-mne-meta-pkg"
+            sh "Build/scripts/build-mne-standalone-pkg"
+
+            sh "Build/scripts/build-dego-installer-pkg"
+            sh "Build/scripts/build-dego-meta-pkg"
+
+            
+                        
+            dir(tmpFolder + "/mne-installer-pkg") {
+                pypeline.signing("Fireeye_93A46","mac_osx_pkg_sign",["MNE.pkg"])
+            }
+
+            dir(tmpFolder + "/mne-meta-pkg") {
+                pypeline.signing("Fireeye_93A46","mac_osx_pkg_sign",["MNE_nonmeta.pkg"])
+            }
+
+            dir(tmpFolder + "/dego-installer-pkg") {
+                pypeline.signing("Fireeye_93A46","mac_osx_pkg_sign",["DEGO.pkg"])
+            }
+
+            dir(outputFolder) {
+                pypeline.signing("Fireeye_93A46","mac_osx_pkg_sign",["MNE.pkg", "MNEStandalone.pkg", "DEGO.pkg"])
+            }
+
+            sh "Build/scripts/build-mne-dmg"
+
+            sh "cp Package/ePO/MNEDetect.McS output"
+            sh "cp Package/ePO/MNE-install.sh output"
+            sh "cp Package/ePO/DEGODetect.McS output"
+            sh "cp Package/ePO/DEGO-install.sh output"
+            sh "cp Package/ePO/PkgCatalog.xml output"
+            sh "cp Build/scripts/generate-epo-package-catalog-jenkins output"
+
+            dir("output") {
+                sh "ls -lrt"
+                buildProfile.stashForUpload([includes: "**"])
+            }
+        }
+
+        dir("output") {
+            log.info("Sending files for Notarization. Please look into Notarization job on Orbit")
+            
+            stage("Notarization") {
+                // Here "true" is wait parameter. MNE Mac build will wait till Notarization gets complete.
+                signing.notarizeFiles([
+                    files           : "MNE.pkg,DEGO.pkg,MNEStandalone.pkg,MNE.dmg",
+                    mailDL          : "anurag.pattanayak@trellix.com"
+                    ]
+                    ,true)
+            }
+        }
+    }  
+    
+    if(jobType == "Package")
+    {
+        stage("EPO Package") {
+           
+
+    	    assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE,): utils.getErrorMessage("Orbit Build Override of Parent Build is not provided")
+
+	       buildProfile.addOrbitBuild([
+                                        buildOverride   : params.BUILD_TO_PACKAGE,
+                                        project         : "SoakTests",
+                                        component       : "Signing_Tests",
+                                        componentVersion: "1.0.0",
+                                        targetLocation  : "deploy",
+                                        files           : ""
+      		                        ])
+
+            buildProfile.addOrbitBuild([
+                                        buildOverride   : params.BUILD_TO_PACKAGE,
+                                        project         : "SoakTests",
+                                        component       : "Signing_Tests",
+                                        componentVersion: "1.0.0",
+                                        targetLocation  : "deploy",
+                                        files           : "notarizedFiles*/**"
+                                    ])
+
+
+            dir("deploy") {
+
+                echo "Inside Package"
+                sh "ls -lrt"
+                sh "stapler validate MNE.pkg"
+                sh "stapler validate DEGO.pkg"
+                sh "stapler validate MNEStandalone.pkg"
+                sh "stapler validate MNE.dmg"
+            }
+
+            buildEpoPackage("MNE")
+            buildEpoPackage("DEGO")
+
+            dir("deploy") {
+                buildProfile.stashForUpload([includes: "MNE-osx.zip"])
+                buildProfile.stashForUpload([includes: "DEGO-osx.zip"])
+            }
+	    }   
+    }
+
+    delivery() {
+        // Upload stashed artifacts to Artifactory
+        buildProfile.uploadToArtifactory()
+
+        if(jobType == "BuildAndPackage")
+        {
+            // Retrieving job name
+            List jobParameterList = env.JOB_NAME.split("/")
+            String jobName = jobParameterList[2]
+
+            orbit.triggerBuild(
+               "SoakTests",
+                "Signing_Tests",
+                "MNEMac",
+                null,
+                [
+                    "JOB_TYPE": "Package",
+                    "BRANCH_OVERRIDE": "master",
+                    "BUILD_TO_PACKAGE": "${env.BUILDVERSION},${env.ORBIT_BUILD_NUMBER_ONLY}"
+                ]
+            )
+        }
+
+        // Publish job info in Artifactory & update Radar
+        buildProfile.publishBuildInfo()
+
+        // Fail the build if there are static analysis errors.
+        // We don't do this until here as we want to upload the reports to artifactory.
+        // if (fileExists("Build/scripts/output/StaticAnalysisReports.zip")) {
+        //     error("Static analysis found errors")
+        // }
+    }
+}
+
+def buildEpoPackage(product) {
+    // Gather the files that go into the ePO package
+
+    dir("deploy") {
+        sh "chmod 755 ${product}.pkg"
+        sh "tar cjf ${product}.tar.bz2 ${product}.pkg"
+        sh "chmod 644 ${product}.tar.bz2"
+        sh "rm -f ${product}.pkg"
+
+        dir("deploy_tmp") {
+            echo "Before generate-epo-package-catalog-jenkins"
+            sh "cp ../${product}.tar.bz2 ./"
+            sh "cp ../${product}Detect.McS ./"
+            sh "cp ../${product}-install.sh ./"
+            sh "pwd"
+            sh "ls -lrt"
+
+            signing.epoSign46([signType: "encrypt", fileToEncrypt: "${product}Detect.McS"])
+            sh "chmod 755 ../generate-epo-package-catalog-jenkins"
+            sh "../generate-epo-package-catalog-jenkins ${product}"
+            echo "After generate-epo-package-catalog-jenkins"
+            sh "pwd"
+            sh "ls -lrt"
+            sh "cat PkgCatalog.xml"
+            signing.epoSign46([signType: "autopackage"])
+            sh "zip -r ${product}-osx.zip *"
+            sh "mv ${product}-osx.zip ../"
+            sh "rm -rf *"
+        }
+    }
+}

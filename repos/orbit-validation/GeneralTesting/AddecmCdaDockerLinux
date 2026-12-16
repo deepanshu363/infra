@@ -1,0 +1,71 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ]),
+	pipelineTriggers([
+    cron('*/7 * * * *')
+])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+
+"linux-centos6x64-orbit-cm",
+"mlos3_latest"
+
+
+
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+
+    
+
+
+       
+     for(int i=0;i<5;i++){
+     		
+	 buildProfile.addECM([
+                //buildOverride: env.EPO_OVERRIDE,
+                project      : "AVEngine",
+                version      : "6700",
+                buildNumber  : "10077",
+                //packageNumber: "1",
+                //configType   : "Release",
+                files        : [("**"): "epo\\"]
+        ])	
+     }
+     
+
+      
+            println "###################################"
+         
+        }    
+       
+    }
+}

@@ -1,0 +1,298 @@
+import groovy.json.JsonSlurper
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true   //should be false so remove it while executing.
+env.DEBUGLEVEL = '4' //4 is set to analyze full details of the errors and exceptions
+properties(
+    [
+         parameters([
+        choice(
+                choices: ["Build","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                ), 
+        string	(
+				defaultValue	: "", 
+				description	: "Build to package value", 
+				name		: "BUILD_TO_PACKAGE"
+				),
+		choice	(
+				choices		: ['MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX','MAIN', 'GITMIGRATIONMAIN', 'BETA', 'RC', 'RTW', 'UPDATE', 'PATCH' , 'GITMIGRATIONPATCH', 'HOTFIX', 'GITMIGRATIONHOTFIX'].join("\n"),
+				description	: 'Choose appropiate release type for the build',
+				name		: 'releaseType'
+				),
+		string	(
+				defaultValue	: "6.7.0", 
+				description	: "Build Version", 
+				name		: "buildVersion"
+				),
+		booleanParam(
+				defaultValue	: false, 
+				description	: 'Run Coverity', 
+				name		: "runCoverity"
+				),
+		string	(
+				defaultValue	: "master",
+				description 	: "Git Branch to pull",
+				name        	: "branch"
+				),
+		string	(
+				defaultValue	: "w2k16_latest",
+				description 	: "Orbit Build Node Label.",
+				name        	: "buildNodeLabel"
+               	),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Windows', 
+				name: "BLD_WIN"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Mac', 
+				name: "BLD_OSX"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Solaris SParc', 
+				name: "BLD_SOL8"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Solaris i386', 
+				name: "BLD_SOLi386"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Solaris 10', 
+				name: "BLD_SOL10"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Linux 32bit', 
+				name: "BLD_LNX"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Linux ARM 64', 
+				name: "BLD_LNXARM64"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on Linux 64bit', 
+				name: "BLD_LNX64"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on FreeBSD 7', 
+				name: "BLD_FBSD7"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on FreeBSD7x64', 
+				name: "BLD_FBSD764"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on FreeBSD12x64', 
+				name: "BLD_FBSD1264"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on HPX', 
+				name: "BLD_HPX"
+				),
+		booleanParam(
+				defaultValue: false, 
+				description: 'Build on AIX', 
+				name: "BLD_AIX"
+				),
+		 ])
+])
+env.BUILDVERSION=params.buildVersion
+buildnode(params.buildNodeLabel) {
+  prebuild() {
+
+String artifactoryPath="isecg-test-appbuild-local/AVEngine_6.7.0"
+String bearerToken = null
+
+parallel winBranch: {
+ if(params.BLD_WIN==true){
+      def returnWin= orbit.triggerBuild(
+            "AVEngine",
+            "AVENGINE",
+            "avengine_test",
+            "avengine_orbit",null,true
+        )
+        log.info(returnWin)
+
+	}
+// do something
+}, osxBranch: {
+// do something else
+ if(params.BLD_OSX==true){
+      def returnOsx= orbit.triggerBuild(
+            "AVEngine-Build",
+            "BLD-670",
+            "BLD_OSX"
+        )
+        log.info(returnOsx)
+
+	}
+}, sol8Branch: {
+// do something else
+ if(params.BLD_SOL8==true){
+      def returnSol8= orbit.triggerBuild(
+            "AVEngine-Build",
+            "BLD-670",
+            "BLD_SOL8"
+        )
+        log.info(returnSol8)
+
+	}
+}, sol10Branch: {
+// do something else
+ if(params.BLD_SOL10==true){
+      def returnSol10= orbit.triggerBuild(
+            "AVEngine-Build",
+            "BLD-670",
+            "BLD_SOL10"
+        )
+        log.info(returnSol10)
+
+	}
+}, soli386Branch: {
+// do something else
+ if(params.BLD_SOLi386==true){
+      def returnSoli386= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnSoli386)
+
+	}
+}, lnxBranch: {
+// do something else
+ if(params.BLD_LNX==true){
+      def returnLnx= orbit.triggerBuild(
+            "ECM-Orbit",
+            "AVEngine",
+            "AVEngine-LNX",null,null,true
+        )
+
+    childBldNo=getChildBuildNo(returnLnx.orbitGUID)
+    log.info(">>>>>>>>> ${childBldNo}")
+    buildProfile.addArtifactory([
+                files : ["**"],
+                root : "${artifactoryPath}/b${childBldNo}/",
+                target : "${env.WORKSPACE}\\LNXtemp"
+            ])
+	}
+}, lnx64Branch: {
+// do something else
+ if(params.BLD_LNX64==true){
+      def returnLnx64= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnLnx64)
+
+	}
+}, lnxarm64Branch: {
+// do something else
+ if(params.BLD_LNXARM64==true){
+      def returnLnxArm64= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnLnxArm64)
+
+	}
+}, fbsd7Branch: {
+// do something else
+ if(params.BLD_FBSD7==true){
+      def returnFbsd7= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnFbsd7)
+
+	}
+}, fbsd764Branch: {
+// do something else
+ if(params.BLD_FBSD764==true){
+      def returnFbsd764= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnFbsd764)
+
+	}
+}, fbsd1264Branch: {
+// do something else
+ if(params.BLD_FBSD1264==true){
+      def returnFbsd1264= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnFbsd1264)
+
+	}
+}, hpxBranch: {
+// do something else
+ if(params.BLD_HPX==true){
+      def returnHpx= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info(returnHpx)
+
+	}
+}, aixBranch: {
+// do something else
+ if(params.BLD_AIX==true){
+      def returnAix= orbit.triggerBuild(
+            "ECM-Orbit",
+            "AVEngine",
+            "AVEngine-AIX",null,null,true
+        )
+        log.info(returnAix)
+
+	}
+}
+    }
+    compile(){
+       	log.info("compile")
+    }
+    prepackage(){
+        log.info("prepackage")
+      
+    }
+    packaging(){
+        log.info("packaging")
+    }
+
+    delivery(){
+        log.info("delivery")
+    }
+}
+def getChildBuildNo(guid){
+    childBldNo=null
+    resultres=radar.getBuildRecordByGUID(guid)
+	try{
+		def jsonSlurper = new JsonSlurper()
+		def object = jsonSlurper.parseText(resultres) 
+		log.info("result >>>>>>>>>>>> ${object}")
+        childBldNo=object.BuildNumber
+        log.info("result >>>>>>>>>>>> ${childBldNo}")
+	}
+	catch(Exception e){
+		log.info("Exception handled")
+	}
+    return childBldNo
+}

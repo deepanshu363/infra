@@ -1,0 +1,835 @@
+#!Groovy
+    //Copyright (C) 2024 Musarubra US LLC. All Rights Reserved.
+
+    // Log debug level (in decresing levels of verbosity):
+    //   Debug = "4" --> default
+    //   Info  = "3"
+    //   Warn  = "2"
+    //   Error = "1"
+    //   Fatal = "0"
+    env.DEBUGLEVEL = '4'
+
+    // Job notifications email address (comma separated)
+    env.EMAILONLYONFAILURE = 'true'
+
+    // Orbit Job Type
+    env.ORBIT_JOB_TYPE = "Build"
+
+    // Create an Orbit build object
+    buildProfile = new org.mcafee.orbitbuild()
+
+    def ecmOverrideString = "Enter the FMP build number to be over ridden"
+    def projNodeDesc = "Project Build Node Label"
+    def gitProjRepo = "/trellix-products/ensm"
+    def maSigningOption = "Select to enable MA Signing"
+    def notarizationJobNo = "Please provide the build number of the Orbit job triggered for the notarization of the build on which package is triggered"
+    def buildToPackageString = "Build no. to re-package in format #buildNo. (eg. 22)"
+    def tsdeNoForHotFix = "Provide TSDE or ENSM no. of the defect for which HotFix needs to be created"
+
+    // Job properties
+    properties(
+    [
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+        parameters(
+            [
+                // ENSM Version 
+                choice(choices: ['10.7.12', '10.7.11', '10.7.10', '10.7.9'].join("\n"), description: 'Version ?', name: 'Version'),
+                // Job Type
+                choice(choices: ['Default', 'Build', 'Package'].join("\n"), description: 'Job Type ?', name: 'JOB_TYPE'),
+                // HFBuild Type
+                choice(choices: ['Build HF', 'Package HF', 'Staple Package'].join("\n"), description: 'Package Type ?', name: 'PACKAGE_TYPE'),
+                // Notarization Job Number
+                string(defaultValue: "", description: notarizationJobNo, name: "NOTARIZATION_JOB_NUMBER"),
+                // Build to re-package (if Job Type == 'Package')
+                string( defaultValue: "", description: buildToPackageString, name: "BUILD_TO_PACKAGE"),
+                // Build to staple package
+                string(defaultValue: "10.7.9,1,1", description: "orbitOverrideStringFMP - Provide package number to staple", name:"FMP_BUILD_OVERRIDE"),
+                // Git Source Branch Override
+                string(defaultValue: "release/v10.7.12", description: "gitSourceBranchOverride", name: "GIT_SOURCE_BRANCH_OVERRIDE"),
+                string( defaultValue: " ", description: "FMPArtifactorylinkforpackaging", name: "FMP_Artifactory_Link"),
+                // HotFix package Name
+                string( defaultValue: "", description: "hotfixPackageName", name: "HOTFIX_PACKAGE_NAME"),
+                // TSDE Number for HotFix
+                string( defaultValue: "", description: tsdeNoForHotFix, name: "HOTFIX_TSDE_NUMBER"),
+                // MA Signing
+                booleanParam(defaultValue: true, description: maSigningOption, name: "ENABLE_MA_SIGNING"),
+                // Coverity Build
+                booleanParam(defaultValue: false, description: "Create a Coverity build", name: "RUN_COVERITY"),
+                // Bullseye Build
+                booleanParam(defaultValue: false, description: "Create a Bullseye build", name: "RUN_BULLSEYE"),
+                // System Extension for HF
+                booleanParam(defaultValue: false, description: "Include System extension app", name: "ENABLE_SYSTEM_EXTENSION"),
+                string(defaultValue: "", description: "Dev Mail id for Notarization job", name: "devMailId")
+            ]
+        )
+    ]
+    )
+
+    // Build version
+    // This is mandatory - it refers to the version of the component being built
+    // This will appear as the component version in Radar
+    env.BUILDVERSION = "10.7.12"
+    env.buildToPackage = params.BUILD_TO_PACKAGE
+    env.packageToStaple = params.FMP_BUILD_OVERRIDE
+    println "packagenumber to staple: ${env.packageToStaple}"
+
+    List packageNumber = params.FMP_BUILD_OVERRIDE.split(",")
+    String staplepkgnumber = packageNumber[2]
+    println "PackageNumber :"+packageNumber[2]
+    String staplepkgname = "FMP-" + version + "-" + params.BUILD_TO_PACKAGE
+
+    String jobType = params.JOB_TYPE
+    String version = params.Version
+    def gitBranch = params.GIT_SOURCE_BRANCH_OVERRIDE
+    env.ORBIT_JOB_TYPE = jobType
+    println "Setting jobType as: ${jobType}"
+
+    String PackageType = params.PACKAGE_TYPE
+    println "Setting PackageType as: ${PackageType}"
+
+    String HFPackageName = params.HOTFIX_PACKAGE_NAME
+
+    String buildMachine = ""
+    if ( version == "10.7.9")
+    {
+        buildMachine = "osx11p65-x12-trellix-orbit"
+    }
+    else if ( version == "10.7.10")
+    {
+        buildMachine = "osx12p66-x14-trellix-orbit"
+    }
+    else
+    {
+        buildMachine = "osx12p66-x14-trellix-orbit"
+    }
+    // Since Staple packaging only requires to download and create a tar.gz,there is no need to create a new pod and instead we can just use a docker image which spins up faster.
+    if(PackageType == "Staple Package" && env.ORBIT_JOB_TYPE == "Package")
+    {
+        buildMachine = "mlos3_latest"
+        println "buildMachine: ${buildMachine}"
+    }
+
+    //Split the parameter BUILD_TO_PACKAGE to get set the build number for repackaging
+    List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+
+    println "Build Number: "+buildNumber[0]
+    //Sets just the build number in case of BuildAndPackage build number i.e., 1.1, then build number needs to be set as 1. The below step does that.
+    //When the build number is just 1 or 2 or .... then also these steps works
+
+    if (jobType == "Package") 
+    {
+        //If env.ORBIT_JOB_TYPE is Packaging then env.buildToPackage needs to be set with the build Number
+        assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+        env.buildToPackage = buildNumber[0]
+        log.info("Re-packaging the build: ${env.buildToPackage}")
+    }
+    import org.jenkins.plugins.lockableresources.LockableResourcesManager
+    ResourceManager:{
+    LockableResourcesManager manager = LockableResourcesManager.get()
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-0", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-1", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-2", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-3", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-4", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-5", "ENSM_"+buildMachine)
+    manager.createResourceWithLabel("ENSM_"+buildMachine+"-6", "ENSM_"+buildMachine)
+    def resources = manager.getAllResourcesNames()
+    resources.each { item ->
+        String status = "Lock : ${item} "
+        def local = manager.fromName(item)
+        status = status + (local.isLocked() ? "Is Locked" : "Is Free")
+        println status
+        }
+    }
+
+    lock( label: "ENSM_"+buildMachine, quantity: 1, variable: 'slotName' ) { 
+    println "Acquired lock ${slotName}"
+
+    buildnode(buildMachine)
+    {
+
+        def commonConfigObject
+        global()
+        CheckOutTestRepo()
+        loadpath="${env.WORKSPACE}/testRepoCheckout/ENS-QA/soakCommon.groovy"
+        soak_common=load loadpath
+        if(PackageType == "Staple Package" && env.ORBIT_JOB_TYPE == "Package")
+        {
+            println "INFO: Skipping Prebuild as this is a Staple Package Job."
+        }
+        else
+        {
+            prebuild() 
+            {
+                println "INFO: Entered prebuild()."
+
+                println "Cloning scource repo"
+                buildProfile.addGIT([
+                    instance: "trellix",
+                    project: gitProjRepo,
+                    branch : gitBranch,
+                ])
+                if (version == "10.7.8")
+                {
+                    utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.66.tar.gz /usr/local/")
+                    utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.66.tar.gz -C /usr/local")
+                }
+                else if(version == "10.7.9")
+                {
+                    utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.76.tar.gz /usr/local/")
+                    utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.76.tar.gz -C /usr/local")
+                }
+                else
+                {
+                    utils.silentCmdWithStatus("sudo mv ${env.workspace}/CommonUtils/3rd-party/other/boost_zip_files/boost_1.76.tar.gz /usr/local/")
+                    utils.silentCmdWithStatus("sudo tar -xzvf /usr/local/boost_1.76.tar.gz -C /usr/local")
+                }
+                
+                println "buildProfile.addArtifactory-2021"
+                buildProfile.addArtifactory([
+                    files : ["libicudata.60.2.dylib.zip"],
+                    root : "ENSM-LFS-local/"
+                ])
+                buildProfile.addArtifactory([
+                    files : ["libicui18n.60.2.dylib.zip"],
+                    root : "ENSM-LFS-local/"
+                ])
+                buildProfile.addArtifactory([
+                    files : ["libicuuc.60.2.dylib.zip"],
+                    root : "ENSM-LFS-local/"
+                ])
+
+                println "buildProfile.addArtifactory-2021-1"
+                ziputils.unzipFile([
+                    fileName: "libicudata.60.2.dylib.zip"
+                ])
+                println "buildProfile.addArtifactory-2021-2"
+                ziputils.unzipFile([
+                    fileName: "libicui18n.60.2.dylib.zip"
+                ])
+                ziputils.unzipFile([
+                    fileName: "libicuuc.60.2.dylib.zip"
+                ])
+                utils.silentCmdWithStatus("sudo mkdir /usr/local/iculib/")
+                sh 'sudo cp libicudata.60.2.dylib /usr/local/iculib/'
+                sh 'sudo cp libicui18n.60.2.dylib /usr/local/iculib/'
+                sh 'sudo cp libicuuc.60.2.dylib /usr/local/iculib/'
+                utils.silentCmd("ls -lash /usr/local/iculib/")
+                utils.silentCmdWithStatus("ls -lash /usr/local/iculib/")
+
+                utils.silentCmd("ls -lash ${env.WORKSPACE}")
+                utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}")
+
+                if(env.ORBIT_JOB_TYPE == "Package")
+                {
+                    String buildOverride = env.BUILDVERSION + "," + params.BUILD_TO_PACKAGE
+                    println "Repackaging:: buildOverride:: "+buildOverride
+
+                    dir ("${env.WORKSPACE}")
+                    {
+                        utils.silentCmdWithStatus("mkdir -p output/FMP/")
+                    }
+                    println "Downloading FMP build artifacts for the package. BuildNo: " + params.BUILD_TO_PACKAGE
+                    addOrbitBuild1=([
+                        buildOverride    : buildOverride,
+                        project          : "ENSM",
+                        component        : "FMP-Entr",
+                        componentVersion : env.BUILDVERSION,
+                        files            : "output/FMP/*",
+                        targetLocation   : "output/FMP"
+                    ])
+                    soak_common.download_artifact(addOrbitBuild1)
+                }
+            }
+        }
+        
+        //sleep(600000)
+        if(env.ORBIT_JOB_TYPE == "Package")
+        {
+            println "INFO: Skipping compile() as it is a packaging job."
+            skipStage("Compile")
+        }
+        else if(env.ORBIT_JOB_TYPE == "Default")
+        {
+            println "INFO:1 We are working for HF flow."
+            if (PackageType == "Build HF")
+            {
+                println "INFO:1 We are in Build HF flow."
+                //String buildOverride = "10.7.10" + "," + "331"
+                String buildOverride = env.BUILDVERSION + "," + params.BUILD_TO_PACKAGE
+                println "Repackaging:: buildOverride:: "+buildOverride
+                dir ("${env.WORKSPACE}")
+                {
+                    utils.silentCmdWithStatus("mkdir -p output/FMP/")
+                    utils.silentCmdWithStatus("mkdir -p output/FMP/temp")
+                }
+                println "Downloading FMP build artifacts for the package. BuildNo: " + params.BUILD_TO_PACKAGE
+                addOrbitBuild2=([
+                    buildOverride    : buildOverride,
+                    project          : "ENSM",
+                    component        : "FMP-Entr",
+                    componentVersion : env.BUILDVERSION,
+                    files            : "output/FMP/*",
+                    targetLocation   : "output/FMP/temp"
+                ])
+                    soak_common.download_artifact(addOrbitBuild2)
+                println "successfully downloaded artifacts in output/FMP/temp"
+                dir ("${env.WORKSPACE}")
+                {
+                    utils.silentCmdWithStatus("mkdir -p output/FMP/temp/sysextension")
+                }
+                println "downloading notarized app in temp/sysextension folder"
+
+                if(params.ENABLE_SYSTEM_EXTENSION)
+                {
+                    println "Entered System Extension enabled loop"
+                    buildProfile.addArtifactory([
+                        files : ["TrellixSystemExtensions.app.zip"],
+                        //root : "FMP-ENTR-local/FMP-Entr_10.7.8/b76/notarizedFiles-b4625/",
+                        root : params.FMP_Artifactory_Link,
+                        target : "${env.workspace}/output/FMP/temp/sysextension"
+                    ])
+                    println "successfully downloaded app"
+                    dir ("${env.WORKSPACE}/output/FMP/temp/sysextension")
+                    {
+                        println "start untar app.zip"
+                        utils.silentCmdWithStatus("sudo tar -xzvf TrellixSystemExtensions.app.zip")
+                        println "completed untar app.zip"
+                    }
+                }
+                dir ("${env.WORKSPACE}/output/FMP/temp")
+                {
+                    println "start untar built.tar.gz"
+                    utils.silentCmdWithStatus("sudo tar -xzvf Built.tar.gz")
+                    println "completed untar built.tar.gz"
+                }
+                
+                String buildCommand = "sh FMP/build/mac/Build_FMP_HF.sh ${env.WORKSPACE} " + params.HOTFIX_TSDE_NUMBER
+                println 'Build command: ' + buildCommand
+                try
+                {
+                    utils.silentCmdWithStatus(buildCommand)
+                    dir("${env.WORKSPACE}/trellix_osx_sign/packagesign")
+                    {
+                        utils.silentCmdWithStatus("mv ${env.WORKSPACE}/output/FMP/${HFPackageName} .")
+                        signing(
+                            type: 'mac_osx_pkg_sign',
+                            configuration: 'CURRENT',
+                            customCert: 'fireeye',
+                            files: ["${HFPackageName}"],
+                            )
+                        println "copying back signed ${HFPackageName}"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/packagesign/${HFPackageName} ${env.WORKSPACE}/output/FMP/")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+                    println "Stashing output files for upload.....!!!"
+                    buildProfile.stashForUpload([includes:"output/FMP/${HFPackageName}"])
+                }
+                catch(err)
+                {
+                    error "buildKPI for ${buildCommand} did not complete. Error: " + err
+                }
+            }
+            else
+            {
+                println "INFO:1 We are in Package HF flow."
+                //String buildOverride = "10.7.10" + "," + "350"
+                String buildOverride = env.BUILDVERSION + "," + params.BUILD_TO_PACKAGE
+                println "Repackaging:: buildOverride:: "+buildOverride
+                dir ("${env.WORKSPACE}")
+                {
+                    utils.silentCmdWithStatus("mkdir -p output/FMP/")
+                }
+                println "Downloading FMP build artifacts for the package. BuildNo: " + params.BUILD_TO_PACKAGE
+                buildProfile.addArtifactory([
+                    files : [HFPackageName],
+                    //root : "FMP-ENTR-local/FMP-Entr_10.7.8/b76/notarizedFiles-b4625/",
+                    root : params.FMP_Artifactory_Link,
+                    target : "${env.workspace}/output/FMP/"
+                ])
+                println "successfully downloaded package in output/FMP"
+                String buildCommand = "sh FMP/build/mac/createFMPHFEpoPackage.sh ${env.WORKSPACE} " + params.HOTFIX_TSDE_NUMBER
+                println 'Build command: ' + buildCommand
+                try
+                {
+                    utils.silentCmdWithStatus(buildCommand)
+                }
+                catch(err)
+                {
+                    error "buildKPI for ${buildCommand} did not complete. Error: " + err
+                }
+
+                utils.silentCmdWithStatus("sudo ls -latr  ${env.workspace}/output")
+                utils.silentCmdWithStatus("sudo ls -latr ${env.workspace}/Generated/PackageBuild/epo_pkgFMP/raw")
+                println "INFO: ePO signing for FMP"
+                dir("${env.workspace}/Generated/PackageBuild/epo_pkgFMP/raw")
+                {
+                    signing.epoSign46 ([
+                        signType: "autopackage",
+                        fileToEncrypt:".McS",
+                        xmlName:"PkgCatalog.xml",
+                        licenseType:"LICENSED"
+                    ])
+
+                    ziputils.createZip([
+                        fileName: "FMP-HotFix-TSDE-"+ params.HOTFIX_TSDE_NUMBER + ".zip",
+                        input: "**"
+                    ])
+                    utils.silentCmdWithStatus("sudo cp *.* ${env.WORKSPACE}/output")
+                }
+                println "INFO: ePO signing completed"
+                dir ("${env.WORKSPACE}/output/")
+                {			
+                    //sleep(20000)
+                    buildProfile.stashForUpload([includes: "*.zip", target: "Package"])
+                }
+
+            }
+        }
+        else
+        { 
+            Closure preBuildClosure ={           
+                log.info("Testing from inside of preBuildClosure.")
+                sh 'rm -rf $WORKSPACE/.orbit/venvs' }
+                   
+            compile(timeLimit = [time: 10, unit: 'HOURS'])
+             {
+                preBuildClosure
+                //sh 'rm -rf $WORKSPACE/.orbit/venvs'
+                global()
+                println "INFO: -----  Entered compile() -----"
+                def compileLog = "ensm-FMP-compile.log"
+                def compileLog2 = "ensm-FMP-compile-2.log"
+                def compileLog3 = "ensm-FMP-compile-3.log"
+                def compileLog4 = "ensm-FMP-compile-4.log"
+                def compileLog5 = "ensm-FMP-compile-5.log"
+                println 'Building FMP Project'
+                String buildCommand_1 = "sh ${env.WORKSPACE}/FMP/build/buildFMP.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 0 0 1" 
+                String buildCommand_2 = "sh ${env.WORKSPACE}/FMP/build/buildFMP.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 0 0 2" 
+                String buildCommand_3 = "sh ${env.WORKSPACE}/FMPExtensions/Enterprise/build/mac/buildFMPEnterprise.sh ${env.WORKSPACE} Release " + env.ORBIT_BUILD_NUMBER + " 0 0 0 1"
+                String buildCommand_4 = "sh ${env.WORKSPACE}/FMPExtensions/Enterprise/build/mac/buildFMPEnterprise.sh ${env.WORKSPACE} Release " + env.ORBIT_BUILD_NUMBER + " 0 0 0 2"
+                String buildCommand_5 = "sh ${env.WORKSPACE}/FMP/build/buildFMP.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 0 0 3" 
+                String buildCommand_6 = "sh ${env.WORKSPACE}/FMP/build/buildFMP.sh ${env.WORKSPACE} " + env.ORBIT_BUILD_NUMBER + " 0 0 0 4" 
+
+
+                try
+                {
+                    // Stage 1 - FMP stage 1
+                    //utils.silentCmdWithStatus(buildCommand_1)
+                    withEnv(['SHIFTLEFT_JAVA_OPTS=-Xmx20g', 'SL_CPG_OPTS=-J-Xms2g -J-Xmx20g']){
+                            sh '''
+                        echo SHIFTLEFT_JAVA_OPTS is $SHIFTLEFT_JAVA_OPTS
+                        echo SL_CPG_OPTS is $SL_CPG_OPTS
+                            '''
+                    buildKPIs([
+                            buildCommand : buildCommand_1,
+                            enableQwietAI : params.RUN_COVERITY,
+                            enableBullseye : false,
+                            qwietAIPathToCode : "${env.WORKSPACE}/FMP",
+                            qwietAIAppName      : "FMP",
+                            qwietAIAppGroup     : "ENSM",
+                            buildLog : compileLog
+                        ],
+                        preBuildClosure
+                        )
+                    }
+                    
+                    // ------------------------FMP.tar.gz Signing----------------------------------
+                    dir("${env.WORKSPACE}/FMP/build/CMake/product_Release/")
+                    {
+                        String tar_fmp_files = "tar -czvf ../FMP.tar.gz bin/FMP* bin/FileCore* bin/PrivacyAccessAlert* bin/NWCore* bin/libFMP* bin/libfmp* bin/libmsgbusenter* bin/libPrefe* bin/libMac* bin/libsystemProxySettings* bin/XMLReaderTool bin/fmpd bin/license lib/libRBOInterface.dylib lib/libReputationBO.dylib lib/libReputationProvider.dylib lib/libReputationCoreRules.dylib lib/libRBOEngine.a lib/libRepFileCertDetails.dylib lib/libReputationCommunicator.dylib lib/libGTIRestAPI.dylib lib/libTraceLogger.dylib CEF/lib/libmfeaac.dylib CEF/lib/libmfevtp.dylib CEF/lib/libsystemextensionutility.dylib CEF/bin/SampleClient CEF/bin/TestAACTool ScanAvoidance/lib/libfmpscanavoidance.dylib lib/libESClient.dylib CEF/bin/deactivatesystemextension"
+                        utils.silentCmdWithStatus(tar_fmp_files)
+                    }
+                    dir("${env.WORKSPACE}/trellix_osx_sign/codesign")
+                    {
+                        utils.silentCmdWithStatus("mv ${env.WORKSPACE}/FMP/build/CMake/FMP.tar.gz .")
+                        signing(
+                            type: 'mac_osx_bin_sign',
+                            configuration: 'CURRENT',
+                            customCert: 'fireeye',
+                            files: ["FMP.tar.gz"],
+                        )
+                        println "copying back signed FMP.tar.gz"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/codesign/FMP.tar.gz ${env.WORKSPACE}/FMP/build/CMake/FMP.tar.gz")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+                    dir("${env.WORKSPACE}/FMP/build/CMake/product_Release/")
+                    {
+                        utils.silentCmdWithStatus("tar -zxvf ../FMP.tar.gz")
+                    }
+                    // -----------------------------------------------------------------------------
+
+
+                    // Stage 2 - FMP stage 2
+                    //utils.silentCmdWithStatus(buildCommand_2)
+                    buildKPIs([
+                            buildCommand : buildCommand_2,
+                            enableCoverity : false,
+                            enableBullseye : false,
+                            buildLog : compileLog2
+                        ],
+                        preBuildClosure
+                        )
+                    
+
+                    // Stage 3 - FMPEnterprise stage 1
+                    //utils.silentCmdWithStatus(buildCommand_3)
+                    //Currently coverity tool is giving error as Files analyzed 0 ,functions analyzed 0
+                    //for second time coverity tool execution.
+                    // buildKPIs([
+                    //         buildCommand : buildCommand_3,
+                    //         buildDir : "${env.WORKSPACE}",
+                    //         buildTarget : "release64",
+                    //         enableCoverity : params.RUN_COVERITY,
+                    //         enableBullseye : false,
+                    //         coverityAnalysisOptions :"--disable-sigma",
+                    //         buildLog : compileLog3
+                    //     ],
+                    //     preBuildClosure
+                    //     )
+                    withEnv(['SHIFTLEFT_JAVA_OPTS=-Xmx20g', 'SL_CPG_OPTS=-J-Xms2g -J-Xmx20g']){
+                            sh '''
+                        echo SHIFTLEFT_JAVA_OPTS is $SHIFTLEFT_JAVA_OPTS
+                        echo SL_CPG_OPTS is $SL_CPG_OPTS
+                            '''
+                    buildKPIs([
+                            buildCommand : buildCommand_3,
+                            enableQwietAI : params.RUN_COVERITY,
+                            enableBullseye : false,
+                            qwietAIPathToCode : "${env.WORKSPACE}/FMPExtensions",
+                            qwietAIAppName      : "FMP",
+                            qwietAIAppGroup     : "ENSM",
+                            buildLog : compileLog3
+                        ],
+                        preBuildClosure
+                        )
+                    }
+
+                
+
+                    // ------------------------FMP-Enterprise-SDK.tar.gz Signing----------------------------------
+                    dir("${env.WORKSPACE}/FMPExtensions/Enterprise/build/CMake/product_Release/")
+                    {
+                        String tar_fmp_ent_files = "tar -zcvf ../FMP-Enterprise-SDK.tar.gz bin"
+                        utils.silentCmdWithStatus(tar_fmp_ent_files)
+                    }
+                    dir("${env.WORKSPACE}/trellix_osx_sign/codesign")
+                    {
+                        utils.silentCmdWithStatus("mv ${env.WORKSPACE}/FMPExtensions/Enterprise/build/CMake/FMP-Enterprise-SDK.tar.gz .")
+                        signing(
+                            type: 'mac_osx_bin_sign',
+                            configuration: 'CURRENT',
+                            customCert: 'fireeye',
+                            files: ["FMP-Enterprise-SDK.tar.gz"],
+                        )
+                       println "copying back signed FMP.tar.gz"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/codesign/FMP-Enterprise-SDK.tar.gz ${env.WORKSPACE}/FMPExtensions/Enterprise/build/CMake/FMP-Enterprise-SDK.tar.gz")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+                    dir("${env.WORKSPACE}/FMPExtensions/Enterprise/build/CMake/product_Release/")
+                    {
+                        utils.silentCmdWithStatus("tar -zxvf ../FMP-Enterprise-SDK.tar.gz")
+                    }
+                    // -----------------------------------------------------------------------------
+
+                    // Stage 4 - FMPEnterprise stage 2
+                    //utils.silentCmdWithStatus(buildCommand_4)
+                    buildKPIs([
+                            buildCommand : buildCommand_4,
+                            enableCoverity : false,
+                            enableBullseye : false,
+                            buildLog : compileLog4
+                        ],
+                        preBuildClosure
+                        )
+
+                    // Stage 5 - FMP stage 3
+                    //utils.silentCmdWithStatus(buildCommand_5)
+                    buildKPIs([
+                            buildCommand : buildCommand_5,
+                            enableCoverity : false,
+                            enableBullseye : false,
+                            buildLog : compileLog5
+                        ],
+                        preBuildClosure
+                        )
+
+                    // Stage 6 - Sign SDKs
+                    dir("${env.WORKSPACE}/trellix_osx_sign/codesign")
+                    {
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/output/FMP/*.tar.gz .")
+                         signing(
+
+                            type: 'mac_osx_bin_sign',
+
+                            configuration: 'CURRENT',
+
+                            customCert: 'fireeye',
+
+                            files: ["built.tar.gz","ESP_PLATFORM-SDK.tar.gz","ESP_PLATFORM_built.tar.gz","FMP-INT-SDK.tar.gz","FMP-SDK.tar.gz"],
+
+                        )
+                        println "copying back signed tars"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/codesign/** ${env.WORKSPACE}/output/FMP/")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+                    // Extra Stage - As Signing seems to remove any internal .tar.gz files, it is deleting our FMP-Enterprise-SDK.tar.gz from inside built.tar.gz's bin folder.
+                    utils.silentCmdWithStatus(buildCommand_6)
+                    
+                    // dir("${env.WORKSPACE}/output/FMP/")
+                    // {
+                    //     utils.silentCmdWithStatus("mkdir 'tmp'")
+                    //     utils.silentCmdWithStatus("ls -lrta")
+                    //     utils.silentCmdWithStatus("tar -zxvf built.tar.gz -C tmp/")
+                    //     utils.silentCmdWithStatus("rm -rf built.tar.gz")
+                    //     utils.silentCmdWithStatus("cp -rvf  FMP-Enterprise-SDK.tar.gz tmp/bin/ ")
+                    // }
+
+                    // dir("${env.WORKSPACE}/output/FMP/tmp")
+                    // {
+                    //     utils.silentCmdWithStatus("ls -lrta bin")
+                    //     utils.silentCmdWithStatus("tar -zcvf ../built.tar.gz *")
+                    // }
+                    // dir("${env.WORKSPACE}/output/FMP/")
+                    // {
+                    //     utils.silentCmdWithStatus("rm -rf tmp")
+                    // }
+                    println "Stashing output files for upload.....!!!"
+                    buildProfile.stashForUpload([includes:"output/FMP/**"])
+                }
+                catch(err)
+                {
+                    error "buildKPI for build command did not complete. Error: " + err
+                }
+            }
+
+            dir("${env.WORKSPACE}")
+            {
+                utils.silentCmdWithStatus("rm CommonUtils/3rd-party/McAfee/mac/cmasdk/lib/shipped/libppupdaterstub.dylib")
+                utils.silentCmdWithStatus("rm CommonUtils/3rd-party/McAfee/mac/cmasdk/lib/shipped/libppupdaterstub.5.dylib")
+            }
+        }
+
+        if(env.ORBIT_JOB_TYPE == "Build")
+        {
+            println "INFO: Skipping prepackage() as it is a build job."
+        }
+        else if(env.ORBIT_JOB_TYPE == "Default")
+        {
+            println "INFO:2 We are working for HF flow."
+            if (PackageType == "Build HF")
+            {
+                println "INFO:2 We are in Build HF flow."
+            }
+            else
+            {
+                println "INFO:2 We are in Package HF flow."
+            }
+        }
+        else
+        {
+            if (PackageType == "Staple Package")
+            {
+                println "INFO: Skipping Prepackage as this is a Staple Package job"
+            }
+            else
+            {
+                prepackage()
+                {
+                    println "INFO: Entered prepackage()."
+                    //sleep(600000)
+                    commonConfigObject = load "${env.WORKSPACE}/Build/mac/orbit/commonConfig.groovy"
+                    if(!commonConfigObject)
+                    {
+                        error "commonConfig groovy script is not found"
+                    }
+                    else
+                    {	
+                        // MA Signing
+                        if(params.ENABLE_MA_SIGNING)
+                        {
+                            println "INFO: MA signing in progress"
+                            commonConfigObject.SignMaXml("output/FMP/built.tar.gz")
+                            dir ("${env.WORKSPACE}/output/FMP/")
+                            {
+                                println "stash MA signed file for upload"
+                                //buildProfile.stashForUpload([includes:"built.tar.gz", target: "Build"])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if(env.ORBIT_JOB_TYPE == "Build")
+        {
+            println "INFO: Skipping packaging() as it is a build job."
+        }
+        else if(env.ORBIT_JOB_TYPE == "Default")
+        {
+            println "INFO:3 We are working for HF flow."
+            if (PackageType == "Build HF")
+            {
+                println "INFO:3 We are in Build HF flow."
+            }
+            else
+            {
+                println "INFO:3 We are in Package HF flow."
+            }
+        }
+        else
+        {
+            if (PackageType == "Staple Package")
+            {
+                println "INFO: Skipping Packaging as this is a Staple Package job"
+                stage("Staple_Package")
+                {
+                    println "INFO: Entered Staple_Package()"
+                    String buildOverride = params.FMP_BUILD_OVERRIDE
+                    println "buildOverride:: "+buildOverride
+                    dir ("${env.WORKSPACE}")
+                    {
+                        utils.silentCmdWithStatus("mkdir -p Staple_Package")
+                    }
+                    println "Downloading FMP build artifacts for the staple package. BuildNo: " + params.FMP_BUILD_OVERRIDE
+                    buildProfile.addArtifactory([
+                        files : ["FMP.pkg"],
+                        //root : "FMP-ENTR-local/FMP-Entr_10.7.10/b532.2/notarizedFiles-b11086/",
+                        root : params.FMP_Artifactory_Link,
+                        target : "${env.WORKSPACE}/Staple_Package/",
+                    ])
+                    println "successfully downloaded artifacts "
+                    
+                    dir ("${env.WORKSPACE}/Staple_Package")
+                    {
+                        utils.silentCmdWithStatus("ls -lrta ${env.WORKSPACE}/Staple_Package")
+                        println "start tarring FMP.pkg"
+                        utils.silentCmdWithStatus("sudo tar -zcvf ${staplepkgname}.pkg.tar.gz FMP.pkg")
+                        println "completed tarring"
+                        println "Stashing .tar.gz file"
+                        buildProfile.stashForUpload([includes: "${staplepkgname}.pkg.tar.gz", target: "Package/"])
+                    }
+
+                }
+            }
+            else
+            {
+                packaging()
+                {
+                    buildProfile.addArtifactory([
+                        files : ["TrellixSystemExtensions.app.zip"],
+                        root : params.FMP_Artifactory_Link,
+                        //root : "FMP-ENTR-local/FMP-Entr_10.7.8/b76/notarizedFiles-b4625/",
+                        target : "${env.workspace}/output/FMP"
+                    ])
+                    println "INFO: Entered packaging()."
+                    String packageCommand_stage_1 = "bash ${env.WORKSPACE}/FMP/build/createPkg.sh " +  env.WORKSPACE + " " + env.ORBIT_BUILD_NUMBER_ONLY  + " " + env.ORBIT_PACKAGE_NUMBER + " " +"1"
+                    String packageCommand_stage_2 = "bash ${env.WORKSPACE}/FMP/build/createPkg.sh " +  env.WORKSPACE + " " + env.ORBIT_BUILD_NUMBER_ONLY  + " " + env.ORBIT_PACKAGE_NUMBER + " " +"2"
+                    println "Package command: " + packageCommand_stage_1
+                    try
+                    {
+                        utils.silentCmdWithStatus(packageCommand_stage_1)
+                    }
+                    catch(err)
+                    {
+                        error "buildKPI for ${packageCommand_stage_1} did not complete. Error: " + err
+                    }
+                    dir ("${env.WORKSPACE}/output/installPath/usr/local/McAfee/fmp/lib64")
+                    {
+                        println "Signing Third Parties..."
+                        utils.silentCmdWithStatus("ls -lash")
+                    }
+                    dir("${env.WORKSPACE}/trellix_osx_sign/codesign")
+                    {
+                        utils.silentCmdWithStatus("mv ${env.WORKSPACE}/output/installPath/usr/local/McAfee/fmp/lib64/sign_thirdparty.tar.gz .")
+signing(
+
+                            type: 'mac_osx_bin_sign',
+
+                            configuration: 'CURRENT',
+
+                            customCert: 'fireeye',
+
+                            files: ["sign_thirdparty.tar.gz"],
+
+                        )                        println "copying back signed sign_thirdparty.tar.gz"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/codesign/sign_thirdparty.tar.gz ${env.WORKSPACE}/output/installPath/usr/local/McAfee/fmp/lib64")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+
+                    println "Package command: " + packageCommand_stage_2
+                    try
+                    {
+                        utils.silentCmdWithStatus(packageCommand_stage_2)
+                    }
+                    catch(err)
+                    {
+                        error "buildKPI for ${packageCommand_stage_2} did not complete. Error: " + err
+                    }
+                    dir ("${env.WORKSPACE}/output/FMP")
+                    {
+                        println "INFO: Signing FMP.pkg ."
+                        utils.silentCmdWithStatus("ls -lash ${env.WORKSPACE}/output/FMP")
+                    }
+
+                    dir("${env.WORKSPACE}/trellix_osx_sign/codesign")
+                    {
+                        utils.silentCmdWithStatus("mv ${env.WORKSPACE}/output/FMP/FMP.pkg .")
+  signing(
+
+                            type: 'mac_osx_pkg_sign',
+
+                            configuration: 'CURRENT',
+
+                            customCert: 'fireeye',
+
+                            files: ["FMP.pkg"],
+
+                        )                        println "copying back signed FMP.pkg"
+                        utils.silentCmdWithStatus("cp -rvf ${env.WORKSPACE}/trellix_osx_sign/codesign/FMP.pkg ${env.WORKSPACE}/output/FMP/")
+                        utils.silentCmdWithStatus("rm -rf *")
+                    }
+                    dir ("${env.WORKSPACE}/output/FMP")
+                    {
+                        // FMP-${VERSION_NO}-$2.pkg.tar.gz
+                        String tar_FMP_pkg = "tar -zcvf FMP-" + env.BUILDVERSION + "-" + env.ORBIT_BUILD_NUMBER_ONLY + ".pkg.tar.gz FMP.pkg"
+                        utils.silentCmdWithStatus(tar_FMP_pkg)
+                        buildProfile.stashForUpload([includes:"*.pkg*", target: "Package"])
+                        println "INFO: Entered packaging()-FFFF33."
+                    }
+                }
+                dir("${env.WORKSPACE}")
+                {
+                    utils.silentCmdWithStatus("rm CommonUtils/3rd-party/McAfee/mac/cmasdk/lib/shipped/libppupdaterstub.dylib")
+                    utils.silentCmdWithStatus("rm CommonUtils/3rd-party/McAfee/mac/cmasdk/lib/shipped/libppupdaterstub.5.dylib")
+                }
+            }
+        }
+
+        delivery() {
+            println "INFO: Entered delivery()."
+            
+            println 'Upload for artifactory'
+            buildProfile.uploadToArtifactory()
+            /*if(env.ORBIT_JOB_TYPE == "Build"){
+                dir("${env.workspace}/output/FMP/"){
+                    signing.notarizeFiles([
+                        files           : "TrellixSystemExtensions.app.zip",
+                        mailDL          :  params.devMailId
+                        ])
+                }
+            }*/
+            buildProfile.publishBuildInfo()
+        }
+    }
+    }
+    def CheckOutTestRepo() {
+    dir("testRepoCheckout"){
+     buildProfile.addGIT([
+                project   : "/trellix-utilities/daggarwa-test",
+                instance  : "trellix",
+                branch    : "master"
+            ])   
+    }
+}
+  

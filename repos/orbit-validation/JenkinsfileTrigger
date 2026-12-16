@@ -1,0 +1,103 @@
+//RSD Sensors  
+
+    /* *************************************************************************************************
+    RSD Sensors
+    Job Type: Default
+    *************************************************************************************************
+    */
+
+    // Create an Orbit build object [Mandatory]
+    buildProfile = new org.mcafee.orbitbuild()
+    env.ORBIT_TEST_JOB = true   //should be false so remove it.
+    env.DEBUGLEVEL = '4'
+    env.ORBIT_TEST_JOB = true 
+    env.ORBIT_JOB_TYPE=="BuildAndPackage"
+def gitProjRepo = "/newco/cwpagent"
+def lfsProjRepo = "cwpagent"
+	env.KeepFailedNode = true
+
+    // Create Job properties. See examples: https://jenkins.io/doc/book/pipeline/syntax/
+properties(
+[
+    // Parameters block - Handles the user defined parameters in the Jenkins UI.
+        parameters([
+            string(
+            defaultValue: "1.0.0", 
+            description: "Build Version", 
+            name: "buildVersion"
+            ),
+            string(
+            defaultValue: "rsdorbitsensor",
+            description: "Git Branch",
+            name:	"gitBranch"
+            ),
+		string(
+            defaultValue: "mlos3_latest",
+            description: "Git Branch",
+            name:	"nodelabel"
+            ),
+            booleanParam(
+            defaultValue: false, 
+            description: 'Run Coverity', 
+            name: "runCoverity"
+            ),
+            booleanParam(
+            defaultValue : false, 
+            description : "Run Bullseye",
+            name : 'runBullseye'
+            ),
+            choice(
+            choices :['release','debug'], 
+            decription :"Confugration type",
+            name :"configType"
+            ),
+           choice(
+                choices: ["Build","Package"].join("\n"),
+                description: "Package - Package (or re-package) an existing build.Build - Build from source but do not package.",
+                name: "ORBIT_JOB_TYPE"
+                ),
+			string(
+				defaultValue	: "", 
+				description	: "Build to package value", 
+				name		: "BUILD_TO_PACKAGE"
+				)
+        ])
+    ])
+env.BUILDVERSION = "1.0.0"
+println "Setting env.ORBIT_JOB_TYPE as: ${env.ORBIT_JOB_TYPE}"
+
+List buildNumber = params.BUILD_TO_PACKAGE.split(",")
+println "Build Number: "+buildNumber[0]
+
+if (env.ORBIT_JOB_TYPE == "Package") {
+   // assert !utils.isNullOrEmptyString(params.BUILD_TO_PACKAGE): "ERROR: Please provide the build number that needs to be repackaged"
+    env.buildToPackage = buildNumber[0]
+    log.info("Re-packaging the build: ${env.buildToPackage}")
+}
+buildnode(params.nodelabel) {
+
+    prebuild() {
+	    	
+	   def returns= orbit.triggerBuild(
+            "Validation-Test",
+            "Orbit-3-5-0",
+            "Test-Job-curl"
+        )
+        log.info("anurag"+returns)    
+    }
+    compile(){
+       	log.info("compile")
+    }
+    prepackage(){
+        log.info("prepackage")
+      
+    }
+    packaging(){
+        log.info("packaging")
+    }
+
+    delivery(){
+        log.info("delivery")
+    }
+
+}

@@ -1,0 +1,42 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "gitlfs-bypass"
+env.DEBUGLEVEL = 4
+
+properties([
+    parameters([
+        string(
+            defaultValue: "mlos3_latest",
+            description: "Build Node Label",
+            name: "buildNodeLabel"
+        ),
+    ])
+])
+
+node(params.buildNodeLabel) {
+    prebuild {
+        buildProfile.addGIT([
+            instance: "trellix",
+            project: "trellix-utilities/daggarwa-test",
+            branch: " gitlfs-without-gitattributes",
+            extensions:  [
+                                [$class: 'CloneOption', timeout: 2000],
+                             
+                                [
+                                    $class: 'SubmoduleOption',
+                                    disableSubmodules: false,
+                                    parentCredentials: true,
+                                    recursiveSubmodules: true,
+                                    trackingSubmodules: false
+                                ]
+                            ]
+        ])
+        if (isUnix()) {
+            sh 'ls -lh'
+        } else {
+            bat 'dir'
+        }
+    }
+    delivery {
+        println 'This step is required to complete the build in radar'
+    }
+}

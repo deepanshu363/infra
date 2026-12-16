@@ -1,0 +1,42 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '10.7.0'
+env.DEBUGLEVEL = '4'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/AV_SCAN_WORKER'
+
+properties([
+  parameters([
+    string(
+      defaultValue: '407794059065.dkr.ecr.us-west-2.amazonaws.com',
+      description: 'The docker repository.',
+      name: 'dockerRepository'
+    ),
+  ])
+])
+
+buildnode('orbit_image_builder') {
+    prebuild {
+        utils.checkoutBuildSHA("src")
+    }
+    
+    compile {
+        withCredentials([
+        usernamePassword(
+            credentialsId: 'aws_credentials',
+            passwordVariable: "AWS_SECRET_ACCESS_KEY",
+            usernameVariable: "AWS_ACCESS_KEY_ID"
+        ),
+        ]) {
+            dir("src/av-scan") {
+                sh "aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin ${params.dockerRepository}"
+                orbitDocker([
+                    project: 'av-scan-worker',
+                    distribution: 'worker',
+                    image_tag: "${env.BUILDVERSION}.${env.ORBIT_BUILD_NUMBER}",
+                    dockerRegistries: ["${params.dockerRepository}/av-scan-worker:<IMAGE_TAG>"],
+                    useDefaultRepo: false
+
+                ])
+            }
+        }
+    }
+}

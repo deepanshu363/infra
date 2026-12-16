@@ -1,0 +1,15 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 0
+
+node('w2k16_latest') {
+    prebuild {
+        println 'Prebuild.'
+    }
+    compile {
+        println "Compile."
+    }
+    delivery {
+        println 'Delivery.'
+    }
+}

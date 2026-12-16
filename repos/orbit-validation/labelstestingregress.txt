@@ -1,0 +1,73 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+def cloudLabelsList = []
+Jenkins.getInstance().getLabels().each { label ->
+    if (label.getClouds()) {
+        cloudLabelsList.push(label.name)
+    }
+}
+for (cloudLabels in cloudLabelsList){
+
+buildnode(cloudLabels) {
+    println "Webhook Payload: "+env.payload    
+    prebuild() {
+        println "INFO: Testing from inside of prebuild()."
+
+        buildProfile.addGIT([
+                project : "/mmishra/Test.git",
+                branch : "master",
+                server : "ssh://git@github-lvs.corpzone.internalzone.com"
+        ])
+
+    }
+
+    compile() {
+        // Compile source code and generate required artifacts
+        global()
+        println "INFO: Testing from inside of compile()."
+        println "Test build for uploading console text to artifactory"
+        String fileData = readFile(file: "test.log")
+        println "Content of test.log: "+fileData
+        writeFile(file: "testFile.txt", text: "${fileData}")
+
+    }
+
+    packaging() {
+        // Package artifacts for consumption or release
+        println "INFO: Testing from inside of packaging()."
+
+    }
+
+    delivery() {
+        // Archive and upload artifacts into Artifactory
+        println "INFO: Testing from inside of delivery()."
+        //buildProfile.stashForUpload([includes: '*.log, testFile.txt'])
+        //buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+
+    }
+}
+}

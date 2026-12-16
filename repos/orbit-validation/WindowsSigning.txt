@@ -1,0 +1,397 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = ["w10-echelon-orbit",
+"w10-latest-orbit",
+"w10-orbit",
+"w2k12-latest-orbit",
+"w2k16-bfa-orbit",
+"w2k16-dlp-orbit",
+"w2k16-ELVHLKSIGN-orbit",
+"w2k16-ens-orbit",
+"w2k16-latest-orbit",
+"w2k16-orbit",
+"w2k8-gs-orbit",
+"w2k8-latest-orbit",
+"w2k8-mar-orbit",
+"w2k8-movemp-orbit",
+"w2k8-orbit"
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	buildProfile.addArtifactory([
+			files : ["test.exe"],
+			root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+		])
+buildProfile.addArtifactory([
+			files : ["ma_msgbus_auth.xml "],
+			root : "isecg-test-appbuild-local/sign_testfiles/masign/",			
+		])
+
+  def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+    def downloadSpecHLK = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/hlksign/mfeelam_ARMx64_1.0.0.918.hlkx",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecHLK, buildInfo)
+    def downloadSpecXML = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/xmlsign/McAfee_Cloud_Redirect_GovCloud_Prod.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecXML, buildInfo)
+    def downloadSpecZIP = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/epoExtSigning/testfile1.zip",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecZIP, buildInfo)
+
+ signing.MASigning([
+    files: ["ma_msgbus_auth.xml"]
+])
+		
+		
+  signing.SignLssMcAfeeSHA2([
+     files: ["test.exe"]
+ ])
+  signing.dualSigning([
+     filesToSign:["test.exe"]
+ ])
+ signing.dualSigning([
+     filesToSign:["test.exe"],
+     pageHash:true
+ ])
+ signing.dualSigning([
+     filesToSign:["test.exe"],
+     crossSign: true
+ ])
+  signing.dualSigning([
+     filesToSign:["test.exe"],
+     crossSign: true,
+     pageHash:true
+ ])
+ signing.digitalSignSHA256([
+     files: ["test.exe"],
+    
+ ])
+  signing.digitalSignSHA256([
+     files: ["test.exe"],
+     crossSign: true,
+    
+ ])
+  signing.digitalSignSHA256([
+     files: ["test.exe"],
+     
+     pageHash:true
+ ])
+   signing.digitalSignSHA256([
+     files: ["test.exe"],
+     crossSign: true,
+     pageHash:true
+ ])
+    /*
+APK SIGNING
+    */
+    bat 'copy SecureAssist-release-unsigned.apk apk_CURRENT_1.apk'
+    bat 'copy SecureAssist-release-unsigned.apk apk_CURRENT_2.apk'
+    signing.apkSign([files: ["apk_CURRENT_1.apk", "apk_CURRENT_2.apk"]])
+    archive 'apk_CURRENT_1.apk'
+    archive 'apk_CURRENT_2.apk'
+    bat 'copy SecureAssist-release-unsigned.apk apk_NEXT_1.apk'
+    bat 'copy SecureAssist-release-unsigned.apk apk_NEXT_2.apk'
+    signing.apkSign([files: ["apk_NEXT_1.apk", "apk_NEXT_2.apk"], certConfig: "NEXT"])
+    archive 'apk_NEXT_1.apk'
+    archive 'apk_NEXT_2.apk'
+    bat 'copy SecureAssist-release-unsigned.apk apk_PREVIOUS_1.apk'
+    bat 'copy SecureAssist-release-unsigned.apk apk_PREVIOUS_2.apk'
+    signing.apkSign([files: ["apk_PREVIOUS_1.apk", "apk_PREVIOUS_2.apk"], certConfig: "PREVIOUS"])
+    archive 'apk_PREVIOUS_1.apk'
+    archive 'apk_PREVIOUS_2.apk'
+
+    /*
+    XML SIGNING
+    */    
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_CURRENT_2.xml'
+    signing.XMLSign([files: ["xml_CURRENT_1.xml", "xml_CURRENT_2.xml"]])
+    archive 'xml_CURRENT_1.xml'
+    archive 'xml_CURRENT_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_NEXT_2.xml'
+    signing.XMLSign([files: ["xml_NEXT_1.xml", "xml_NEXT_2.xml"], certConfig: "NEXT"])
+    archive 'xml_NEXT_1.xml'
+    archive 'xml_NEXT_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_PREVIOUS_2.xml'
+    signing.XMLSign([files: ["xml_PREVIOUS_1.xml", "xml_PREVIOUS_2.xml"], certConfig: "NEXT"])
+    archive 'xml_PREVIOUS_1.xml'
+    archive 'xml_PREVIOUS_2.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_1.xml'
+    bat 'copy McAfee_Cloud_Redirect_GovCloud_Prod.xml xml_TEST_2.xml'
+    signing.XMLSign([files: ["xml_TEST_1.xml", "xml_TEST_2.xml"], certConfig: "TEST"])
+    archive 'xml_TEST_1.xml'
+    archive 'xml_TEST_2.xml'
+
+    /*
+    HLK SIGNING
+    */
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_CURRENT_2.hlkx'
+    signing.HLKSign([files: ["hlk_CURRENT_1.hlkx", "hlk_CURRENT_2.hlkx"]])
+    archive 'hlk_CURRENT_1.hlkx'
+    archive 'hlk_CURRENT_2.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_NEXT_2.hlkx'
+    signing.HLKSign([files: ["hlk_NEXT_1.hlkx", "hlk_NEXT_2.hlkx"], certConfig: "NEXT"])
+    archive 'hlk_NEXT_1.hlkx'
+    archive 'hlk_NEXT_2.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_1.hlkx'
+    bat 'copy mfeelam_ARMx64_1.0.0.918.hlkx hlk_PREVIOUS_2.hlkx'
+    signing.HLKSign([files: ["hlk_PREVIOUS_1.hlkx", "hlk_PREVIOUS_2.hlkx"], certConfig: "PREVIOUS"])
+    archive 'hlk_PREVIOUS_1.hlkx'
+    archive 'hlk_PREVIOUS_2.hlkx'
+
+    /*
+    JARSIGN256
+    */
+    bat 'copy testfile1.zip jarsigner_CURRENT_1.zip'
+    bat 'copy testfile1.zip jarsigner_CURRENT_2.zip'
+    signing.jarSign256([files: ["jarsigner_CURRENT_1.zip", "jarsigner_CURRENT_2.zip"]])
+    archive 'jarsigner_CURRENT_1.zip'
+    archive 'jarsigner_CURRENT_2.zip'
+    bat 'copy testfile1.zip jarsigner_NEXT_1.zip'
+    bat 'copy testfile1.zip jarsigner_NEXT_2.zip'
+    signing.jarSign256([files: ["jarsigner_NEXT_1.zip", "jarsigner_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'jarsigner_NEXT_1.zip'
+    archive 'jarsigner_NEXT_2.zip'
+    bat 'copy testfile1.zip jarsigner_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip jarsigner_PREVIOUS_2.zip'
+    signing.jarSign256([files: ["jarsigner_PREVIOUS_1.zip", "jarsigner_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'jarsigner_PREVIOUS_1.zip'
+    archive 'jarsigner_PREVIOUS_2.zip'
+    /*
+    JARSIGN256
+    */
+    bat 'copy testfile1.zip ev_CURRENT_1.zip'
+    bat 'copy testfile1.zip ev_CURRENT_2.zip'
+    signing.EVSign([files: ["ev_CURRENT_1.zip", "ev_CURRENT_2.zip"]])
+    archive 'ev_CURRENT_1.zip'
+    archive 'ev_CURRENT_2.zip'
+    bat 'copy testfile1.zip ev_NEXT_1.zip'
+    bat 'copy testfile1.zip ev_NEXT_2.zip'
+    signing.EVSign([files: ["ev_NEXT_1.zip", "ev_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'ev_NEXT_1.zip'
+    archive 'ev_NEXT_2.zip'
+    bat 'copy testfile1.zip ev_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip ev_PREVIOUS_2.zip'
+    signing.EVSign([files: ["ev_PREVIOUS_1.zip", "ev_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'ev_PREVIOUS_1.zip'
+    archive 'ev_PREVIOUS_2.zip'
+    /*
+    SIA EXTENTION SIGNING
+    */
+    bat 'copy testfile1.zip sia_CURRENT_1.zip'
+    bat 'copy testfile1.zip sia_CURRENT_2.zip'
+    signing.SIAExtSign([files: ["sia_CURRENT_1.zip", "sia_CURRENT_2.zip"]])
+    archive 'sia_CURRENT_1.zip'
+    archive 'sia_CURRENT_2.zip'
+    bat 'copy testfile1.zip sia_NEXT_1.zip'
+    bat 'copy testfile1.zip sia_NEXT_2.zip'
+    signing.SIAExtSign([files: ["sia_NEXT_1.zip", "sia_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'sia_NEXT_1.zip'
+    archive 'sia_NEXT_2.zip'
+    bat 'copy testfile1.zip sia_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip sia_PREVIOUS_2.zip'
+    signing.SIAExtSign([files: ["sia_PREVIOUS_1.zip", "sia_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'sia_PREVIOUS_1.zip'
+    archive 'sia_PREVIOUS_2.zip'
+
+    /*
+    EPO EXTENTION
+    */
+    bat 'copy testfile1.zip epoext_CURRENT_1.zip'
+    bat 'copy testfile1.zip epoext_CURRENT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_CURRENT_1.zip", "epoext_CURRENT_2.zip"]])
+    archive 'epoext_CURRENT_1.zip'
+    archive 'epoext_CURRENT_2.zip'
+    bat 'copy testfile1.zip epoext_NEXT_1.zip'
+    bat 'copy testfile1.zip epoext_NEXT_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_NEXT_1.zip", "epoext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epoext_NEXT_1.zip'
+    archive 'epoext_NEXT_2.zip'
+    bat 'copy testfile1.zip epoext_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip epoext_PREVIOUS_2.zip'
+    signing.ePoExtSignAFile([files: ["epoext_PREVIOUS_1.zip", "epoext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epoext_PREVIOUS_1.zip'
+    archive 'epoext_PREVIOUS_2.zip'
+    /*
+    FIPS EXTENTION
+    */
+    bat 'copy testfile1.zip fipsext_OLD_1.zip'
+    signing.epoFipsExtSignAFile("fipsext_OLD_1.zip")
+    archive 'fipsext_OLD_1.zip'
+    bat 'copy testfile1.zip fipsext_CURRENT_1.zip'
+    bat 'copy testfile1.zip fipsext_CURRENT_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_CURRENT_1.zip", "fipsext_CURRENT_2.zip"]])
+    archive 'fipsext_CURRENT_1.zip'
+    archive 'fipsext_CURRENT_2.zip'
+    bat 'copy testfile1.zip fipsext_NEXT_1.zip'
+    bat 'copy testfile1.zip fipsext_NEXT_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_NEXT_1.zip", "fipsext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'fipsext_NEXT_1.zip'
+    archive 'fipsext_NEXT_2.zip'
+    bat 'copy testfile1.zip fipsext_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip fipsext_PREVIOUS_2.zip'
+    signing.epoFipsExtSignAFile([files: ["fipsext_PREVIOUS_1.zip", "fipsext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'fipsext_PREVIOUS_1.zip'
+    archive 'fipsext_PREVIOUS_2.zip'
+    /*
+    EPO FIPS SIG EXTENTION
+    */
+    bat 'copy testfile1.zip epofipssigext_CURRENT_1.zip'
+    bat 'copy testfile1.zip epofipssigext_CURRENT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_CURRENT_1.zip", "epofipssigext_CURRENT_2.zip"]])
+    archive 'epofipssigext_CURRENT_1.zip'
+    archive 'epofipssigext_CURRENT_2.zip'
+    bat 'copy testfile1.zip epofipssigext_NEXT_1.zip'
+    bat 'copy testfile1.zip epofipssigext_NEXT_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_NEXT_1.zip", "epofipssigext_NEXT_2.zip"], certConfig: "NEXT"])
+    archive 'epofipssigext_NEXT_1.zip'
+    archive 'epofipssigext_NEXT_2.zip'
+    bat 'copy testfile1.zip epofipssigext_PREVIOUS_1.zip'
+    bat 'copy testfile1.zip epofipssigext_PREVIOUS_2.zip'
+    signing.ePOFipsSigExtSignAFile([files: ["epofipssigext_PREVIOUS_1.zip", "epofipssigext_PREVIOUS_2.zip"], certConfig: "PREVIOUS"])
+    archive 'epofipssigext_PREVIOUS_1.zip'
+    archive 'epofipssigext_PREVIOUS_2.zip'
+
+        /*
+        PPL Signing
+    */
+
+    bat 'copy test.exe PPL_STANDARD_1.exe'
+    bat 'copy test.exe PPL_STANDARD_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_STANDARD_1.exe", "PPL_STANDARD_2.exe"],
+        ])
+    archive 'PPL_STANDARD_1.exe'
+    archive 'PPL_STANDARD_2.exe'
+
+    bat 'copy test.exe PPL_PH_1.exe'
+    bat 'copy test.exe PPL_PH_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_PH_1.exe", "PPL_PH_2.exe"],
+        ])
+    archive 'PPL_PH_1.exe'
+    archive 'PPL_PH_2.exe'
+
+
+    bat 'copy test.exe PPL_NEXT_1.exe'
+    bat 'copy test.exe PPL_NEXT_2.exe'
+    signing.PPLSigning([
+        files: ["PPL_NEXT_1.exe", "PPL_NEXT_2.exe"],
+        ])
+    archive 'PPL_NEXT_1.exe'
+    archive 'PPL_NEXT_2.exe'
+    
+       /*
+     Digital sign
+       */
+    bat  'copy test.exe platform_ph_1.exe'
+    bat 'copy test.exe platform_ph_2.exe'
+    signing.digitalSignSHA256([
+        files: ["platform_ph_1.exe", "platform_ph_2.exe"],
+        crossSign: false,
+        pageHash: true,
+        certConfig: "TEST"
+        ])
+    archive 'platform_ph_1.exe'
+    archive 'platform_ph_2.exe'
+    
+
+    bat 'copy test.exe platform_cs_1.exe'
+    bat 'copy test.exe platform_cs_2.exe'
+    signing.digitalSignSHA256([
+        files: ["platform_cs_1.exe", "platform_cs_2.exe"],
+        crossSign: true,
+        pageHash: false
+        ])
+    archive 'platform_cs_1.exe'
+    archive 'platform_cs_2.exe'
+    
+
+    bat 'copy test.exe platform_csph_1.exe'
+    bat 'copy test.exe platform_csph_2.exe'
+    signing.digitalSignSHA256([
+        files: ["platform_csph_1.exe", "platform_csph_2.exe"],
+        crossSign: true,
+        pageHash: true
+        ])
+    archive 'platform_csph_1.exe'
+    archive 'platform_csph_2.exe'
+       
+
+    bat 'copy test.exe platform_plain_1_PREVIOUS.exe'
+    bat 'copy test.exe platform_plain_2_PREVIOUS.exe'
+    signing.digitalSignSHA256([
+        files: ["platform_plain_1_PREVIOUS.exe", "platform_plain_2_PREVIOUS.exe"],
+        crossSign: false,
+        pageHash: false,
+        certConfig: "PREVIOUS"
+        ])
+    archive 'platform_plain_1_PREVIOUS.exe'
+    archive 'platform_plain_2_PREVIOUS.exe'
+
+            println "###################################"
+        }    
+       
+    }
+}

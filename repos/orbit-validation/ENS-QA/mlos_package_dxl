@@ -1,0 +1,945 @@
+#!Groovy
+/*
+  DXL Messaging  Windows package build script
+*/
+// Create an Orbit build object [Mandatory]
+buildProfile = new org.mcafee.orbitbuild()
+env.ORBIT_TEST_JOB = true //should be false so remove it.
+env.DEBUGLEVEL = '4'
+properties([parameters(
+        [
+                choice(
+                        choices: ['6.0.4','6.0.3', '6.0.0'].join("\n"),
+                        description: 'Build Version',
+                        name: 'buildVersion'
+                ),
+                string(
+                        defaultValue: "",
+                        description: "Git Branch",
+                        name: "gitBranch"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "Parent Job Build No",
+                        name: "ParentJobBuildNo"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "Parent Job Package No",
+                        name: "ParentJobPackageNo"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "Build to consume for packaging",
+                        name: "DXL_Build_to_consume"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "EPO Version",
+                        name: "EPOVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "EPO Build",
+                        name: "EPOBLD"
+                ),
+                choice(
+                        choices: ['6.0.4','6.0.3'].join("\n"),
+                        description: "DXLTOOLS Version",
+                        name: "DXLTOOLSVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "DXLTOOLS Build",
+                        name: "DXLTOOLSBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MATOOLS Version",
+                        name: "MATOOLSVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MATOOLS Build",
+                        name: "MATOOLSBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "BOOST Version",
+                        name: "BOOSTVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "BOOST Build",
+                        name: "BOOSTBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "CLOUDLINK Version",
+                        name: "CLOUDLINKVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "CLOUDLINK Build",
+                        name: "CLOUDLINKBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "VSCORE Version",
+                        name: "VSCOREVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "VSCORE Build",
+                        name: "VSCOREBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "VSCORE PACKAGE",
+                        name: "VSCOREPKG"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MA Release Type",
+                        name: "MA_RELTYPE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MA Version",
+                        name: "MAVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MA Build",
+                        name: "MABLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MA PACKAGE",
+                        name: "MAPKG"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MAMLOS Release Type",
+                        name: "MAMLOS_RELTYPE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MAMLOS Version",
+                        name: "MAMLOSVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MAMLOS Build",
+                        name: "MAMLOSBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MAMLOS PACKAGE",
+                        name: "MAMLOSPKG"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MCTRAY Version",
+                        name: "MCTRAYVER"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MCTRAY Build",
+                        name: "MCTRAYBLD"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MCTRAY PACKAGE",
+                        name: "MCTRAYPKG"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "EPO Override",
+                        name: "EPOOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MATOOLS Override",
+                        name: "MATOOLSOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "BOOST Override",
+                        name: "BOOSTOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "CLOUDLINK Override",
+                        name: "CLOUDLINKOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "VSCORE Override",
+                        name: "VSCOREOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MA Override",
+                        name: "MAOVERRIDE"
+                ),
+                string(
+                        defaultValue: "",
+                        description: "MCTRAY Override",
+                        name: "MCTRAYOVERRIDE"
+                ),
+                choice(
+                        choices: ['RELEASE', 'DEBUG', 'ALL'].join("\n"),
+                        description: 'Configuration ?',
+                        name: 'configType'
+                ),
+                choice(
+                        choices: ['BRANCH', 'MAIN', 'HOTFIX'].join("\n"),
+                        description: 'Release Type ?',
+                        name: 'releaseType'
+                ),
+                string(
+                        defaultValue: 'w2k12-wix39-orbit',
+                        description: 'Orbit Windows Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '',
+                        description: 'Orbit GUID',
+                        name: 'orbitGUID'
+                )
+        ])
+])
+
+// Create Job properties.
+env.BUILDVERSION = params.buildVersion
+
+buildnode(params.buildNodeLabel, [lfsRepo: 'dxl-git-lfs-local']) {
+
+    log.info("Workspace DIR : ${env.workspace}")
+
+    prebuild() {
+        log.info("INFO:start prebuild")
+        log.info("Packaging Started....")
+        package_windows()
+        log.info("Packaging Completed....")
+        log.info("INFO:end prebuild")
+    }
+    compile() {
+        log.info("INFO:start compile")
+        log.info("INFO:end compile")
+    }
+    buildProfile.skipStage("Prepackage")
+    buildProfile.skipStage("Packaging")
+    delivery() {
+
+        log.info("INFO:start delivery")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+        log.info("INFO:end delivery")
+    }
+}
+
+def package_windows() {
+
+    //Setup Started
+    buildProfile.addGIT([
+            project : "/trellix-products/dxl-messaging-dxl",
+            branch  : params.gitBranch,
+            instance: "trellix",
+            target  : "${env.WORKSPACE}//DXL",
+            lfsRepo : "dxl-git-lfs-local"
+    ])
+    buildProfile.addECM([
+            buildOverride       : params.VSCOREOVERRIDE,
+            project             : 'VSCORE',
+            version             : params.VSCOREVER,
+            buildNumber         : params.VSCOREBLD,
+            packageNumber       : params.VSCOREPKG,
+            language            : 'English',
+            promotionStateNumber: "100",
+            files               : [
+                    ("VSCore SDK.${VSCOREVER}.zip"): "VSCORE\\",
+            ]
+    ])
+    argaddorbit=([
+            project         : "DXL",
+            component       : "DXL-BROKER",
+            componentVersion: params.buildVersion,
+            buildNumber     : params.DXL_Build_to_consume,
+            files           : "Object\\RELEASE\\windows\\**",
+            targetLocation  : "build_output_temp",
+            flat            : false
+    ])
+     root1=download_artifact(argaddorbit)
+         buildProfile.addArtifactory([ 
+                root : root1,
+                files : "Object\\RELEASE\\windows\\**",
+                target : "build_output_temp"
+        ])
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DXL_Tools")
+    if(params.buildVersion == "6.0.3") {
+        buildProfile.addECM([
+                buildNumber  :  params.DXLTOOLSBLD,
+                project      : 'DXL_Tools',
+                version      : params.DXLTOOLSVER,
+                files        : [
+                        ("\\Release\\windows\\**"): "DXL_Tools//",
+                ]
+        ])
+    }
+    if(params.buildVersion == "6.0.4") {
+        buildProfile.addArtifactory([
+                root  : "DXLSERVER-local/DXLTools/${buildVersion}/b${DXLTOOLSBLD}/Object/RELEASE/windows/",
+                target: "DXL_Tools//",
+                flat  : true
+        ])
+    }
+
+    List buildVersionList = params.buildVersion.split("\\.")
+    List dxlVersion = params.buildVersion.split("\\.")
+    String _VERSION_ = params.buildVersion
+    String _BUILDNUMBER_ = env.DXL_Build_to_consume
+    String _PACKAGENUMBER_ = env.ParentJobPackageNo
+    String _LANGUAGEID_ = "ENU"
+    String _PACKAGETYPE_ = "LICENSED"
+    String _CONFIGURATIONTYPE_ = params.configType
+    String _RELEASETYPE_ = params.releaseType
+    String ZIPNAME_CONVENTION = "_${_VERSION_}_Build_${_BUILDNUMBER_}_Package_${_PACKAGENUMBER_}_(${_LANGUAGEID_}-${_PACKAGETYPE_}-${_CONFIGURATIONTYPE_}-${_RELEASETYPE_})"
+    def manifestEnv = "${env.WORKSPACE}\\DXL release"
+
+    //Replace build.properties.cm with build.properties
+    def todaysDate = new Date()
+    String thisDay = String.format("%02d", todaysDate[Calendar.DATE])
+    String thisMonth = String.format("%02d", todaysDate[Calendar.MONTH] + 1)
+    String thisYear = String.format("%04d", todaysDate[Calendar.YEAR])
+    splitVersion = params.buildVersion.split('\\.')
+    string MAJORVER = splitVersion[0]
+    string MINORVER = splitVersion[1]
+    string PATCHNUM = splitVersion[2]
+    string workspace = env.WORKSPACE.replace("\\", "\\\\\\\\")
+    dir(env.WORKSPACE) {
+        utils.searchAndReplace([
+                fileToReplace  : "${env.WORKSPACE}\\DXL\\build.properties.cm",
+                replacementFile: "${env.WORKSPACE}\\DXL\\build.properties",
+                input          : [
+                        "_MAJORVER_"                                 : "${MAJORVER}",
+                        "_MINORVER_"                                 : "${MINORVER}",
+                        "_PATCHNUM_"                                 : "${PATCHNUM}",
+                        "_BUILDNUM_"                                 : "${DXL_Build_to_consume}",
+                        "_MAJORVER_._MINORVER_"                      : "${MAJORVER}" + "." + "${MINORVER}",
+                        "_MAJORVER_._MINORVER_._PATCHNUM_._BUILDNUM_": "${MAJORVER}" + "." + "${MINORVER}" + "." + "${PATCHNUM}" + "." + "${DXL_Build_to_consume}",
+                        "_DATE_"                                     : "${thisMonth}/${thisDay}/${thisYear}",
+                        "_ORION_HOME_"                               : "${workspace}\\\\\\\\ePO",
+                        "_EPOBUILD_"                                 : "${workspace}\\\\\\\\ePO",
+                        "_MAVER_"                                    : "${MAVER}",
+                        "_MABLD_"                                    : "${MABLD}",
+                        "_MAPKG_"                                    : "${MAPKG}",
+                        "_MAMLOSVER_"                                : "${MAMLOSVER}",
+                        "_MAMLOSBLD_"                                : "${MAMLOSBLD}",
+                        "_MAMLOSPKG_"                                : "${MAMLOSPKG}",
+                        "_LWSDIR_"                                   : "E:\\\\\\\\tools\\\\\\\\LWS21",
+                ]
+        ])
+    }
+    // Folders for Copy From build_output_temp
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\build_output")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\packager_output")
+
+    // DXL Workspace Folder
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DXL\\build_output")
+
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\databus")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG\\dxlclient")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG\\dxlbroker")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\DEPLOYMENTPKG\\dxlbroker-local")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\SigningFiles")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\WIN_SDK")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\WIN_SDK\\vcredist")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\WIN_SDK\\wix")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\WIN_SDK\\vscore")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\client_sdk_cpp-windowszip")
+    utils.silentCmdWithStatus("mkdir ${env.workspace}\\windows_temp")
+
+    log.info("Setup Completed For Windows Packaging.....")
+
+    log.info("copyFilesFromBuildMaster Windows Packaging Started.....")
+
+    ziputils.unzipFile([
+            fileName : "${env.workspace}\\DXL_Tools\\vcredist.zip",
+            targetDir: "${env.workspace}\\WIN_SDK\\vcredist"
+    ])
+    log.info("Check if WIX ZIP exists on Windows Packaging Started.....")
+    def exists1 = fileExists "${env.workspace}\\DXL_Tools\\windows\\wix.zip"
+    log.info("WIX ZIP exists " + exists1)
+    if (exists1) {
+        ziputils.unzipFile([
+                fileName : "${env.workspace}\\DXL_Tools\\wix.zip",
+                targetDir: "${env.workspace}\\WIN_SDK\\wix"
+        ])
+    }
+    ziputils.unzipFile([
+            fileName : "${env.workspace}\\VSCORE\\VSCore SDK." + params.VSCOREVER + ".zip",
+            targetDir: "${env.workspace}\\WIN_SDK\\vscore"
+    ])
+
+    log.info("Copy from Temp Folder to ${env.workspace}")
+    utils.runRobocopy([
+            src : "${env.workspace}\\build_output_temp\\Broker\\" + params.buildVersion + "\\b" + env.DXL_Build_to_consume + "\\Object\\RELEASE\\windows\\build_output",
+            dest: "${env.workspace}\\build_output"
+    ])
+    utils.runRobocopy([
+            src : "${env.workspace}\\build_output_temp\\Broker\\" + params.buildVersion + "\\b" + env.DXL_Build_to_consume + "\\Object\\RELEASE\\windows\\packager_output",
+            dest: "${env.workspace}\\packager_output"
+    ])
+
+    log.info("Copying Extensions From Packager Output To DXL Build Output Folder")
+    utils.silentCmdWithStatus("move ${env.workspace}\\packager_output\\DXLBrokerMgmt.zip ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    utils.silentCmdWithStatus("move ${env.workspace}\\packager_output\\DxlClientMgmt.zip ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    utils.silentCmdWithStatus("move ${env.workspace}\\packager_output\\DXLClient.zip ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    utils.silentCmdWithStatus("move ${env.workspace}\\packager_output\\DXLCiscoPxGrid.zip ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    utils.silentCmdWithStatus("move ${env.workspace}\\packager_output\\help_dxl_" + buildVersionList[0] + buildVersionList[1] + buildVersionList[2] + ".zip ${env.workspace}\\DEPLOYMENTPKG\\extensions")
+    signing.ePOFipsSigExtSignAFile([
+            files: [
+                    "${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLBrokerMgmt.zip", "${env.workspace}\\DEPLOYMENTPKG\\extensions\\DxlClientMgmt.zip",
+                    "${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLClient.zip", "${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLCiscoPxGrid.zip",
+                    "${env.workspace}\\DEPLOYMENTPKG\\extensions\\help_dxl_" + buildVersionList[0] + buildVersionList[1] + buildVersionList[2] + ".zip"
+            ]
+    ])
+    utils.runRobocopy([
+            src : "${env.workspace}\\build_output",
+            dest: "${env.workspace}\\DXL\\build_output",
+            file: "client_sdk_cpp-windows-" + params.configType + ".zip"
+    ])
+    ziputils.unzipFile([
+            fileName : "${env.workspace}\\DXL\\build_output\\client_sdk_cpp-windows-" + params.configType + ".zip",
+            targetDir: "${env.workspace}\\client_sdk_cpp-windowszip"
+    ])
+    utils.runRobocopy([
+            src : "${env.workspace}\\build_output\\client-base",
+            dest: "${env.workspace}\\DXL\\build_output\\client-base"
+    ])
+    log.info("copyFilesFromBuildMaster Completed for windows packaging...")
+    log.info("Recursive Sign Binaries Started for windows packaging...")
+
+    signBinaryFiles("${env.workspace}\\client_sdk_cpp-windowszip\\")
+    log.info("Recursive Sign Binaries complted for windows packaging....")
+
+    dir("${env.workspace}\\client_sdk_cpp-windowszip") {
+        ziputils.createZip([
+                fileName: "client_sdk_cpp-windows-" + params.configType + ".zip",
+                input   : "${env.workspace}\\client_sdk_cpp-windowszip\\**"
+        ])
+    }
+    ziputils.unzipFile([
+            fileName : "${env.workspace}\\build_output\\dxlbroker.zip",
+            targetDir: "${env.workspace}\\DXL\\windows_temp"
+    ])
+
+    log.info("copysigningtool started.")
+    utils.runRobocopy([
+            src : "E:\\Tools\\eposign46",
+            dest: "${env.workspace}\\SigningFiles"
+    ])
+    log.info("copysigningtool completed....")
+    log.info("packageWIN started....")
+
+    List DXL_WIN_VARS = [
+            "JDK_18=E:\\tools\\jdk1.8.0_131-x64",
+            "JAVA_HOME=E:\\tools\\jdk1.8.0_131-x64",
+            "ANT_HOME=E:\\Tools\\ANT_194",
+            "WIX_HOME=C:\\Program Files(x86)\\WiX Toolset v3.9",
+
+    ]
+    withEnv(DXL_WIN_VARS) {
+        String VS2012ENVDIR = "E:\\Tools\\MICROS~2.0\\Common7\\IDE\\"
+        String VS2015ENVDIR = "E:\\Tools\\MI0E91~1.0\\Common7\\IDE\\"
+
+        String ANT_PARAMS = "-Dcm.build=true -Dbuild.version.major=" + buildVersionList[0] + " -Dbuild.version.minor=" + buildVersionList[1] +
+                " -Dbuild.version.patch=" + buildVersionList[2] + " -Dbuild.version.buildnumber=" + env.DXL_Build_to_consume + " -Dtools.eposign.dir=${env.workspace}\\SigningFiles" +
+                " -Dtools.eposign.bin=eposignse.exe -Dtools.eposign.rsakeypath=${env.workspace}\\SigningFiles\\sm2048McAfee.zip -Dtools.eposign.dsakeypath=${env.workspace}\\SigningFiles\\smmcafee.zip" +
+                " -Dsdk.dir=${env.workspace}\\WIN_SDK -Dtools.vs2012.dir=${VS2012ENVDIR} -Dtools.vs2012.bin=devenv.com -Dtools.vs2015.dir=${VS2015ENVDIR} -Dtools.vs2015.bin=devenv.com"
+
+        log.info("The ant params are " + ANT_PARAMS)
+
+        //dxlclientjni.dll already in same path
+        /*def exists2 = fileExists "${env.workspace}\\build_output\\windows\\dxlclientjni.dll"
+        if(exists2){
+            utils.silentCmdWithStatus("mkdir ${env.workspace}\\build_output\\windows")
+            utils.silentCmdWithStatus("copy ${env.workspace}\\build_output\\windows\\dxlclientjni.dll ${env.workspace}\\build_output\\windows")
+        }*/
+
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} dist-gradle",
+                buildDir      : env.WORKSPACE + "\\DXL\\java\\dxlclient",
+                enableCoverity: false,
+                buildLog      : "java-client.log",
+                errorString   : "BUILD FAIL"
+        ])
+
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} create-installer-windows-build-helper",
+                buildDir      : env.WORKSPACE + "\\DXL",
+                enableCoverity: false,
+                buildLog      : "ant.log",
+                errorString   : "BUILD FAIL"
+        ])
+        log.info("Ant call create-installer-windows-build-helper Done....")
+        log.info("SignBinary Files For installer-windows-build-helper Started...")
+
+        def signingManifest = "${env.WORKSPACE}\\DXL\\build\\signing_manifests\\signing_manifest_create_installer_windows_build_helper.pl"
+        list filesToSign = manifest.processManifestList(signingManifest, manifestEnv)
+        log.info("Files to be signed are... ${filesToSign}")
+        for (String element : filesToSign) {
+            bat "echo ${element}"
+            signBinaryFilesManifest("${element}")
+        }
+        log.info("SignBinary Files For installer-windows-build-helper Done...")
+
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} create-installer-windows-build-msi",
+                buildDir      : env.WORKSPACE + "\\DXL",
+                enableCoverity: false,
+                buildLog      : "installer-windows-build-msi-ant.log",
+                errorString   : "BUILD FAIL"
+        ])
+        log.info("Ant call create-installer-windows-build-msi Done....")
+        log.info("SignBinary Files For create-installer-windows-build-msi Started...")
+
+        def signingMsiManifest = "${env.WORKSPACE}\\DXL\\build\\signing_manifests\\signing_manifest_create_installer_windows_build_msi.pl"
+        list MsifilesToSign = manifest.processManifestList(signingMsiManifest, manifestEnv)
+        log.info("Files to be signed are... ${MsifilesToSign}")
+        for (String element : MsifilesToSign) {
+            bat "echo ${element}"
+            signBinaryFilesManifest("${element}")
+        }
+        log.info("SignBinary Files For create-installer-windows-build-msi Done...")
+
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} create-installer-windows-build-bundle",
+                buildDir      : env.WORKSPACE + "\\DXL",
+                enableCoverity: false,
+                buildLog      : "installer-windows-build-bundle-ant.log",
+                errorString   : "BUILD FAIL"
+        ])
+        log.info("Ant call create-installer-windows-build-bundle Done....")
+        log.info("SignBinary Files For create-installer-windows-build-bundle Started...")
+
+        def signingBundleManifest = "${env.WORKSPACE}\\DXL\\build\\signing_manifests\\signing_manifest_create_installer_windows_build_bundle.pl"
+        list BundleFilesToSign = manifest.processManifestList(signingBundleManifest, manifestEnv)
+        log.info("Files to be signed are... ${BundleFilesToSign}")
+        for (String element : BundleFilesToSign) {
+            bat "echo ${element}"
+            signBinaryFilesManifest("${element}")
+        }
+        log.info("SignBinary Files For create-installer-windows-build-bundle Done...")
+
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} create-installer-windows-inscribe-bundle",
+                buildDir      : env.WORKSPACE + "\\DXL",
+                enableCoverity: false,
+                buildLog      : "installer-windows-inscribe-bundle-ant.log",
+                errorString   : "BUILD FAIL"
+        ])
+
+        log.info("Ant call create-installer-windows-inscribe-bundle Done....")
+        log.info("SignBinary Files For create-installer-windows-inscribe-bundle Started...")
+
+        def signingSetupManifest = "${env.WORKSPACE}\\DXL\\build\\signing_manifests\\signing_manifest_create_installer_windows_inscribe_bundle.pl"
+        list SetupFilesToSign = manifest.processManifestList(signingSetupManifest, manifestEnv)
+        log.info("Files to be signed are... ${SetupFilesToSign}")
+        for (String element : SetupFilesToSign) {
+            bat "echo ${element}"
+            signBinaryFilesManifest("${element}")
+        }
+        log.info("SignBinary Files For create-installer-windows-inscribe-bundle Done...")
+        buildKPIs([
+                buildCommand  : "E:\\Tools\\ANT_194\\bin\\Ant.bat ${ANT_PARAMS} create-installer-windows-deliver-bundle",
+                buildDir      : env.WORKSPACE + "\\DXL",
+                enableCoverity: false,
+                buildLog      : "installer-windows-deliver-bundle-ant.log",
+                errorString   : "BUILD FAIL"
+        ])
+    }
+
+    log.info("Package WIN Completed....")
+    log.info("createPackage started for windows.....")
+
+    utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlsetup.exe  ${env.workspace}\\DEPLOYMENTPKG\\dxlclient")
+    utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlsetup-ma.exe  ${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows")
+
+    //dxdet.mcs replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows", "dxdet.mcs")
+    log.info("dxdet.mcs replacement logic done windows...")
+
+    //dxinst.mcs replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows", "dxinst.mcs")
+    log.info("dxinst.mcs replacement logic done windows....")
+
+    //PkgCatalog.xml replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package\\agent\\windows", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows", "PkgCatalog.xml")
+    log.info("PkgCatalog.xml replacement logic done windows...")
+
+    dir("${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows\\") {
+        signing.epoSign46([
+                signType     : "autopackage",
+                xmlName      : "PkgCatalog.xml"
+        ])
+    }
+    def exists3 = fileExists "${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlbrokersetup.exe"
+    if (exists3) {
+        utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlbrokersetup.exe  ${env.workspace}\\DEPLOYMENTPKG\\dxlbroker")
+    }
+    def exists4 = fileExists "${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlbrokersetup-local.exe"
+    if (exists4) {
+        utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\windows\\project\\build\\bundle\\release\\dxlbrokersetup-local.exe  ${env.workspace}\\DEPLOYMENTPKG\\dxlbroker-local")
+    }
+
+    log.info("DXL_CLIENT Package Signing and Package Creation Started....")
+    //setup.sh replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient", "setup.sh")
+    log.info("setup.sh replacement logic done for windows....")
+
+    //dxdet.mcs replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient", "dxdet.mcs")
+    log.info("dxdet.mcs replacement logic done for windows....")
+
+    //dxinst.mcs replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient", "dxinst.mcs")
+    log.info("dxinst.mcs replacement logic done for windows....")
+
+    //PkgCatalog.xml replacement logic
+    searchAndReplace("${env.workspace}\\DXL\\installer\\package\\agent\\windows", "${env.workspace}\\DEPLOYMENTPKG\\dxlclient", "PkgCatalog.xml")
+    log.info("PkgCatalog.xml replacement logic done for windows...")
+
+    utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\package\\deploycerts.sh ${env.workspace}\\DEPLOYMENTPKG\\dxlclient")
+
+    log.info("createPackage completed for windows....")
+    log.info("Stashed files for uploading into artifactory started for windows....")
+
+    utils.silentCmdWithStatus("rename ${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLBrokerMgmt.zip  DXLBrokerMgmtExt${ZIPNAME_CONVENTION}.zip ")
+    utils.silentCmdWithStatus("rename ${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLCiscoPxGrid.zip DXLCiscoPxGridExt${ZIPNAME_CONVENTION}.zip")
+    utils.silentCmdWithStatus("rename ${env.workspace}\\DEPLOYMENTPKG\\extensions\\DXLClient.zip      DXLClientExt${ZIPNAME_CONVENTION}.zip ")
+    utils.silentCmdWithStatus("rename ${env.workspace}\\DEPLOYMENTPKG\\extensions\\DxlClientMgmt.zip  DxlClientMgmtExt${ZIPNAME_CONVENTION}.zip")
+
+    def exists5 = fileExists "${env.workspace}\\packager_output\\DXLQACommands.zip"
+    def exists6 = fileExists "${env.workspace}\\build_output\\symbols"
+    def exists7 = fileExists "${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows\\dxlsetup-ma.exe"
+    def exists8 = fileExists "${env.workspace}\\build_output\\agent\\dxlclient-windows.zip"
+    def exists9 = fileExists "${env.workspace}\\DXL\\installer\\windows\\project\\build\\bin\\x86\\release\\mfedxldisca.exe"
+    def exists10 = fileExists "${env.workspace}\\build_output\\client_tester-windows-release.zip"
+    def exists11 = fileExists "${env.workspace}\\DXL\\java\\dxlclient\\build\\distributions\\managed-dxlclient-java-sdk-" + params.buildVersion + "." + params.DXL_Build_to_consume + ".tar"
+    def exists12 = fileExists "${env.workspace}\\DXL\\java\\dxlclient\\build\\distributions\\managed-dxlclient-java-sdk-" + params.buildVersion + "." + params.DXL_Build_to_consume + ".zip"
+
+
+    utils.silentCmdWithStatus("del ${env.workspace}\\DEPLOYMENTPKG\\dxlclient\\*.json")
+    fnZipAndStashPackageComponents("${env.workspace}\\DEPLOYMENTPKG\\dxlclient\\", "windows_client.zip", "${_PACKAGENUMBER_}")
+    fnZipAndStashPackageComponents("${env.workspace}\\DEPLOYMENTPKG\\dxlbroker", "windows_dxlbroker.zip", "${_PACKAGENUMBER_}")
+    fnZipAndStashPackageComponents("${env.workspace}\\DEPLOYMENTPKG\\dxlbroker-local", "windows_dxlbroker-local.zip", "${_PACKAGENUMBER_}")
+
+    dir("${env.workspace}\\build_output\\dxlahplugin\\comdll") {
+        buildProfile.stashForUpload([includes: "AHPluginTester.exe", target: "Package_${_PACKAGENUMBER_}\\testing\\dxlahplugin"])
+    }
+    dir("${env.workspace}\\build_output\\dxlahplugin\\comdll") {
+        buildProfile.stashForUpload([includes: "DXLAHPlugin.dll", target: "Package_${_PACKAGENUMBER_}\\testing\\dxlahplugin"])
+    }
+    dir("${env.workspace}\\DXL\\databus") {
+        buildProfile.stashForUpload([includes: "**", target: "Package_${_PACKAGENUMBER_}\\databus"])
+    }
+    dir("${env.workspace}\\DEPLOYMENTPKG\\extensions") {
+        buildProfile.stashForUpload([includes: "**", target: "Package_${_PACKAGENUMBER_}\\extensions"])
+    }
+    dir("${env.workspace}\\client_sdk_cpp-windowszip") {
+        buildProfile.stashForUpload([includes: "client_sdk_cpp-windows-${_CONFIGURATIONTYPE_}.zip", target: "Package_${_PACKAGENUMBER_}\\public"])
+    }
+    if (exists5) {
+        dir("${env.workspace}\\packager_output") {
+            buildProfile.stashForUpload([includes: "DXLQACommands.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+            buildProfile.stashForUpload([includes: "DXLClientJava.zip", target: "Package_${_PACKAGENUMBER_}"])
+            buildProfile.stashForUpload([includes: "DXLClientJavaDocs.zip", target: "Package_${_PACKAGENUMBER_}"])
+        }
+    }
+    if (exists6) {
+        dir("${env.workspace}\\build_output\\symbols") {
+            buildProfile.stashForUpload([includes: "**", target: "Package_${_PACKAGENUMBER_}\\windows\\symbols"])
+        }
+    }
+
+    dir("${env.workspace}\\build_output") {
+        buildProfile.stashForUpload([includes: "DXLClient-ext-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "dxlclient-java-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "DXLClientMgmt-ext-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "dxlclientqueries-java-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "DXLCiscoPxGrid-ext-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "DXLBrokerMgmt-ext-src.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        buildProfile.stashForUpload([includes: "dxlclienttest.jar", target: "Package_${_PACKAGENUMBER_}"])
+    }
+    utils.silentCmdWithStatus("del ${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows\\*.json")
+    if (exists7) {
+        dir("${env.workspace}\\DEPLOYMENTPKG\\dxlclient-ma\\windows\\") {
+            ziputils.createZip([
+                    fileName: "DXL-WIN.zip",
+                    input   : "."
+            ])
+            buildProfile.stashForUpload([includes: "DXL-WIN.zip", target: "Package_${_PACKAGENUMBER_}\\agent"])
+        }
+    }
+    if (exists8) {
+        dir("${env.workspace}\\build_output\\agent\\testing") {
+            buildProfile.stashForUpload([includes: "dxlclient_*_test.msi", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        }
+        dir("${env.workspace}\\build_output\\agent") {
+            buildProfile.stashForUpload([includes: "dxlclient-windows.zip", target: "Package_${_PACKAGENUMBER_}\\agent"])
+        }
+    }
+
+    if (exists9) {
+        utils.silentCmdWithStatus("copy ${env.workspace}\\DXL\\installer\\windows\\project\\build\\bin\\x86\\release\\mfedxldisca.exe  ${env.workspace}\\build_output")
+        dir("${env.workspace}\\build_output") {
+            buildProfile.stashForUpload([includes: "mfedxldisca.exe", target: "Package_${_PACKAGENUMBER_}\\windows\\tools"])
+        }
+    }
+    if (exists10) {
+        dir("${env.workspace}\\build_output") {
+            buildProfile.stashForUpload([includes: "client_tester-windows-release.zip", target: "Package_${_PACKAGENUMBER_}\\testing"])
+        }
+    }
+    if (exists11) {
+        dir("${env.workspace}\\DXL\\java\\dxlclient\\build\\distributions") {
+            buildProfile.stashForUpload([includes: "managed-dxlclient-java-sdk-" + params.buildVersion + "." + params.DXL_Build_to_consume + ".tar", target: "Package_${_PACKAGENUMBER_}\\public"])
+        }
+    }
+    if (exists12) {
+        dir("${env.workspace}\\DXL\\java\\dxlclient\\build\\distributions") {
+            buildProfile.stashForUpload([includes: "managed-dxlclient-java-sdk-" + params.buildVersion + "." + params.DXL_Build_to_consume + ".zip", target: "Package_${_PACKAGENUMBER_}\\public"])
+        }
+    }
+    log.info("files Stashed for uploading into artifactory for windows platform....")
+}
+
+def signBinaryFiles(String directory) {
+
+    dir("${directory}") {
+        def dxlFiles = findFiles(glob: '**/**.dll')
+        def dxlFiles1 = []
+        if (dxlFiles != null && dxlFiles.length != 0) {
+            for (file in dxlFiles) {
+                dxlFiles1.add("${directory}" + file)
+            }
+            signing.SignLssMcAfeeSHA2([
+                    files: dxlFiles1
+            ])
+            log.info("dxlFiles1 SHA2 signing done")
+            log.info("The dxlFiles is " + dxlFiles1)
+        }
+        def exeFiles = findFiles(glob: '**/**.exe')
+        def exeFiles1 = []
+        if (exeFiles != null && exeFiles.length != 0) {
+            for (file in exeFiles) {
+                exeFiles1.add("${directory}" + file)
+            }
+            signing.SignLssMcAfeeSHA2([
+                    files: exeFiles1
+            ])
+            log.info("exeFiles1 SHA2 signing done")
+            log.info("The exeFiles is " + exeFiles1)
+        }
+        def msiFiles = findFiles(glob: '**/**.msi')
+        def msiFiles1 = []
+        if (msiFiles != null && msiFiles.length != 0) {
+            for (file in msiFiles) {
+                msiFiles1.add("${directory}" + file)
+            }
+            signing.SignLssMcAfeeSHA2([
+                    files: msiFiles1
+            ])
+            log.info("msiFiles1 SHA2 signing done")
+            log.info("The msiFiles is " + msiFiles1)
+        }
+        log.info(" Function Call  Recursive Sign Binaries End.... for directory  ${directory} ")
+    }
+}
+
+def searchAndReplace(String fileToReplaceDestn, String replacementFileDestn, String fileName) {
+
+    List dxlVersion = params.buildVersion.split("\\.")
+    Map DXL_PRODUCT_INFO = [
+            "@DX_VERSION_MAJOR@"         : dxlVersion[0],
+            "@DX_VERSION_MINOR@"         : dxlVersion[1],
+            "@DX_VERSION_PATCH_NUMBER@"  : dxlVersion[2],
+            "@DX_VERSION_BUILD_NUMBER@"  : env.DXL_Build_to_consume,
+            "@DX_SOFTWARE_ID@"           : "DXL_____1000",
+            "@DX_VERSION_PACKAGE_NUMBER@": env.ParentJobPackageNo,
+            "@DXLCLIENT_DATADIR@"        : "/var/McAfee/dxl",
+            "@DXLCLIENT_INSTALLDIR@"     : "/opt/McAfee/dx"
+    ]
+    utils.silentCmdWithStatus("copy ${fileToReplaceDestn}\\${fileName} ${replacementFileDestn}")
+    utils.searchAndReplace([fileToReplace  : "${fileToReplaceDestn}\\${fileName}",
+                            replacementFile: "${replacementFileDestn}\\${fileName}",
+                            input          : DXL_PRODUCT_INFO
+    ])
+}
+
+def fnZipAndStashPackageComponents(String directory, String fileName, String packageNumber) {
+
+    dir("${directory}") {
+        ziputils.createZip([
+                fileName: "${fileName}",
+                input   : "."
+        ])
+        buildProfile.stashForUpload([includes: "${fileName}", target: "Package_${packageNumber}"])
+    }
+}
+
+def signBinaryFilesManifest(String filename) {
+    signing.SignLssMcAfeeSHA2([
+            files: ["${filename}"]
+    ])
+}
+def download_artifact(arg) {
+    log.debug(arg)
+    String project, component, componentVersion
+    String milestone, targetLocation
+    String useExactMilestone
+    String buildNumber, packageNumber, packageType
+    String jobType
+    String artifactType
+    boolean flat, recursive
+    Map dependencyDetails = utils.convertMapValuesToTypeString(arg)
+
+    // Account for the usage of product instead of project
+if (dependencyDetails.product && !dependencyDetails.project) {
+    dependencyDetails.project = dependencyDetails.product
+}
+
+// Mandatory params
+assert !utils.isNullOrEmptyString(dependencyDetails.project):
+        "ERROR: project value is empty."
+assert !utils.isNullOrEmptyString(dependencyDetails.component):
+        "ERROR: component value is empty."
+assert !utils.isNullOrEmptyString(dependencyDetails.componentVersion):
+        "ERROR: componentVersion value is empty."
+
+// Assign to method variables
+project = dependencyDetails.project.replaceAll('_', ' ')
+component = dependencyDetails.component
+componentVersion = dependencyDetails.componentVersion
+files = !(dependencyDetails.files) ? "**" : dependencyDetails.files
+
+// Optional params which require default values
+useExactMilestone = utils.isNullOrEmptyString(dependencyDetails.useExactMilestone) ? "true" :
+        dependencyDetails.useExactMilestone
+
+targetLocation = utils.isNullOrEmptyString(dependencyDetails.targetLocation) ? env.WORKSPACE :
+        dependencyDetails.targetLocation
+
+milestone = utils.isNullOrEmptyString(dependencyDetails.milestone) ? 'BUILD PASSED' :
+        dependencyDetails.milestone.toUpperCase()
+
+jobType = utils.isNullOrEmptyString(dependencyDetails.jobType) ? 'Build' :
+        dependencyDetails.jobType
+
+buildNumber = utils.isNullOrEmptyString(dependencyDetails.buildNumber) ? "" :
+        dependencyDetails.buildNumber
+
+packageNumber = utils.isNullOrEmptyString(dependencyDetails.packageNumber) ? "" :
+        dependencyDetails.packageNumber
+
+packageType = utils.isNullOrEmptyString(dependencyDetails.packageType) ? "" :
+        dependencyDetails.packageType
+
+artifactType = utils.isNullOrEmptyString(dependencyDetails.artifactType) ? "" :
+        dependencyDetails.artifactType
+
+flat = true
+if (arg.containsKey('flat')) {
+    flat = !!arg.flat
+}
+recursive = true
+if (arg.containsKey('recursive')) {
+    recursive = !!arg.recursive
+}
+
+// Error if package number provided but job type is of type build
+if (jobType.toUpperCase() == 'BUILD' && packageNumber != ""){
+    error "${env.STAGE_NAME} - Please check jenkinsfile and orbitbuild.addOrbit() groovydocs," +
+            " a package number was provided with a job of type build. These parameters can not " +
+            "be used together, as build jobs do not contain package numbers."
+}
+
+// Build override
+if (dependencyDetails.buildOverride) {
+    log.info("Build override detected for ${dependencyDetails.project}: ${dependencyDetails.buildOverride}")
+
+    Map orbitBuildOverride = utils.splitOrbitOverride(dependencyDetails.buildOverride)
+    componentVersion = orbitBuildOverride.component ?: componentVersion
+    buildNumber = orbitBuildOverride.build ?: buildNumber
+    packageNumber = orbitBuildOverride.package ?: ''
+    useExactMilestone = false
+    log.info("Using componentVersion ${componentVersion}" +
+            "\nbuildNumber ${buildNumber}" +
+            "\npackageNumber ${packageNumber}")
+}
+
+if (dependencyDetails.get("buildNumber")?.contains('.') &&
+        dependencyDetails.jobType?.toUpperCase() == 'BUILD') {
+    error " addOrbit() - " +
+            "Attempting to search for an Orbit job of type 'build' with a build number " +
+            "that contains an embedded package number or an invalid character '.'"
+}
+
+def response=null
+def apiUrl = 'https://radar.orbit.corp.entsec.com:8080/v1/api/Build/BuildSearchByType'
+def parameters = [
+            productName: project,
+            componentName: component,
+            componentVersion: componentVersion,
+            milestone: milestone,
+            buildNumber: buildNumber,
+            type: jobType,
+            packageNumber: packageNumber,
+            useExactMilestone: useExactMilestone,
+]
+
+// Set your authorization token
+
+def authToken = 'eyJhbGciOiJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGRzaWctbW9yZSNyc2Etc2hhMjU2IiwidHlwIjoiSldUIn0.eyJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJVc2VyIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZSI6ImFwYXR0YW5hIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvbmFtZWlkZW50aWZpZXIiOiIxMDA2IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiYW51cmFnLnBhdHRhbmF5YWtAdHJlbGxpeC5jb20iLCJleHAiOjE3MDY4MDQ0OTQsImlzcyI6IlJhZGFyLUFwaSIsImF1ZCI6IlJhZGFyLUNsaWVudCJ9.gGNgjuBaINtC-hJO4N5mLin1AIFuyMfx9Pp7rR8mwtXfJeGIKSoP6ycehjkLXTRJ-t5BmsfQBoHfmY6BcFB4lB29wPLIKBkdUu4fZid5X0eMfNzf93qx1JVMIRo-L6Odl1SIYiJYfnW8lIBFm942kuqLqKCQ8tAK2Tsxx3C9y5m9NEZiUq1_rfJI3nTDJeOM0-wE3YgrUv4jyuYJR6YNlu9fIFH5NtkWBPlWumcpmxJwJK6QjCcKO_XiYziSV0ZZpqyzoDBvQTD950MS78S5gEpyhfX0du6WH77Mf93cUhek8SaSHpLQsaUUXLZoypsQ1lW2s74jjCeihy4Jvq28TA'
+
+// Build the query string
+def queryString = parameters.collect { key, value -> "$key=${URLEncoder.encode(value, 'UTF-8')}" }.join('&')
+
+// Construct the URL with the query string
+def fullUrl = "${apiUrl}?${queryString}"
+
+// Open a connection to the URL
+def connection = new URL(fullUrl).openConnection()
+
+// Set the request properties, including the Authorization header
+connection.setRequestProperty("Authorization", "Bearer $authToken")
+
+// Set other connection properties if needed
+connection.setConnectTimeout(10000)
+connection.setReadTimeout(10000)
+connection.setUseCaches(true)
+connection.setAllowUserInteraction(false)
+
+// Get the response
+response = connection.getInputStream().text
+
+println "Response: $response"
+println response
+def jsonData = new groovy.json.JsonSlurper().parseText(response)
+
+// Extract ArtifactoryURL
+def artifactoryURL = jsonData.ArtifactoryURL
+
+// Print the result
+println "ArtifactoryURL: ${artifactoryURL}"
+def extractedPath = artifactoryURL - "https://artifactory.trellix.com/artifactory/"
+println extractedPath
+return extractedPath
+
+}

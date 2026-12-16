@@ -1,0 +1,71 @@
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM = true
+ properties(
+   [
+    parameters ([
+        string(defaultValue:'', description: 'Orbit GUID', name: 'orbitGUID')
+        ])
+   ]
+ )    
+node('mlos3_latest') {
+    stage('Prebuild') {
+        println "INFO: Executing prebuild step."
+        // Prebuild logic
+        def API_URL = "https://radar.orbit.corp.entsec.com:8080/v1/api" 
+
+    orbit.triggerBuild(
+            "ProTeTo",
+            "GeneralTesting",
+            "avscan",
+            null,
+            [
+             COPIES_PER_FILE:"1",
+             orbitGUID:"testing {env.ORBIT_BUILD_NUMBER_ONLY}"
+            ],
+            true            
+        )
+    withCredentials([usernamePassword( 
+      credentialsId: 'pdsval_test', 
+      passwordVariable: 'PASSWORD', 
+      usernameVariable: 'USERNAME', 
+    )]) { 
+      response = request.post( 
+        url: "${API_URL}/membership/authenticate", 
+        json: [ 
+          username: env.USERNAME, 
+          password: env.PASSWORD, 
+        ], 
+      ) 
+    } 
+    def build = request.get( 
+      url: "${API_URL}/Build/BuildSearch?productName=ProTeTo&componentName=GeneralTesting&componentVersion=3.0.1&milestone=Build%20Passed&useExactMilestone=true", 
+      headers: [ Authorization: "Bearer ${response.Token}" ]
+    ) 
+    buildRecordId=build.BuildRecordId
+    def responseStatus = request.get( 
+      url: "${API_URL}/Build/BuildRecord?BuildRecordId=${buildRecordId}", 
+      headers: [ Authorization: "Bearer ${response.Token}" ]
+    )
+    if(responseStatus.AVScanStatus=="Successful"){
+        println responseStatus.AVScanStatus
+        println responseStatus.BuildRecordID
+        println "AVScan SUccessful"
+    }
+    else{
+         println responseStatus.AVScanStatus
+        sleep(1000)
+        def responseFailed = request.get( 
+        url: "${API_URL}/Build/BuildRecord?BuildRecordId=${buildRecordId}", 
+        headers: [ Authorization: "Bearer ${response.Token}" ])
+        if(responseFailed.AVScanStatus=="Successful"){
+            println "AVScan SUccessful"
+        }
+        else{
+            println "AVScan Failed !!! Attention"
+            throw new Exception("Error in AVScan: ${responseFailed.AvScanError}")
+        }        
+    }
+    }
+}

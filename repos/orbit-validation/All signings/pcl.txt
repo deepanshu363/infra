@@ -1,0 +1,74 @@
+buildProfile = new org.mcafee.orbitbuild()
+
+env.DEBUGLEVEL = '4'
+//env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ON_STARTED = true
+env.BUILDVERSION = "1.0.0"
+env.ORBIT_TEST_JOB = 'true'
+
+buildnode("rhel81_latest") {
+
+def artifactoryServer = Artifactory.server('TRELLIX_PROD')
+    def buildInfo = Artifactory.newBuildInfo()
+def downloadSpecPclXml = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/pclsign/productcompatibilitylist.xml",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpecPclXml, buildInfo)
+    prebuild() {
+
+    println "Testing form inside of Prebuild()"
+
+    }
+
+
+    prepackage() {
+        println "Testing form inside of prepackage()"
+        //verdir.runVerdir()
+
+    }
+
+    packaging() {
+       
+    println "Testing form inside of packaging()"
+
+  /*
+ PCLSign signing
+ */	
+    sh 'cp productcompatibilitylist.xml pcl_sign_current_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_current_2.xml'
+	sh 'cp productcompatibilitylist.xml pcl_sign_current_3.xml'
+	sh 'cp productcompatibilitylist.xml pcl_sign_current_4.xml'
+	signing.PCLSign([files:["pcl_sign_current_1.xml","pcl_sign_current_2.xml","pcl_sign_current_3.xml","pcl_sign_current_4.xml"]])
+	archive 'pcl_sign_current_1.xml'
+    archive 'pcl_sign_current_2.xml'	
+	archive 'pcl_sign_current_3.xml'
+    archive 'pcl_sign_current_4.xml'
+	
+	sh 'cp productcompatibilitylist.xml pcl_sign_next_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_next_2.xml'
+	signing.PCLSign([files:["pcl_sign_next_1.xml","pcl_sign_next_2.xml"],certConfig: "NEXT"])
+	archive 'pcl_sign_next_1.xml'
+    archive 'pcl_sign_next_2.xml'	
+	
+	
+	sh 'cp productcompatibilitylist.xml pcl_sign_previous_1.xml'
+    sh 'cp productcompatibilitylist.xml pcl_sign_previous_2.xml'
+	signing.PCLSign([files:["pcl_sign_previous_1.xml","pcl_sign_previous_2.xml"],certConfig: "PREVIOUS"])
+	archive 'pcl_sign_previous_1.xml'
+    archive 'pcl_sign_previous_2.xml'	
+    }
+
+    delivery() {
+        // Upload artifacts into Artifactory
+        // Automatic AV Scan run on source code and artifacts
+        println "Artifactory upload"
+        //buildProfile.uploadToArtifactory()
+        //buildProfile.publishBuildInfo()
+    }
+
+}

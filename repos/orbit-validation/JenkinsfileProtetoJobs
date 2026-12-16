@@ -1,0 +1,161 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_ONLY_ON_FAILURE = true
+env.BUILDVERSION = '1.0.0'
+env.skipUploadConsoleTextToArtifactory = true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'staging',
+                        description: 'pdsValidation github repo branch to use',
+                        name: 'branch'
+                ),
+                choice(
+                        choices: ['staging', 'production'].join("\n"),
+                        description: 'Environment on which hotspares needs to be cleaned up.',
+                        name: 'environment'
+                ),
+                string(
+                        defaultValue: '',
+                        description: 'Specific Config Name for which hotspares needs to be cleaned up (Space Separated).',
+                        name: 'vmName'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debugLevel'
+                ),
+                booleanParam(
+                        defaultValue: false,
+                        description: "Upload Files/Logs to Artifactory?",
+                        name: "pushToArtifactory"
+                )
+        ])
+])
+
+env.DEBUGLEVEL = params.debugLevel
+String artifactory_env = (params.environment == "staging") ? "ORBIT-STAGE" : "ORBIT-PROD"
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = "orbit-repo-local/NodeManagement/Hotspare_Cleanup/"+artifactory_env
+
+String random_num = "unsigned_" + Math.abs(new Random().nextInt() % 1000) + 1
+String test_execution_log_file = "test_log_${random_num}.log"
+
+buildnode('proteto_latest') {
+    //Variables for Jenkinsfile
+    repo_branch = params.branch
+    test_environment = params.environment
+    target_dir = "pdsValidation"
+    prebuild() {
+
+        buildProfile.addGIT([
+                project: "/trellix-utilities/pdsValidation",
+                branch : "${repo_branch}",
+                target : "${target_dir}"
+        ])
+
+        List proxy_vars = [
+                "HTTP_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+                "HTTPs_PROXY=http://proxy.ess-gslb.internalzone.com:9090",
+                "https_proxy=http://proxy.ess-gslb.internalzone.com:9090",
+                "http_proxy=http://proxy.ess-gslb.internalzone.com:9090"
+        ]
+
+        dir("${env.WORKSPACE}/pdsValidation/scripts") {
+            log.debug("Setting up environment for ProTeTo")
+            withEnv(proxy_vars) {
+                utils.silentCmdWithStatus("python setup_env.py")
+            }
+        }
+        List env_vars = ["PYTHONPATH=${env.WORKSPACE}/pdsValidation/ProTeTo"]
+
+        //Execute Test Script
+        try{
+            withEnv(env_vars + proxy_vars) {
+                def returnStatus
+                if(!utils.isNullOrEmptyString(params.vmName)) {
+                    String scriptPath = "${env.WORKSPACE}/pdsValidation/ProTeTo/test/app/cda/api_tests/remove_stored_pod/remove_stored_pods.py"
+                    String cliParams = "-e ${params.environment} -c ${params.vmName} "
+                    String script_execution_cmd = "${scriptPath} ${cliParams}"
+                    //Execute
+                    returnStatus = utils.silentCmdWithStatus("python ${script_execution_cmd}  >> ${test_execution_log_file} 2>&1")
+                } else {
+                    String scriptPath = "${env.WORKSPACE}/pdsValidation/ProTeTo/test/app/cda/api_tests/remove_stored_pod/remove_stored_pods.py"
+                    //Execute
+                    returnStatus = utils.silentCmdWithStatus("python ${scriptPath}  >> ${test_execution_log_file} 2>&1")
+                }
+                if (returnStatus != 0){
+                    currentBuild.description = "Description: Failed to cleanup hotspare configs"
+                    error "Failed to clear up hotspare config(s), please check the logs!"
+                }
+
+                //Mark build as unstable if skipped hotspare cleanup for any of the config
+                String fileData = readFile(file: test_execution_log_file)
+                if (fileData.contains("skipping hotspare cleanup...")) {
+                    currentBuild.result = "UNSTABLE"
+                    currentBuild.description = "Description: Skipped cleaning of hotspare configs"
+                }
+            }
+        } catch(err){
+            rethrow(err)
+        } finally {
+            log.info("Remove Stored Pods Script Execution Log")
+            log.info("***************************************************************************************************")
+            utils.silentCmdWithStatus("cat ${test_execution_log_file}")
+            log.info("***************************************************************************************************")
+        }
+
+    }
+
+    buildProfile.skipStage("Compile")
+
+    prepackage() {
+        log.info("Inside prepackage")
+        log_dir = this.get_proteto_log_dir(test_execution_log_file)
+        //Read Json File and print final status
+        dir("proteto_logs") {
+            utils.silentCmdWithStatus("cp -r ${log_dir}/** .")
+        }
+    }
+
+    packaging() {
+        // Package artifacts for consumption or release
+        log.info("Inside packaging")
+        //This stage can be used to create zip of proteto logs and push it to artifactory
+        String zipFileName = "proteto_logs_${env.BUILDVERSION}_${env.ORBIT_BUILD_NUMBER}.zip"
+        if (params.pushToArtifactory) {
+            dir("${env.WORKSPACE}/proteto_logs") {
+                ziputils.createZip([
+                        fileName: zipFileName,
+                        input   : "."
+                ])
+                buildProfile.stashForUpload([includes: "${zipFileName}"])
+            }
+        }
+    }
+
+    delivery() {
+        log.info("Inside delivery")
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}
+
+String get_proteto_log_dir(log_file_name) {
+    //Read the test_execution_log_file and get the log path
+    String get_log_path = "egrep -i \"Log Path: \" \"${env.WORKSPACE}/${log_file_name}\" > output.log"
+    utils.silentCmdWithStatus(get_log_path)
+    String fileData = readFile(file: "output.log")
+    List data_list = fileData.split("Log Path:")
+    int list_len = data_list.size()
+    String log_path = data_list[list_len - 1]
+
+    //Fetch and return the log directory path
+    List log_path_list = log_path.split("/")
+    list_len = log_path_list.size()
+    String log_path_dir = ""
+    for (int i = 0; i < list_len - 1; i++) {
+        log_path_dir += log_path_list[i] + "/"
+    }
+    log.debug("ProTeTo Log Path: ${log_path_dir}")
+    return log_path_dir
+}

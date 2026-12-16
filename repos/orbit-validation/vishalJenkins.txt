@@ -1,0 +1,164 @@
+/**
+ * A function used to upload components for whitelisting.
+ *
+ * @author Diarmuid Lane [diarmuid_lane@McAfee.com]
+ *
+ * <p><b>Sample usage </b></p>
+ * <pre>
+ * This job will take various parameters from parent job.
+ * @param projectName        - Build product Name
+ * @param componentName      - Build component Name
+ * @param componentVersion   - Build component version
+ * @param orbitBuildNumber   - orbitBuildNumber to identify the acual build
+ * @param emailDL            - Development team DL
+ * @param buildRecordID      - radar build record id.
+ * </pre>
+ */
+
+properties ([
+        buildDiscarder(
+                logRotator(
+                        artifactDaysToKeepStr: '1',
+                        artifactNumToKeepStr: '1',
+                        daysToKeepStr: '30',
+                        numToKeepStr: '50'
+                )
+        ),
+        [
+                $class: 'RebuildSettings',
+                autoRebuild: false,
+                rebuildDisabled: false
+        ],
+        [
+                $class: 'JobRestrictionProperty'
+        ],
+// TODO: remove default params after testing
+        parameters(
+                [
+                        string(
+                                defaultValue: '',
+                                description: 'Build component Name',
+                                name: 'componentName'
+                        ),
+                        string(
+                                defaultValue: '',
+                                description: 'Build component Version',
+                                name: 'componentVersion'
+                        ),
+                        string(
+                                defaultValue: '',
+                                description: 'orbitBuildNumber to identify the acual build',
+                                name: 'orbitBuildNumber'
+                        ),
+                        string(
+                                defaultValue: '',
+                                description: 'Email DL of dev team',
+                                name: 'emailDL'
+                        ),
+                        string(
+                                defaultValue: '',
+                                description: 'Radar Build Record ID',
+                                name: 'buildRecordID'
+                        ),
+                        string(
+                                defaultValue: '',
+                                description: 'Artifactory URL',
+                                name: 'artifactoryURL'
+                        )
+                ]
+        ),
+        pipelineTriggers([])
+])
+env.BUILDVERSION = params.componentName
+String actualJobName = "Orbit-Admin-Jobs/Whitelisting/uploadToWhitelisting"
+env.JOB_NAME = actualJobName
+env.skipUploadConsoleTextToArtifactory = true
+env.skipECM = true
+buildnode('w2k16-latest-orbit') {
+    prebuild() {
+        global()
+        buildProfile = new org.mcafee.orbitbuild()
+
+        env.DEBUGLEVEL = '4'
+
+        assert !utils.isNullOrEmptyString(params.componentName): utils.getErrorMessage("ERROR :componentName is null")
+        assert !utils.isNullOrEmptyString(params.componentVersion): utils.getErrorMessage("ERROR :componentVersion is null")
+        assert !utils.isNullOrEmptyString(params.orbitBuildNumber): utils.getErrorMessage("ERROR :orbitBuildNumber is null")
+        assert !utils.isNullOrEmptyString(params.emailDL): utils.getErrorMessage("ERROR :emailDL is null")
+        assert !utils.isNullOrEmptyString(params.buildRecordID): utils.getErrorMessage("ERROR :buildRecordID is null")
+        assert !utils.isNullOrEmptyString(params.artifactoryURL): utils.getErrorMessage("ERROR :artifactoryURL is null")
+
+        log.info("Whitelisting Component")
+        String componentName = params.componentName.toString()
+        String componentVersion = params.componentVersion.toString()
+        String orbitBuildNumber = params.orbitBuildNumber.toString()
+        String artifactoryURL = params.artifactoryURL.toString()
+        String emailDL = params.emailDL.toString()
+        String buildRecordID = params.buildRecordID.toString()
+
+        log.info("componentName: ${componentName}")
+        log.info("componentVersion: ${componentVersion}")
+        log.info("emailDL: ${emailDL}")
+        log.info("buildRecordID: ${buildRecordID}")
+        String description = componentName + '_' + componentVersion
+        "\n# : " + orbitBuildNumber
+        currentBuild.description = description
+
+        try {
+            env.OrbitUseProdDependencies = 'true'
+            whitelistComponent = whitelisting([
+                    uploadToCAServer: 'true', // Only enable if whitelisting cannot download from artifactory
+                    componentName   : componentName,
+                    componentVersion: componentVersion,
+                    orbitBuildNumber: orbitBuildNumber,
+                    buildRecordID   : buildRecordID,
+                    artifactoryURL  : artifactoryURL,
+                    emailDL         : emailDL
+            ])
+
+        } catch (err) {
+            log.info("Failed to whitelist\n " + err.properties)
+
+            try {
+                def testIssue = [fields: [project    : [id: '33602'],
+                                          summary    : 'Error in submitting for whitelisting.',
+                                          description: "Error in submitting ${componentName}, build ${componentVersion} for whitelisting",
+                                          priority   : [id: '2'],
+                                          issuetype  : [id: '1']
+                ]
+                ]
+
+                def response = jiraNewIssue issue: testIssue, site: 'Production'
+                echo response.data.toString()
+                String newlyCreatedJira = 'https://jira-lvs.prod.mcafee.com/browse/' + "${response.data.key.toString()}"
+                log.info("Creating JIRA " + "\n" +
+                        "Response from ${env.JIRA_SITE} = \"${response}\"" + "\n" +
+                        "Response success code:" + response.successful.toString() + "\n" +
+                        "Sending Email Notification to Dev team..." + "\n" +
+                        "newlyCreatedJira URL : ${newlyCreatedJira} "
+                )
+                utils.sendEmailNotification([
+                        subject: "JIRA Created : failed to submit for whitelisting",
+                        message: "Error in submitting for whitelisting failed for: "
+                                + componentName +
+                                "\nJIRA has been created: \n ${newlyCreatedJira}",
+                        emailDL: env.EMAIL_DL
+                ])
+
+            } catch (jiraErr) {
+                log.error("Error creating JIRA: " + jiraErr + "\nSending email")
+                utils.sendEmailNotification([
+                        subject: "Error creating JIRA",
+                        message: "Error while creating JIRA from whitelisting job, could not create JIRA.\n" +
+                                "Please check the build log and investigate further:\n${uploadBuildURL} ",
+                        emailDL: global.ORBIT_CORE_TEAM_EMAIL
+                ])
+            } finally {
+                log.error("ERROR: env.BUILD_COMMENT: " + env.BUILD_COMMENT)
+                error "Error in submitting for Whitelisting\n" + err
+            }
+        }
+    }
+    //Adding delivery to mark the build as finished
+    delivery() {}
+}

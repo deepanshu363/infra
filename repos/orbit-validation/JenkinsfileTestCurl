@@ -1,0 +1,63 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true' // TODO: Remove in production job
+env.skipECM = true
+properties([
+
+        parameters([
+                string(
+                        defaultValue: 'linux-mlos22-orbit',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                string(
+                        defaultValue: '10.7.0', //This BuildNumber will be overridden on individual builds
+                        description: 'Build Version for all components',
+                        name: 'buildVersion'
+                ),
+                string(defaultValue: '', description: 'Orbit GUID', name: 'orbitGUID'),
+                string(
+                        defaultValue: '[https://artifactory-stage.trellix.com/artifactory/ENSL-TOOLS-local/FMP-Lite-Headers-Debian-10/linux-headers-4.19.0-6-common.tar.gz,https://artifactory-stage.trellix.com/artifactory/MAC_CC_WINDOWS-local/MAC_CC_Windows_8.3.6/b99/Build_8.3.6-2/WINDOWS/EPO/REL/SOLIDCOR836-2_WIN.zip]',
+                        description: 'Artifactory url to download',
+                        name: 'ArtifactoryUrl'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1'].join("\n"),
+                        description: 'Debug Level for Main Build',
+                        name: 'debugLevel'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debugLevel
+env.BUILDVERSION = params.buildVersion
+global()
+buildnode("mlos3_latest") {
+datePart = null
+timePart = null
+    prebuild() {
+        String cmd1="mkdir ${env.WORKSPACE}\\NEW1"
+        String cmd2="mkdir ${env.WORKSPACE}\\NEW2"
+        utils.silentCmdWithStatus(cmd1)
+        utils.silentCmdWithStatus(cmd2)
+        Date datebefore = new Date()
+        datePartbefore = datebefore.format("dd/MM/yyyy")
+        timePartbefore = datebefore.format("HH:mm:ss")
+        log.info(datePartbefore+timePartbefore+"Before")
+        passwordcred=""
+        usernamecred=""
+        cmdstatus=0
+        // withCredentials([usernamePassword(credentialsId: 'AnuragCred', passwordVariable: 'Anuragpwd', usernameVariable: 'Anuraguser')]) {
+        artifacturl=params.ArtifactoryUrl
+        // for(int p=0;p<artifacturl.length-1;p++){						
+        //         String urlcap=artifacturl[p]
+        //         subUrlCap=urlcap.split("\\/")
+        //         String filenameurl=subUrlCap[subUrlCap.length-1]
+        //         log.info("anurag"+filenameurl)
+        //         String cmdtoexec="curl ${urlcap} -H 'Authorization: Bearer cmVmdGtuOjAxOjE3MDQ1MzI0MjY6QmtGajZNYkJyb2J1cnNSbXVndDJjR2dRZENq' -o ${filenameurl}"
+        //         utils.silentCmdWithStatus(cmdtoexec)
+        // }
+        
+       
+        
+        }
+}

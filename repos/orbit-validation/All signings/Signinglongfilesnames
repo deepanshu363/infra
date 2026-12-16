@@ -1,0 +1,131 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "PDSBUIL-3176"
+env.DEBUGLEVEL = 4
+
+// Define all padding variables at the top level
+def longPadding = "0000000000_" * 10    // Very long padding
+def longerPadding = "0000000000_" * 15  // Even longer padding for edge case
+def extraLongPadding = "0000000000_" * 15 // Extra long padding for extreme cases
+def hash = ""
+def allPaths = []
+
+node('w2k16-orbit') {
+    
+    buildProfile.addArtifactory([
+        files : ["test.exe"],
+        root : "isecg-test-appbuild-local/sign_testfiles/digitalsign/",			
+    ])
+    
+    prebuild {
+        // Show environment and settings for documentation
+        echo "Running test of signing command splitting fix for PDSBUIL-3176"
+        
+    
+        
+        // Create output directories for different test cases
+        bat 'mkdir output || echo Output directory exists'
+        bat 'mkdir output\\large_batch || echo Large batch directory exists'
+        bat 'mkdir output\\medium_batch || echo Medium batch directory exists'
+        bat 'mkdir output\\small_batch || echo Small batch directory exists'
+        bat 'mkdir output\\extreme_long || echo Extreme long names directory exists'
+        
+        // Create a local copy in the output directory to eliminate path issues
+        bat 'copy "test.exe" output\\SignTest.exe || echo Copy failed'
+        
+        // Verify the copy worked
+        bat 'dir output'
+        
+        // Calculate hash for verification
+        hash = sha1("output\\SignTest.exe")
+        echo "Source file hash: ${hash}"
+        
+        // SCENARIO 1: Large batch with medium-length filenames (80 files)
+        echo "Creating large batch with medium-length filenames (80 files)..."
+        for (def i=0; i < 80; i++) {
+            bat "copy output\\SignTest.exe output\\large_batch\\SignTest_${longPadding}_${i}.exe"
+        }
+        
+        // SCENARIO 2: Medium batch with very long filenames (40 files)
+        echo "Creating medium batch with very long filenames (40 files)..."
+        for (def i=0; i < 40; i++) {
+            bat "copy output\\SignTest.exe output\\medium_batch\\SignTest_${longerPadding}_${i}.exe"
+        }
+        
+        // SCENARIO 3: Small batch with extremely long filenames (10 files)
+        echo "Creating small batch with extremely long filenames (10 files)..."
+        for (def i=0; i < 10; i++) {
+            bat "copy output\\SignTest.exe output\\small_batch\\SignTest_${extraLongPadding}_${i}.exe"
+        }
+        
+        // SCENARIO 4: Edge case - a few files with names that push command line limits
+        echo "Creating edge cases with extremely long filenames..."
+        for (def i=0; i < 5; i++) {
+            // Create an extremely long padding for this special case
+            def extremePadding = "0000000000_" * 15
+            bat "copy output\\SignTest.exe output\\extreme_long\\SignTest_${extremePadding}_${i}.exe"
+        }
+        
+        // Collect all files for signing and verification
+        allPaths = findFiles(glob: "output/**/*.exe").collect { it.path }
+        
+        // Log test statistics
+        echo "Total files created: ${allPaths.size()}"
+        echo "Longest filename length: ${allPaths.collect { it.length() }.max()} characters"
+    }
+    
+    compile {
+        // TEST 1: Sign all files in a single call
+        echo "TEST 1: Signing all files in a single call (${allPaths.size()} files)"
+        echo "This should trigger automatic command splitting"
+        signing(files: allPaths)
+        
+        // TEST 2: Sign files by batch size
+        echo "TEST 2: Signing files by batch size groups"
+        
+        def largeBatchFiles = findFiles(glob: "output/large_batch/*.exe").collect { it.path }
+        echo "2.1: Signing large batch (${largeBatchFiles.size()} files)"
+        signing(files: largeBatchFiles)
+        
+        def mediumBatchFiles = findFiles(glob: "output/medium_batch/*.exe").collect { it.path }
+        echo "2.2: Signing medium batch (${mediumBatchFiles.size()} files)"
+        signing(files: mediumBatchFiles)
+        
+        def smallBatchFiles = findFiles(glob: "output/small_batch/*.exe").collect { it.path }
+        echo "2.3: Signing small batch (${smallBatchFiles.size()} files)"
+        signing(files: smallBatchFiles)
+        
+        def extremeFiles = findFiles(glob: "output/extreme_long/*.exe").collect { it.path }
+        echo "2.4: Signing extreme cases (${extremeFiles.size()} files)"
+        signing(files: extremeFiles)
+    }
+    
+    delivery {
+        // Verify signing results
+        echo "Verifying signing results..."
+        
+        // Helper function to check signing status for a file list
+        def checkSigning = { fileList, name ->
+            def signed = 0
+            def unsigned = 0
+            
+            for (def path in fileList) {
+                if (sha1(path) == hash) {
+                    unsigned++
+                } else {
+                    signed++
+                }
+            }
+            
+            echo "=== Group: ${name} ==="
+            echo "Total files: ${fileList.size()}"
+            echo "Successfully signed: ${signed}"
+            echo "Unsigned files: ${unsigned}"
+            echo "Success rate: ${(signed * 100 / fileList.size()).round(2)}%"
+            
+            return [signed: signed, unsigned: unsigned, total: fileList.size()]
+        }
+        
+        // Check overall results
+    }  
+    
+}

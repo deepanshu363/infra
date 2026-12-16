@@ -1,0 +1,15 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.0"
+env.DEBUGLEVEL = 3
+
+properties([
+    parameters([
+        string(defaultValue: "", name: "orbitGUID"),
+    ])
+])
+
+node('mlos3_latest') {
+    prebuild {
+        println 'prebuild'
+    }
+}

@@ -1,0 +1,121 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                )
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"ensl_rhel9_selinux",
+"rhel7.7_latest",                   
+
+"rhel81_latest",                    
+"rhel76_latest",                       
+
+"rhel72_latest",                    
+                          
+"ole7.9_latest",                      
+"debian11_latest",                     
+           
+"centos6",                       
+"rhel80_latest",                 
+"debian8",                     
+"debian9",                      
+
+"mlos2",                      
+"ubuntu1204",                  
+"ubuntu1804",                  
+"debian7",                      
+"ubuntu1604",                
+"mlos3",                  
+"centos7",  
+"debian7_latest",
+"ubuntu1604_latest",
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+ def buildInfo = Artifactory.newBuildInfo()
+    def artifactoryServer = Artifactory.server('MCAFEE_VEGAS1')
+    def downloadSpec = '''{
+        "files": [
+            { 
+                "pattern" : "isecg-test-appbuild-local/sign_testfiles/apksign/SecureAssist-release-unsigned.apk",
+                "flat" : true
+            }
+        ]
+    }'''
+    artifactoryServer.download(downloadSpec, buildInfo)
+   
+	
+		
+    /*
+APK SIGNING
+    */
+	
+    sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_CURRENT_1.apk", "apk_CURRENT_2.apk"]])
+    archive 'apk_CURRENT_1.apk'
+    archive 'apk_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_NEXT_2.apk'
+    signing.androidSign([files: ["apk_NEXT_1.apk", "apk_NEXT_2.apk"], certConfig: "NEXT"])
+    archive 'apk_NEXT_1.apk'
+    archive 'apk_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_PREVIOUS_1.apk", "apk_PREVIOUS_2.apk"], certConfig: "PREVIOUS"])
+    archive 'apk_PREVIOUS_1.apk'
+    archive 'apk_PREVIOUS_2.apk'
+	
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_CURRENT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_CURRENT_2.apk'
+    signing.androidSign([files: ["apk_CUSTOM_CURRENT_1.apk", "apk_CUSTOM_CURRENT_2.apk"],customCert:"MEA"])
+    archive 'apk_CUSTOM_CURRENT_1.apk'
+    archive 'apk_CUSTOM_CURRENT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_NEXT_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_NEXT_2.apk'
+    signing.androidSign([files: ["apk_CUSTOM_NEXT_1.apk", "apk_CUSTOM_NEXT_2.apk"], certConfig: "NEXT",customCert:"MEA"])
+    archive 'apk_CUSTOM_NEXT_1.apk'
+    archive 'apk_CUSTOM_NEXT_2.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_PREVIOUS_1.apk'
+    sh 'cp SecureAssist-release-unsigned.apk apk_CUSTOM_PREVIOUS_2.apk'
+    signing.androidSign([files: ["apk_CUSTOM_PREVIOUS_1.apk", "apk_CUSTOM_PREVIOUS_2.apk"], certConfig: "PREVIOUS",customCert:"MEA"])
+    archive 'apk_CUSTOM_PREVIOUS_1.apk'
+    archive 'apk_CUSTOM_PREVIOUS_2.apk'
+	
+  
+    
+
+      
+            println "###################################"
+         
+        }    
+       
+    }
+}

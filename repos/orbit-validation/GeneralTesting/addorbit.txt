@@ -1,0 +1,150 @@
+buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "0.0.1"
+env.EMAILONLYONFAILURE = 'true'
+env.ORBIT_TEST_JOB = 'true'
+env.skipECM=true
+properties([
+        parameters([
+                string(
+                        defaultValue: 'w2k8_latest',
+                        description: 'Build Node Label',
+                        name: 'buildNodeLabel'
+                ),
+                choice(
+                        choices: ['4', '3', '2', '1', '0'].join("\n"),
+                        description: 'Debug Level',
+                        name: 'debuglevel'
+                ),
+                string(
+                        defaultValue: '', 
+                        description: 'The JSON payload sent via a POST request by the GitHub Web Hook', 
+                        name: 'payload'
+                ),
+            string(defaultValue: '', description: 'Orbit GUID', name: 'orbitGUID')
+        ])
+])
+env.DEBUGLEVEL = params.debuglevel
+nodesList = [
+"mlos3_latest",                   
+
+]
+for (nodeLabel in nodesList){
+    println "Debugging:: will spawn a node with label: "+nodeLabel
+    buildnode(nodeLabel) { 
+        println "Debugging:: Inside: "+nodeLabel
+        prebuild() {
+            println "INFO: Testing from inside of prebuild()."
+            println "###################################"
+            println "Current Node Label: "+nodeLabel
+            	
+
+
+ remediationbo = buildProfile.addOrbit(
+                        [
+                                project         : "orbit-product-testing-shared",
+                                component       : "products",
+                                componentVersion: "5.0.0",
+                                buildNumber     : "2250",
+                               
+                               
+                               
+                        ]
+                )
+		     resTrellix=  buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "Multi-Artifactory",
+                                componentVersion: "1.0.0",
+                                buildNumber     : "7"
+                               
+                        ]
+                )
+		  resMcafee=  buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "Multi-Artifactory",
+                                componentVersion: "1.0.0",
+                                buildNumber     : "8"
+                               
+                        ]
+                )
+				
+jcmcontent = buildProfile.addOrbitPackage(
+                        [
+                                project         : "orbit-product-testing-shared",
+                                component       : "products",
+                                componentVersion: "10.7.5",
+                                buildNumber     : "56",
+                                packageNumber   : "1",
+                 
+                        ]
+                )
+		packageTrellix = buildProfile.addOrbitPackage(
+                        [
+                                project         : "deepanshu-tests",
+                                component       : "s3-validation",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "8",
+                                packageNumber   : "34",
+                 
+                        ]
+                )
+		packageMcafee = buildProfile.addOrbitPackage(
+                        [
+                                project         : "deepanshu-tests",
+                                component       : "s3-validation",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "8",
+                                packageNumber   : "35",
+                 
+                        ]
+                )
+			newBuild = buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "132",
+                         
+                 
+                        ]
+                )
+		
+		newBuildtwo = buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "133",
+                         
+                 
+                        ]
+                )
+		
+			newBuildthree = buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "134",
+                         
+                 
+                        ]
+                )
+		
+			newBuildfour = buildProfile.addOrbit(
+                        [
+                                project         : "ProTeTo",
+                                component       : "GeneralTesting",
+                                componentVersion: "10.7.0",
+                                buildNumber     : "135",
+                         
+                 
+                        ]
+                )
+
+         
+        }    
+       
+    }
+}
