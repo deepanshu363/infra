@@ -1,0 +1,29 @@
+<div id="${section.toLowerCase()}" style="margin-left: 15px">
+  <h2><a href="#${section.toLowerCase()}">${section}</a></h2>
+  <div style="margin-left: 15px">
+    <% for (file in files) { %>
+    <div
+      class="${file.methods.every { it.annotations.any { it.name == 'Deprecated' }} ? 'deprecated' : ''}"
+    >
+      <h3><a href="#${file.name}">${file.name}</a></h3>
+      <div style="margin-left: 15px">
+        <% for (method in file.methods) { %>
+        <div
+          class="${method.annotations.any { it.name == 'Deprecated' } ? 'deprecated' : ''}"
+        >
+          <a href="#$method.id">
+            <% if (method.annotations.size()) { %>
+            <span class="pill">
+              <% for (annotation in method.annotations) { %> @$annotation.name
+              <% } %>
+            </span>
+            <% } %>
+            <code class="language-groovy">$method.signature</code></a
+          >
+        </div>
+        <% } %>
+      </div>
+    </div>
+    <% } %>
+  </div>
+</div>

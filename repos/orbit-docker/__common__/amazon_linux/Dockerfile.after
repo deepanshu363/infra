@@ -1,0 +1,14 @@
+# gen dummy keys, centos doesn't autogen them like ubuntu does
+RUN /usr/bin/ssh-keygen -A
+
+# Set SSH Configuration to allow remote logins without /proc write access
+RUN sed -ri 's/^session\s+required\s+pam_loginuid.so$/session optional pam_loginuid.so/' /etc/pam.d/sshd
+
+# Add the jenkins user to sudoers
+RUN echo "orbit    ALL=(ALL)    NOPASSWD: ALL" >> etc/sudoers
+
+# Standard SSH port
+EXPOSE 22
+
+# Start SSH daemon on launch
+CMD ["/usr/sbin/sshd", "-D"]

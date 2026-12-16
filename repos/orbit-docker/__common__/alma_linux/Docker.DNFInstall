@@ -1,0 +1,40 @@
+RUN dnf -y update
+
+RUN dnf install --allowerasing -y \
+    openssh-server \
+    sudo \
+    bash \
+    which \
+    cifs-utils \
+    iputils \
+    rsync \
+    wget \
+    curl \
+    zip \
+    unzip \
+    tar \
+    make \
+    gcc \
+    xz \
+    samba-client \
+    git \
+    cmake \
+    gcc-c++ \
+    java-devel \
+    git-lfs \
+    curl-devel \
+    expat-devel \
+    gettext-devel \
+    openssl-devel \
+    bzip2-devel \
+    zlib-devel \
+    libffi-devel \
+    gcc \
+    perl-ExtUtils-MakeMaker \
+    perl
+
+#Installing p7zip
+RUN dnf install -y epel-release
+RUN dnf install -y \
+    p7zip \
+    p7zip-plugins

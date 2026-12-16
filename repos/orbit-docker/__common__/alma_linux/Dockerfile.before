@@ -1,0 +1,13 @@
+COPY ./config/authorized_keys /tmp/authorized_keys
+COPY ./config/.bash_profile /tmp/.bash_profile
+
+# Add orbit user
+# Add profile .ssh directory and authorized keys
+RUN mkdir -p /home/orbit /home/orbit/.ssh && \
+    getent group orbit || groupadd -r orbit -g 1000 && \
+    getent passwd orbit || useradd -u 1000 -r -g orbit -d /home/orbit -s /bin/bash -c "orbit user" orbit && \
+    chown -R orbit:orbit /home/orbit && \
+    chmod 700 /home/orbit/.ssh && \
+    mv /tmp/authorized_keys /home/orbit/.ssh/authorized_keys && \
+    mv /tmp/.bash_profile /home/orbit/.bash_profile && \
+    echo "export PATH=/usr/local/git/bin:$PATH" >> /etc/bashrc

@@ -1,0 +1,1 @@
+Get-WmiObject -class Win32_Volume | foreach-object -process {$_.AddMountPoint("U:")}

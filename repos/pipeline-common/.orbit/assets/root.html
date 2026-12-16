@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Pipeline-common documentation</title>
+    <link href="prism.css" rel="stylesheet" />
+    <style type="text/css">
+      body {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        color: white;
+        background: #232228;
+        font-size: 14px;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      }
+      a,
+      a:link,
+      a:visited {
+        color: white;
+      }
+      h1 {
+        background: #445;
+        margin-left: 0;
+        margin-right: 0;
+        padding: 30px 15px;
+      }
+      h2,
+      h3 {
+        margin-top: 50px;
+      }
+      hr {
+        border: 0;
+        border-top: 2px solid white;
+        margin: 15px;
+        margin-left: 0;
+      }
+      .optional {
+        color: #a6e22e;
+      }
+      .type {
+        color: #66d9ef;
+      }
+      code {
+        color: #ae81ff;
+      }
+      .top {
+        color: #aaa !important;
+      }
+      .annotations {
+        margin-bottom: 15px;
+      }
+      .annotations > span {
+        background: #f92672;
+        padding: 5px;
+        border-radius: 3px;
+        margin-right: 10px;
+      }
+      .pill {
+        background: #f92672;
+        padding: 1px 4px;
+        border-radius: 3px;
+        margin-right: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 style="margin-top: 0">Introduction</h1>
+    <p style="margin: 30px">
+      A typical Orbit pipeline can look like the below example. To get more
+      information about the methods in <code>orbitbuild</code> please see the
+      <a href="#classes">classes</a> section below. For any other method, please
+      see the <a href="#globals">globals</a> section below.
+    </p>
+    <p style="margin: 30px">
+      See also
+      <a
+        target="_blank"
+        href="https://enterprisetools.atlassian.net/wiki/x/LQBFJw"
+        >the Orbit confluence pages</a
+      >.
+    </p>
+    <pre
+      style="margin: 30px"
+    ><code class="language-groovy">// Instanciate an orbitbuild object.
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '1.0.0'
+// Provision a build node
+node('label') {
+  // Collect dependencies
+  prebuild {
+    // Checkout code from github. See the orbitbuild class for other methods.
+    buildProfile.addGIT(/* ... */)
+  }
+  compile {
+    // Typical choices for compilation include the below.
+    buildKPIs(/* ... */)
+    simpleworkflow(/* ... */)
+    visualstudio(/* ... */)
+    execute(/* ... */)
+  }
+  packaging {
+    // Signing
+    signing(/* ... */)
+    // Packaging
+    ziputils.createZip(/* ... */)
+    // Prepare the packaged component for upload
+    buildProfile.stashForUpload(/* ... */)
+  }
+  // Publish to artifactory
+  delivery {
+    // Upload the stashed files
+    buildProfile.uploadToArtifactory()
+    buildProfile.publishBuildInfo()
+  }
+}</code></pre>
+    <h1 id="top">Table of contents</h1>
+    <%= toc %> <%= content %>
+    <hr style="margin: 30px 15px 15px" />
+    <p style="margin: 30px">Last updated: <%= now %>.</p>
+    <div style="position: fixed; padding: 15px; bottom: 0; right: 0">
+      Show deprecated methods
+      <button id="yes" disabled>Yes</button>
+      <button id="no">No</button>
+    </div>
+  </body>
+  <script type="text/javascript">
+    window.onload = function () {
+      document.getElementById("yes").disabled = true;
+      document.getElementById("yes").addEventListener("click", function () {
+        document.getElementById("yes").disabled = true;
+        document.getElementById("no").disabled = false;
+        document
+          .querySelectorAll(".deprecated")
+          .forEach((e) => (e.style.display = "block"));
+      });
+      document.getElementById("no").addEventListener("click", function () {
+        document.getElementById("yes").disabled = false;
+        document.getElementById("no").disabled = true;
+        document
+          .querySelectorAll(".deprecated")
+          .forEach((e) => (e.style.display = "none"));
+      });
+    };
+  </script>
+  <script src="prism.js"></script>
+</html>

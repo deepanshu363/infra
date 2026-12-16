@@ -1,0 +1,16 @@
+@RadarBackend_HostAddress = http://localhost:5289
+
+### All artifactory instances
+ 
+GET {{RadarBackend_HostAddress}}/api/artifactoryInstance/GetAll
+Accept: application/json
+
+### Invalid artifactory instance
+ 
+GET {{RadarBackend_HostAddress}}/api/artifactoryInstance/GetByName?name=aaa
+Accept: application/json
+
+### Valid artifactory instance
+GET {{RadarBackend_HostAddress}}/api/artifactoryInstance/GetByName?name=TRELLIX_PROD
+Accept: application/json
+

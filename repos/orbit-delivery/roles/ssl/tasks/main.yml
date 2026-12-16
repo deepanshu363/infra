@@ -1,0 +1,15 @@
+- name: Copy SSL cert bundle
+  copy:
+    src: files/bundle.crt
+    dest: /etc/ssl/certs/bundle.crt
+    owner: root
+    group: root
+    mode: 0644
+
+- name: Copy SSL private key
+  copy:
+    src: files/key.pem
+    dest: /etc/ssl/certs/key.pem
+    owner: root
+    group: root
+    mode: 0644

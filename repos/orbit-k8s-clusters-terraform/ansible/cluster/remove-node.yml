@@ -1,0 +1,18 @@
+---
+- hosts: kubernetes_master_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+
+    - name: Drain the node
+      shell: "kubectl drain {{ item }} --ignore-daemonsets --delete-emptydir-data"
+      register: output
+      with_items: "{{ remove_nodes }}"
+      environment: "{{ proxy_env }}"
+
+    - name: Delete the node
+      shell: "kubectl delete node {{ item }}"
+      register: output
+      with_items: "{{ remove_nodes }}"
+      environment: "{{ proxy_env }}"

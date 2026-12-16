@@ -1,0 +1,29 @@
+---
+- hosts: all
+  become: yes
+  vars_files:
+    - env_variables
+
+  tasks:
+    - name: Update the hostname
+      hostname:
+        name: "{{ inventory_hostname }}"
+
+    - name: Allow Network Ports in Firewalld
+      firewalld:
+        port: "{{ item }}"
+        state: enabled
+        permanent: yes
+        immediate: yes
+      with_items: "{{ master_ports if ('kubernetes_master_nodes' in group_names) else worker_ports }}"
+
+    - name: Enabling ip_forward
+      shell: echo '1' > /proc/sys/net/ipv4/ip_forward
+
+    - name: Enabling Bridge Firewall Rule
+      shell: |
+        modprobe br_netfilter
+        echo '1' > /proc/sys/net/bridge/bridge-nf-call-iptables
+
+    - name: Set containerd as default runtime endpoint for crictl
+      shell: crictl config runtime-endpoint unix:///run/containerd/containerd.sock

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<HEAD>
+	<STYLE type="text/css">
+		table {
+		border-collapse: collapse;
+		border-spacing: 0;
+		}
+		td {
+		font-family: Arial, sans-serif;
+		font-size: 14px;
+		padding: 10px 5px;
+		border-style: solid;
+		border-width: 1px;
+		overflow: hidden;
+		word-break: normal;
+		vertical-align: top;
+		}
+
+	</STYLE>
+</HEAD>
+<BODY>
+<p>Using whitelisting template from orbit-template</p>
+
+<p>Submitting the following for Whitelisting. Please use the commands below to acknowledge receipt of the files.
+	Also, follow on with either Success/Fail command to update status of the Whitelisting request</p>
+<table>
+	<tr>
+		<td id='name'>
+			<h4>Product</h4>
+		</td>
+		<td>
+			%product%
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<h4>Build Number</h4>
+		</td>
+		<td>
+			%BUILDNUMBER%
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<h4>Version</h4>
+		</td>
+		<td>
+			%VERSION%
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<h4>Files uploaded to</h4>
+		</td>
+		<td>
+			%UPLOADDIR%
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<h4>API Responses</h4>
+		</td>
+		<td>
+			<h5>Acknowledgement: </h5>
+			<p>curl -s -X POST -d {"BuildRecordID": "%BUILDRECORDID%","WLResult: WL_RECEIVED} %WLAPI%</p>
+			<h5>Successfull: </h5>
+			<p>curl -s -X POST -d {"BuildRecordID": "%BUILDRECORDID%","WLResult: WL_SUCCESSFULL} %WLAPI%</p>
+			<h5>Fail: </h5>
+			<p>curl -s -X POST -d {"BuildRecordID": "%BUILDRECORDID%","WLResult: WL_FAILED} %WLAPI%</p>
+
+		</td>
+	</tr>
+</table>
+
+</BODY>
+</html>

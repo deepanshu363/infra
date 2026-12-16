@@ -1,0 +1,39 @@
+{
+    "commands": [
+        {
+            "actionURL": "/core/orionTab.do",
+            "httpMethod": "GET",
+            "skipPrintOutput": "true",
+            "parameters": {
+                "sectionId": "orion.configuration",
+                "tabId": "orion.serversettings"
+            }
+        },
+        {
+            "actionURL": "/dr/drKeystorePasswordSettingDisplay.do",
+            "httpMethod": "GET",
+            "skipPrintOutput": "true",
+            "queryParameters": {
+                "uid": "dr.keystore.password.setting"
+            }
+        },
+        {
+            "actionURL": "/core/serverSettingsEdit.do",
+            "httpMethod": "GET",
+            "skipPrintOutput": "true",
+            "queryParameters": {
+                "sid": "dr.keystore.password.setting"
+            }
+        },
+        {
+            "actionURL": "/dr/drKeystorePasswordSettingSave.do",
+            "httpMethod": "POST",
+            "skipPrintOutput": "true",
+            "expectedHTTPResponseCode": 302,
+            "parameters": {
+                "drKeystorePassword": "REPLACEME",
+                "confirmPassword": "REPLACEME2"
+            }
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+plugins {
+    id 'groovy'
+}
+
+sourceSets {
+    main {
+        groovy {
+            srcDir 'src'
+            exclude 'org/**'
+        }
+    }
+    test {
+        groovy {
+            srcDir 'test'
+        }
+    }
+}
+
+dependencies {
+    implementation 'org.codehaus.groovy:groovy-all:2.4.15'
+    implementation 'com.cloudbees:groovy-cps:1.21'
+    testImplementation 'org.spockframework:spock-core:1.1-groovy-2.4'
+    testImplementation 'cglib:cglib-nodep:2.2'
+    testImplementation 'org.objenesis:objenesis:1.2'
+}
+
+repositories {
+    maven {
+        url "https://artifactory.trellix.com/artifactory/orbit-maven-registry/"
+        credentials {
+            username = project.properties.mavenUser
+            password = project.properties.mavenPassword
+        }
+    }
+}
+
+apply plugin: 'jacoco'

@@ -1,0 +1,32 @@
+<h1 style="margin-top: 50px">$section</h1>
+<div style="margin-left: 15px; margin-right: 45px">
+  <% for (file in files) { %>
+  <div
+    class="${file.methods.every { it.annotations.any { it.name == 'Deprecated' }} ? 'deprecated' : ''}"
+  >
+    <h2 id="${file.name}"><a href="#${file.name}">${file.name}</a></h2>
+    <div style="margin-left: 15px">
+      <% for (method in file.methods) { %>
+      <div
+        class="${method.annotations.any { it.name == 'Deprecated' } ? 'deprecated' : ''}"
+      >
+        <h3 id="${method.id}">
+          <a href="#${method.id}"
+            ><code class="language-groovy">${method.signature}</code></a
+          >
+        </h3>
+        <div style="margin-left: 15px">
+          <div class="annotations">
+            <% for (annotation in method.annotations) { %>
+            <span>@<%= annotation.name %></span> <%= annotation.description %>
+            <% } %>
+          </div>
+          <%= method.comment %>
+          <p><a href="#top" class="top">&uarr; Back to top</a></p>
+        </div>
+      </div>
+      <% } %>
+    </div>
+  </div>
+  <% } %>
+</div>

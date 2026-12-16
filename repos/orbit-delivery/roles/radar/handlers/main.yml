@@ -1,0 +1,13 @@
+- name: Restart radar-backend
+  systemd:
+    name: radar-backend
+    state: restarted
+    daemon_reload: yes
+    enabled: yes
+
+- name: Restart radar-client
+  systemd:
+    name: radar-client
+    state: restarted
+    daemon_reload: yes
+    enabled: yes

@@ -1,0 +1,12 @@
+- name: Set the hostname
+  hostname:
+    name: '{{ inventory_hostname }}'
+    use: systemd
+
+- name: Copy the Orbit ssh key
+  copy:
+    src: files/orbit.key
+    dest: /home/orbit/.ssh/orbit.key
+    owner: orbit
+    group: orbit
+    mode: 0600

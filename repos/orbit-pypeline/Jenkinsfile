@@ -1,0 +1,73 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+// Allow user to over-ride the log level and published version
+properties([
+    parameters([
+        string(defaultValue: "3", name: "DEBUGLEVEL"),
+        string(defaultValue: "0.0.0", name: "BUILDVERSION"),
+    ]),
+])
+
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/ORBIT-PYPELINE-' + env.BUILDVERSION
+
+def withNetrc(def closure) {
+    withEnv(["NETRC=${env.WORKSPACE}/netrc"]) {
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'orbit_pypeline_artifactory',
+                usernameVariable: 'PYPELINE_ARTIFACTORY_USERNAME',
+                passwordVariable: 'PYPELINE_ARTIFACTORY_PASSWORD',
+            )
+        ]) {
+            sh '''
+                echo "machine artifactory.trellix.com" > "$NETRC"
+                echo "login $PYPELINE_ARTIFACTORY_USERNAME" >> "$NETRC"
+                echo "password $PYPELINE_ARTIFACTORY_PASSWORD" >> "$NETRC"
+                chmod 600 "$NETRC"
+            '''
+        }
+        closure()
+    }
+}
+
+node('mlos3_latest') {
+    def version = env.BUILDVERSION + '.' + env.ORBIT_BUILD_NUMBER_ONLY
+    def image = "artifactory.trellix.com/orbit-docker-local/orbit-slave/pypeline:$version"
+    prebuild {
+        buildProfile.checkoutBuildSHA(".")
+    }
+
+    testing {
+        withNetrc {
+            sh './.ci/clean-build-test.sh'
+        }
+    }
+
+    withCredentials([
+        usernamePassword(
+            credentialsId: 'artifactory_trellix_cred',
+            passwordVariable: 'ARTIFACTORY_PASSWORD',
+            usernameVariable: 'ARTIFACTORY_USERNAME',
+        )
+    ]) {
+        // Only publish to artifactory if it's not a pull request
+        skipStage('package', env.CHANGE_ID != null) {
+            sh '''#!/bin/bash
+                source venvs/local/bin/activate && cp .pypirc $HOME && /usr/local/orbit/python/bin/python -m twine upload --repository artifactory dist/* -u $ARTIFACTORY_USERNAME -p $ARTIFACTORY_PASSWORD
+            '''
+        }
+
+        // Only build the docker image if it's not a pull request
+        skipStage('delivery', env.CHANGE_ID != null) {
+            // build a docker image with pypeline pre-installed
+            node('orbit-image-builder') {
+                sh 'echo "$ARTIFACTORY_PASSWORD" | docker login -u "$ARTIFACTORY_USERNAME" --password-stdin artifactory.trellix.com'
+                buildProfile.checkoutBuildSHA(".")
+                withNetrc {
+                    sh "docker build --build-arg ORBIT_PYPELINE_VERSION=$version -t $image ."
+                }
+                sh "docker push $image"
+            }
+        }
+    }
+}

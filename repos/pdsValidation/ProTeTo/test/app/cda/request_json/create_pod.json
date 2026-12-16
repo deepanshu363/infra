@@ -1,0 +1,58 @@
+{
+   "Config_Id":"<config_id",
+   "Modify_Inputs":{
+        "Test_Suite_Change" : {
+            }
+      },
+      "Product_Changes":[
+         {
+            "__COMMENT": "To update an existing product and also override the default artifact assignment",
+            "Product_Name":"EPO",
+            "Product_From_Version":"5.10.0.*",
+            "Product_To_PromoState":"RTW",
+            "Product_To_Version":"5.10.0.2220.1",
+            "Action":"Update",
+            "Artifact_Assignments":{
+               "Application: EPOSetupExe":[
+                  "EPO"
+               ]
+            }
+         },
+         {
+            "__COMMENT": "To add a new Product and use default artifact assignment defined in CDA",
+            "Product_Name":"McAfeeTestCerts",
+            "Product_Version":"20.4.0.137.*",
+            "Action":"Add"
+         },
+         {
+            "__COMMENT": "To Add a Product with one of it's artifacts not assigned to any machine",
+            "Product_Name":"CommonUI-Core",
+            "Product_Version":"1.3.0.*",
+            "Action":"Add",
+            "Artifact_Assignments":{
+               "Extension: commonui-core-common":[
+                  "EPO"
+               ],
+               "Extension: commonui-core-rest":[
+
+               ]
+            }
+         },
+         {
+            "__COMMENT": "To remove an existing Product",
+            "Product_Name":"DXL",
+            "Product_Version":"4.1.0.207.1",
+            "Action":"Remove"
+         }
+      ],
+      "Machine_Changes":[
+         {
+            "Name":"W10X64",
+            "Action":"Add"
+         }
+      ],
+   "Execute_Inputs":{
+      "Type":"AUTOMATION",
+      "Test_Name" : ""
+   }
+}

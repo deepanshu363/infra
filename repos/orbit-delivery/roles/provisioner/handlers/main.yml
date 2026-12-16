@@ -1,0 +1,13 @@
+- name: Restart rabbitmq
+  systemd:
+    name: rabbitmq
+    state: restarted
+    daemon_reload: yes
+    enabled: yes
+
+- name: Restart provisioner
+  systemd:
+    name: provisioner
+    state: restarted
+    daemon_reload: yes
+    enabled: yes

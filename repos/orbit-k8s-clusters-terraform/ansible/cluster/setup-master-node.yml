@@ -1,0 +1,62 @@
+---
+- hosts: kubernetes_master_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+
+    - name: insert shell proxy(http)
+      lineinfile: dest=/etc/profile.d/proxy.sh state=present create=yes owner=root group=root mode=0644 regexp="http://proxy.ess.gslb.entsec.com:9090"
+        insertafter=EOF line="export http_proxy=http://proxy.ess.gslb.entsec.com:9090"
+      ignore_errors: yes
+
+    - name: Pulling images required for setting up a Kubernetes cluster
+      shell: kubeadm config images pull
+      environment:
+        http_proxy: http://proxy.ess.gslb.entsec.com:9090
+        https_proxy: http://proxy.ess.gslb.entsec.com:9090
+
+    - name: Resetting kubeadm
+      shell: kubeadm reset -f
+      register: output
+
+    - name: Initializing Kubernetes cluster
+      shell: kubeadm init --apiserver-advertise-address={{ad_addr}} --pod-network-cidr={{cidr_v}}
+      register: output
+      environment: "{{ proxy_env }}"
+
+    - name: Storing Logs and Generated token for future purpose.
+      local_action: copy content={{ output.stdout }} dest={{ token_file }}
+      become: False
+
+    - name: Copying required files
+      shell: |
+        mkdir -p $HOME/.kube
+        sudo cp -f /etc/kubernetes/admin.conf $HOME/.kube/config
+        sudo chown $(id -u):$(id -g) $HOME/.kube/config
+    - name: Install Network Add-on
+      command: kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.25.0/manifests/calico.yaml
+      environment: "{{ proxy_env }}"
+
+    - name: Copy the new DaemonSet configuration file for arm nodes
+      copy:
+        src: daemonset-arm.yaml
+        dest: /root/daemonset-arm.yaml
+        owner: orbit
+        group: orbit
+        mode: '0755'
+
+    - name: swap out master ip address in the daemonset configuration file 
+      shell: sed -i 's/%MASTER_IP%/{{ad_addr}}/' /root/daemonset-arm.yaml
+      register: output
+
+    - name: create the daemonset for arm 
+      shell: kubectl create -f /root/daemonset-arm.yaml
+      register: output
+      environment: "{{ proxy_env }}" 
+
+    - name: Set NO_PROXY
+      shell: |
+        cat << End >> /etc/profile
+        export NO_PROXY=$(hostname -i),localhost,127.0.0.1,.beaeng.mfeeng.org,.corp.nai.org,.internalzone.com,.corp.entsec.com
+        End

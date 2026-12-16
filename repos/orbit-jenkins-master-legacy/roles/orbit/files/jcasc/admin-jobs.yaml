@@ -1,0 +1,48 @@
+jobs:
+  - script: >
+      folder('ADMIN')
+  - script: >
+      pipelineJob('ADMIN/uploadConsoleTextToArtifactory'){
+        logRotator {
+          numToKeep(30)
+        }
+        definition {
+          cpsScm {
+            scm {
+              filesystem {
+                clearWorkspace(true)
+                copyHidden(false)
+                filterSettings(null)
+                verboseLogging(false)
+                path('/var/jenkins_config/jobs')
+              }
+            }
+            scriptPath('uploadConsoleTextToArtifactory.groovy')
+            lightweight(true)
+          }
+        }
+      }
+  - script: >
+      pipelineJob('ADMIN/removeIdleNodes'){
+        logRotator {
+          numToKeep(30)
+        }
+        triggers {
+          cron('H */2 * * *')
+        }
+        definition {
+          cpsScm {
+            scm {
+              filesystem {
+                clearWorkspace(true)
+                copyHidden(false)
+                filterSettings(null)
+                verboseLogging(false)
+                path('/var/jenkins_config/jobs')
+              }
+            }
+            scriptPath('removeIdleNodes.groovy')
+            lightweight(true)
+          }
+        }
+      }

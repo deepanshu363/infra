@@ -1,0 +1,18 @@
+import { ajaxPostEpicTester } from '../../../test/ajaxEpicTester';
+import {
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_FULFILLED,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_REJECTED,
+} from '../../slices/configuration';
+import {
+  removeBuildConfigurationValueFromGroupEpic,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_API,
+} from './removeBuildConfigurationValueGroupEpics';
+
+ajaxPostEpicTester(
+  { removeBuildConfigurationValueFromGroupEpic },
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_API,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_FULFILLED,
+  REMOVE_BUILD_CONFIGURATION_VALUE_FROM_GROUP_REJECTED,
+);

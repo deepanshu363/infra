@@ -1,0 +1,20 @@
+COPY config/install-apache.sh /tmp
+COPY config/install-python-ssl.sh /tmp
+COPY config/install-python.sh /tmp
+
+RUN /usr/bin/ssh-keygen -A
+
+# Set SSH Configuration to allow remote logins without /proc write access
+RUN sed -ri 's/^session\s+required\s+pam_loginuid.so$/session optional pam_loginuid.so/' /etc/pam.d/sshd
+# Install python 3.9.18 && Apache Ant && Maven
+RUN chmod +x  /tmp/install-python-ssl.sh /tmp/install-python.sh /tmp/install-apache.sh && /tmp/install-apache.sh && /tmp/install-python-ssl.sh
+RUN chmod 600 /home/orbit/.ssh/authorized_keys \
+    && chown orbit:orbit -R /home/orbit
+# Add the jenkins user to sudoers
+RUN echo "orbit    ALL=(ALL)    NOPASSWD: ALL" >> etc/sudoers
+
+# Standard SSH port
+EXPOSE 22
+
+# Default command
+CMD ["/usr/sbin/sshd", "-D"]

@@ -1,0 +1,13 @@
+- name: Install google cloud ops agent binary
+  include_role:
+    name: googlecloudplatform.google_cloud_ops_agents
+  vars:
+    agent_type: ops-agent
+- name: Copy ops-agent configuration
+  copy:
+    src: files/config.yaml
+    dest: /etc/google-cloud-ops-agent/config.yaml
+    owner: root
+    group: root
+    mode: 0644
+  notify: restart-ops-agent

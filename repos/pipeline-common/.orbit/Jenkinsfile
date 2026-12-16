@@ -1,0 +1,31 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = "ci"
+env.DEBUGLEVEL = 1
+
+node('ubuntu_with_gradle') {
+  prebuild {
+    checkout scm
+    sh 'mkdir -p /home/orbit/.gradle'
+    withCredentials([
+      usernamePassword(
+        credentialsId: 'artifactory_trellix_cred',
+        usernameVariable: 'USERNAME',
+        passwordVariable: 'PASSWORD',
+      )
+    ]) {
+      sh 'echo "mavenUser=$USERNAME\nmavenPassword=$PASSWORD" > /home/orbit/.gradle/gradle.properties'
+    }
+  }
+  compile {
+    withEnv(['PATH+GRADLE=/opt/apps/gradle7/bin']) {
+      sh 'gradle clean build test jacocoTestReport --info'
+    }
+  }
+  delivery {
+    junit "build/test-results/**/*.xml"
+    jacoco(
+      execPattern: "build/jacoco/**.exec",
+      exclusionPattern: '**/*Spec.class,**/*Test.class,**/*Wrapper.class'
+    )
+  }
+}

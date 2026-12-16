@@ -1,0 +1,32 @@
+[Unit]
+Description=Orbit provisioner
+Requires=docker.service
+Requires=rabbitmq.service
+
+[Service]
+Restart=always
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/ensure-rabbitmq.sh \
+    /usr/bin/docker run --rm --name %n \
+    --user "{{ orbit_id.stdout }}" \
+    --network orbit_network \
+    --env-file /etc/systemd/system/provisioner.env \
+    --label app=orbit-provisioner \
+    -v "/home/orbit/.ssh:/home/orbit/.ssh:ro" \
+    -v "/home/orbit/kubernetes.crt:/home/orbit/kubernetes.crt:ro" \
+    -v "/home/orbit/kubernetes-gke.crt:/home/orbit/kubernetes-gke.crt:ro" \
+    -v "/home/orbit/kubernetes-eks.crt:/home/orbit/kubernetes-eks.crt:ro" \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    -e "NO_PROXY={{ no_proxy }}" \
+    {{ docker_local_repository }}/orbit-provisioner/provisioner:{{ provisioner_version }}
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,93 @@
+- name: Pull the radar backend image
+  docker_image:
+    name: "{{ docker_local_repository }}/radar/backend:{{ backend_version }}"
+    source: pull
+  notify: Restart radar-backend
+
+- name: Pull the radar client image
+  docker_image:
+    name: "{{ docker_local_repository }}/radar/client:{{ client_version }}"
+    source: pull
+  notify: Restart radar-client
+
+- name: Ensure SAML certificate folder exists
+  file:
+    path: /etc/saml/certs/
+    state: directory
+    mode: 0755
+    owner: root
+    group: root
+
+- name: Copy the SAML certificate, if necessary
+  copy:
+    src: "saml/{{ env_name }}.cer"
+    dest: /etc/saml/certs/cert.cer
+
+- name: Copy radar backend environment definition
+  template:
+    src: files/radar-backend.env.j2
+    dest: /etc/systemd/system/radar-backend.env
+    owner: root
+    group: root
+    mode: 0600
+  notify: Restart radar-backend
+
+- name: Copy radar backend service definition
+  template:
+    src: files/radar-backend.service.j2
+    dest: /etc/systemd/system/radar-backend.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart radar-backend
+
+- name: Copy radar client environment definition
+  template:
+    src: files/radar-client.env.j2
+    dest: /etc/systemd/system/radar-client.env
+    owner: root
+    group: root
+    mode: 0600
+  notify: Restart radar-client
+
+- name: Copy radar client service definition
+  template:
+    src: files/radar-client.service.j2
+    dest: /etc/systemd/system/radar-client.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart radar-client
+
+- name: Radar backend service is started
+  systemd:
+    name: radar-backend
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Radar client service is started
+  systemd:
+    name: radar-client
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Migrate database
+  docker_container:
+    name: "migrations-{{ backend_version }}"
+    image: "{{ docker_local_repository }}/radar/backend:{{ backend_version }}"
+    command: "migrate"
+    env:
+      "ConnectionStrings__DefaultConnection": "{{ admin_connection_string }}"
+    detach: no
+    state: started
+
+- name: Copy ops-agent configuration
+  copy:
+    src: files/ops-agent.yaml
+    dest: /etc/google-cloud-ops-agent/config.yaml
+    owner: root
+    group: root
+    mode: 0644
+  notify: restart-ops-agent

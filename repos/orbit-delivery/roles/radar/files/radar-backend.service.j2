@@ -1,0 +1,26 @@
+[Unit]
+Description=Radar backend
+Requires=docker.service
+
+[Service]
+Restart=always
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --network orbit_network \
+    -v "/etc/saml/certs:/app/Saml" \
+    --env-file /etc/systemd/system/radar-backend.env \
+    --label app=radar-backend \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    -e "NO_PROXY={{ no_proxy }}" \
+    {{ docker_local_repository }}/radar/backend:{{ backend_version }}
+
+[Install]
+WantedBy=default.target

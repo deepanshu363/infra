@@ -1,0 +1,26 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '1.0.0'
+env.DEBUGLEVEL = 3
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'orbit-repo-local/orbit-jenkins-plugins'
+
+def buildPlugin(def folder) {
+    dir(folder) {
+        sh 'mvn install -Dspotbugs.skip=true -Dspotless.check.skip=true'
+        sh 'mvn hpi:hpi -Dspotbugs.skip=true -Dspotless.check.skip=true'
+    }
+}
+
+node('ubuntu_with_maven') {
+    prebuild {
+        utils.checkoutBuildSHA('.')
+    }
+    compile {
+        buildPlugin('clean-log-plugin')
+        buildPlugin('github-branch-build-strategies-plugin')
+        buildProfile.stashForUpload(includes: '*/target/*.hpi')
+    }
+    delivery {
+        buildProfile.uploadToArtifactory()
+        buildProfile.publishBuildInfo()
+    }
+}

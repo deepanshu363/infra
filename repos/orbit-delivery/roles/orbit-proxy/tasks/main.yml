@@ -1,0 +1,55 @@
+- name: Pull the nginx image
+  docker_image:
+    name: "{{ docker_local_repository }}/orbit-reverse-proxy:{{ orbit_reverse_proxy_version }}"
+    source: pull
+  notify: Restart orbit-proxy
+
+- name: Copy orbit proxy environment definition
+  template:
+    src: files/orbit-proxy.env.j2
+    dest: /etc/systemd/system/orbit-proxy.env
+    owner: root
+    group: root
+    mode: 0600
+  notify: Restart orbit-proxy
+
+- name: Copy orbit proxy service definition
+  template:
+    src: files/orbit-proxy.service.j2
+    dest: /etc/systemd/system/orbit-proxy.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart orbit-proxy
+
+- name: Copy memcached service definition
+  template:
+    src: files/memcached.service.j2
+    dest: /etc/systemd/system/memcached.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart orbit-proxy
+
+- name: Memcached service is started
+  systemd:
+    name: memcached
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Orbit proxy service is started
+  systemd:
+    name: orbit-proxy
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Copy ops-agent configuration
+  copy:
+    src: files/ops-agent.yaml
+    dest: /etc/google-cloud-ops-agent/config.yaml
+    owner: root
+    group: root
+    mode: 0644
+  notify: restart-ops-agent

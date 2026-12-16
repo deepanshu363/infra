@@ -1,0 +1,5 @@
+# Config SSH
+RUN mkdir -p /etc/ssh && \
+    touch /etc/ssh/sshd_config && \
+    sed -ri 's/^PermitRootLogin\s+.*/PermitRootLogin without-password/' /etc/ssh/sshd_config && \
+    sed -ri 's/UsePAM yes/#UsePAM yes/g' /etc/ssh/sshd_config

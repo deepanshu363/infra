@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Google.Cloud.Compute.V1" Version="3.23.0" />
+        <PackageReference Include="RabbitMQ.Client" Version="6.8.1" />
+        <PackageReference Include="SSH.NET" Version="2025.1.0" />
+        <PackageReference Include="Serilog" Version="4.3.1" />
+        <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+        <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+    </ItemGroup>
+
+    <Target
+        Name="Auto Husky Setup"
+        BeforeTargets="Restore;CollectPackageReferences"
+        Condition="'$(DOTNET_RUNNING_IN_CONTAINER)' != 'true' And !Exists('$(MSBuildProjectDirectory)\..\.husky\_\husky.sh')"
+    >
+        <Exec Command="dotnet tool restore"></Exec>
+        <Exec
+            Command="dotnet husky install"
+            WorkingDirectory="$(MSBuildProjectDirectory)\.."
+        ></Exec>
+    </Target>
+</Project>

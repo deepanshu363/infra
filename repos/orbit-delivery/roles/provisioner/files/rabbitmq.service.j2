@@ -1,0 +1,25 @@
+[Unit]
+Description=RabbitMQ
+Requires=docker.service
+
+[Service]
+Restart=always
+StandardOutput=null
+StandardError=null
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    -p 5672:5672 \
+    --network orbit_network \
+    --env-file /etc/systemd/system/rabbitmq.env \
+    --label app=rabbitmq \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    --log-opt max-buffer-size=4m \
+    --log-opt mode=non-blocking \
+    --log-opt labels=app \
+    {{ docker_remote_repository }}/library/rabbitmq:{{ rabbitmq_version }}
+
+[Install]
+WantedBy=default.target

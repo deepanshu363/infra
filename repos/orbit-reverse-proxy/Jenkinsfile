@@ -1,0 +1,26 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+// Allow user to over-ride the log level and build version
+properties([
+  parameters([
+    string(defaultValue: '3', name: 'DEBUGLEVEL'),
+    string(defaultValue: '1.0.0', name: 'BUILDVERSION'),
+  ])
+])
+
+node('orbit-image-builder') {
+  def version = env.BUILDVERSION + '.' + env.ORBIT_BUILD_NUMBER_ONLY
+  def image = "artifactory.trellix.com/orbit-docker-local/orbit-reverse-proxy:$version"
+  prebuild {
+    checkout scm
+  }
+  compile {
+    sh "docker build -t $image ."
+  }
+  testing {
+    sh "./test.sh $image"
+  }
+  delivery {
+    sh "docker push $image"
+  }
+}

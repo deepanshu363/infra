@@ -1,0 +1,31 @@
+COPY config/install-python.sh /tmp
+COPY config/install-python-ssl.sh /tmp
+COPY config/install-bullseye.sh /tmp
+
+RUN chmod +x /tmp/*.sh && \
+    /tmp/install-bullseye.sh && \
+    # Install apache ant
+    mkdir -p /opt/apps/ant && \
+    wget --no-check-certificate https://orbitfilemaster.orbit.corp.entsec.com/FileMaster/Linux/Applications/Ant/1.9.4/apache-ant-1.9.4-bin.tar.gz && \
+    tar -C /opt/apps/ant -zxf /apache-ant-1.9.4-bin.tar.gz && \
+    cd /opt/apps/ant ln -s apache-ant-1.9.4 current && \
+    ln -s /opt/apps/ant/current/bin/ant /usr/bin/ant && \
+    rm /apache-ant-1.9.4-bin.tar.gz && \
+    # Install apache maven
+    wget --no-check-certificate https://orbitfilemaster.orbit.corp.entsec.com/FileMaster/Linux/Applications/Maven/3.3.9/apache-maven-3.3.9-bin.tar.gz \
+    && tar xzf apache-maven-3.3.9-bin.tar.gz -C /usr/local \
+    && ln -s /usr/local/apache-maven-3.3.9/bin/mvn /usr/bin/mvn \
+    && rm apache-maven-3.3.9-bin.tar.gz && \
+    # Set git author
+    git config --global user.name "Orbit Core Team" && \
+    git config --global user.email "_310343@trellix.com" && \
+    # Git lfs
+    su - orbit -c "git lfs install" && \
+    # Update orbit sudo permissions
+    echo "orbit    ALL=(ALL)    NOPASSWD: ALL" >> /etc/sudoers.d/orbit
+
+# Standard SSH port
+EXPOSE 22
+
+# Start SSH daemon on launch
+CMD ["/usr/sbin/sshd", "-D"]

@@ -1,0 +1,101 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <AssemblyVersion>0.0.0.0</AssemblyVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <UserSecretsId>c8fedf0f-6b31-40b8-96e7-e3f5b75c6bca</UserSecretsId>
+        <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+        <GenerateDocumentationFile>True</GenerateDocumentationFile>
+        <DocumentationFile>RadarBackend.xml</DocumentationFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Remove="RadarBackend.xml" />
+        <None Remove="Sql\Idx_Labels_1.sql" />
+        <None Remove="Sql\Idx_Labels_2.sql" />
+        <None Remove="Sql\IX_BuildRecords_BuildNumber_ComponentId.sql" />
+        <None Remove="Sql\IX_ScannedArtifacts_BuildRecordId.sql" />
+        <None Remove="Sql\MoveComponentToAnotherProduct.sql" />
+        <None Remove="Sql\V_BuildMilestonesWithComponentIdInfo.sql" />
+        <None Remove="Sql\V_BuildRecordWithComponentAndMilestoneInfo.sql" />
+        <None Remove="Sql\V_HighLevelBuildReportsForComponent.sql" />
+        <None Remove="Sql\V_UniqueDockerLabels.sql" />
+        <None Remove="Sql\V_UniqueProductDockerLabels.sql" />
+        <None Remove="Sql\PermissionsReset\GlobalProductWrite.sql" />
+        <None Remove="Sql\PermissionsReset\OrbitServiceAccounts.sql" />
+        <None Remove="Sql\PermissionsReset\ProductAdmin.sql" />
+        <None Remove="Sql\PermissionsReset\ProductWrite.sql" />
+        <None Remove="Sql\PermissionsReset\Root.sql" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="Mocks\README.md" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="EmailTemplates\*.liquid;Saml\*;Scripts\*;Launchpad\*">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </Content>
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="Sql\Idx_Labels_1.sql" />
+        <EmbeddedResource Include="Sql\Idx_Labels_2.sql" />
+        <EmbeddedResource Include="Sql\IX_BuildRecords_BuildNumber_ComponentId.sql" />
+        <EmbeddedResource Include="Sql\IX_ScannedArtifacts_BuildRecordId.sql" />
+        <EmbeddedResource Include="Sql\MoveComponentToAnotherProduct.sql" />
+        <EmbeddedResource Include="Sql\V_BuildMilestonesWithComponentIdInfo.sql" />
+        <EmbeddedResource Include="Sql\V_BuildRecordWithComponentAndMilestoneInfo.sql" />
+        <EmbeddedResource Include="Sql\V_HighLevelBuildReportsForComponent.sql" />
+        <EmbeddedResource Include="Sql\V_UniqueDockerLabels.sql" />
+        <EmbeddedResource Include="Sql\V_UniqueProductDockerLabels.sql" />
+        <EmbeddedResource Include="Sql\PermissionsReset\GlobalProductWrite.sql" />
+        <EmbeddedResource Include="Sql\PermissionsReset\OrbitServiceAccounts.sql" />
+        <EmbeddedResource Include="Sql\PermissionsReset\ProductAdmin.sql" />
+        <EmbeddedResource Include="Sql\PermissionsReset\ProductWrite.sql" />
+        <EmbeddedResource Include="Sql\PermissionsReset\Root.sql" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="AWSSDK.Batch" Version="4.0.0.5" />
+        <PackageReference Include="AWSSDK.SecretsManager" Version="4.0.0.5" />
+        <PackageReference Include="Fluid.Core" Version="2.24.0" />
+        <PackageReference Include="MailKit" Version="4.12.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.14" />
+        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.5" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.5" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.5">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.5" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.5" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.5">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.21.0" />
+        <PackageReference Include="MimeKit" Version="4.12.0" />
+        <PackageReference Include="RabbitMQ.Client" Version="7.2.0" />
+        <PackageReference Include="Serilog" Version="4.3.1" />
+        <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+        <PackageReference Include="Serilog.Expressions" Version="5.0.0" />
+        <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+        <PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.0" />
+        <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.0" />
+        <PackageReference Include="Swashbuckle.AspNetCore.Swagger" Version="8.1.0" />
+        <PackageReference Include="System.DirectoryServices.Protocols" Version="9.0.4" />
+    </ItemGroup>
+
+    <Target Name="Generage swagger json" AfterTargets="AfterPublish">
+        <Exec Command="dotnet tool restore"></Exec>
+        <Exec Command="dotnet swagger tofile --output ../api.json $(OutputPath)$(AssemblyName).dll v1" EnvironmentVariables="JWT_SECRET=wQ+nEXBri8jZWWHN2Bk0U/3MI8H0N3WWLK88ez5aDLQ="></Exec>
+    </Target>
+
+    <Target Name="Auto Husky Setup" BeforeTargets="Restore;CollectPackageReferences" Condition="'$(DOTNET_RUNNING_IN_CONTAINER)' != 'true' And !Exists('$(MSBuildProjectDirectory)\..\.husky\_\husky.sh')">
+        <Exec Command="dotnet tool restore"></Exec>
+        <Exec Command="dotnet husky install" WorkingDirectory="$(MSBuildProjectDirectory)\.."></Exec>
+    </Target>
+</Project>

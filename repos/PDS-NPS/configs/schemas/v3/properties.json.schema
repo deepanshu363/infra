@@ -1,0 +1,441 @@
+{
+  "type":"object",
+  "properties":{
+    "aasdkPort":{
+      "type":"integer"
+    },
+    "appLayerCacheLocation":{
+      "type":"string"
+    },
+    "resultsUrl":{
+      "type":[
+        "string",
+        "object"
+      ]
+    },
+    "schemaVersion":{
+        "type":"integer"
+    },
+    "ExecuteCommand":{
+      "type":[
+        "string",
+        "object"
+      ]
+    },
+    "allowPerMachineOverride":{
+      "type":"boolean"
+    },
+    "appLayer":{
+      "type":"array",
+      "items":{
+        "type":"object",
+        "properties":{
+          "BuildSearchInfo":{
+            "type":"object",
+            "properties":{
+              "ProductName":{
+                "type":"string"
+              },
+              "ProductVersion":{
+                "type":"string"
+              },
+              "BLSFilter":{
+                "type":[
+                  "string",
+                  "object"
+                ]
+              },
+              "cdaProductID":{
+                "type":"integer"
+              },
+              "ArtifactId":{
+                "type":"string"
+              }
+            },
+            "additionalProperties":true,
+            "required":[
+            ]
+          },
+          "BlsBuildId":{
+            "type":"integer"
+          },
+          "Name":{
+            "type":"string"
+          },
+          "Folder":{
+            "type":"string"
+          },
+          "BlsProjectId":{
+            "type":"integer"
+          },
+          "ResolvedBAS":{
+            "type":"object",
+            "properties":{
+              "BAS":{
+                "type":"object",
+                "properties":{
+                  "Applications":{
+                    "type":"array",
+                    "items":{
+                      "type":"object",
+                      "properties":{
+                        "path":{
+                          "type":"string"
+                        },
+                        "attrs":{
+                          "type":"array"
+                        },
+                        "options":{
+                          "type":"array"
+                        }
+                      },
+                      "additionalProperties":true
+                    }
+                  },
+                  "Extensions":{
+                    "type":"array",
+                    "items":{
+                      "type":"object",
+                      "properties":{
+                        "path":{
+                          "type":"string"
+                        },
+                        "attrs":{
+                          "type":"array"
+                        },
+                        "options":{
+                          "type":"array"
+                        }
+                      },
+                      "additionalProperties":true
+                    }
+                  },
+                  "Packages":{
+                    "type":"array",
+                    "items":{
+                      "type":"object",
+                      "properties":{
+                        "attrs":{
+                          "type":"array",
+                          "items":{
+                            "type":"string"
+                          }
+                        },
+                        "id":{
+                          "type":"string"
+                        },
+                        "path":{
+                          "type":"string"
+                        },
+                        "productCode":{
+                          "type":"string"
+                        },
+                        "skipCheckin":{
+                          "type":"boolean"
+                        },
+                        "BuildNumber":{
+                          "type":["string","null"]
+                        },
+                        "PackageName":{
+                          "type":"string"
+                        },
+                        "PackageVersion":{
+                          "type":"string"
+                        }
+                      },
+                      "additionalProperties":true,
+                      "required":[
+                        "attrs",
+                        "path",
+                        "BuildNumber",
+                        "PackageName",
+                        "PackageVersion"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties":true
+              },
+              "Version":{
+                "type":"string"
+              }
+            },
+            "additionalProperties":true,
+            "required":[
+            ]
+          },
+          "MissingBAS":{
+            "type":"string"
+          },
+          "ErrorBAS":{
+            "type":"string"
+          },
+          "Version":{
+            "type":"string"
+          }
+        },
+        "additionalProperties":true,
+        "required":[
+          "BlsBuildId",
+          "BuildSearchInfo",
+          "Name",
+          "Folder",
+          "BlsProjectId",
+          "ResolvedBAS",
+          "Version"
+        ]
+      }
+    },
+    "automationDir":{
+      "type":"string"
+    },
+    "automationType":{
+      "type":"string"
+    },
+    "baseSnapshotName":{
+      "type":"string"
+    },
+    "clientTaskList":{
+      "type":"array",
+      "items":{
+
+      }
+    },
+    "createSnapshotNamePrefix":{
+      "type":"string"
+    },
+    "createSnapshots":{
+      "type":"boolean"
+    },
+    "ePOLicense":{
+      "type":"string"
+    },
+    "installTestCerts":{
+      "type":"boolean"
+    },
+    "jobGuid":{
+      "type":"string"
+    },
+    "machines":{
+      "type":"array",
+      "items":{
+        "type":"object",
+        "properties":{
+          "masterVM":{
+            "type":"string"
+          },
+          "name":{
+            "type":"string",
+            "maxLength":15
+          },
+          "provisioning":{
+            "type":"string"
+          },
+          "bootOrder":{
+            "type":"integer"
+          },
+          "tenantId":{
+             "type":"integer"
+          },
+          "managed":{
+            "type":"boolean"
+          },
+		  "role":{
+		    "type":["string","null"]
+		  },
+		  "nestedVM":{
+		    "type":"boolean"
+		  },
+		  "delayProvision":{
+		    "type":"boolean"
+		  },
+		  "cpus":{
+		    "type":"integer"
+		  },
+		  "diskSizeGB":{
+		    "type":"integer"
+		  },
+		  "memory":{
+		    "type":"integer"
+		  },
+          "dependencies":{
+            "type":"array",
+            "items":{
+
+            }
+          },
+          "deploymentItems":{
+            "type":"array",
+            "items":{
+              "type":"object",
+              "properties":{
+                "ArtifactId":{
+                  "type":"string"
+                },
+                "artifactId":{
+                  "type":"string"
+                },
+                "cdaProductID":{
+                  "type":"integer"
+                },
+                "CDAProductID":{
+                  "type":"integer"
+                },
+                "ArtifactType":{
+                  "type":"string"
+                },
+                "artifactType":{
+                  "type":"string"
+                },
+                "attrs":{
+                  "type":"array",
+                  "items":{
+                    "type":"string"
+                  }
+                }
+              },
+              "required":[
+                "attrs"
+              ]
+            }
+          }
+        },
+        "required":[
+          "masterVM",
+          "name",
+          "provisioning",
+          "bootOrder",
+          "managed",
+		  "role",
+		  "nestedVM",
+		  "delayProvision",
+		  "cpus",
+		  "diskSizeGB",
+		  "memory",
+          "dependencies",
+          "deploymentItems"
+        ]
+      }
+    },
+    "masterTemplateFolder":{
+      "type":"string"
+    },
+    "masterTemplatePrefix":{
+      "type":"string"
+    },
+    "podHost":{
+      "type":"string"
+    },
+    "podNumber":{
+      "type":"string"
+    },
+    "podType":{
+      "type":"string"
+    },
+    "resourceManager":{
+      "type": "string"
+    },
+    "triggeredBLSIDs":{
+      "type":[
+        "string",
+        "object"
+      ]
+    },
+    "WinDataStores": {
+      "type": "array",
+      "items": {
+         "type": "string"
+      },
+      "additionalProperties": true
+    },
+    "WinNetworks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "DefaultGateway": {
+            "type": "string"
+          },
+          "SubnetMask": {
+            "type": "string"
+          },
+          "VLANName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "DefaultGateway",
+          "SubnetMask",
+          "VLANName"
+        ]
+      }
+    },
+    "VCenterInfo": {
+      "type": "object",
+      "properties": {
+         "CredentialsJSON": {
+           "type": "string"
+         },
+         "DNS": {
+           "type": "array",
+           "items": {
+             "type": "string"
+           }
+         },
+         "DomainName": {
+           "type": "string"
+         },
+         "GlobalDirector": {
+           "type": "string"
+         },
+         "VCenterName": {
+           "type": "string"
+         },
+         "VCenterHostname": {
+           "type": "string"
+         }
+      },
+      "additionalProperties": true,
+      "required": [
+        "CredentialsJSON",
+        "DNS",
+        "DomainName",
+        "VCenterHostname"
+      ]
+    },
+    "wrapperURL": {
+        "type": "string"
+    }
+  },
+  "additionalProperties":true,
+  "required":[
+    "aasdkPort",
+    "allowPerMachineOverride",
+    "appLayer",
+    "automationDir",
+    "automationType",
+    "baseSnapshotName",
+    "clientTaskList",
+    "createSnapshotNamePrefix",
+    "createSnapshots",
+    "AppleDataStores",
+    "AppleNetworks",
+    "WinDataStores",
+    "WinNetworks",
+    "appleHost",
+    "VCenterInfo",
+    "ePOLicense",
+    "installTestCerts",
+    "jobGuid",
+    "machines",
+    "masterTemplateFolder",
+    "masterTemplatePrefix",
+    "podHost",
+    "podNumber",
+    "podType",
+    "resourceManager",
+    "resultsUrl",
+    "schemaVersion",
+    "wrapperURL"
+  ]
+}

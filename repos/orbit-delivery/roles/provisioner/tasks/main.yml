@@ -1,0 +1,100 @@
+- name: Pull the provisioner images
+  docker_image:
+    name: "{{ docker_local_repository }}/orbit-provisioner/provisioner:{{ provisioner_version }}"
+    source: pull
+
+- name: Pull the rabbitmq image
+  docker_image:
+    name: "{{ docker_remote_repository }}/library/rabbitmq:{{ rabbitmq_version }}"
+    source: pull
+  notify:
+    -  Restart rabbitmq
+
+- name: Copy rabbitmq waiting script
+  copy:
+    src: files/ensure-rabbitmq.sh
+    dest: /usr/bin/ensure-rabbitmq.sh
+    owner: root
+    group: root
+    mode: 0755
+
+- name: Copy kubernetes certificate
+  copy:
+    src: files/{{ env_name }}/kubernetes.crt
+    dest: /home/orbit/kubernetes.crt
+    owner: orbit
+    group: orbit
+    mode: 0444
+
+- name: Copy kubernetes gke certificate
+  copy:
+    src: files/{{ env_name }}/kubernetes-gke.crt
+    dest: /home/orbit/kubernetes-gke.crt
+    owner: orbit
+    group: orbit
+    mode: 0444
+
+- name: Copy kubernetes eks certificate
+  copy:
+    src: files/{{ env_name }}/kubernetes-eks.crt
+    dest: /home/orbit/kubernetes-eks.crt
+    owner: orbit
+    group: orbit
+    mode: 0444
+
+- name: Copy provisioner environment definition
+  template:
+    src: files/provisioner.env.j2
+    dest: /etc/systemd/system/provisioner.env
+    owner: root
+    group: root
+    mode: 0600
+  notify:
+    -  Restart provisioner
+
+- name: Capture orbit uid and gid string
+  shell: "grep orbit /etc/passwd | cut -d : -f 3,4"
+  register: orbit_id
+  changed_when: false
+
+- name: Copy provisioner service definitions
+  template:
+    src: files/provisioner.service.j2
+    dest: "/etc/systemd/system/provisioner.service"
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart provisioner
+
+- name: Copy rabbitmq environment definition
+  template:
+    src: files/rabbitmq.env.j2
+    dest: /etc/systemd/system/rabbitmq.env
+    owner: root
+    group: root
+    mode: 0600
+  notify:
+    -  Restart rabbitmq
+
+- name: Copy rabbitmq service definition
+  template:
+    src: files/rabbitmq.service.j2
+    dest: /etc/systemd/system/rabbitmq.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart rabbitmq
+
+- name: rabbitmq service is started
+  systemd:
+    name: rabbitmq
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Provisioner service is started
+  systemd:
+    name: provisioner
+    daemon_reload: yes
+    enabled: yes
+    state: started

@@ -1,0 +1,19 @@
+[Unit]
+Description=Memcached service
+Requires=docker.service
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=60s
+ExecStartPre=-/usr/bin/docker stop %n
+ExecStartPre=-/usr/bin/docker rm %n
+ExecStart=/usr/bin/docker run --rm --name %n \
+    --network orbit_network \
+    --log-driver json-file \
+    --log-opt max-size=100m \
+    --log-opt max-file=3 \
+    "{{ docker_remote_repository }}/memcached:{{ memcached_version }}"
+
+[Install]
+WantedBy=default.target

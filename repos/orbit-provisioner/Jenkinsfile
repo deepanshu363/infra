@@ -1,0 +1,33 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '2.0.0'
+env.DEBUGLEVEL = '4'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/ORBIT-PROVISIONER-' + env.BUILDVERSION
+
+node('orbit-image-builder') {
+    def version = env.BUILDVERSION + '.' + env.ORBIT_BUILD_NUMBER_ONLY
+    def image = "artifactory.trellix.com/orbit-docker-local/orbit-provisioner/provisioner:$version"
+    withEnv([
+        "HTTP_PROXY=http://proxy.ess.gslb.entsec.com:9090",
+        "HTTPS_PROXY=http://proxy.ess.gslb.entsec.com:9090",
+        "NO_PROXY=.corp.entsec.com,.trellix.com,.beaeng.mfeeng.org,localhost,127.0.0.1",
+    ]) {
+        prebuild {
+            buildProfile.checkoutBuildSHA(".")
+            withCredentials([
+                usernamePassword(
+                    credentialsId: 'artifactory_trellix_cred',
+                    usernameVariable: 'ARTIFACTORY_USERNAME',
+                    passwordVariable: 'ARTIFACTORY_PASSWORD',
+                )
+            ]) {
+                sh 'echo "$ARTIFACTORY_PASSWORD" | docker login -u "$ARTIFACTORY_USERNAME" --password-stdin artifactory.trellix.com'
+            }
+        }
+        compile {
+            sh "docker build -t $image ."
+        }
+        delivery {
+            sh "docker push $image"
+        }
+    }
+}

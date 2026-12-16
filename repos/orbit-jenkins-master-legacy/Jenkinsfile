@@ -1,0 +1,119 @@
+def buildProfile = new org.mcafee.orbitbuild()
+
+properties([
+  parameters([
+    string(
+      defaultValue: 'development',
+      description: 'The version of pipeline-common to install',
+      name: 'PIPELINE_COMMON_VERSION',
+    ),
+    string(
+      defaultValue: '0.0.0',
+      description: 'The version of jenkins-package to install',
+      name: 'JENKINS_PACKAGE_VERSION',
+    ),
+    string(
+      defaultValue: '1',
+      description: 'Pipeline-common log verbosity: "4" is loudest and "0" is quietest',
+      name: 'DEBUGLEVEL',
+    ),
+    string(
+      defaultValue: '0',
+      description: 'Packer log verbosity: "1" is loudest and "0" is quietest',
+      name: 'PACKER_LOG',
+    ),
+    booleanParam(
+      defaultValue: false,
+      description: 'Increase Ansible verbosity in console logs',
+      name: 'DEBUG_ANSIBLE',
+    ),
+    booleanParam(
+      defaultValue: false,
+      description: 'Keep broken virtual machine on packer error',
+      name: 'ABORT_ON_ERROR',
+    ),
+  ])
+])
+
+env.BUILDVERSION = params.JENKINS_PACKAGE_VERSION
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/ORBIT-JENKINS-' + params.JENKINS_PACKAGE_VERSION
+
+node('packer_and_gcloud') {
+  prebuild {
+    // Ensure we checkout the submodules to get a copy of `orbit-pypeline`
+    def extensions = [[
+        $class: 'SubmoduleOption',
+        disableSubmodules: false,
+        parentCredentials: true,
+        recursiveSubmodules: true,
+        trackingSubmodules: false,
+    ]]
+    buildProfile.checkoutBuildSHA('.', "SCM", null, false, extensions)
+    buildProfile.addGIT(
+      instance: 'trellix',
+      project: 'trellix-utilities/pipeline-common',
+      branch: params.PIPELINE_COMMON_VERSION,
+      target: 'roles/orbit/files/pipeline-common',
+    )
+    buildProfile.addOrbitBuild(
+      project: "Orbit Pipelines",
+      component: "jenkins-package",
+      componentVersion: params.JENKINS_PACKAGE_VERSION,
+      milestone: "RELEASED TO WEB (RTW)",
+      flat: false,
+      recursive: true,
+      files: "**",
+      targetLocation: '.',
+    )
+    sh 'mv ORBIT-JENKINS-PACKAGE-*/*/* roles/jenkins/files'
+  }
+  stage('Build') {
+    ansiColor('xterm') {
+      // Set up environment variables
+      def EXTRA_ARGS = ''
+      def VERSION = env.BUILDVERSION + "." + env.ORBIT_BUILD_NUMBER;
+
+      if (params.DEBUG_ANSIBLE) {
+        EXTRA_ARGS = '-vvvv'
+      }
+      def on_error = ''
+      if (params.ABORT_ON_ERROR) {
+        on_error = '-on-error=abort'
+      }
+      withEnv([
+        "PIPELINE_COMMON_VERSION=$params.PIPELINE_COMMON_VERSION",
+        "PATH+LOCAL=/home/orbit/.local/bin/",
+        "EXTRA_ARGS=$EXTRA_ARGS",
+        "PACKER_LOG=$params.PACKER_LOG",
+      ]) {
+        // Install dependencies on build node
+        sh 'ansible-galaxy install --force -p roles -r requirements.yml'
+        // Build image template
+        withCredentials([
+          usernamePassword(
+            credentialsId: 'local_admin',
+            passwordVariable: 'ADMIN_PASS',
+            usernameVariable: 'ADMIN_USER',
+          ),
+          string(
+            credentialsId: 'github_token_for_packer_plugins',
+            variable: 'PACKER_GITHUB_API_TOKEN',
+          ),
+          string(
+            credentialsId: 'gcp_service_account',
+            variable: 'GCP_SERVICE_ACCOUNT_JSON',
+          ),
+        ]) {
+          // Authenticate with GCP
+          writeFile(file: 'gcp-creds.json', text: env.GCP_SERVICE_ACCOUNT_JSON)
+          sh 'gcloud auth activate-service-account --key-file=gcp-creds.json'
+          sh 'gcloud config set project "svc-orbit-dev-11"'
+          // Build the image
+          sh "packer init packer.pkr.hcl"
+          sh "packer validate        -var 'template_version=${VERSION}' packer.pkr.hcl"
+          sh "packer build $on_error -var 'template_version=${VERSION}' packer.pkr.hcl"
+        }
+      }
+    }
+  }
+}

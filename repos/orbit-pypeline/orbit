@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+
+# Some older docker images have the openssl library
+# installed in a non-standard location, because it
+# was compiled from source code, and we don't want it
+# to interfere with the operating system libraries.
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:/usr/local/lib"
+
+# Abort on errors
+set -e
+
+# Attempt to set APP_HOME
+# Resolve links: $0 may be a link
+PRG="$0"
+# Need this for relative symlinks.
+while [[ -h $PRG ]] ; do
+    ls=`ls -ld "$PRG"`
+    link=`expr "$ls" : '.*-> \(.*\)$'`
+    if expr "$link" : '/.*' > /dev/null; then
+        PRG="$link"
+    else
+        PRG=`dirname "$PRG"`"/$link"
+    fi
+done
+SAVED="`pwd`"
+cd "`dirname \"$PRG\"`/" >/dev/null
+APP_HOME="`pwd -P`"
+cd "$SAVED" >/dev/null
+
+if [[ -z $ORBIT_PYPELINE_VERSION ]]; then
+    echo 'ERROR: $ORBIT_PYPELINE_VERSION is not set'
+    echo 'For a list of available versions, please see https://github.trellix.com/trellix-utilities/orbit-pypeline/releases'
+    exit 3
+fi
+# Allow the user to override the VENV folder location.
+# The ${VAR%/} syntax removes a trailing slash.
+# If VAR is "/", it becomes an empty string, preventing invalid paths that start with a double slash "//".
+if [[ -z $ORBIT_PYPELINE_VENVS_FOLDER ]]; then
+    VENV="${APP_HOME%/}/venvs/$ORBIT_PYPELINE_VERSION"
+else
+    VENV="${ORBIT_PYPELINE_VENVS_FOLDER%/}/$ORBIT_PYPELINE_VERSION"
+fi
+
+if [[ ! -d $VENV ]]; then
+    # make venv if we don't have one
+    /usr/local/orbit/python/bin/python -m venv "$VENV" 1>&2
+    source "$VENV/bin/activate" 1>&2
+    # some versions of python come with a versions of pip so old that it doesn't recognise
+    # the --extra-index-url option, so let's upgrade pip to make sure we have the latest
+    python -m pip install pip --upgrade --index-url=https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple 1>&2
+    # orbit_pypeline is installed from artifactory, while all its other dependencies are installed from pypi.org
+    python -m pip install --index-url=https://artifactory.trellix.com/artifactory/api/pypi/pds-pypi-virtual/simple "orbit_pypeline==$ORBIT_PYPELINE_VERSION" 1>&2
+else
+    # activate the existing venv
+    source "$VENV/bin/activate" 1>&2
+fi
+
+# call the orbit_pypeline module with this script's arguments
+python -m orbit_pypeline "$@"
+exit $?

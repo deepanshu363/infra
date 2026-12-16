@@ -1,0 +1,7 @@
+- name: reload sysctl
+  command: sysctl -p /etc/sysctl.conf
+
+- name: restart sshd
+  service:
+    name: sshd
+    state: restarted

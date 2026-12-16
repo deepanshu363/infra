@@ -1,0 +1,139 @@
+- name: create systemd override folder for jenkins
+  file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    owner: root
+    group: root
+
+- name: copy jcasc configuration files
+  copy:
+    src: "{{ item }}"
+    dest: /home/orbit/jenkins_config/jcasc/
+    owner: orbit
+    group: orbit
+    mode: '0644'
+  with_fileglob:
+    - files/jcasc/*
+
+- name: set pipeline-common version in jcasc configuration file
+  template:
+    src: files/jcasc/shared-libraries.j2
+    dest: /home/orbit/jenkins_config/jcasc/shared-libraries.yml
+    owner: orbit
+    group: orbit
+    mode: '0644'
+
+- name: copy job definition files
+  copy:
+    src: "{{ item }}"
+    dest: /home/orbit/jenkins_config/jobs/
+    owner: orbit
+    group: orbit
+    mode: '0644'
+  with_fileglob:
+    - files/jobs/*
+
+# The netrc file will contain credentials for authenticating against
+# artifactory when pulling down the orbit-pypeline dependencies.
+- name: copy netrc file for artifactory auth
+  copy:
+    src: files/netrc
+    dest: /home/orbit/jenkins_config/netrc
+    owner: jenkins
+    group: jenkins
+    mode: '0600'
+
+- name: copy environment configuration scripts
+  copy:
+    src: "{{ item }}"
+    dest: /home/orbit/
+    owner: orbit
+    group: orbit
+    mode: '0744'
+  with_fileglob:
+    - files/*.py
+    - files/*.sh
+    - files/requirements.txt
+
+- name: create folder for configuration scripts
+  file:
+    path: /home/orbit/scripts/
+    state: directory
+    owner: orbit
+    group: orbit
+
+- name: copy environment configuration script libraries
+  copy:
+    src: "{{ item }}"
+    dest: /home/orbit/scripts/
+    owner: orbit
+    group: orbit
+    mode: '0644'
+  with_fileglob:
+    - files/scripts/*.py
+
+- name: Add user jenkins to group orbit
+  user:
+    name: jenkins
+    groups: orbit
+    append: yes
+
+- name: Copy pipeline-common
+  synchronize:
+    src: files/pipeline-common/
+    dest: /var/jenkins_config/pipeline-common/
+    archive: yes
+    rsync_opts:
+      - "--exclude=.git"
+      - "--chown=orbit:orbit"
+      - "--chmod=D555,F444"
+
+- name: Update pipeline-common version
+  replace:
+    path: /var/jenkins_config/pipeline-common/vars/global.groovy
+    regexp: "(public final def getBuildSystemVersion\\(\\) \\{ ')[^']+'"
+    replace: "\\1{{ lookup('env','PIPELINE_COMMON_VERSION') }}'"
+
+- name: Create folder for python
+  file:
+    path: /usr/local/orbit/python/bin/
+    state: directory
+    owner: orbit
+    group: orbit
+    mode: '0774'
+
+- name: Symlink python for orbit_pypeline
+  file:
+    src: /usr/bin/python
+    dest: /usr/local/orbit/python/bin/python
+    state: link
+  become: true
+
+- name: Create folder for orbit_pypeline
+  file:
+    path: /usr/local/orbit/pypeline
+    state: directory
+    owner: orbit
+    group: orbit
+    mode: '0774'
+
+- name: Copy orbit_pypeline wrapper
+  copy:
+    src: files/orbit_pypeline/orbit
+    dest: /usr/local/orbit/pypeline/orbit
+    owner: orbit
+    group: orbit
+    mode: '0755'
+
+- name: Add orbit_pypeline to system-wide $PATH
+  copy:
+    dest: /etc/profile.d/orbit_pypeline.sh
+    content: 'PATH=$PATH:/usr/local/orbit/pypeline'
+
+- name: Fix the FS permissions for the pypeline venevs
+  file:
+    path: /usr/local/orbit/pypeline
+    state: directory
+    recurse: yes
+    owner: jenkins
+    group: jenkins

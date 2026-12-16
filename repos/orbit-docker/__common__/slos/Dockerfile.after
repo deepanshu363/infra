@@ -1,0 +1,14 @@
+COPY config/install* /tmp
+RUN chmod +x /tmp/*.sh \
+    && /tmp/install-bullseye.sh \
+    && /tmp/install-apache.sh \
+    && /tmp/install-gradle.sh \
+    && /tmp/install-nodejs.sh \
+    && echo "orbit    ALL=(ALL)    NOPASSWD: ALL" >> etc/sudoers
+RUN mkdir -p /usr/local/orbit/python/bin/ && ln -s $(which python3) /usr/local/orbit/python/bin/python && python3 -m pip install setuptools
+
+# Standard SSH port
+EXPOSE 22
+
+# Start SSH daemon on launch
+CMD ["/usr/sbin/sshd", "-D"]

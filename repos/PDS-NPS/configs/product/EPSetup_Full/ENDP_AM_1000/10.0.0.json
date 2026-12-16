@@ -1,0 +1,159 @@
+{
+    "commands": [
+          {
+              "actionURL": "/core/orionTab.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "parameters": {
+                  "sectionId": "orion.configuration",
+                  "tabId": "orion.serversettings"
+              }
+          },
+          {
+              "actionURL": "/EPOCore/showKeyStore.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "uid": "epo.core.keyStore.settings"
+              }
+          },
+          {
+              "actionURL": "/core/serverSettingsEdit.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "sid": "epo.core.keyStore.settings"
+              }
+          },
+          {
+              "actionURL": "/EPOCore/importKey.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "wizardType": "import"
+              }
+          },
+          {
+              "actionURL": "/EPOCore/updateImportKeyWizardStep1.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "parameters": {
+                  "packageFile": "file:///C:\\Automation\\AASDK\\appLayer\\RepositoryPublicKeys\\rp2048CDAEPO001.zip"
+              }
+          },
+          {
+              "actionURL": "/EPOCore/updateImportKeyWizardStep2.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "expectedHTTPResponseCode": 302,
+              "parameters": {
+                  "wizardCurrentPage": "setup",
+                  "orion.wizard.step": "final"
+              }
+          },
+          {
+              "actionURL": "/EPOCore/importKeyWizardSave.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true"
+          },
+          {
+              "actionURL": "/core/orionTab.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "parameters": {
+                  "sectionId": "orion.configuration",
+                  "tabId": "orion.serversettings"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/displaySourceSiteSettings.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "uid": "repository.sourcesite.settings"
+              }
+          },
+          {
+              "actionURL": "/core/serverSettingsEdit.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "sid": "repository.sourcesite.settings"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/startSourceSiteWizard.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "queryParameters": {
+                  "wizardType": "import"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/updateSourceSiteStep1.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "expectedHTTPResponseCode": 302,
+              "parameters": {
+                  "wizardCurrentPage": "chooseType",
+                  "repositoryName": "cdaepo-http-repo",
+                  "protocol": "3",
+                  "orion.wizard.step": "next"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/sourceSiteWizardStep2.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true"
+          },
+          {
+              "actionURL": "/RepositoryMgmt/updateSourceSiteStep2.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "expectedHTTPResponseCode": 302,
+              "parameters": {
+                  "wizardCurrentPage": "location",
+                  "addressType": "DNS",
+                  "location": "cdaepo001.beaeng.mfeeng.org/http-repo",
+                  "repositoryPort": "80",
+                  "orion.wizard.step": "next"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/sourceSiteWizardStep3.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true"
+          },
+          {
+              "actionURL": "/RepositoryMgmt/updateSourceSiteStep3.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "expectedHTTPResponseCode": 302,
+              "parameters": {
+                  "wizardCurrentPage": "credentials",
+                  "httpUseAuth": "false",
+                  "orion.wizard.step": "next"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/sourceSiteWizardStep4.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true"
+          },
+          {
+              "actionURL": "/RepositoryMgmt/updateSourceSiteStep4.do",
+              "httpMethod": "POST",
+              "skipPrintOutput": "true",
+              "expectedHTTPResponseCode": 302,
+              "parameters": {
+                  "wizardCurrentPage": "review",
+                  "orion.wizard.step": "final"
+              }
+          },
+          {
+              "actionURL": "/RepositoryMgmt/sourceSiteWizardSave.do",
+              "httpMethod": "GET",
+              "skipPrintOutput": "true"
+          }
+    ]
+}

@@ -1,0 +1,275 @@
+@import 'bootstrap/scss/bootstrap.scss';
+@import 'react-day-picker/dist/style.css';
+
+*,
+*:before,
+*:after {
+  box-sizing: border-box;
+  position: relative;
+}
+
+body {
+  font-family: helvetica, arial, verdana, sans-serif;
+  font-size: 14px;
+}
+
+a {
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+p,
+.row {
+  margin-bottom: 5px;
+}
+
+.form-group select {
+  padding-left: 8px;
+}
+.form-group input {
+  padding-left: 12px;
+}
+
+.table > tbody > tr > td {
+  vertical-align: middle;
+  border-top: 0;
+}
+
+input[type='checkbox'] {
+  margin: 0;
+  height: 16px;
+  width: 16px;
+  vertical-align: -3px;
+}
+label,
+label.radio-inline,
+.radio label {
+  font-weight: bold;
+}
+
+svg {
+  vertical-align: -2px;
+}
+
+.btn {
+  white-space: nowrap;
+}
+
+.text-link {
+  color: var(--bs-link-color);
+}
+
+/* Simple way to hide text on small screen sizes */
+@media (max-width: 768px) {
+  .hidden-sm {
+    display: none;
+  }
+}
+
+/* Navigation filter */
+.has-italics-placeholder:placeholder-shown {
+  font-style: italic;
+}
+.has-italics-placeholder::placeholder {
+  color: #999;
+  opacity: 1;
+}
+
+/* <Loading /> */
+.ellipsis-anim span {
+  opacity: 0;
+  animation: ellipsis-dot 1s infinite;
+}
+.ellipsis-anim span:nth-child(1) {
+  animation-delay: 0s;
+}
+.ellipsis-anim span:nth-child(2) {
+  animation-delay: 0.1s;
+}
+.ellipsis-anim span:nth-child(3) {
+  animation-delay: 0.2s;
+}
+@-webkit-keyframes ellipsis-dot {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ellipsis-dot {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* <SplitPane /> */
+.Resizer {
+  box-sizing: border-box;
+  background: rgb(178, 178, 178);
+  z-index: 2000;
+  background-clip: padding-box;
+}
+.Resizer:hover {
+  transition: all 2s ease;
+}
+.Resizer.vertical {
+  width: 13px;
+  margin: 0 -5px;
+  border-left: 5px solid rgba(255, 255, 255, 0);
+  border-right: 5px solid rgba(255, 255, 255, 0);
+  cursor: col-resize;
+}
+.Resizer.vertical:hover {
+  border-left: 5px solid rgba(3, 102, 214, 0.1);
+  border-right: 5px solid rgba(3, 102, 214, 0.1);
+}
+
+/* Icon spinning effect */
+.icon-spin {
+  animation: icon-spin 2s infinite linear;
+}
+@keyframes icon-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(359deg);
+  }
+}
+
+/* over-rides for the react day picker */
+.rdp {
+  margin: 0;
+  --rdp-cell-size: 30px;
+  --rdp-accent-color: var(--bs-blue);
+  --rdp-background-color: rgba(0, 0, 0, 0.25);
+  --rdp-accent-color-dark: var(--bs-blue);
+  --rdp-background-color-dark: rgba(0, 0, 0, 0.25);
+  --rdp-selected-color: var(--bs-dark);
+}
+
+/* Links in builds table should take entire cell */
+#builds-table tbody tr td {
+  position: relative;
+  padding: 0;
+  line-height: 1;
+  overflow: hidden;
+  border: 0;
+}
+#builds-table tbody tr td a {
+  text-decoration: none;
+  padding: 5px;
+  display: inline-block;
+  width: 100%;
+  height: 100%;
+}
+#builds-table tbody tr td a::after {
+  content: '';
+  position: absolute;
+  top: -20px;
+  left: 0;
+  right: 0;
+  bottom: -20px;
+  z-index: 0;
+}
+
+#pageDropDown {
+  float: left;
+  color: #0366d6;
+  background-color: #fff;
+  border: 1px solid #d1d5da;
+}
+
+.pagination > li > a,
+.pagination > li > a:active,
+.pagination > li > a:hover,
+.pagination > li > span {
+  padding-right: 0.6rem;
+  padding-left: 0.6rem;
+}
+
+.pagination > li > a,
+.pagination > li > a:active,
+.pagination > li > a:hover {
+  color: #0366d6;
+}
+
+.pagination > li.active > a,
+.pagination > li.active:hover > a,
+.pagination > li.active > span,
+.pagination > li.active:hover > span {
+  background: #0366d6;
+}
+
+/* Highcharts re-styled to work with dark mode */
+.highcharts-background {
+  fill: transparent;
+}
+.highcharts-tooltip-box {
+  fill: $light;
+  stroke: $secondary;
+}
+.highcharts-point,
+.highcharts-text-outline {
+  stroke: $light;
+}
+#dependency-graph .highcharts-point {
+  stroke: $gray-500;
+}
+.highcharts-title,
+.highcharts-tooltip text,
+.highcharts-label > text,
+.highcharts-legend-item > text {
+  fill: $dark !important;
+}
+[data-bs-theme='dark'] {
+  .highcharts-point,
+  .highcharts-text-outline {
+    stroke: $dark;
+  }
+  #dependency-graph .highcharts-point {
+    stroke: $gray-500;
+  }
+  .highcharts-tooltip-box {
+    fill: $dark;
+  }
+  .highcharts-title,
+  .highcharts-tooltip text,
+  .highcharts-label > text,
+  .highcharts-legend-item > text {
+    fill: $light !important;
+  }
+}
+
+/* split pane re-styled to work with dark mode */
+[data-bs-theme='dark'] {
+  .rdl-filter,
+  .rdl-control,
+  .rdl-btn {
+    color: $light;
+    background-color: $dark;
+  }
+  .rdl-filter:disabled,
+  .rdl-control:disabled {
+    color: $gray-500;
+    background-color: $dark;
+  }
+  .rdl-btn:hover,
+  .rdl-btn:disabled,
+  .rdl-btn:active {
+    color: $dark;
+    background-color: $gray-500;
+  }
+}

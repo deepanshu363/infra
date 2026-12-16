@@ -1,0 +1,12 @@
+---
+- hosts: kubernetes_master_nodes
+  become: yes
+  vars_files:
+    - env_variables
+  tasks:
+
+    - name: Label nodes
+      shell: "kubectl label --overwrite nodes {{item.name}} {{item.label}}"
+      register: output
+      with_items: "{{ label_nodes }}"
+      environment: "{{ proxy_env }}"

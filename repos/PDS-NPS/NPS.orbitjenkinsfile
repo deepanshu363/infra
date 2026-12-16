@@ -1,0 +1,532 @@
+#!Groovy
+/**
+ * Build AASDK in Orbit
+ * https://radar.orbit.corp.entsec.com/Product/Interop%20Framework/Builds/AASDK
+ */
+
+import groovy.json.JsonSlurper
+
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+import java.text.SimpleDateFormat
+
+buildProfile = new org.mcafee.orbitbuild()
+env.DEBUGLEVEL = '3'
+env.EMAILONLYONFAILURE = 'true'
+env.EMAIL_DL = "archana.ravi@trellix.com"
+env.keepFailedNode = "true"
+//env.EMAIL_DL = "_33b297@McAfee.com"
+
+println "env.BUILDVERSION = " + env.BUILDVERSION
+
+println "env.CHANGE_ID = " + env.CHANGE_ID
+println "env.BRANCH_NAME = " + env.BRANCH_NAME
+
+println "env.JOB_NAME is" + env.JOB_NAME
+
+branchToCheckout = "master"
+
+String buildVersion = null
+if(env.BRANCH_NAME != null) {
+    if(env.BRANCH_NAME == "master") {
+        buildVersion = "2.3.0"
+    } else if(env.BRANCH_NAME.startsWith("HOTFIX-")) {
+        buildVersion = "2.3.0"
+        branchToCheckout = env.BRANCH_NAME
+    } else if(env.BRANCH_NAME.startsWith("RELEASE-")) {
+        buildVersion = "0.2.0"
+        branchToCheckout = env.BRANCH_NAME
+    } else {
+        buildVersion = "0.1.0"
+        branchToCheckout = env.BRANCH_NAME
+    }
+    println "buildVersion derived from BRANCH_NAME is " + buildVersion
+}
+
+if(buildVersion == null) {
+    ArrayList<String> buildTokens = env.JOB_NAME.tokenize("/")
+    if(!buildTokens.isEmpty()) {
+        println "negative indexing " + buildTokens[-1] + "::" + buildTokens[-2]
+        println "debug jobbase name " + env.JOB_BASE_NAME
+        if(buildTokens[-1] == env.JOB_BASE_NAME) {
+            println "buildTokens are" + buildTokens[-2].split("_")
+            ArrayList<String> buildSplitTokens = buildTokens[-2].split("_")
+            buildVersion = buildSplitTokens[1] + "." + buildSplitTokens[2]
+            if(buildVersion != null) {
+                buildVersion += ".0"
+            }
+        }
+    }
+    println "buildVersion after parsing is " + buildVersion
+}
+
+env.BUILDVERSION = buildVersion
+
+if(env.BUILDVERSION == "2.3.0") {
+    properties([
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobPropertyImpl', throttle: [count: 30, durationName: 'hour']],
+        parameters([
+            //booleanParam(defaultValue: true, description: 'Generate Release binaries', name: 'DO_RELEASE'),
+            //booleanParam(defaultValue: true, description: 'Generate Debug binaries', name: 'DO_DEBUG'),
+
+            //booleanParam(defaultValue: true, description: 'ExampleBoolean ', name: 'ExampleBoolean'),
+
+            string(defaultValue: '', description: 'The JSON payload sent via a POST request by the GitHub Web Hook', name: 'payload'),
+
+            string(defaultValue: 'w2k16_stable', description: 'Project Build Node Label', name: 'projNodeLabelOverride'),
+            string(defaultValue: 'master', description: 'branch of your project', name: 'projBranch')
+        ]),
+    ])
+} else {
+    properties([
+        buildDiscarder(logRotator(artifactDaysToKeepStr: '2', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '')),
+
+        [$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: false],
+        [$class: 'JobPropertyImpl', throttle: [count: 30, durationName: 'hour']],
+        parameters([
+            //booleanParam(defaultValue: true, description: 'Generate Release binaries', name: 'DO_RELEASE'),
+            //booleanParam(defaultValue: true, description: 'Generate Debug binaries', name: 'DO_DEBUG'),
+
+            //booleanParam(defaultValue: true, description: 'ExampleBoolean ', name: 'ExampleBoolean'),
+
+            string(defaultValue: '', description: 'The JSON payload sent via a POST request by the GitHub Web Hook', name: 'payload'),
+
+            string(defaultValue: 'w2k16_stable', description: 'Project Build Node Label', name: 'projNodeLabelOverride')
+        ]),
+    ])
+}
+
+def printWithTimestamp(String msg) {
+    def dateFormat = new SimpleDateFormat("yyyyMMdd-HH:mm:ss")
+    println "[${dateFormat.format(new Date())}] ${msg}"
+}
+
+def listDirectory(String dirLocation, String varName = "varName") {
+    String formattedPath = utils.formatPathForOS(dirLocation)
+    if(null == varName) {
+        varName = "varName"
+    }
+    println "Directory listing of ${varName} = ${formattedPath}"
+
+    if(!fileExists(formattedPath)) {
+        println "Path does not exist: ${formattedPathmattedP}"
+        return
+    }
+
+    if(isUnix()) {
+        sh "ls -la ${formattedPath}"
+    } else {
+        bat "dir /s/b ${formattedPath}"
+    }
+}
+
+if(params.projBranch && null != params.projBranch) {
+    branchToCheckout = params.projBranch
+}
+
+emailForNotification = new ArrayList<String>()
+
+doBuild = false
+doTest = false
+configIdsForTest = new ArrayList<String>()
+configIdsForTest.add('12647')
+
+// Returns a boolean indicating if we should continue the build
+def processParams(def incomingParams, def incomingPayload) {
+    if(incomingPayload != null && incomingPayload != "") {
+        try {
+            JsonSlurper slurper = new JsonSlurper()
+            println "Dumping payload as JSON"
+            println incomingPayload.dump()
+
+            def payload = slurper.parseText(incomingPayload)
+            println "Dumping payload as map"
+            println payload.dump()
+
+            def ref = ''
+            if('ref' in payload && payload.ref != null && payload.ref != "") {
+                ref = payload.ref
+            }
+            if('pull_request' in payload && payload.pull_request != null) {
+                println "We have a pull_request payload"
+                if('action' in payload && payload.action != null && payload.action == "closed") {
+                    println "And the action is 'closed'. We are getting closer"
+                    def theActualPrObject = payload.pull_request
+                    if('merged' in theActualPrObject && theActualPrObject.merged != null && (theActualPrObject.merged == "true" || theActualPrObject.merged == true)) {
+                        println "And merged is true!  Yay!"
+                        if('base' in theActualPrObject && theActualPrObject.base != null && 'ref' in theActualPrObject.base && theActualPrObject.base.ref == "master") {
+                            println "The PR was merged into master! We will build this!"
+                        branchToCheckout = "master"
+                        println "branchToCheckout from pull_request = ${branchToCheckout}"
+                    } else {
+                            println "The PR was merged into a branch. Skipping this PR and not building!"
+                            println  theActualPrObject.base.ref
+                            return false
+                        }
+                    } else {
+                        println "The PR was not merged. Skipping this PR and not building!"
+                        return false
+                    }
+                } else {
+                    println "But the action is not 'closed'. Skipping this PR and not building!"
+                    return false
+                }
+            } else if(env.BUILDVERSION == "2.3.0" && (ref != 'refs/heads/master' || !ref.contains("HOTFIX"))) {
+                println "Ref is not master or a HOTFIX but we're building 2.3. Skip this build!"
+                return false
+                //error("WebHook job received on non-master branch for 2.3 build. Aborting.")
+            } else if('after' in payload && payload.after != null && payload.after != "") {
+                branchToCheckout = payload.after
+                println "branchToCheckout from payload = ${branchToCheckout}"
+            }
+
+            // Scrape the commit messages for the keyword
+            println "Checking for commits"
+            if('commits' in payload && payload.commits != null && payload.commits != "") {
+                def theCommits = payload.commits
+                println "Iterating through commits"
+                theCommits.each {oneCom ->
+                    //println "Checking oneCom = ${oneCom}"
+                    if('message' in oneCom && oneCom.message != null) {
+                        println "We have a commit message = ${oneCom.message}"
+                        try {
+                            println "Checking author: ${oneCom.author.email}"
+                            def asdf = oneCom.author.email.toLowerCase()
+                            emailForNotification.add(asdf)
+                        } catch(Exception ex) {
+                            println "Unable to determine authors"
+                            println "Exception message: ${ex.message}"
+                        }
+                        try {
+                            println "Checking committer: ${oneCom.committer.email}"
+                            def qwerty = oneCom.committer.email.toLowerCase()
+                            emailForNotification.add(qwerty)
+                        } catch(Exception ex) {
+                            println "Unable to determine committer"
+                            println "Exception message: ${ex.message}"
+                        }
+                        if(oneCom.message.toUpperCase().contains("AUTOBUILD")) {
+                            println "AUTOBUILD keyword detected."
+                            doBuild = true
+                        }
+                        try {
+                            if(oneCom.message.toUpperCase().contains("AUTOTEST")) {
+                                println "AUTOTEST keyword detected."
+                                doBuild = true
+                                doTest = true
+                                // TODO: Find the string *after* AUTOTEST and parse the config ID out of it
+                                // AUTOTEST:9876
+                                //configIdsForTest.add() = oneCom.message.toUpperCase().contains("AUTOTEST")
+                                def messageContent = oneCom.message.toUpperCase()
+                                //println "messageContent = ${messageContent}"
+                                Pattern p = Pattern.compile("AUTOTEST:(\\d+)")
+                                Matcher m = p.matcher(messageContent)
+                                if(m.find()) {
+                                    println "Config ID detected"
+                                    String theMatch = m.group(1)
+                                    println "ConfigId = ${theMatch}"
+                                    configIdsForTest.add(theMatch)
+                                }
+                            }
+                        } catch(Exception ex) {
+                            println "Unable to parse message"
+                            println "Exception message: ${ex.message}"
+                        }
+                    }
+                }
+                if(!doBuild) {
+                    println "The AUTOBUILD keyword was not supplied. Bail out."
+                    return false
+                }
+            } else {
+                println "The 'commits' section was not included in the payload."
+            }
+        } catch(Exception ex) {
+            println "Exception parsing payload as JSON"
+            println "Exception message: ${ex.message}"
+            return false
+        }
+    } else {
+        println "payload was not supplied or is null/blank"
+        if(env.BRANCH_NAME == null) {
+            println "We will determine the branch from the incomingParams"
+            try {
+                if('projBranch' in incomingParams) {
+                    branchToCheckout = incomingParams.projBranch
+                } else {
+                    println "projBranch is not included in 'incomingParams'"
+                return false
+                }
+            } catch(Exception ignore) {
+                println "Exception in determining branchToCheckout"
+            return false
+            } finally {
+                println "branchToCheckout from incomingParams = ${branchToCheckout}"
+            }
+        } else {
+            println "We already determined the branch from env.BRANCH_NAME"
+        }
+    }
+
+    return true
+}
+
+
+def theRet = processParams(params, params.payload)
+println "theRet = ${theRet}"
+if(theRet) {
+    println "True"
+} else {
+    println "False"
+}
+
+if(!theRet) {
+    println "We've determined not to proceed."
+    return
+} else {
+    emailForNotification.unique()
+    println "Proceeding with build"
+    if(null != emailForNotification && emailForNotification.size() > 0) {
+        emailForNotification.each {
+            println "${it} will be notified"
+        }
+    }
+}
+
+projNodeLabel = params.projNodeLabelOverride ?: "w2k16_stable"
+println "projNodeLabel = ${projNodeLabel}"
+
+buildnode(projNodeLabel) {
+    println "projNodeLabel = ${projNodeLabel}"
+    def withEnvArray = ['PATH+JAVA=c:\\tools\\openjdk\\bin','HTTP_PROXY=http://10-92-1-1.webgateway.itm.mcafee.com:9090', 'HTTPS_PROXY=http://10-92-1-1.webgateway.itm.mcafee.com:9090', 'NO_PROXY=localhost,cda.bea.lab,ede.bea.lab,beaqa.lab,beaeng.mfeeng.org,corpzone.internalzone.com,corp.nai.org']
+    if(projNodeLabel.contains("cent") || projNodeLabel.contains("mlos")) {
+        println "We're CentOS or MLOS... so setup the right SSL certs"
+        withEnv(withEnvArray) {
+            sh 'wget http://webgateway.itm.mcafee.com:9090/mwg-internal/de5fs23hu73dsf/files/default/certs/MWG-InfoSec-SSL-CA.crt'
+            sh 'sudo -E update-ca-trust enable'
+            sh 'sudo -E cp MWG-InfoSec-SSL-CA.crt /etc/pki/ca-trust/source/anchors/'
+            sh 'sudo -E update-ca-trust extract'
+        }
+    }
+
+    withEnv(withEnvArray) {
+        def projName = "NodeProv"
+        // The following identify where your swidtag template file existis in your repository.
+        // Once the env.SWIDFILE variable is set, Orbit will replace the tokens in your template with build specific values to generate a .swidtag file for your product.
+        // This is to comply with ISO/IEC 19770-2:2015
+        // The template can be found at https://github-lvs.corpzone.internalzone.com/operations/orbit-templates/blob/master/swid/regid.1995-01.com.mcafee_template.swidtag
+/*
+    def swidLoc = "Packaging\\"
+    def tagFile = 'regid.1995-01.com.mcafee_' + projName + '.swidtag'
+    env.SWIDFILE = swidLoc + tagFile
+*/
+
+        // Turns out the 'booleanParam' above is only a Boolean when referenced with 'params.' beforehand.
+        // https://issues.jenkins-ci.org/browse/JENKINS-27295
+        if(env.ExampleBoolean)
+            echo "env.ExampleBoolean: " + env.ExampleBoolean.getClass().toString()
+        if(params.ExampleBoolean)
+            echo "params.ExampleBoolean: " + params.ExampleBoolean.getClass().toString()
+
+        ArrayList<String> buildTypes = new ArrayList<String>()
+        //if(params.DO_RELEASE)
+        buildTypes.add("Release")
+        //if(params.DO_DEBUG)
+        //    buildTypes.add("Debug")
+
+        String myPwd = pwd()
+        println "myPwd = ${myPwd}"
+
+        Map<String, String> kvPairs = new HashMap<String, String>()
+        // We can't use env.ORBIT_BUILD_NUMBER here, as Jenkins/Orbit hasn't talked to RADAR yet.
+        // As such, the ORBIT_BUILD_NUMBER isn't set correctly, and will change (to the correct value)
+        // in the 'prebuild()' step below.
+        //kvPairs.put("@@@VERSION@@@", "${env.BUILDVERSION}")
+        //kvPairs.put("@@@BUILD@@@", "${env.ORBIT_BUILD_NUMBER}")
+        //println "kvPairs = ${kvPairs}"
+
+        String svnCheckoutDir = "${projName}FromGit"
+        println "svnCheckoutDir = ${svnCheckoutDir}"
+
+        prebuild() {
+            printWithTimestamp("INFO: Testing from inside of prebuild().")
+
+            kvPairs.put("@@@VERSION@@@", "${env.BUILDVERSION}")
+            kvPairs.put("@@@BUILD@@@", "${env.ORBIT_BUILD_NUMBER}")
+
+            println "kvPairs = ${kvPairs}"
+
+            buildProfile.addGIT([
+                    instance: 'trellix',
+                    project: "trellix-utilities/PDS-NPS",
+                    branch : branchToCheckout,
+                    target : svnCheckoutDir
+            ])
+
+            //listDirectory(myPwd, 'myPwd')
+
+            if(projNodeLabel.contains("w2k")) {
+                String deleteCmd = "del /f /s /q ${svnCheckoutDir}\\gradle.properties"
+                println "Removing gradle.properties file: ${deleteCmd}"
+                bat "${deleteCmd}"
+            } else {
+                String deleteCmd = "rm -rf ${svnCheckoutDir}/gradle.properties"
+                println "Removing gradle.properties file: ${deleteCmd}"
+                sh "${deleteCmd}"
+            }
+
+            buildTypes.each {oneBuildType ->
+                dir(svnCheckoutDir) {
+                    try {
+                        String sourceFile = utils.formatPathForOS("${myPwd}\\${svnCheckoutDir}\\gradle.properties.cm")
+                        String destFile = utils.formatPathForOS("${myPwd}\\${svnCheckoutDir}\\gradle.properties")
+                        println "sourceFile = ${sourceFile}"
+                        println "destFile = ${destFile}"
+
+                        String fileText = readFile(sourceFile)
+                        //println "fileText = ${fileText}"
+                        kvPairs.each {key, value ->
+                            fileText = fileText.replaceAll(key, value)
+                        }
+
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: 'artifactory_trellix_cred',
+                                usernameVariable: 'USERNAME',
+                                passwordVariable: 'PASSWORD',
+                            )
+                        ]) {
+                            fileText += "mavenUser=$env.USERNAME\n"
+                            fileText += "mavenPassword=$env.PASSWORD\n"
+                            fileText += "systemProp.gradle.wrapperUser=$env.USERNAME\n"
+                            fileText += "systemProp.gradle.wrapperPassword=$env.PASSWORD\n"
+                        }
+
+                        //println "fileText2 = ${fileText}"
+                        writeFile(file: destFile, text: fileText)
+                        //new File(destFile).setText(fileText)
+                        //println "Contents of ${destFile}"
+                        if(projNodeLabel.contains("w2k")) {
+                            bat "type ${destFile}"
+                        } else {
+                            sh "cat ${destFile}"
+                        }
+
+                        println "Running unit tests for PDS-NPS"
+                        if(projNodeLabel.contains("w2k")) {
+                            bat "gradlew runUnitTests"
+                        } else {
+                            sh "chmod +x ./gradlew"
+                            sh "./gradlew runUnitTests"
+                        }
+                    } catch(err) {
+                        println "ERROR: failed to compile ${oneBuildType}"
+                        println "err: " + err.message
+                        throw err
+                    } finally {
+                        println "Finally done with prebuild()"
+                    }
+                }
+            }
+            printWithTimestamp("End of prebuild()")
+        }
+
+        compile() {
+            // Compile source code and generate required artifacts
+
+            printWithTimestamp("INFO: Testing from inside of compile().")
+            println "================================================================================"
+
+            buildTypes.each {oneBuildType ->
+                String compileLog = "${projName}_${oneBuildType}.txt"
+                dir(svnCheckoutDir) {
+                    try {
+                        println "Compiling NPS now..."
+                        printWithTimestamp("Start of fatZip()")
+                        if(projNodeLabel.contains("w2k")) {
+                            bat "gradlew fatZip > ${compileLog}"
+                        } else {
+                            sh "./gradlew fatZip > ${compileLog}"
+                        }
+                        printWithTimestamp("End of fatZip()")
+                    } catch(err) {
+                        println "ERROR: failed to compile ${oneBuildType}"
+                        println "err: " + err.message
+                        throw err
+                    } finally {
+                        printWithTimestamp("Start of stashForUpload()")
+                        buildProfile.stashForUpload([includes: compileLog])
+                        printWithTimestamp("End of stashForUpload()")
+                        println "Contents of compileLog:"
+                        if(projNodeLabel.contains("w2k")) {
+                            bat "type ${compileLog}"
+                        } else {
+                            sh "cat ${compileLog}"
+                        }
+                    }
+                }
+            }
+
+            println "Deleting the ${svnCheckoutDir}\\build\\libs dir... hopefully for a quicker delivery..."
+            if(projNodeLabel.contains("w2k")) {
+                new File("${svnCheckoutDir}\\build\\libs").deleteDir()
+                //bat "rmdir /s /q ${svnCheckoutDir}\\build\\libs"
+            } else {
+                new File("${svnCheckoutDir}/build/libs").deleteDir()
+                //sh "rm -rf ${svnCheckoutDir}/build/libs"
+            }
+        }
+
+        buildProfile.skipStage("prepackage")
+
+        buildProfile.skipStage("packaging")
+
+        delivery() {
+            // Archive and upload artifacts into Artifactory
+
+            println "INFO: Testing from inside of delivery()."
+
+            //listDirectory(svnCheckoutDir, 'svnCheckoutDir')
+
+            listDirectory("${svnCheckoutDir}\\build\\fatZip", "svnCheckoutDir\\build\\fatZip")
+
+            buildTypes.each {oneBuildType ->
+                String zipFilename = "${projName}-${env.BUILDVERSION}-${env.ORBIT_BUILD_NUMBER}.zip"
+                println "zipFilename = ${zipFilename}"
+
+                String fullFile = "${svnCheckoutDir}\\build\\fatZip\\${zipFilename}"
+                println "fullFile = ${fullFile}"
+
+                // This archives bits into Orbit
+                printWithTimestamp("Start of archive")
+                println "archive zipFilename = ${zipFilename}"
+                archive includes: zipFilename
+                printWithTimestamp("End of archive")
+
+                // This will deliver stuff to Artifactory... allegedly.
+                dir("${svnCheckoutDir}/build/fatZip") {
+                    println "stashForUpload fullFile = ${zipFilename}"
+                    printWithTimestamp("Start of stashForUpload()")
+                    buildProfile.stashForUpload([includes: zipFilename])
+                    printWithTimestamp("End of stashForUpload()")
+                }
+            }
+
+            printWithTimestamp("Start uploadToArtifactory()")
+            buildProfile.uploadToArtifactory()
+            printWithTimestamp("End of uploadToArtifactory()")
+            printWithTimestamp("Start of publishBuildInfo()")
+            buildProfile.publishBuildInfo()
+            printWithTimestamp("End of publishBuildInfo()")
+
+            if(doTest) {
+                println "doTest was True. Kickoff config ${configIdForTest} on Staging here..."
+            } else {
+                println "doTest was false. We're done here"
+            }
+        }
+    }
+}

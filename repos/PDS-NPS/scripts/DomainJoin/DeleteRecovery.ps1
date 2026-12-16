@@ -1,0 +1,1 @@
+Get-Partition | Where { $_.Type -eq 'Recovery' -or $_.Type -eq 'Unknown' } | ForEach { Remove-Partition -DiskNumber $_.DiskNumber -PartitionNumber $_.PartitionNumber -Confirm:$false }

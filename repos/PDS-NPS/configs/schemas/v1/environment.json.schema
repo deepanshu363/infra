@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "properties": {
+    "datacenterName": {
+      "type": "string"
+    },
+    "dns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "globaldirector": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "hosts": {
+      "type": "object",
+      "items": {
+        "type": "object",
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "datastores": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredNetwork": {
+            "type": "integer"
+          },
+          "preferredDatastore": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "networks",
+          "datastores",
+          "preferredNetwork",
+          "preferredDatastore"
+        ]
+      }
+    },
+    "bps": {
+      "type": "object",
+      "properties": {
+        "production": {
+          "type": "object",
+          "properties": {}
+        },
+        "beta": {
+          "type": "object",
+          "properties": {}
+        },
+        "dev": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      "required": [
+        "production",
+        "beta",
+        "dev"
+      ]
+    }
+  },
+  "required": [
+    "datacenterName",
+    "dns",
+    "globaldirector",
+    "hosts",
+    "bps"
+  ]
+}

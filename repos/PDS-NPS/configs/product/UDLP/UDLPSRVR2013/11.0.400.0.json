@@ -1,0 +1,43 @@
+{
+    "commands": [
+		{
+            "parameters": {
+                "isEditMode": "true"
+            },
+            "actionURL": "/udlp/ShowSettingsManager.do",
+			"skipPrintOutput": "true",
+            "httpMethod": "GET"
+        },
+        {
+            "parameters": {
+                "isEditMode": "true"
+            },
+            "actionURL": "/udlp/getLicenseDetails.do",
+			"skipPrintOutput": "true",
+            "httpMethod": "GET"
+		},
+        {
+            "parameters": {
+                "licenseKey": "1TQD-V091-355KA-O11C-0010"
+            },
+            "actionURL": "/udlp/validateNewLicense.do",
+			
+            "httpMethod": "POST"
+        },
+		{
+            "parameters": {
+                "password": "Bablat1\\$",
+				"licenseKey":"1TQD-V091-355KA-O11C-0010",
+				"evidenceShareUncPath": "\\\\bolivia\\evidence",
+				"evidenceShareUserName": "virtual\\administrator",
+				"evidenceSharePassword": "Bablat1\\$",
+				"useEvidenceShareCredentials": "true",
+				"backwardsCompatibilityVersion" :"9.4.0.0",
+				"policyValidationMode":"strict"				
+            },
+            "actionURL": "/udlp/SaveGeneralSettings.do",
+			"skipPrintOutput": "true",
+            "httpMethod": "POST"
+        }
+    ]
+}

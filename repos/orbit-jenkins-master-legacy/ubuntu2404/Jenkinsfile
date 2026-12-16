@@ -1,0 +1,40 @@
+def buildProfile = new org.mcafee.orbitbuild()
+env.BUILDVERSION = '1.0.0'
+env.ARTIFACTORY_REPOSITORY_OVERRIDE = 'ORBIT_TEST-local/orbit-pipelines-docker'
+
+properties([
+  parameters([
+    string(
+      defaultValue: '1',
+      description: 'Pipeline-common log verbosity: "4" is loudest and "0" is quietest',
+      name: 'DEBUGLEVEL',
+    ),
+  ])
+])
+
+node('orbit_image_builder') {
+  def version = env.BUILDVERSION + '.' + env.ORBIT_BUILD_NUMBER_ONLY
+  def image = "artifactory.trellix.com/orbit-docker-local/orbit-pipelines/packer_with_gcloud:$version"
+  prebuild {
+    withCredentials([
+        usernamePassword(
+            credentialsId: 'artifactory_trellix_cred',
+            usernameVariable: 'ARTIFACTORY_USERNAME',
+            passwordVariable: 'ARTIFACTORY_PASSWORD',
+        )
+    ]) {
+        sh 'echo "$ARTIFACTORY_PASSWORD" | docker login -u "$ARTIFACTORY_USERNAME" --password-stdin artifactory.trellix.com'
+    }
+    buildProfile.checkoutBuildSHA('.')
+  }
+  compile {
+    dir('ubuntu2404') {
+      sh "docker build -t $image ."
+    }
+  }
+  delivery {
+    dir('ubuntu2404') {
+      sh "docker push $image"
+    }
+  }
+}

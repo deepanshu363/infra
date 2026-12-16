@@ -1,0 +1,29 @@
+- hosts: all
+  become: true
+  vars:
+    jenkins_repo_url: false
+    jenkins_http_port: 8080
+    jenkins_admin_username: "{{ lookup('env','ADMIN_USER') }}"
+    jenkins_admin_password: "{{ lookup('env','ADMIN_PASS') }}"
+    jenkins_init_changes:
+      - option: "JENKINS_OPTS"
+        value: ""
+      - option: "JAVA_OPTS"
+        value: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=true -Djenkins.install.runSetupWizard=false -Dhudson.model.UsageStatistics.disabled=true -Dpermissive-script-security.enabled=no_security -Dhudson.model.UpdateCenter.pluginDownloadReadTimeoutSeconds=1200 -Dhudson.ProxyConfiguration.DEFAULT_CONNECT_TIMEOUT_MILLIS=1200000 -Xms2g -Xmx2g -XX:+AlwaysPreTouch -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:+ExplicitGCInvokesConcurrent -XX:+UseStringDeduplication -Dhudson.TcpSlaveAgentListener.hostName=None -Dcasc.reload.token=JCASC_RELOAD_TOKEN"
+      - option: "JENKINS_HOME"
+        value: "/var/lib/jenkins"
+      - option: "JENKINS_PREFIX"
+        value: ""
+      - option: "JENKINS_PORT"
+        value: "8080"
+      - option: JENKINS_LOG
+        value: /var/log/jenkins/jenkins.log
+      - option: "CASC_JENKINS_CONFIG"
+        value: "/var/jenkins_config/jcasc/"
+  roles:
+    - centos
+    - compliance
+    - jenkins
+    - agent
+    - geerlingguy.jenkins
+    - orbit

@@ -1,0 +1,357 @@
+import groovy.json.JsonBuilder
+import groovy.json.JsonSlurper
+
+import java.text.SimpleDateFormat
+
+plugins {
+    id 'groovy'
+    id 'idea'
+    id 'application'
+    id 'java-library'
+}
+
+repositories {
+    flatDir {
+        dirs 'lib'
+    }
+    maven {
+        url "https://artifactory.trellix.com/artifactory/orbit-maven-registry/"
+        credentials {
+            username = project.properties.mavenUser
+            password = project.properties.mavenPassword
+        }
+    }
+}
+
+def jvmEnvAttr = Attribute.of("org.gradle.jvm.environment", String)
+
+configurations.all { cfg ->
+    cfg.attributes.attribute(jvmEnvAttr, "standard-jvm")
+}
+
+// This must be fully qualified... otherwise it breaks the build.
+OperatingSystem os = org.gradle.nativeplatform.platform.internal.DefaultNativePlatform.currentOperatingSystem
+if(os.linux) {
+    System.setProperty('javax.net.ssl.trustStore', '/etc/ssl/certs/java/cacerts')
+    System.setProperty('javax.net.ssl.trustStorePassword', 'changeit')
+} else {
+    System.setProperty('javax.net.ssl.trustStore', 'C:\\Windows\\win.ini')
+    System.setProperty('javax.net.ssl.trustStoreType', 'Windows-ROOT')
+}
+
+String taskNameStr = null
+if(project.getGradle().startParameter.taskNames) {
+    taskNameStr = project.getGradle().startParameter.taskNames.get(0)
+}
+
+ext {
+    myArgs = new ArrayList<String>()
+}
+ext.myArgs.add("--isDev")
+if(project.findProperty('isDev')) {
+    ext.myArgs.add(project.getProperty('isDev'))
+} else {
+    ext.myArgs.add(true)
+}
+
+if(project.findProperty('osVersion')) {
+    ext.myArgs.add("--osVersion")
+    ext.myArgs.add(project.getProperty('osVersion'))
+}
+if(project.findProperty('osLanguage')) {
+    ext.myArgs.add("--osLanguage")
+    ext.myArgs.add(project.getProperty('osLanguage'))
+}
+if(project.findProperty('osEdition')) {
+    ext.myArgs.add("--osEdition")
+    ext.myArgs.add(project.getProperty('osEdition'))
+}
+if(project.findProperty('podNumber')) {
+    ext.myArgs.add("--podNumber")
+    ext.myArgs.add(project.getProperty('podNumber'))
+}
+if(project.findProperty('podType')) {
+    ext.myArgs.add("--podType")
+    ext.myArgs.add(project.getProperty('podType'))
+}
+if(project.findProperty('propsFile')) {
+    ext.myArgs.add("--propsFile")
+    ext.myArgs.add(project.getProperty('propsFile'))
+}
+if(project.findProperty('outputFile')) {
+    ext.myArgs.add("--outputFile")
+    ext.myArgs.add(project.getProperty('outputFile'))
+}
+if(project.findProperty('snapshotName')) {
+    ext.myArgs.add("--snapshotName")
+    ext.myArgs.add(project.getProperty('snapshotName'))
+}
+if(project.findProperty('destinationVCenter')) {
+    ext.myArgs.add("--destinationVCenter")
+    ext.myArgs.add(project.getProperty('destinationVCenter'))
+}
+if(project.findProperty('destinationDatastore')) {
+    ext.myArgs.add("--destinationDatastore")
+    ext.myArgs.add(project.getProperty('destinationDatastore'))
+}
+if(project.findProperty('testName')) {
+    ext.myArgs.add("--testName")
+    ext.myArgs.add(project.getProperty('testName'))
+}
+if(project.findProperty('sourceVmFolder')) {
+    ext.myArgs.add("--sourceVmFolder")
+    ext.myArgs.add(project.getProperty('sourceVmFolder'))
+}
+if(project.findProperty('singleVm')) {
+    ext.myArgs.add("--singleVm")
+    ext.myArgs.add(project.getProperty('singleVm'))
+}
+if(project.findProperty('targetEnv')) {
+    ext.myArgs.add("--targetEnv")
+    ext.myArgs.add(project.getProperty('targetEnv'))
+}
+
+if(project.findProperty('task')) {
+    taskNameStr = project.getProperty('task')
+}
+if(project.findProperty('guid')) {
+    ext.myArgs.add("--guid")
+    ext.myArgs.add(project.getProperty('guid'))
+}
+if(project.findProperty('jqmFqdn')) {
+    ext.myArgs.add("--jqmFqdn")
+    ext.myArgs.add(project.getProperty('jqmFqdn'))
+}
+if(project.findProperty('step')) {
+    ext.myArgs.add("--step")
+    ext.myArgs.add(project.getProperty('step'))
+}
+
+configurations {
+    toExcludeFromFatJar
+}
+
+List explicitExclusions = []
+explicitExclusions.add("gradle-api-6.8.3.jar")
+explicitExclusions.add("gradle-api")
+explicitExclusions.add("gradle-installation-beacon")
+explicitExclusions.add("kotlin")
+explicitExclusions.add("gradle-api-6.4.jar")
+explicitExclusions.add("gradle-installation-beacon-6.4.jar")
+
+dependencies {
+    toExcludeFromFatJar "org.bouncycastle:bcprov-jdk15on:1.65"
+    api 'org.bouncycastle:bcprov-jdk15on:1.65'
+
+    //api 'com.toastcoders:yavijava:6.0.05'
+    implementation files('lib/yavijava-7.0.00.jar') //This uses the new local shadow jar
+    implementation 'org.apache.httpcomponents:httpclient:4.5.13'
+
+    api 'com.hierynomus:sshj:0.33.0'
+    api 'com.hierynomus:smbj:0.10.0'
+    //api 'com.microsoft.sqlserver:mssql-jdbc:6.2.1.jre8'
+    api 'commons-cli:commons-cli:1.4'
+    //api 'commons-lang:commons-lang:2.6'
+    api 'org.apache.commons:commons-lang3:3.10'
+    api 'org.apache.httpcomponents:httpmime:4.5.12'
+    api 'commons-io:commons-io:2.6'
+    //api 'jcifs:jcifs:1.3.17'
+    api 'org.apache.commons:commons-compress:1.20'
+    api 'org.codehaus.groovy.modules.http-builder:http-builder:0.7.1'
+    api 'org.codehaus.groovy:groovy-dateutil:2.5.12'
+    //api 'org.eclipse.jgit:org.eclipse.jgit:5.3.1.201904271842-r'
+    api 'org.eclipse.jgit:org.eclipse.jgit:5.11.0.202103091610-r'
+    api 'org.everit.json:org.everit.json.schema:1.3.0'
+    api 'org.mortbay.jetty:jetty-embedded:6.1.26'
+    api 'org.mortbay.jetty:jetty-annotations:6.1.26'
+
+    api 'com.google.http-client:google-http-client-apache-v2:1.44.1'
+    api 'jakarta.xml.bind:jakarta.xml.bind-api:2.3.3'
+    implementation 'com.sun.xml.bind:jaxb-impl:2.3.7'
+
+    //2022-7-11: bbergstrom
+    //These are the libraries used by com.mcafee.mis.aasdk.common.http.HttpBuilder
+    //implementation 'org.apache.httpcomponents:httpclient:4.5.13'
+    compile group: 'org.apache.httpcomponents', name: 'fluent-hc', version: '4.5.13'
+    compile group: 'org.apache.commons', name: 'commons-collections4', version: '4.4'
+    //implementation 'commons-io:commons-io:2.11.0'
+
+    //com.mcafee.mis.aasdk.common.http.encoderRegistry
+    compile group: 'net.sf.json-lib', name: 'json-lib' , version:'2.4', classifier:'jdk15'
+
+    //com.mcafee.mis.aasdk.common.http.parserRegistry
+    compile group: 'net.sourceforge.nekohtml', name: 'nekohtml', version: '1.9.22'
+
+    api 'com.splunk:splunk:1.6.5.0'
+
+    implementation 'org.junit.jupiter:junit-jupiter-api:5.6.2'
+    implementation 'org.junit.jupiter:junit-jupiter-engine:5.6.2'
+
+    compile group: 'software.amazon.awssdk', name: 'bom', version: '2.10.86'
+    compile group: 'software.amazon.awssdk', name: 'aws-core', version: '2.25.0'
+    compile group: 'software.amazon.awssdk', name: 'ec2', version: '2.25.0'
+    compile group: 'software.amazon.awssdk', name: 'apache-client', version: '2.25.0'
+    compile group: 'software.amazon.awssdk', name: 'netty-nio-client', version: '2.25.0'
+
+    implementation platform('com.google.cloud:libraries-bom:26.72.0')
+    implementation 'com.google.cloud:google-cloud-compute'
+    api 'com.google.code.gson:gson:2.8.6'
+
+    //api 'org.tmatesoft.svnkit:svnkit:1.8.14'
+    //api 'org.glassfish.jersey.core:jersey-server:2.25.1'
+    //api 'org.glassfish.jersey.containers:jersey-container-servlet-core:2.25.1'
+    //api 'org.glassfish.jersey.media:jersey-media-multipart:2.25.1'
+    //api name: 'ePOConnectorAPI'
+    api 'com.jcraft:jsch:0.1.55'
+    api 'net.engio:mbassador:1.3.2'
+    api 'com.amazonaws:aws-java-sdk-bom:1.11.228'
+    api 'com.amazonaws:aws-java-sdk-ec2:1.11.710'
+    api 'net.rubygrapefruit:native-platform:0.21'
+
+    api localGroovy()
+    implementation gradleApi()
+}
+
+// Assume we're an eCM build... so use props directly as provided by gradle.properties
+mainClassName = "com.mcafee.mis.aasdk.ProvJob"
+String versionNum = aasdkVersion
+String buildNum = aasdkBuild
+String destZipName = "${aasdkName}-${versionNum}-${buildNum}"
+
+// We're a dev build... so do things a bit differently.
+if(cmBuild != "1") {
+    String timeStamp = new SimpleDateFormat("yyyyMMdd-HHmm").format(new Date())
+    String oldBuildNum = buildNum
+    buildNum = timeStamp + "-" + oldBuildNum
+    destZipName = "${aasdkName}-${versionNum}-${buildNum}"
+}
+
+sourceCompatibility = aasdkSourceCompat
+
+task versions {
+    println "Gradle version: " + project.getGradle().getGradleVersion()
+    println "Groovy version: " + GroovySystem.getVersion()
+}
+
+task initCommonLibs {
+    // Test if lib directory is present. If not, then throw exception
+    //if (!(new File(rootDir, 'lib')).exists()) {
+    //    throw new GradleException('JAR folder missing')
+    //}
+}
+
+defaultTasks 'provJobEntryPoint'
+
+task fatJar(type: Jar) {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE // allow duplicates
+    zip64 true
+    manifest {
+        attributes (
+                'Main-Class': mainClassName,
+                'Specification-Version': versionNum,
+                'Implementation-Version': buildNum
+        )
+    }
+    def toExclude = configurations.toExcludeFromFatJar.collect{ toEx -> toEx.getName() }
+    //configurations.runtimeClasspath.each {
+    //    println it
+    //    println it.name
+    //}
+    from { configurations.runtimeClasspath.filter({
+            !toExclude.contains(it.name)
+        }).findAll {
+            !explicitExclusions.any {oneExc -> it.name.startsWith(oneExc)}
+        }.collect {
+            it.isDirectory() ? it : zipTree(it)
+        }
+    } {
+        exclude "META-INF/*.SF"
+        exclude "META-INF/*.DSA"
+        exclude "META-INF/*.RSA"
+    }
+    with jar
+}
+
+task killFatZipDir(type: Delete) {
+    //File asdf = new File(buildDir, "/fatZip")
+    //if(asdf.exists()) {
+    //    println "Removing dir: ${asdf.toString()}"
+    //    asdf.deleteDir()
+    //}
+}
+
+task fatZip(dependsOn: ['killFatZipDir'], type: Zip) {
+    //from(groovydoc) {
+    //    into "docs"
+    //}
+    from("$rootDir/configs") {
+        into "configs"
+    }
+    from(fatJar) {
+
+    }
+    from("$rootDir/appLayer") {
+        into 'appLayer'
+    }
+    from("$rootDir/bin") {
+
+    }
+    from(configurations.runtimeClasspath.findAll{
+        it.name.startsWith("bcprov")
+    }) {
+        into "libs"
+    }
+    from("$rootDir/scripts") {
+        into 'scripts'
+    }
+    from("$rootDir") {
+        include "version.bat"
+        include "status.bat"
+        include "prov.sh"
+        include "status.sh"
+        include "version.sh"
+    }
+
+    archiveFileName = "${destZipName}.zip"
+    destinationDirectory = file('build/fatZip')
+    zip64 true
+}
+
+groovydoc {
+    docTitle = "AASDK REST API"
+    windowTitle = "AASDK Documentation"
+    destinationDir = new File(System.getProperty("user.dir") + '/docs')
+    include "**/sdk/v1/**"
+    include "**/sdk/v2/**"
+    exclude "**/GetVcenterCreds**"
+}
+
+
+task provJobEntryPoint(dependsOn: ['classes', 'initCommonLibs']) {
+    doLast {
+        javaexec {
+            main = 'com.mcafee.mis.aasdk.ProvJob'
+            classpath = sourceSets.main.runtimeClasspath
+            project.ext.myArgs.add("--task")
+            project.ext.myArgs.add(taskNameStr)
+            args = myArgs
+        }
+        println "Done with ${taskNameStr}"
+    }
+}
+
+task jobProvisionMachines(dependsOn: provJobEntryPoint) {}
+
+task jobReapPod(dependsOn: provJobEntryPoint) {}
+
+task executeStep(dependsOn: provJobEntryPoint) {}
+
+task getVersion(dependsOn: provJobEntryPoint) {}
+
+task deployNRA(dependsOn: provJobEntryPoint) {}
+
+task testNRA(dependsOn: provJobEntryPoint) {}
+
+task validateJson(dependsOn: provJobEntryPoint) {}
+
+task runUnitTests(dependsOn: provJobEntryPoint) {}

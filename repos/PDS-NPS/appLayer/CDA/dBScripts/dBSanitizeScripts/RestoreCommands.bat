@@ -1,0 +1,1 @@
+Powershell -ExecutionPolicy Bypass -File RestoreAndSanitizeCDADatabase.ps1 -ConfigProps RestoreCDADatabase.properties > CDA_Sanitized_Shrunk.log

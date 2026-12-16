@@ -1,0 +1,58 @@
+{
+    "commands": [
+        {
+            "actionURL": "/core/orionTab.do",
+            "httpMethod": "GET",
+            "skipPrintOutput": "true",
+            "parameters": {
+                "sectionId": "ComputerMgmt",
+                "tabId": "PoliciesAndTasks"
+            }
+        },
+        {
+            "actionURL": "/ComputerMgmt/UpdateTreeSelection.do",
+            "httpMethod": "POST",
+            "skipPrintOutput": "true",
+            "formData": {
+                "nodeID": "2",
+                "nodeType": "4"
+            }
+        },
+        {
+            "actionURL": "/core/loadTableData.do",
+            "httpMethod": "GET",
+            "skipPrintOutput": "true",
+            "parameters": {
+                "datasourceAttr": "ComputerMgmt.computer.datasource",
+                "filter": "1",
+                "secondaryFiler": "",
+                "count": "61",
+                "sortProperty": "EPOComputerProperties.ComputerName",
+                "id": "computerTable"
+            }
+        },
+        {
+            "actionURL": "/ComputerMgmt/ConfigDeleteSystems.do",
+            "httpMethod": "POST",
+            "skipPrintOutput": "true",
+            "parameters": {
+                "actionId": "computer.delete.system",
+                "registeredTypeUID": "epo.rt.computer",
+                "datasourceAttr": "ComputerMgmt.computer.datasource",
+                "selectionType": "ALL"
+            }
+        },
+        {
+            "actionURL": "/ComputerMgmt/DeleteSystems.do",
+            "httpMethod": "POST",
+            "skipPrintOutput": "true",
+            "parameters": {
+                "actionId": "computer.delete.system",
+                "registeredTypeUID": "epo.rt.computer",
+                "datasourceAttr": "ComputerMgmt.computer.datasource",
+                "selectionType": "ALL",
+                "chkUninstall..": "false"
+            }
+        }
+    ]
+}
